@@ -88,6 +88,7 @@ def validate_azure_region(region):
     regions_allowed = [
         "AzureChinaCloud",
         "AzureUSGovernment",
+        "AzureBleuCloud",
         "AzureCloud",
         AZURE_CUSTOM_CLOUD,
     ]
