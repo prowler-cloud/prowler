@@ -87,7 +87,7 @@ class Test_ec2_ebs_volume_snapshots_exists:
             assert result[0].status == "FAIL"
             assert (
                 result[0].status_extended
-                == f"Snapshots not found for the EBS volume {volume.id}."
+                == f"Completed snapshots not found for the EBS volume {volume.id}."
             )
             assert result[0].resource_id == volume.id
             assert result[0].resource_arn == volume_arn
@@ -130,7 +130,7 @@ class Test_ec2_ebs_volume_snapshots_exists:
             assert result[0].status == "PASS"
             assert (
                 result[0].status_extended
-                == f"Snapshots found for the EBS volume {result[0].resource_id}."
+                == f"Completed snapshots found for the EBS volume {result[0].resource_id}."
             )
             assert result[0].resource_id == volume.id
             assert result[0].resource_arn == volume_arn
@@ -179,7 +179,7 @@ class Test_ec2_ebs_volume_snapshots_exists:
                     assert res.status == "PASS"
                     assert (
                         res.status_extended
-                        == f"Snapshots found for the EBS volume {res.resource_id}."
+                        == f"Completed snapshots found for the EBS volume {res.resource_id}."
                     )
                     assert res.resource_id == volume1.id
                     assert res.resource_arn == volume1_arn
@@ -189,7 +189,7 @@ class Test_ec2_ebs_volume_snapshots_exists:
                     assert res.status == "FAIL"
                     assert (
                         res.status_extended
-                        == f"Snapshots not found for the EBS volume {res.resource_id}."
+                        == f"Completed snapshots not found for the EBS volume {res.resource_id}."
                     )
                     assert res.resource_id == volume2.id
                     assert res.resource_arn == volume2_arn
