@@ -12,7 +12,7 @@ from tests.providers.azure.azure_fixtures import (
 
 class Test_sqlserver_public_network_access_disabled:
     def test_no_sql_servers(self):
-        sqlserver_client = mock.MagicMock
+        sqlserver_client = mock.MagicMock()
         sqlserver_client.subscriptions = {
             AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME
         }
@@ -37,7 +37,7 @@ class Test_sqlserver_public_network_access_disabled:
             assert len(result) == 0
 
     def test_sql_servers_public_network_access_disabled(self):
-        sqlserver_client = mock.MagicMock
+        sqlserver_client = mock.MagicMock()
         sqlserver_client.subscriptions = {
             AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME
         }
@@ -86,7 +86,7 @@ class Test_sqlserver_public_network_access_disabled:
             assert result[0].location == "location"
 
     def test_sql_servers_public_network_access_enabled(self):
-        sqlserver_client = mock.MagicMock
+        sqlserver_client = mock.MagicMock()
         sqlserver_client.subscriptions = {
             AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME
         }
@@ -135,7 +135,7 @@ class Test_sqlserver_public_network_access_disabled:
             assert result[0].location == "location"
 
     def test_sql_servers_public_network_access_not_set(self):
-        sqlserver_client = mock.MagicMock
+        sqlserver_client = mock.MagicMock()
         sqlserver_client.subscriptions = {
             AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME
         }
@@ -184,7 +184,7 @@ class Test_sqlserver_public_network_access_disabled:
             assert result[0].location == "location"
 
     def test_sql_servers_mixed_public_network_access(self):
-        sqlserver_client = mock.MagicMock
+        sqlserver_client = mock.MagicMock()
         sqlserver_client.subscriptions = {
             AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME
         }
