@@ -28,7 +28,7 @@
       "Terraform": "```hcl\nresource \"aws_acmpca_certificate_authority\" \"<example_resource_name>\" {\n  type = \"SUBORDINATE\"\n  certificate_authority_configuration {\n    key_algorithm     = \"RSA_2048\"\n    signing_algorithm = \"SHA256WITHRSA\"\n    subject {\n      common_name = \"example-ca\"\n    }\n  }\n  revocation_configuration {\n    ocsp_configuration {\n      enabled = true # FIX: publish revocation status via OCSP\n    }\n  }\n}\n```"
     },
     "Recommendation": {
-      "Text": "Enable **OCSP**, a **CRL**, or both on every general-purpose Private CA so that compromised certificates can be revoked and relying parties stop trusting them immediately. Make sure clients and servers that validate these certificates are configured to check revocation status.",
+      "Text": "Enable **OCSP**, a **CRL**, or both on every general-purpose Private CA so that compromised certificates can be revoked. Revocation is not instantaneous: CRL and OCSP updates take time to propagate and clients may cache responses. Make sure clients and servers that validate these certificates are configured to check revocation status.",
       "Url": "https://hub.prowler.com/check/acmpca_certificate_authority_revocation_enabled"
     }
   },

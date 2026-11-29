@@ -8,8 +8,8 @@ class acmpca_certificate_authority_revocation_enabled(Check):
     A Private CA PASSES when it publishes revocation status through a
     certificate revocation list (CRL), the Online Certificate Status
     Protocol (OCSP), or both. CAs in short-lived certificate mode PASS
-    because their certificates expire before revocation would take effect.
-    Deleted CAs are skipped.
+    because their certificates are valid for at most seven days, which
+    limits exposure without a revocation mechanism. Deleted CAs are skipped.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
@@ -40,8 +40,8 @@ class acmpca_certificate_authority_revocation_enabled(Check):
                 report.status = "PASS"
                 report.status_extended = (
                     f"AWS Private CA {ca.id} has no revocation mechanism enabled, "
-                    "but it issues short-lived certificates that expire before "
-                    "revocation would take effect."
+                    "but it issues short-lived certificates that are valid for "
+                    "at most seven days."
                 )
             else:
                 report.status = "FAIL"

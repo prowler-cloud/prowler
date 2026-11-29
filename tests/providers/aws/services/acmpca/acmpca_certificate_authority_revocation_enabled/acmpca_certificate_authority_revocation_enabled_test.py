@@ -111,7 +111,10 @@ class Test_acmpca_certificate_authority_revocation_enabled:
 
         assert len(result) == 1
         assert result[0].status == "PASS"
-        assert "short-lived certificates" in result[0].status_extended
+        assert (
+            result[0].status_extended
+            == f"AWS Private CA {CA_ID} has no revocation mechanism enabled, but it issues short-lived certificates that are valid for at most seven days."
+        )
 
     def test_disabled_ca_is_evaluated(self):
         result = _run_check(_build_client({CA_ARN: _ca(status="DISABLED")}))
