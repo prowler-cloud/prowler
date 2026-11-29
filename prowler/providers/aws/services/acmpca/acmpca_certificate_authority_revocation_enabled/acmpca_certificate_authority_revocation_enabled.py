@@ -1,0 +1,54 @@
+from prowler.lib.check.models import Check, Check_Report_AWS
+from prowler.providers.aws.services.acmpca.acmpca_client import acmpca_client
+
+
+class acmpca_certificate_authority_revocation_enabled(Check):
+    """Verify that every AWS Private CA has certificate revocation enabled.
+
+    A Private CA PASSES when it publishes revocation status through a
+    certificate revocation list (CRL), the Online Certificate Status
+    Protocol (OCSP), or both. CAs in short-lived certificate mode PASS
+    because their certificates expire before revocation would take effect.
+    Deleted CAs are skipped.
+    """
+
+    def execute(self) -> list[Check_Report_AWS]:
+        """Execute the check against AWS Private CAs.
+
+        Returns:
+            A list of reports with each non-deleted CA revocation status.
+        """
+
+        findings = []
+        for ca in acmpca_client.certificate_authorities.values():
+            if ca.status == "DELETED":
+                continue
+            report = Check_Report_AWS(metadata=self.metadata(), resource=ca)
+            mechanisms = []
+            if ca.crl_enabled:
+                mechanisms.append("CRL")
+            if ca.ocsp_enabled:
+                mechanisms.append("OCSP")
+
+            if mechanisms:
+                report.status = "PASS"
+                report.status_extended = (
+                    f"AWS Private CA {ca.id} has certificate revocation enabled "
+                    f"using {' and '.join(mechanisms)}."
+                )
+            elif ca.usage_mode == "SHORT_LIVED_CERTIFICATE":
+                report.status = "PASS"
+                report.status_extended = (
+                    f"AWS Private CA {ca.id} has no revocation mechanism enabled, "
+                    "but it issues short-lived certificates that expire before "
+                    "revocation would take effect."
+                )
+            else:
+                report.status = "FAIL"
+                report.status_extended = (
+                    f"AWS Private CA {ca.id} has no certificate revocation "
+                    "mechanism (CRL or OCSP) enabled."
+                )
+            findings.append(report)
+
+        return findings
