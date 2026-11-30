@@ -1,5 +1,7 @@
 from unittest import mock
 
+import pytest
+
 from prowler.providers.aws.services.acmpca.acmpca_service import CertificateAuthority
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
@@ -106,8 +108,9 @@ class Test_acmpca_certificate_authority_pqc_key_algorithm:
             assert result[0].status == "FAIL"
             assert "RSA_2048" in result[0].status_extended
 
-    def test_deleted_ca_skipped(self):
-        acmpca_client = _build_client({CA_ARN: _ca("RSA_2048", status="DELETED")})
+    @pytest.mark.parametrize("status", ["DELETED", "EXPIRED", "FAILED"])
+    def test_inactive_ca_skipped(self, status):
+        acmpca_client = _build_client({CA_ARN: _ca("RSA_2048", status=status)})
         aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
 
         with (

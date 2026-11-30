@@ -1,0 +1,331 @@
+From 2215f282967c9c35d09ced34e1f9c95f03e86457 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 20:03:51 +0000
+Subject: [PATCH] feat(cloudfront): configurable minimum HSTS max-age for
+ security headers check
+
+---
+ contrib/k8s/helm/prowler-api/values.yaml      |   2 +
+ .../cli/tutorials/configuration_file.mdx      |   1 +
+ .../cloudfront-hsts-min-max-age.changed.md    |   1 +
+ prowler/config/config.yaml                    |   3 +
+ ...ns_security_headers_enforced.metadata.json |   2 +-
+ ...distributions_security_headers_enforced.py |  24 +++-
+ .../services/cloudfront/cloudfront_service.py |   6 +
+ ...ibutions_security_headers_enforced_test.py | 103 +++++++++++++++++-
+ .../cloudfront/cloudfront_service_test.py     |   2 +
+ 9 files changed, 139 insertions(+), 5 deletions(-)
+ create mode 100644 prowler/changelog.d/cloudfront-hsts-min-max-age.changed.md
+
+diff --git a/contrib/k8s/helm/prowler-api/values.yaml b/contrib/k8s/helm/prowler-api/values.yaml
+index 556d13432..87bc4bc98 100644
+--- a/contrib/k8s/helm/prowler-api/values.yaml
++++ b/contrib/k8s/helm/prowler-api/values.yaml
+@@ -480,6 +480,8 @@ mainConfig:
+     # aws.cloudfront_distributions_pqc_tls_enabled
+     cloudfront_pqc_min_protocol_versions:
+       - "TLSv1.3_2025"
++    # aws.cloudfront_distributions_security_headers_enforced
++    cloudfront_min_hsts_max_age: 31536000
+     # aws.apigateway_domain_name_pqc_tls_enabled
+     apigateway_pqc_tls_allowed_policies:
+       - "SecurityPolicy_TLS13_1_2_FIPS_PFS_PQ_2025_09"
+diff --git a/docs/user-guide/cli/tutorials/configuration_file.mdx b/docs/user-guide/cli/tutorials/configuration_file.mdx
+index d7ed7a7d3..30f80415f 100644
+--- a/docs/user-guide/cli/tutorials/configuration_file.mdx
++++ b/docs/user-guide/cli/tutorials/configuration_file.mdx
+@@ -45,6 +45,7 @@ The following list includes all the AWS checks with configurable variables that
+ | `cloudformation_stack_cdktoolkit_bootstrap_version`                    | `recommended_cdk_bootstrap_version`               | Integer         | `21`                                                                                                                                 |
+ | `cloudformation_stack_outputs_find_secrets`                            | `secrets_ignore_patterns`                         | List of Strings | `[]`                                                                                                                                 |
+ | `cloudfront_distributions_pqc_tls_enabled`                             | `cloudfront_pqc_min_protocol_versions`            | List of Strings | `["TLSv1.3_2025"]`                                                                                                                   |
++| `cloudfront_distributions_security_headers_enforced`                   | `cloudfront_min_hsts_max_age`                     | Integer         | `31536000`                                                                                                                           |
+ | `cloudtrail_threat_detection_enumeration`                              | `threat_detection_enumeration_actions`            | List of Strings | See `config.yaml`                                                                                                                    |
+ | `cloudtrail_threat_detection_enumeration`                              | `threat_detection_enumeration_minutes`            | Integer         | `1440`                                                                                                                               |
+ | `cloudtrail_threat_detection_enumeration`                              | `threat_detection_enumeration_threshold`          | Float           | `0.3`                                                                                                                                |
+diff --git a/prowler/changelog.d/cloudfront-hsts-min-max-age.changed.md b/prowler/changelog.d/cloudfront-hsts-min-max-age.changed.md
+new file mode 100644
+index 000000000..c91536c2f
+--- /dev/null
++++ b/prowler/changelog.d/cloudfront-hsts-min-max-age.changed.md
+@@ -0,0 +1 @@
++`cloudfront_distributions_security_headers_enforced` check now fails cache behaviors whose Strict-Transport-Security max-age is below the configurable `cloudfront_min_hsts_max_age` (default one year)
+diff --git a/prowler/config/config.yaml b/prowler/config/config.yaml
+index 6f70fd9e2..e4df5e506 100644
+--- a/prowler/config/config.yaml
++++ b/prowler/config/config.yaml
+@@ -470,6 +470,9 @@ aws:
+   # Allowed CloudFront MinimumProtocolVersion values that enable post-quantum hybrid key exchange
+   cloudfront_pqc_min_protocol_versions:
+     - "TLSv1.3_2025"
++  # aws.cloudfront_distributions_security_headers_enforced
++  # Minimum Strict-Transport-Security max-age in seconds (default: one year)
++  cloudfront_min_hsts_max_age: 31536000
+   # aws.apigateway_domain_name_pqc_tls_enabled
+   # Allowed post-quantum TLS security policies for API Gateway custom domain names
+   apigateway_pqc_tls_allowed_policies:
+diff --git a/prowler/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced.metadata.json b/prowler/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced.metadata.json
+index 156c10a56..032c6f7e2 100644
+--- a/prowler/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced.metadata.json
++++ b/prowler/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced.metadata.json
+@@ -11,7 +11,7 @@
+   "Severity": "medium",
+   "ResourceType": "AwsCloudFrontDistribution",
+   "ResourceGroup": "network",
+-  "Description": "**CloudFront distributions** are assessed for a **response headers policy** on every cache behavior that adds the `Strict-Transport-Security`, `X-Content-Type-Options` and `X-Frame-Options` security headers. Both custom and AWS-managed policies are evaluated.",
++  "Description": "**CloudFront distributions** are assessed for a **response headers policy** on every cache behavior that adds the `Strict-Transport-Security`, `X-Content-Type-Options` and `X-Frame-Options` security headers, with an HSTS `max-age` of at least the configured minimum (one year by default). Both custom and AWS-managed policies are evaluated.",
+   "Risk": "Without these headers, browsers may accept downgraded HTTP connections (**SSL stripping**), interpret responses as a different content type (**MIME sniffing**) and render pages inside attacker-controlled frames (**clickjacking**). Missing security headers are a common penetration test finding.",
+   "RelatedUrl": "",
+   "AdditionalURLs": [
+diff --git a/prowler/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced.py b/prowler/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced.py
+index 35b1d9a95..d145838c4 100644
+--- a/prowler/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced.py
++++ b/prowler/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced.py
+@@ -7,13 +7,19 @@ from prowler.providers.aws.services.cloudfront.cloudfront_service import (
+     CacheBehavior,
+ )
+ 
++# One year, as recommended by the OWASP HTTP Headers Cheat Sheet and required
++# for HSTS preload lists.
++CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT = 31536000
++
+ 
+ class cloudfront_distributions_security_headers_enforced(Check):
+     """Verify that CloudFront distributions enforce security response headers.
+ 
+     A distribution PASSES when every cache behavior (default and additional)
+     has a response headers policy that configures Strict-Transport-Security,
+-    X-Content-Type-Options and X-Frame-Options.
++    X-Content-Type-Options and X-Frame-Options, and the Strict-Transport-Security
++    max-age is at least ``cloudfront_min_hsts_max_age`` seconds (one year by
++    default).
+     """
+ 
+     def execute(self) -> list[Check_Report_AWS]:
+@@ -24,6 +30,9 @@ class cloudfront_distributions_security_headers_enforced(Check):
+         """
+ 
+         findings = []
++        min_hsts_max_age = cloudfront_client.audit_config.get(
++            "cloudfront_min_hsts_max_age", CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
++        )
+         for distribution in cloudfront_client.distributions.values():
+             report = Check_Report_AWS(metadata=self.metadata(), resource=distribution)
+             cache_behaviors = distribution.cache_behaviors or [
+@@ -58,6 +67,15 @@ class cloudfront_distributions_security_headers_enforced(Check):
+                     missing_headers.append("X-Frame-Options")
+                 if missing_headers:
+                     issues.append(f"{label} is missing {', '.join(missing_headers)}")
++                if (
++                    policy.strict_transport_security
++                    and policy.strict_transport_security_max_age < min_hsts_max_age
++                ):
++                    issues.append(
++                        f"{label} has Strict-Transport-Security max-age "
++                        f"{policy.strict_transport_security_max_age}, below the "
++                        f"minimum {min_hsts_max_age}"
++                    )
+ 
+             if issues:
+                 report.status = "FAIL"
+@@ -70,7 +88,9 @@ class cloudfront_distributions_security_headers_enforced(Check):
+                 report.status_extended = (
+                     f"CloudFront Distribution {distribution.id} enforces "
+                     "Strict-Transport-Security, X-Content-Type-Options and "
+-                    "X-Frame-Options on all cache behaviors."
++                    "X-Frame-Options on all cache behaviors, with a "
++                    f"Strict-Transport-Security max-age of at least {min_hsts_max_age} "
++                    "seconds."
+                 )
+             findings.append(report)
+ 
+diff --git a/prowler/providers/aws/services/cloudfront/cloudfront_service.py b/prowler/providers/aws/services/cloudfront/cloudfront_service.py
+index 91d8e4ae2..41e2fd56b 100644
+--- a/prowler/providers/aws/services/cloudfront/cloudfront_service.py
++++ b/prowler/providers/aws/services/cloudfront/cloudfront_service.py
+@@ -259,6 +259,9 @@ class CloudFront(AWSService):
+                     name=config.get("Name", ""),
+                     strict_transport_security="StrictTransportSecurity"
+                     in security_headers,
++                    strict_transport_security_max_age=security_headers.get(
++                        "StrictTransportSecurity", {}
++                    ).get("AccessControlMaxAgeSec", 0),
+                     content_type_options="ContentTypeOptions" in security_headers,
+                     frame_options="FrameOptions" in security_headers,
+                 )
+@@ -327,6 +330,8 @@ class ResponseHeadersPolicy(BaseModel):
+         name: Response headers policy name.
+         strict_transport_security: Whether the Strict-Transport-Security
+             header is configured.
++        strict_transport_security_max_age: max-age in seconds of the
++            Strict-Transport-Security header, 0 if it is not configured.
+         content_type_options: Whether the X-Content-Type-Options header is
+             configured.
+         frame_options: Whether the X-Frame-Options header is configured.
+@@ -335,6 +340,7 @@ class ResponseHeadersPolicy(BaseModel):
+     id: str
+     name: str = ""
+     strict_transport_security: bool = False
++    strict_transport_security_max_age: int = 0
+     content_type_options: bool = False
+     frame_options: bool = False
+ 
+diff --git a/tests/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced_test.py b/tests/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced_test.py
+index 5470ada52..a992e9b14 100644
+--- a/tests/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced_test.py
++++ b/tests/providers/aws/services/cloudfront/cloudfront_distributions_security_headers_enforced/cloudfront_distributions_security_headers_enforced_test.py
+@@ -19,6 +19,7 @@ DISTRIBUTION_ARN = (
+ SECURE_POLICY_ID = "67f7725c-6f97-4210-82d7-5512b31e9d03"
+ PARTIAL_POLICY_ID = "11111111-2222-3333-4444-555555555555"
+ UNKNOWN_POLICY_ID = "99999999-9999-9999-9999-999999999999"
++SHORT_HSTS_POLICY_ID = "22222222-3333-4444-5555-666666666666"
+ 
+ CHECK_MODULE = "prowler.providers.aws.services.cloudfront.cloudfront_distributions_security_headers_enforced.cloudfront_distributions_security_headers_enforced"
+ CLIENT_MODULE = "prowler.providers.aws.services.cloudfront.cloudfront_client"
+@@ -28,6 +29,15 @@ POLICIES = {
+         id=SECURE_POLICY_ID,
+         name="Managed-SecurityHeadersPolicy",
+         strict_transport_security=True,
++        strict_transport_security_max_age=31536000,
++        content_type_options=True,
++        frame_options=True,
++    ),
++    SHORT_HSTS_POLICY_ID: ResponseHeadersPolicy(
++        id=SHORT_HSTS_POLICY_ID,
++        name="short-hsts",
++        strict_transport_security=True,
++        strict_transport_security_max_age=300,
+         content_type_options=True,
+         frame_options=True,
+     ),
+@@ -54,8 +64,9 @@ def _distribution(cache_behaviors):
+     )
+ 
+ 
+-def _run_check(distributions, policies=None):
++def _run_check(distributions, policies=None, audit_config=None):
+     cloudfront_client = mock.MagicMock()
++    cloudfront_client.audit_config = audit_config or {}
+     cloudfront_client.distributions = distributions
+     cloudfront_client.response_headers_policies = (
+         POLICIES if policies is None else policies
+@@ -108,7 +119,7 @@ class Test_cloudfront_distributions_security_headers_enforced:
+         assert result[0].status == "PASS"
+         assert (
+             result[0].status_extended
+-            == f"CloudFront Distribution {DISTRIBUTION_ID} enforces Strict-Transport-Security, X-Content-Type-Options and X-Frame-Options on all cache behaviors."
++            == f"CloudFront Distribution {DISTRIBUTION_ID} enforces Strict-Transport-Security, X-Content-Type-Options and X-Frame-Options on all cache behaviors, with a Strict-Transport-Security max-age of at least 31536000 seconds."
+         )
+         assert result[0].resource_id == DISTRIBUTION_ID
+         assert result[0].resource_arn == DISTRIBUTION_ARN
+@@ -206,3 +217,91 @@ class Test_cloudfront_distributions_security_headers_enforced:
+             "default cache behavior has no response headers policy"
+             in result[0].status_extended
+         )
++
++    def test_hsts_max_age_below_default_minimum_fails(self):
++        distribution = _distribution(
++            [
++                CacheBehavior(
++                    path_pattern="Default (*)",
++                    response_headers_policy_id=SHORT_HSTS_POLICY_ID,
++                )
++            ]
++        )
++        result = _run_check({DISTRIBUTION_ID: distribution})
++
++        assert len(result) == 1
++        assert result[0].status == "FAIL"
++        assert (
++            result[0].status_extended
++            == f"CloudFront Distribution {DISTRIBUTION_ID} does not enforce security headers on all cache behaviors: default cache behavior has Strict-Transport-Security max-age 300, below the minimum 31536000."
++        )
++
++    def test_hsts_max_age_equal_to_minimum_passes(self):
++        distribution = _distribution(
++            [
++                CacheBehavior(
++                    path_pattern="Default (*)",
++                    response_headers_policy_id=SECURE_POLICY_ID,
++                )
++            ]
++        )
++        result = _run_check(
++            {DISTRIBUTION_ID: distribution},
++            audit_config={"cloudfront_min_hsts_max_age": 31536000},
++        )
++
++        assert result[0].status == "PASS"
++
++    def test_hsts_max_age_above_custom_minimum_passes(self):
++        distribution = _distribution(
++            [
++                CacheBehavior(
++                    path_pattern="Default (*)",
++                    response_headers_policy_id=SHORT_HSTS_POLICY_ID,
++                )
++            ]
++        )
++        result = _run_check(
++            {DISTRIBUTION_ID: distribution},
++            audit_config={"cloudfront_min_hsts_max_age": 60},
++        )
++
++        assert result[0].status == "PASS"
++        assert (
++            "Strict-Transport-Security max-age of at least 60 seconds"
++            in result[0].status_extended
++        )
++
++    def test_hsts_max_age_below_custom_minimum_fails(self):
++        distribution = _distribution(
++            [
++                CacheBehavior(
++                    path_pattern="Default (*)",
++                    response_headers_policy_id=SECURE_POLICY_ID,
++                )
++            ]
++        )
++        result = _run_check(
++            {DISTRIBUTION_ID: distribution},
++            audit_config={"cloudfront_min_hsts_max_age": 63072000},
++        )
++
++        assert result[0].status == "FAIL"
++        assert (
++            "default cache behavior has Strict-Transport-Security max-age 31536000, below the minimum 63072000"
++            in result[0].status_extended
++        )
++
++    def test_missing_hsts_does_not_report_max_age(self):
++        distribution = _distribution(
++            [
++                CacheBehavior(
++                    path_pattern="Default (*)",
++                    response_headers_policy_id=PARTIAL_POLICY_ID,
++                )
++            ]
++        )
++        result = _run_check({DISTRIBUTION_ID: distribution})
++
++        assert result[0].status == "FAIL"
++        assert "max-age" not in result[0].status_extended
+diff --git a/tests/providers/aws/services/cloudfront/cloudfront_service_test.py b/tests/providers/aws/services/cloudfront/cloudfront_service_test.py
+index 3938b9ecc..82df424ea 100644
+--- a/tests/providers/aws/services/cloudfront/cloudfront_service_test.py
++++ b/tests/providers/aws/services/cloudfront/cloudfront_service_test.py
+@@ -576,10 +576,12 @@ class Test_CloudFront_Service:
+         }
+         secure = service.response_headers_policies["secure-policy"]
+         assert secure.strict_transport_security is True
++        assert secure.strict_transport_security_max_age == 31536000
+         assert secure.content_type_options is True
+         assert secure.frame_options is True
+         partial = service.response_headers_policies["partial-policy"]
+         assert partial.name == "partial-policy"
+         assert partial.strict_transport_security is False
++        assert partial.strict_transport_security_max_age == 0
+         assert partial.content_type_options is True
+         assert partial.frame_options is False
+-- 
+2.43.0
+
