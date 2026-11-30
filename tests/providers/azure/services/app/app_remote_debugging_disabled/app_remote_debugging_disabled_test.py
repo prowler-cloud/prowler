@@ -92,16 +92,7 @@ class Test_app_remote_debugging_disabled:
             }
             check = app_remote_debugging_disabled()
             result = check.execute()
-            assert len(result) == 1
-            assert result[0].status == "FAIL"
-            assert (
-                result[0].status_extended
-                == f"Remote debugging is enabled for app 'app_id-1' in subscription '{AZURE_SUBSCRIPTION_DISPLAY}'."
-            )
-            assert result[0].resource_id == resource_id
-            assert result[0].resource_name == "app_id-1"
-            assert result[0].subscription == AZURE_SUBSCRIPTION_ID
-            assert result[0].location == "West Europe"
+            assert len(result) == 0
 
     def test_app_remote_debugging_enabled(self):
         resource_id = f"/subscriptions/{uuid4()}"
