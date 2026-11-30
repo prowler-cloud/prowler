@@ -45,6 +45,7 @@ class ACMPCA(AWSService):
                     ):
                         continue
                     config = ca.get("CertificateAuthorityConfiguration", {})
+                    revocation = ca.get("RevocationConfiguration", {})
                     tags = []
                     try:
                         tags = regional_client.list_tags(
@@ -63,6 +64,12 @@ class ACMPCA(AWSService):
                         usage_mode=ca.get("UsageMode", ""),
                         key_algorithm=config.get("KeyAlgorithm", ""),
                         signing_algorithm=config.get("SigningAlgorithm", ""),
+                        crl_enabled=revocation.get("CrlConfiguration", {}).get(
+                            "Enabled", False
+                        ),
+                        ocsp_enabled=revocation.get("OcspConfiguration", {}).get(
+                            "Enabled", False
+                        ),
                         tags=tags,
                     )
         except Exception as error:
@@ -83,6 +90,8 @@ class CertificateAuthority(BaseModel):
         usage_mode: Certificate authority usage mode.
         key_algorithm: Key algorithm configured for the certificate authority.
         signing_algorithm: Signing algorithm configured for the certificate authority.
+        crl_enabled: Whether certificate revocation lists (CRLs) are enabled.
+        ocsp_enabled: Whether Online Certificate Status Protocol (OCSP) is enabled.
         tags: Tags attached to the certificate authority.
     """
 
@@ -94,4 +103,6 @@ class CertificateAuthority(BaseModel):
     usage_mode: str = ""
     key_algorithm: str = ""
     signing_algorithm: str = ""
+    crl_enabled: bool = False
+    ocsp_enabled: bool = False
     tags: List[Dict[str, str]] = Field(default_factory=list)
