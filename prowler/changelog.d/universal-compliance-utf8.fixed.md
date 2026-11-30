@@ -1,0 +1,1 @@
+Read universal compliance frameworks as UTF-8 so non-ASCII JSON files load on Windows
