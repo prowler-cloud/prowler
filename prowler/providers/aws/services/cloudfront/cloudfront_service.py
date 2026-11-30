@@ -7,6 +7,8 @@ from prowler.lib.logger import logger
 from prowler.lib.scan_filters.scan_filters import is_resource_filtered
 from prowler.providers.aws.lib.service.service import AWSService
 
+DEFAULT_PATH_PATTERN = "Default (*)"
+
 
 class CloudFront(AWSService):
     def __init__(self, provider):
@@ -79,7 +81,7 @@ class CloudFront(AWSService):
                                 )
                             cache_behaviors = [
                                 CacheBehavior(
-                                    path_pattern="Default (*)",
+                                    path_pattern=DEFAULT_PATH_PATTERN,
                                     response_headers_policy_id=item.get(
                                         "DefaultCacheBehavior", {}
                                     ).get("ResponseHeadersPolicyId", ""),

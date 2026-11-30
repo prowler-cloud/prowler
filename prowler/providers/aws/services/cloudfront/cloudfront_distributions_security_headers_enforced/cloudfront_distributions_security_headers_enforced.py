@@ -3,10 +3,9 @@ from prowler.providers.aws.services.cloudfront.cloudfront_client import (
     cloudfront_client,
 )
 from prowler.providers.aws.services.cloudfront.cloudfront_service import (
+    DEFAULT_PATH_PATTERN,
     CacheBehavior,
 )
-
-DEFAULT_PATH_PATTERN = "Default (*)"
 
 
 class cloudfront_distributions_security_headers_enforced(Check):
