@@ -576,10 +576,12 @@ class Test_CloudFront_Service:
         }
         secure = service.response_headers_policies["secure-policy"]
         assert secure.strict_transport_security is True
+        assert secure.strict_transport_security_max_age == 31536000
         assert secure.content_type_options is True
         assert secure.frame_options is True
         partial = service.response_headers_policies["partial-policy"]
         assert partial.name == "partial-policy"
         assert partial.strict_transport_security is False
+        assert partial.strict_transport_security_max_age == 0
         assert partial.content_type_options is True
         assert partial.frame_options is False

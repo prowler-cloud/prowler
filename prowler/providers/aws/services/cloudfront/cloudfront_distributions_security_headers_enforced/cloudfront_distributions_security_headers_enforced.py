@@ -7,13 +7,19 @@ from prowler.providers.aws.services.cloudfront.cloudfront_service import (
     CacheBehavior,
 )
 
+# One year, as recommended by the OWASP HTTP Headers Cheat Sheet and required
+# for HSTS preload lists.
+CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT = 31536000
+
 
 class cloudfront_distributions_security_headers_enforced(Check):
     """Verify that CloudFront distributions enforce security response headers.
 
     A distribution PASSES when every cache behavior (default and additional)
     has a response headers policy that configures Strict-Transport-Security,
-    X-Content-Type-Options and X-Frame-Options.
+    X-Content-Type-Options and X-Frame-Options, and the Strict-Transport-Security
+    max-age is at least ``cloudfront_min_hsts_max_age`` seconds (one year by
+    default).
     """
 
     def execute(self) -> list[Check_Report_AWS]:
@@ -24,6 +30,9 @@ class cloudfront_distributions_security_headers_enforced(Check):
         """
 
         findings = []
+        min_hsts_max_age = cloudfront_client.audit_config.get(
+            "cloudfront_min_hsts_max_age", CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
+        )
         for distribution in cloudfront_client.distributions.values():
             report = Check_Report_AWS(metadata=self.metadata(), resource=distribution)
             cache_behaviors = distribution.cache_behaviors or [
@@ -58,6 +67,15 @@ class cloudfront_distributions_security_headers_enforced(Check):
                     missing_headers.append("X-Frame-Options")
                 if missing_headers:
                     issues.append(f"{label} is missing {', '.join(missing_headers)}")
+                if (
+                    policy.strict_transport_security
+                    and policy.strict_transport_security_max_age < min_hsts_max_age
+                ):
+                    issues.append(
+                        f"{label} has Strict-Transport-Security max-age "
+                        f"{policy.strict_transport_security_max_age}, below the "
+                        f"minimum {min_hsts_max_age}"
+                    )
 
             if issues:
                 report.status = "FAIL"
@@ -70,7 +88,9 @@ class cloudfront_distributions_security_headers_enforced(Check):
                 report.status_extended = (
                     f"CloudFront Distribution {distribution.id} enforces "
                     "Strict-Transport-Security, X-Content-Type-Options and "
-                    "X-Frame-Options on all cache behaviors."
+                    "X-Frame-Options on all cache behaviors, with a "
+                    f"Strict-Transport-Security max-age of at least {min_hsts_max_age} "
+                    "seconds."
                 )
             findings.append(report)
 
