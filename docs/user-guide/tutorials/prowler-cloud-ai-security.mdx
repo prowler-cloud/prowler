@@ -27,7 +27,22 @@ AI Security is the AI Security Posture Management (AI-SPM) view of Prowler. It u
 The page covers two layers of the AI stack:
 
 * **Model vendors:** Claude, OpenAI and ChatGPT organizations, added as providers from the Registry. Every check of these providers counts as an AI check.
-* **Cloud AI services:** Amazon Bedrock and Amazon Bedrock AgentCore in AWS, Azure AI services and Azure OpenAI in Azure, and Vertex AI in Google Cloud. Only the checks in the `gen-ai` category of these providers count.
+* **Cloud AI services:** The AI services that run in AWS, Azure and Google Cloud accounts. Only the checks in the `gen-ai` category of these providers count.
+
+### Covered Cloud AI Services
+
+The cloud AI checks are built into Prowler and run on every connected AWS, Azure or Google Cloud provider:
+
+| Cloud | Service | What Prowler checks |
+|-------|---------|---------------------|
+| AWS | Amazon Bedrock | Guardrails (prompt attack, sensitive information and grounding filters), model invocation logging, encryption with customer-managed keys, agent roles, API keys, VPC endpoints |
+| AWS | Amazon Bedrock AgentCore | Runtime VPC configuration, identity propagation, payment role separation, full-access policies |
+| AWS | Amazon SageMaker | Notebook instances, training jobs and models: encryption, network isolation, VPC settings, root and internet access, model monitoring |
+| AWS | IAM, AWS CloudTrail, Amazon CloudWatch, Amazon GuardDuty, AWS Organizations | Stale and wildcard access to AI services, AI audit logging, LLMjacking detection, GuardDuty AI Protection, AI services data opt-out policy |
+| Azure | Azure AI services and Azure OpenAI | Public network access, private endpoints, local authentication, managed identity, encryption with customer-managed keys, diagnostic logging, Prompt Shields content filter |
+| Azure | Azure AI Search, Azure API Management | Public access to AI Search, LLMjacking detection on API Management |
+| Google Cloud | Vertex AI | Workbench instances: public IP, root and terminal access, file downloads, automatic upgrades |
+| Google Cloud | Gemini, API keys | Gemini API usage and API keys restricted for the Gemini API |
 
 <Note>
 In Prowler Private Cloud, the model vendor providers and the AI compliance frameworks are installed from the Registry, so they require the Registry to be enabled in the installation.
