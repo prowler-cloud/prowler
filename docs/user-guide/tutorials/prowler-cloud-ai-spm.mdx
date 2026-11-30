@@ -1,7 +1,7 @@
 ---
 title: 'AI Security Posture Management (AI-SPM)'
 sidebarTitle: 'AI-SPM Concepts'
-description: 'Understand how Prowler AI-SPM audits AI model vendors and cloud AI services: the two layers of the AI stack, the Claude, OpenAI and ChatGPT providers, how verdicts are decided, and how the AI compliance frameworks score them.'
+description: 'A high-level overview of Prowler AI-SPM: what it audits, where the AI providers and frameworks come from, and where to review the results.'
 ---
 
 import { VersionBadge } from "/snippets/version-badge.mdx"
@@ -9,225 +9,80 @@ import { SubscriptionBanner } from "/snippets/subscription-banner.mdx"
 
 <VersionBadge version="5.53.0" />
 
-AI Security Posture Management (AI-SPM) is the set of Prowler capabilities that audits how the AI used by an organization is configured. It answers three questions:
+AI Security Posture Management (AI-SPM) audits how the AI used by an organization is configured. It answers three questions:
 
-* **Where is AI running?** Which AI vendors the organization subscribes to, and which AI services run in its cloud accounts.
-* **Is it configured securely?** Data retention, identity, credentials, sharing, agentic capabilities, logging and network exposure.
-* **Does it meet AI regulations and standards?** OWASP, NIST AI RMF, ISO/IEC 42001 and the EU AI Act.
-
-This page explains the concepts behind AI-SPM. For a walkthrough of the page that shows the results, see [AI Security](/user-guide/tutorials/prowler-cloud-ai-security).
+* **Where is AI running?** The AI vendors the organization uses and the AI services in its cloud accounts.
+* **Is it configured securely?** Data retention, access, credentials, sharing and logging.
+* **Does it meet AI standards?** OWASP, NIST AI RMF, ISO/IEC 42001 and the EU AI Act.
 
 <SubscriptionBanner />
 
+<Info>
+Screenshot placeholder: AI Security page, full view.
+</Info>
+
 ## How AI-SPM Works
 
-AI-SPM does not add a separate scanner. It reuses the standard Prowler flow (providers, scans, findings and compliance) and adds AI content to it:
+AI-SPM uses the standard Prowler flow: providers, scans, findings and compliance. AI checks are tagged with the `gen-ai` category, so muting, alerts, integrations and exports work as for any other finding.
 
-```mermaid
-flowchart LR
-    R[Registry] -->|provider packages| P[Claude / OpenAI / ChatGPT providers]
-    R -->|AI Security bundle| F[AI compliance frameworks]
-    C[AWS / Azure / GCP providers] --> S[Scans]
-    P --> S
-    S -->|findings in the gen-ai category| A[AI Security page]
-    S --> F
-    F --> A
-```
+1. **Install** the AI vendor providers and the AI compliance frameworks from the Registry.
+2. **Connect** each AI vendor organization as a provider, with a read-only admin key.
+3. **Scan** the providers as usual.
+4. **Review** the results on the [AI Security](/user-guide/tutorials/prowler-cloud-ai-security) page.
 
-1. **Install:** The model vendor providers and the AI compliance frameworks are packages distributed through the Prowler Registry. The cloud providers and their AI checks are built in.
-2. **Connect:** Each AI vendor organization or workspace is added as a provider, with read-only credentials, like any cloud account.
-3. **Scan:** Scans run on the same schedule and produce standard findings, tagged with the `gen-ai` category.
-4. **Review:** The AI Security page, the Findings page and the Compliance page read those findings. No AI-specific storage exists, so muting, alerts, integrations and exports work as for any other finding.
+## Two Layers of the AI Stack
 
-## The Two Layers of the AI Stack
+AI-SPM covers two layers, each audited through its own providers:
 
-An organization's AI exposure sits in two places, and each one is audited through its own provider:
-
-| Layer | What it covers | Providers | Which checks count as AI checks |
-|-------|----------------|-----------|---------------------------------|
-| **Model vendors** | SaaS AI organizations that employees and applications use directly | Claude, OpenAI API Platform, ChatGPT Enterprise | Every check of the provider |
-| **Cloud AI services** | AI services that run inside the organization's cloud accounts | AWS, Azure, Google Cloud | Only checks in the `gen-ai` category |
+* **AI vendors:** Claude, OpenAI API Platform and ChatGPT Enterprise organizations, installed from the Registry.
+* **Cloud AI services:** Amazon Bedrock, Amazon Bedrock AgentCore and Amazon SageMaker in AWS, Azure AI services and Azure OpenAI in Azure, and Vertex AI and Gemini in Google Cloud. These checks are built into Prowler and run on any connected cloud account.
 
 <Note>
-A gap in one layer stays open however well the other layer scores. An AWS account with hardened Amazon Bedrock guardrails says nothing about whether a Claude organization keeps conversations forever or allows public chat links.
+A gap in one layer stays open however well the other layer scores. Hardened Amazon Bedrock guardrails say nothing about how long a Claude organization keeps conversations.
 </Note>
 
-## Cloud AI Services
+<Info>
+Screenshot placeholder: "Your AI Stack" section with both layers.
+</Info>
 
-The cloud providers ship AI checks as part of Prowler, with no Registry install needed. Any connected AWS, Azure or Google Cloud provider contributes them automatically:
+## AI Vendor Providers
 
-* **AWS (58 checks):** Amazon Bedrock and Amazon Bedrock AgentCore (guardrails, model invocation logging, encryption, agent and runtime network exposure), Amazon SageMaker, plus the AWS CloudTrail, Amazon CloudWatch, Amazon GuardDuty, IAM and AWS Organizations checks that protect AI workloads.
-* **Azure (11 checks):** Azure AI services and Azure OpenAI, Azure AI Search, and Azure API Management in front of AI endpoints.
-* **Google Cloud (7 checks):** Vertex AI, Gemini, and API keys that grant access to AI APIs.
+| Provider | What it audits |
+|----------|----------------|
+| **Claude** | Claude for Teams and Claude for Enterprise: single sign-on, members, API keys, data privacy, sharing, connectors, Claude Code and code execution |
+| **OpenAI API Platform** | API keys, data retention, roles, spend limit, invitations and audit logging |
+| **ChatGPT Enterprise** | Custom GPTs, projects, admins and SCIM provisioning |
 
-When a scanned account runs none of these services, the scan returns no AI findings, and AI Security reports "No AI services found" for that provider.
+Each provider reads the vendor's administrative APIs with a read-only key and never reads conversation content. When a key cannot read a setting, the check reports nothing instead of a pass.
 
-## Model Vendor Providers
-
-Three providers audit the AI vendors themselves. Each one reads the vendor's administrative APIs with a read-only key and never reads conversation content.
-
-### Claude
-
-Audits a **Claude for Teams** or **Claude for Enterprise** organization: the data privacy and security settings in force, members and provisioning, programmatic credentials, and the agentic capabilities enabled across chat, Claude Code, Cowork and connectors.
-
-**Credentials:** Two keys reach two halves of the surface. Either key alone is a valid scan; together they cover all 77 checks.
-
-| Key | Where to create it | What it reads | Checks |
-|-----|--------------------|---------------|--------|
-| **Compliance Access Key** (`sk-ant-api…`) | claude.ai, under "Settings" > "Compliance API" | Effective organization settings, member directory, activity feed | 62 |
-| **Admin API Key** (`sk-ant-admin…`) | Claude Console, under "Settings" > "Admin keys" | Members, invitations, workspaces, API keys | 15 |
-
-<Warning>
-Grant the Compliance Access Key only `read:compliance_org_data`, `read:compliance_user_data` and `read:compliance_activities`. The conversation content and session scopes allow reading conversation text, which Prowler never needs. A key that carries them fails the `audit_compliance_key_least_privilege` check. A pair of keys entered in the wrong fields is refused before the scan starts.
-</Warning>
-
-**Services checked:**
-
-| Service | Checks | Covers |
-|---------|--------|--------|
-| `organization` | 8 | Single sign-on enforcement, IP allowlisting, session lifetime, invitation domains |
-| `identity` | 8 | Directory sync, SCIM provisioning, privileged roles, invitation hygiene, group mapping |
-| `apikey` | 7 | Expiry, lifetime, workspace scoping, service account principals, attribution, cleanup |
-| `workspace` | 3 | Workspace administrators, archived workspaces that still hold live credentials |
-| `dataprivacy` | 15 | Retention windows, zero data retention, customer-managed keys, redaction, model improvement and feedback collection, HIPAA configuration |
-| `sharing` | 6 | Public chat links, public projects, integration sharing, organization-wide content search, skill sharing |
-| `connector` | 8 | Claude in Slack, cross-application access, desktop extension allowlisting, skill and plugin scanning, connector auto-approval |
-| `claudecode` | 9 | Desktop and cloud surfaces, permission bypass, trusted devices, security review, metrics logging, worker pools |
-| `execution` | 6 | Code execution and its network egress, Cowork trusted devices, Claude Science connectors and SSH hosts |
-| `audit` | 7 | Compliance API availability, activity feed freshness, Compliance Access Key expiry and least privilege, administrative activity from unexpected addresses |
-
-The Claude provider also ships its own framework, **Claude Workspace Security and Data Privacy Baseline 1.0**, which maps all 77 checks to ISO/IEC 27001:2022 Annex A controls and GDPR articles.
-
-### OpenAI API Platform
-
-Audits an **OpenAI API Platform organization**, the account that applications use to call OpenAI models.
-
-**Credentials:**
-
-* **Provider UID:** The organization ID (`org-…`). The API does not return the organization of a key, so enter the organization the key was created in.
-* **Admin key:** Created by an Organization Owner in API Platform settings, under "Admin keys". A "Restricted" key with "Organization Administration: Read" and "Audit Logs: Read" is enough.
-
-**Checks (8):**
-
-| Check | Severity |
-|-------|----------|
-| `apikey_admin_key_expiration_set` | High |
-| `organization_rbac_roles_match_baseline` | High |
-| `apikey_recently_used` | Medium |
-| `apikey_rotated_regularly` | Medium |
-| `organization_data_retention_restricted` | Medium |
-| `organization_spend_limit_configured` | Medium |
-| `organization_audit_logging_enabled` | Medium |
-| `organization_no_stale_invites` | Low |
-
-### ChatGPT Enterprise
-
-Audits a **ChatGPT Enterprise workspace**: its custom GPTs, projects, directory and usage. It is a different product from the OpenAI API Platform, so it is a separate provider.
-
-**Credentials:**
-
-* **Provider UID:** The workspace ID. A workspace the key does not belong to is rejected when connecting.
-* **Admin key:** Created by a workspace Owner at admin.openai.com, under "Credentials" > "Admin keys", with the "Read only" preset.
-
-<Note>
-The five GPT and project checks also need the `chatgpt.enterprise.compliance_export.read` scope. Only a workspace Owner can grant it, and it also allows exporting every conversation. Prowler uses it only to list GPTs and projects. Without it, those five checks do not run, and the other two still do.
-</Note>
-
-**Checks (7):**
-
-| Check | Severity |
-|-------|----------|
-| `gpt_custom_actions_disabled` | High |
-| `gpt_not_externally_shared` | High |
-| `project_not_externally_shared` | High |
-| `workspace_inactive_admins_removed` | High |
-| `gpt_web_browsing_disabled` | Medium |
-| `project_sharing_no_write_access` | Medium |
-| `workspace_users_managed_through_scim` | Medium |
-
-<Note>
-OpenAI exposes no last sign-in date, so `workspace_inactive_admins_removed` measures ChatGPT usage. An administrator who only uses the admin console counts as inactive.
-</Note>
-
-## How Verdicts Are Decided
-
-The model vendor providers follow one rule: **a check reports PASS or FAIL only on data it actually read.**
-
-| Situation | Result |
-|-----------|--------|
-| The API could not be read: missing key, missing scope, or an endpoint not available on the plan | No finding, and a warning in the scan log that names the reason |
-| The vendor does not let administrators change the setting | No finding, never PASS or FAIL |
-| The setting was read | PASS or FAIL against the expected value |
-
-A check never invents a value it did not see. A scan with a partial key therefore produces fewer findings, not false passes. When the AI Security page shows fewer findings than expected for a vendor, check the key scopes first.
-
-## Baselines: Recording Decisions
-
-Some AI capabilities are legitimate business choices: memory, code execution, Claude in Slack, cloud-hosted Claude Code. Failing every organization that turns them on would teach teams to ignore the results. These checks compare the setting against a declared baseline instead, and report **drift from a documented decision**.
-
-Each provider ships defaults, and any key can be overridden in the provider section of a configuration file:
-
-```yaml
-claude:
-  # Capabilities the organization has decided to run with.
-  claude_memory_expected: true
-  claude_slack_expected: true
-  # A capability the organization has decided against.
-  claude_code_web_expected: false
-  # Thresholds for the numeric checks.
-  claude_max_retention_days: 90
-  claude_max_session_seconds: 43200
-  claude_max_admins: 3
-  claude_max_key_lifetime_days: 365
-
-openai:
-  api_key_max_unused_days: 90
-  api_key_max_age_days: 180
-  allowed_custom_roles: []
-
-chatgpt:
-  admin_max_inactive_days: 30
-```
-
-When a setting disagrees with the baseline, the finding names the configuration key. The fix is either to change the setting or to record the decision in the baseline.
+<Info>
+Screenshot placeholder: adding a Claude provider (credentials form).
+</Info>
 
 ## AI Compliance Frameworks
 
-The **AI Security** bundle in the Registry contains six frameworks. Each one is universal: a single framework scores every compatible provider from the same scans, so AWS, Azure, Google Cloud, Claude, OpenAI and ChatGPT findings all add up to one result.
+The **AI Security** bundle in the Registry contains six frameworks:
 
-| Framework | Requirements | Automated | Manual |
-|-----------|--------------|-----------|--------|
-| OWASP Top 10 for LLM Applications 2025 | 87 | 34 | 53 |
-| OWASP Top 10 for Agentic Applications 2026 | 86 | 34 | 52 |
-| OWASP MCP Top 10 2025 | 67 | 17 | 50 |
-| NIST AI Risk Management Framework (AI RMF) 1.0 | 72 | 13 | 59 |
-| ISO/IEC 42001:2023 (Annex A) | 38 | 8 | 30 |
-| EU AI Act (Regulation (EU) 2024/1689), deployer obligations | 15 | 2 | 13 |
+* OWASP Top 10 for LLM Applications 2025
+* OWASP Top 10 for Agentic Applications 2026
+* OWASP MCP Top 10 2025
+* NIST AI Risk Management Framework (AI RMF) 1.0
+* ISO/IEC 42001:2023
+* EU AI Act (Regulation (EU) 2024/1689)
 
-Three rules shape these results:
+Each framework scores every connected provider from the same scans. Requirements that depend on code, processes or documentation report **MANUAL**, never PASS.
 
-* **Strict mapping:** A requirement is mapped to a check only when the check reads configuration that directly evidences it.
-* **Manual means manual:** Requirements that depend on application code, processes or documentation, such as output encoding, red teaming or a risk management policy, report **MANUAL**, never PASS. A high pass rate covers the automated part only.
-* **Configuration guardrails:** Configurable checks carry minimum values. Loosening the scan configuration, for example allowing a longer API key age, fails the requirement instead of passing it.
-
-A framework scores a provider type only when that provider is connected. For example, OWASP MCP Top 10 maps checks for AWS, Azure and Claude only.
-
-To open a framework, click its card on the AI Security page or open the Compliance page. See [Cross-Provider Compliance](/user-guide/compliance/tutorials/cross-provider-compliance).
+<Info>
+Screenshot placeholder: AI compliance framework cards.
+</Info>
 
 ## Getting Started
 
-1. **Connect the cloud accounts** that run AI services, if they are not connected yet. Their AI checks run with no extra setup.
-2. **Install the vendor providers** used by the organization. On the AI Security page, click "Install from Registry" on the Claude, OpenAI or ChatGPT row.
-3. **Add each vendor** as a provider with read-only keys, using the scopes described above.
-4. **Install the AI Security bundle** to get the six AI compliance frameworks.
-5. **Launch a scan** and open **AI Security** to review the results. Start with Top Risks, then the frameworks.
-6. **Declare a baseline** for the capabilities the organization has decided to allow, so the remaining failures are real drift.
+1. Sign in to [Prowler Cloud](https://cloud.prowler.com/sign-in) and select **AI Security** in the left navigation.
+2. On an AI vendor row, click "Install from Registry", install the provider, and add the organization with its admin key.
+3. Install the **AI Security** bundle from the Registry to get the frameworks.
+4. Launch a scan and review the results on the AI Security page.
 
 <Note>
-In Prowler Private Cloud, the vendor providers and the AI compliance frameworks require the Registry to be enabled in the installation. In Prowler Local Server, AI Security is a premium feature.
+In Prowler Private Cloud, AI vendor providers and AI frameworks require the Registry to be enabled.
 </Note>
-
-## Related Pages
-
-* [AI Security](/user-guide/tutorials/prowler-cloud-ai-security)
-* [Cross-Provider Compliance](/user-guide/compliance/tutorials/cross-provider-compliance)
