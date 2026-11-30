@@ -1,0 +1,77 @@
+from prowler.lib.check.models import Check, Check_Report_AWS
+from prowler.providers.aws.services.cloudfront.cloudfront_client import (
+    cloudfront_client,
+)
+from prowler.providers.aws.services.cloudfront.cloudfront_service import (
+    DEFAULT_PATH_PATTERN,
+    CacheBehavior,
+)
+
+
+class cloudfront_distributions_security_headers_enforced(Check):
+    """Verify that CloudFront distributions enforce security response headers.
+
+    A distribution PASSES when every cache behavior (default and additional)
+    has a response headers policy that configures Strict-Transport-Security,
+    X-Content-Type-Options and X-Frame-Options.
+    """
+
+    def execute(self) -> list[Check_Report_AWS]:
+        """Execute the check against CloudFront distributions.
+
+        Returns:
+            A list of reports with each distribution security headers status.
+        """
+
+        findings = []
+        for distribution in cloudfront_client.distributions.values():
+            report = Check_Report_AWS(metadata=self.metadata(), resource=distribution)
+            cache_behaviors = distribution.cache_behaviors or [
+                CacheBehavior(path_pattern=DEFAULT_PATH_PATTERN)
+            ]
+
+            issues = []
+            for cache_behavior in cache_behaviors:
+                if cache_behavior.path_pattern == DEFAULT_PATH_PATTERN:
+                    label = "default cache behavior"
+                else:
+                    label = f"cache behavior {cache_behavior.path_pattern}"
+
+                policy_id = cache_behavior.response_headers_policy_id
+                if not policy_id:
+                    issues.append(f"{label} has no response headers policy")
+                    continue
+
+                policy = cloudfront_client.response_headers_policies.get(policy_id)
+                if not policy:
+                    issues.append(
+                        f"{label} response headers policy {policy_id} could not be retrieved"
+                    )
+                    continue
+
+                missing_headers = []
+                if not policy.strict_transport_security:
+                    missing_headers.append("Strict-Transport-Security")
+                if not policy.content_type_options:
+                    missing_headers.append("X-Content-Type-Options")
+                if not policy.frame_options:
+                    missing_headers.append("X-Frame-Options")
+                if missing_headers:
+                    issues.append(f"{label} is missing {', '.join(missing_headers)}")
+
+            if issues:
+                report.status = "FAIL"
+                report.status_extended = (
+                    f"CloudFront Distribution {distribution.id} does not enforce "
+                    f"security headers on all cache behaviors: {'; '.join(issues)}."
+                )
+            else:
+                report.status = "PASS"
+                report.status_extended = (
+                    f"CloudFront Distribution {distribution.id} enforces "
+                    "Strict-Transport-Security, X-Content-Type-Options and "
+                    "X-Frame-Options on all cache behaviors."
+                )
+            findings.append(report)
+
+        return findings
