@@ -28,7 +28,7 @@ dev = [
 
 # https://peps.python.org/pep-0621/
 [project]
-authors = [{name = "Toni de la Fuente", email = "toni@blyx.com"}]
+authors = [{ name = "Toni de la Fuente", email = "toni@blyx.com" }]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
@@ -86,9 +86,9 @@ dependencies = [
   "kubernetes==32.0.1",
   "linode-api4==5.45.0",
   "markdown==3.10.2",
-  "microsoft-kiota-abstractions==1.9.10",
+  "microsoft-kiota-abstractions==1.11.6",
   "numpy==2.2.6",
-  "msgraph-sdk==1.55.0",
+  "msgraph-sdk==1.65.0",
   "okta==3.4.2",
   "openstacksdk==4.2.0",
   "pandas==2.2.3",
@@ -143,7 +143,7 @@ dependencies = [
 ]
 description = "Prowler is an Open Source security tool to perform AWS, GCP and Azure security best practices assessments, audits, incident response, continuous monitoring, hardening and forensics readiness. It contains hundreds of controls covering CIS, NIST 800, NIST CSF, CISA, RBI, FedRAMP, PCI-DSS, GDPR, HIPAA, FFIEC, SOC2, GXP, AWS Well-Architected Framework Security Pillar, AWS Foundational Technical Review (FTR), ENS (Spanish National Security Scheme) and your custom security frameworks."
 license = "Apache-2.0"
-maintainers = [{name = "Prowler Engineering", email = "engineering@prowler.com"}]
+maintainers = [{ name = "Prowler Engineering", email = "engineering@prowler.com" }]
 name = "prowler"
 readme = "README.md"
 requires-python = ">=3.10,<3.14"
@@ -305,18 +305,18 @@ constraint-dependencies = [
   "markupsafe==3.0.3",
   "mccabe==0.7.0",
   "mdurl==0.1.2",
-  "microsoft-kiota-authentication-azure==1.9.10",
-  "microsoft-kiota-http==1.9.10",
-  "microsoft-kiota-serialization-form==1.9.10",
-  "microsoft-kiota-serialization-json==1.9.10",
-  "microsoft-kiota-serialization-multipart==1.9.10",
-  "microsoft-kiota-serialization-text==1.9.10",
+  "microsoft-kiota-authentication-azure==1.11.6",
+  "microsoft-kiota-http==1.11.6",
+  "microsoft-kiota-serialization-form==1.11.6",
+  "microsoft-kiota-serialization-json==1.11.6",
+  "microsoft-kiota-serialization-multipart==1.11.6",
+  "microsoft-kiota-serialization-text==1.11.6",
   "mock==5.2.0",
   "moto==5.1.11",
   "mpmath==1.3.0",
   "msal==1.37.0",
   "msal-extensions==1.3.1",
-  "msgraph-core==1.3.8",
+  "msgraph-core==1.5.1",
   "msrest==0.7.1",
   "multidict==6.9.1",
   "multipart==1.3.1",
