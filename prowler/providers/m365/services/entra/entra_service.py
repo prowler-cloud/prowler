@@ -507,11 +507,17 @@ class Entra(M365Service):
                         grant_controls=GrantControls(
                             built_in_controls=(
                                 [
-                                    ConditionalAccessGrantControl(control.value)
-                                    for control in getattr(
-                                        policy.grant_controls, "built_in_controls", {}
+                                    ConditionalAccessGrantControl(
+                                        getattr(control, "value", None)
                                     )
-                                    if control is not None
+                                    for control in (
+                                        getattr(
+                                            policy.grant_controls,
+                                            "built_in_controls",
+                                            [],
+                                        )
+                                        or []
+                                    )
                                 ]
                                 if policy.grant_controls
                                 else []
@@ -2637,6 +2643,13 @@ class ConditionalAccessGrantControl(Enum):
     TERMS_OF_USE = "termsOfUse"
     RISK_REMEDIATION = "riskRemediation"
     UNKNOWN_FUTURE_VALUE = "unknownFutureValue"
+
+    @classmethod
+    def _missing_(cls, value):
+        logger.warning(
+            f"ConditionalAccessGrantControl._missing_: Unrecognized grant control value '{value}'"
+        )
+        return cls.UNKNOWN_FUTURE_VALUE
 
 
 class GrantControlOperator(Enum):
