@@ -2425,3 +2425,24 @@ class TestGetConditionalAccessPoliciesParsing:
             ConditionalAccessGrantControl.UNKNOWN_FUTURE_VALUE
             in policies["policy-bad"].grant_controls.built_in_controls
         )
+
+    def test_invalid_grant_operator_skips_policy_keeps_others(self):
+        good_policy = self._sdk_policy(
+            "policy-good",
+            built_in_controls=[SimpleNamespace(value="mfa")],
+        )
+        bad_policy = self._sdk_policy(
+            "policy-xor",
+            built_in_controls=[SimpleNamespace(value="block")],
+            grant_operator="XOR",
+        )
+        service = self._service_with_policies(bad_policy, good_policy)
+
+        policies = asyncio.run(service._get_conditional_access_policies())
+
+        assert "policy-xor" not in policies
+        assert "policy-good" in policies
+        assert (
+            ConditionalAccessGrantControl.MFA
+            in policies["policy-good"].grant_controls.built_in_controls
+        )
