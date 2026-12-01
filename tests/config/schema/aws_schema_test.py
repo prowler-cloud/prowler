@@ -195,6 +195,10 @@ class TestAWSCloudFrontMinHSTSMaxAge:
     def test_invalid_values_are_dropped(self, value):
         assert _validate({self.KEY: value}) == {}
 
+    @pytest.mark.parametrize("value", [True, False])
+    def test_booleans_are_dropped_not_coerced_to_int(self, value):
+        assert _validate({self.KEY: value}) == {}
+
 
 class TestAWSELBv2PQCTLSAllowedPolicies:
     def test_valid_policy_list_round_trips(self):

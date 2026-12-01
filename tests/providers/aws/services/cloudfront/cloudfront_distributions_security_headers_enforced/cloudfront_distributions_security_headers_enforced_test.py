@@ -305,3 +305,23 @@ class Test_cloudfront_distributions_security_headers_enforced:
 
         assert result[0].status == "FAIL"
         assert "max-age" not in result[0].status_extended
+
+    def test_null_minimum_falls_back_to_default(self):
+        distribution = _distribution(
+            [
+                CacheBehavior(
+                    path_pattern="Default (*)",
+                    response_headers_policy_id=SHORT_HSTS_POLICY_ID,
+                )
+            ]
+        )
+        result = _run_check(
+            {DISTRIBUTION_ID: distribution},
+            audit_config={"cloudfront_min_hsts_max_age": None},
+        )
+
+        assert result[0].status == "FAIL"
+        assert (
+            "default cache behavior has Strict-Transport-Security max-age 300, below the minimum 31536000"
+            in result[0].status_extended
+        )

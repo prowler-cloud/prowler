@@ -31,8 +31,10 @@ class cloudfront_distributions_security_headers_enforced(Check):
 
         findings = []
         min_hsts_max_age = cloudfront_client.audit_config.get(
-            "cloudfront_min_hsts_max_age", CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
+            "cloudfront_min_hsts_max_age"
         )
+        if min_hsts_max_age is None:
+            min_hsts_max_age = CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
         for distribution in cloudfront_client.distributions.values():
             report = Check_Report_AWS(metadata=self.metadata(), resource=distribution)
             cache_behaviors = distribution.cache_behaviors or [

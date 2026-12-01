@@ -115,6 +115,17 @@ ResourceScanLimit = Annotated[
 ]
 
 
+def _reject_bool_hsts_max_age(v):
+    if isinstance(v, bool):
+        raise ValueError(
+            "cloudfront_min_hsts_max_age must be an integer, not a boolean"
+        )
+    return v
+
+
+HSTSMaxAge = Annotated[Optional[int], BeforeValidator(_reject_bool_hsts_max_age)]
+
+
 # ---- Main schema ------------------------------------------------------------
 
 
@@ -481,7 +492,7 @@ class AWSProviderConfig(ProviderConfigBase):
     )
 
     # --- CloudFront -------------------------------------------------------
-    cloudfront_min_hsts_max_age: Optional[int] = Field(
+    cloudfront_min_hsts_max_age: HSTSMaxAge = Field(
         default=None,
         gt=0,
         description=(
