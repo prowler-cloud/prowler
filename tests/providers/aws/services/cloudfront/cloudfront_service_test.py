@@ -8,6 +8,7 @@ from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from prowler.providers.aws.services.cloudfront.cloudfront_service import (
+    CacheBehavior,
     CloudFront,
     DefaultCacheConfigBehaviour,
     Distribution,
@@ -542,3 +543,135 @@ class Test_CloudFront_Service:
         CloudFront._get_log_delivery_sources(service, distributions, REGION)
 
         assert distributions[DISTRIBUTION_ID].logging_v2_enabled is False
+
+    def test_list_distributions_cache_behaviors(self):
+        from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER
+
+        DISTRIBUTION_ID = "E27LVI50CSW06W"
+        DISTRIBUTION_ARN = (
+            f"arn:aws:cloudfront::{AWS_ACCOUNT_NUMBER}:distribution/{DISTRIBUTION_ID}"
+        )
+        mock_client = mock.MagicMock()
+        mock_client.get_paginator.return_value.paginate.return_value = [
+            {
+                "DistributionList": {
+                    "Items": [
+                        {
+                            "Id": DISTRIBUTION_ID,
+                            "ARN": DISTRIBUTION_ARN,
+                            "ViewerCertificate": {"CloudFrontDefaultCertificate": True},
+                            "DefaultCacheBehavior": {
+                                "ResponseHeadersPolicyId": "secure-policy"
+                            },
+                            "CacheBehaviors": {
+                                "Quantity": 2,
+                                "Items": [
+                                    {
+                                        "PathPattern": "/api/*",
+                                        "ResponseHeadersPolicyId": "secure-policy",
+                                    },
+                                    {"PathPattern": "/static/*"},
+                                ],
+                            },
+                        }
+                    ]
+                }
+            }
+        ]
+        service = mock.MagicMock()
+        service.audit_resources = []
+        service.distributions = {}
+
+        CloudFront._list_distributions(service, mock_client, AWS_REGION_US_EAST_1)
+
+        assert service.distributions[DISTRIBUTION_ID].cache_behaviors == [
+            CacheBehavior(
+                path_pattern="Default (*)",
+                response_headers_policy_id="secure-policy",
+            ),
+            CacheBehavior(
+                path_pattern="/api/*", response_headers_policy_id="secure-policy"
+            ),
+            CacheBehavior(path_pattern="/static/*", response_headers_policy_id=""),
+        ]
+
+    def test_get_response_headers_policies(self):
+        from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER
+
+        DISTRIBUTION_ID = "E27LVI50CSW06W"
+        DISTRIBUTION_ARN = (
+            f"arn:aws:cloudfront::{AWS_ACCOUNT_NUMBER}:distribution/{DISTRIBUTION_ID}"
+        )
+        distributions = {
+            DISTRIBUTION_ID: Distribution(
+                arn=DISTRIBUTION_ARN,
+                id=DISTRIBUTION_ID,
+                region=AWS_REGION_US_EAST_1,
+                origins=[],
+                cache_behaviors=[
+                    CacheBehavior(
+                        path_pattern="Default (*)",
+                        response_headers_policy_id="secure-policy",
+                    ),
+                    CacheBehavior(
+                        path_pattern="/api/*",
+                        response_headers_policy_id="partial-policy",
+                    ),
+                    CacheBehavior(
+                        path_pattern="/old/*",
+                        response_headers_policy_id="broken-policy",
+                    ),
+                    CacheBehavior(path_pattern="/static/*"),
+                ],
+            )
+        }
+
+        def get_response_headers_policy(Id):
+            if Id == "broken-policy":
+                raise Exception("AccessDenied")
+            security_headers = {"ContentTypeOptions": {"Override": True}}
+            if Id == "secure-policy":
+                security_headers.update(
+                    {
+                        "StrictTransportSecurity": {
+                            "Override": True,
+                            "AccessControlMaxAgeSec": 31536000,
+                        },
+                        "FrameOptions": {"Override": True, "FrameOption": "DENY"},
+                    }
+                )
+            return {
+                "ResponseHeadersPolicy": {
+                    "Id": Id,
+                    "ResponseHeadersPolicyConfig": {
+                        "Name": Id,
+                        "SecurityHeadersConfig": security_headers,
+                    },
+                }
+            }
+
+        mock_client = mock.MagicMock()
+        mock_client.get_response_headers_policy.side_effect = (
+            get_response_headers_policy
+        )
+        service = mock.MagicMock()
+        service.response_headers_policies = {}
+
+        CloudFront._get_response_headers_policies(
+            service, mock_client, distributions, AWS_REGION_US_EAST_1
+        )
+
+        assert mock_client.get_response_headers_policy.call_count == 3
+        assert set(service.response_headers_policies) == {
+            "secure-policy",
+            "partial-policy",
+        }
+        secure = service.response_headers_policies["secure-policy"]
+        assert secure.strict_transport_security is True
+        assert secure.content_type_options is True
+        assert secure.frame_options is True
+        partial = service.response_headers_policies["partial-policy"]
+        assert partial.name == "partial-policy"
+        assert partial.strict_transport_security is False
+        assert partial.content_type_options is True
+        assert partial.frame_options is False
