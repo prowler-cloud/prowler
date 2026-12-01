@@ -4,6 +4,30 @@ All notable changes to the **Prowler MCP Server** are documented in this file.
 
 <!-- changelog: release notes start -->
 
+## [0.13.5] (Prowler v5.53.0)
+
+### 🔐 Security
+
+- libssl3 and libcrypto3 to 3.5.9-r1 in the MCP Server container image, patching CVE-2026-88823, CVE-2026-95691, CVE-2026-95692 and CVE-2026-107496 [(#13553)](https://github.com/prowler-cloud/prowler/pull/13553)
+
+---
+
+## [0.13.4] (Prowler v5.51.0)
+
+### 🔐 Security
+
+- `opentelemetry-api` 1.45.2 to close an open security advisory [(#13433)](https://github.com/prowler-cloud/prowler/pull/13433)
+
+---
+
+## [0.13.3] (Prowler v5.50.0)
+
+### 🔐 Security
+
+- dnspython from 2.9.0 to 2.9.2 in the MCP Server container image, patching CVE-2026-128089 [(#13376)](https://github.com/prowler-cloud/prowler/pull/13376)
+
+---
+
 ## [0.13.2] (Prowler v5.49.0)
 
 ### 🔐 Security

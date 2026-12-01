@@ -1,0 +1,38 @@
+{
+  "Provider": "azure",
+  "CheckID": "postgresql_flexible_server_public_network_access_disabled",
+  "CheckTitle": "PostgreSQL flexible server has public network access disabled",
+  "CheckType": [],
+  "ServiceName": "postgresql",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "microsoft.dbforpostgresql/flexibleservers",
+  "ResourceGroup": "database",
+  "Description": "**Azure Database for PostgreSQL flexible servers** are evaluated for **public network access**. When it is disabled, the server has no public endpoint and its databases are reachable only through **private endpoints** or the virtual network the server is integrated with.",
+  "Risk": "With **public network access** enabled, the server's public endpoint is reachable from the internet and protected only by firewall rules and credentials. A permissive firewall rule, the **Allow Azure services** exception or leaked credentials can then lead to **unauthorized access**, **brute force** attempts and **data exfiltration**.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/azure/postgresql/flexible-server/concepts-networking-public",
+    "https://learn.microsoft.com/en-us/azure/postgresql/flexible-server/concepts-networking-private-link",
+    "https://learn.microsoft.com/en-us/azure/templates/microsoft.dbforpostgresql/flexibleservers"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "az postgres flexible-server update --name <server_name> --resource-group <resource_group_name> --public-access Disabled",
+      "NativeIaC": "```bicep\n// Disable public network access on a PostgreSQL flexible server\nresource postgresql 'Microsoft.DBforPostgreSQL/flexibleServers@2023-06-01-preview' = {\n  name: '<example_resource_name>'\n  location: resourceGroup().location\n  properties: {\n    network: {\n      publicNetworkAccess: 'Disabled' // Critical: Removes the server's public endpoint\n    }\n  }\n}\n```",
+      "Other": "1. In the Azure portal, go to Azure Database for PostgreSQL flexible servers and select your server\n2. Under Settings, open Networking\n3. Add a private endpoint so clients keep connectivity\n4. Clear the Allow public access to this resource through the internet using a public IP address checkbox\n5. Click Save",
+      "Terraform": "```hcl\n# Disable public network access on a PostgreSQL flexible server\nresource \"azurerm_postgresql_flexible_server\" \"<example_resource_name>\" {\n  name                = \"<example_resource_name>\"\n  resource_group_name = \"<example_resource_name>\"\n  location            = \"<example_location>\"\n\n  public_network_access_enabled = false # Critical: Removes the server's public endpoint\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Disable **public network access** on PostgreSQL flexible servers and connect through **private endpoints** or **virtual network integration**. Confirm that every client has private connectivity before enforcing it, since firewall rules stop applying once the public endpoint is closed. Pair this control with **Microsoft Entra authentication** and enforced TLS for **defense in depth**.",
+      "Url": "https://hub.prowler.com/check/postgresql_flexible_server_public_network_access_disabled"
+    }
+  },
+  "Categories": [
+    "internet-exposed"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Servers deployed with private access (virtual network integration) always report public network access as disabled. Servers deployed with public access need at least one private endpoint for clients to keep connectivity once it is disabled."
+}

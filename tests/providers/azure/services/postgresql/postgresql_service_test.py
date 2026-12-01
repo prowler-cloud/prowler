@@ -499,3 +499,34 @@ class Test_PostgreSQL_Service_Resilience:
 
         names = [server.name for server in servers[AZURE_SUBSCRIPTION_ID]]
         assert names == ["ok"]
+
+    def test_public_network_access_is_collected_from_network_profile(self):
+        # The value comes from the server's network profile on the servers.get
+        # response. A server without a network profile is collected with None
+        # so the check can skip it instead of reporting a fabricated result.
+        public = _make_server("public")
+        no_profile = _make_server("no-profile")
+
+        mock_client = MagicMock()
+        mock_client.servers.list.return_value = [public, no_profile]
+        mock_client.administrators.list_by_server.return_value = []
+        mock_client.firewall_rules.list_by_server.return_value = []
+        mock_client.configurations.get.return_value = MagicMock(value="ON")
+
+        def servers_get(resource_group, server_name):
+            details = MagicMock()
+            details.location = "westeurope"
+            if server_name == "public":
+                details.network.public_network_access = "Enabled"
+            else:
+                details.network = None
+            return details
+
+        mock_client.servers.get.side_effect = servers_get
+
+        postgresql = self._build_service_with_client(mock_client)
+        servers = postgresql._get_flexible_servers()
+
+        collected = {server.name: server for server in servers[AZURE_SUBSCRIPTION_ID]}
+        assert collected["public"].public_network_access == "Enabled"
+        assert collected["no-profile"].public_network_access is None
