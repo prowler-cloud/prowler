@@ -29,9 +29,7 @@ def unused_key_context():
         credential = service_client.credential_report[0]
         credential["user_creation_time"] = "2025-01-01T00:00:00Z"
 
-        # Restore singleton imports created by this fixture.
         with (
-            mock.patch.dict("sys.modules"),
             mock.patch(
                 "prowler.providers.common.provider.Provider.get_global_provider",
                 return_value=aws_provider,
