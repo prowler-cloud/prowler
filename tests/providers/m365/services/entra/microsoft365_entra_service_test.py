@@ -2290,3 +2290,138 @@ class TestCrossTenantAccessDefault:
         )
 
         assert asyncio.run(service._get_cross_tenant_access_default()) is None
+
+
+class TestGetConditionalAccessPoliciesParsing:
+    """Tests for the actual parsing loop in _get_conditional_access_policies."""
+
+    @staticmethod
+    def _sdk_policy(
+        policy_id,
+        display_name="Test Policy",
+        built_in_controls=None,
+        grant_operator="AND",
+        state="enabled",
+        grant_controls_override=None,
+    ):
+        grant_controls = grant_controls_override or SimpleNamespace(
+            built_in_controls=built_in_controls or [],
+            operator=grant_operator,
+            authentication_strength=None,
+        )
+        return SimpleNamespace(
+            id=policy_id,
+            display_name=display_name,
+            conditions=SimpleNamespace(
+                applications=SimpleNamespace(
+                    include_applications=[],
+                    exclude_applications=[],
+                    include_user_actions=[],
+                ),
+                users=SimpleNamespace(
+                    include_groups=[],
+                    exclude_groups=[],
+                    include_users=[],
+                    exclude_users=[],
+                    include_roles=[],
+                    exclude_roles=[],
+                    include_guests_or_external_users=None,
+                    exclude_guests_or_external_users=None,
+                ),
+                client_app_types=[],
+                user_risk_levels=[],
+                sign_in_risk_levels=[],
+                insider_risk_levels=None,
+                platforms=None,
+                locations=None,
+                devices=None,
+            ),
+            grant_controls=grant_controls,
+            session_controls=None,
+            state=state,
+        )
+
+    @staticmethod
+    def _service_with_policies(*sdk_policies):
+        service = Entra.__new__(Entra)
+        policies_response = SimpleNamespace(value=list(sdk_policies))
+        request_info = MagicMock()
+        request_info.headers = MagicMock()
+        service.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(
+                    policies=SimpleNamespace(
+                        get=AsyncMock(return_value=policies_response),
+                        to_get_request_information=MagicMock(return_value=request_info),
+                    )
+                )
+            ),
+            request_adapter=SimpleNamespace(
+                send_primitive_async=AsyncMock(
+                    return_value=json.dumps({"value": []}).encode()
+                )
+            ),
+        )
+        return service
+
+    def test_policy_with_risk_remediation_control(self):
+        sdk_policy = self._sdk_policy(
+            "policy-risk",
+            built_in_controls=[
+                SimpleNamespace(value="mfa"),
+                SimpleNamespace(value="riskRemediation"),
+            ],
+        )
+        service = self._service_with_policies(sdk_policy)
+
+        policies = asyncio.run(service._get_conditional_access_policies())
+
+        assert "policy-risk" in policies
+        controls = policies["policy-risk"].grant_controls.built_in_controls
+        assert ConditionalAccessGrantControl.MFA in controls
+        assert ConditionalAccessGrantControl.RISK_REMEDIATION in controls
+
+    def test_none_built_in_control_mapped_to_unknown_future_value(self):
+        sdk_policy = self._sdk_policy(
+            "policy-none",
+            built_in_controls=[
+                SimpleNamespace(value="compliantDevice"),
+                None,
+            ],
+        )
+        service = self._service_with_policies(sdk_policy)
+
+        policies = asyncio.run(service._get_conditional_access_policies())
+
+        controls = policies["policy-none"].grant_controls.built_in_controls
+        assert len(controls) == 2
+        assert ConditionalAccessGrantControl.COMPLIANT_DEVICE in controls
+        assert ConditionalAccessGrantControl.UNKNOWN_FUTURE_VALUE in controls
+
+    def test_malformed_policy_does_not_affect_others(self):
+        good_policy = self._sdk_policy(
+            "policy-good",
+            built_in_controls=[SimpleNamespace(value="block")],
+        )
+        bad_policy = self._sdk_policy(
+            "policy-bad",
+            grant_controls_override=SimpleNamespace(
+                built_in_controls=[SimpleNamespace(value="not-a-valid-control"), None],
+                operator="AND",
+                authentication_strength=None,
+            ),
+        )
+        service = self._service_with_policies(bad_policy, good_policy)
+
+        policies = asyncio.run(service._get_conditional_access_policies())
+
+        assert "policy-good" in policies
+        assert "policy-bad" in policies
+        assert (
+            ConditionalAccessGrantControl.BLOCK
+            in policies["policy-good"].grant_controls.built_in_controls
+        )
+        assert (
+            ConditionalAccessGrantControl.UNKNOWN_FUTURE_VALUE
+            in policies["policy-bad"].grant_controls.built_in_controls
+        )
