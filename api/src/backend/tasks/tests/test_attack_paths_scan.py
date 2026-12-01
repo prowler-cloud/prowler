@@ -1796,8 +1796,7 @@ class TestAttackPathsFindingsHelpers:
         config = SimpleNamespace(update_tag=12345)
 
         def empty_gen():
-            return
-            yield  # Make it a generator
+            yield from ()
 
         with (
             patch(
@@ -3125,9 +3124,9 @@ class TestCleanupStaleAttackPathsScans:
     @pytest.mark.parametrize(
         ("age_seconds", "should_clean"),
         [
-            (960 * 60 - 1, False),
-            (960 * 60, False),
-            (960 * 60 + 1, True),
+            (1440 * 60 - 1, False),
+            (1440 * 60, False),
+            (1440 * 60 + 1, True),
         ],
     )
     @patch("tasks.jobs.attack_paths.cleanup.recover_graph_data_ready")
