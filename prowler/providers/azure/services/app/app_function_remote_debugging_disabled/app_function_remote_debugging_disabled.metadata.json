@@ -1,0 +1,38 @@
+{
+  "Provider": "azure",
+  "CheckID": "app_function_remote_debugging_disabled",
+  "CheckTitle": "Function app has remote debugging disabled",
+  "CheckType": [],
+  "ServiceName": "app",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "microsoft.web/sites",
+  "ResourceGroup": "serverless",
+  "Description": "**Azure Function apps** are evaluated for **remote debugging** via the `remoteDebuggingEnabled` site configuration setting. When it is enabled, the platform opens additional inbound ports so that a debugger can attach to the running function host.",
+  "Risk": "With **remote debugging** enabled, extra inbound ports are opened on the production function app. Anyone able to attach a debugger can inspect process memory, read **secrets** and connection strings, and pause or alter execution, affecting **confidentiality**, **integrity** and **availability**.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/azure/app-service/configure-common#configure-general-settings",
+    "https://learn.microsoft.com/en-us/cli/azure/functionapp/config",
+    "https://learn.microsoft.com/en-us/azure/app-service/policy-reference"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "az functionapp config set --resource-group <RESOURCE_GROUP> --name <FUNCTION_APP_NAME> --remote-debugging-enabled false",
+      "NativeIaC": "```bicep\n// Turn off remote debugging on an existing Function app\nresource functionApp 'Microsoft.Web/sites@2022-09-01' existing = {\n  name: '<example_resource_name>'\n}\n\nresource webConfig 'Microsoft.Web/sites/config@2022-09-01' = {\n  name: 'web'\n  parent: functionApp\n  properties: {\n    remoteDebuggingEnabled: false // Critical: Closes the remote debugging ports\n  }\n}\n```",
+      "Other": "1. In the Azure portal, go to your Function App\n2. Go to Settings > Configuration > General settings\n3. Under Debugging, set Remote debugging to Off\n4. Click Save",
+      "Terraform": "```hcl\n# Turn off remote debugging on a Function app\nresource \"azurerm_windows_function_app\" \"<example_resource_name>\" {\n  name                       = \"<example_resource_name>\"\n  resource_group_name        = \"<example_resource_name>\"\n  location                   = \"<example_location>\"\n  service_plan_id            = \"<example_resource_id>\"\n  storage_account_name       = \"<example_resource_name>\"\n  storage_account_access_key = \"<example_secret_value>\"\n\n  site_config {\n    remote_debugging_enabled = false # Critical: Closes the remote debugging ports\n  }\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Keep **remote debugging** turned off on production function apps. Reproduce and debug issues locally or in non-production environments, and rely on logs and Application Insights for production diagnostics. *If remote debugging is unavoidable*, enable it only for the duration of the session, limit who can do so with **least privilege**, and turn it off straight afterwards.",
+      "Url": "https://hub.prowler.com/check/app_function_remote_debugging_disabled"
+    }
+  },
+  "Categories": [
+    "internet-exposed"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Azure turns remote debugging off automatically 48 hours after it is enabled, so a FAIL reflects the state at scan time."
+}
