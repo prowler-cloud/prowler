@@ -12,6 +12,29 @@ from prowler.providers.aws.services.cloudfront.cloudfront_service import (
 CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT = 31536000
 
 
+def _resolve_min_hsts_max_age(value) -> int:
+    """Return the configured minimum HSTS max-age as a positive integer.
+
+    The configuration file is validated by the AWS provider schema, but a
+    config passed directly to the SDK (``config_content``) is not. Booleans,
+    missing, non-numeric and non-positive values fall back to the default, and
+    numeric strings such as ``"31536000"`` are converted.
+
+    Args:
+        value: Raw ``cloudfront_min_hsts_max_age`` value from ``audit_config``.
+
+    Returns:
+        The minimum max-age in seconds.
+    """
+    if isinstance(value, bool):
+        return CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
+    return value if value > 0 else CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
+
+
 class cloudfront_distributions_security_headers_enforced(Check):
     """Verify that CloudFront distributions enforce security response headers.
 
@@ -30,11 +53,9 @@ class cloudfront_distributions_security_headers_enforced(Check):
         """
 
         findings = []
-        min_hsts_max_age = cloudfront_client.audit_config.get(
-            "cloudfront_min_hsts_max_age"
+        min_hsts_max_age = _resolve_min_hsts_max_age(
+            cloudfront_client.audit_config.get("cloudfront_min_hsts_max_age")
         )
-        if min_hsts_max_age is None:
-            min_hsts_max_age = CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
         for distribution in cloudfront_client.distributions.values():
             report = Check_Report_AWS(metadata=self.metadata(), resource=distribution)
             cache_behaviors = distribution.cache_behaviors or [
