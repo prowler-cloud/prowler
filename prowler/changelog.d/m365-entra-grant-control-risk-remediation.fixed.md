@@ -1,1 +1,1 @@
-Add `riskRemediation` and `unknownFutureValue` to the Entra Conditional Access grant controls enum and isolate per-policy parsing errors so a single unrecognised control no longer drops all policies
+Entra Conditional Access grant controls enum now includes `riskRemediation` and `unknownFutureValue`, and per-policy parsing errors no longer drop all policies
