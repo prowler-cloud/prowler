@@ -122,6 +122,7 @@ Authentication for private repositories can be provided using one of the followi
 - If not provided via CLI, the following environment variables will be used (in order of precedence):
     - `GITHUB_OAUTH_APP_TOKEN`
     - `GITHUB_USERNAME` and `GITHUB_PERSONAL_ACCESS_TOKEN`
+- The CLI flags work with any Git host over HTTPS, such as a self-hosted GitLab. The environment variables apply to `github.com` repositories only.
 - If neither CLI flags nor environment variables are set, the scan will attempt to clone without authentication or using the credentials provided in the [git URL](https://git-scm.com/docs/git-clone#_git_urls).
 
 ##### Mutually Exclusive Flags

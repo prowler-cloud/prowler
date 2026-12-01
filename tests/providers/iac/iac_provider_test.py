@@ -891,6 +891,70 @@ class TestIacProvider:
         assert temp_dir == "/tmp/fake-dir"
         assert branch_name == "master"
 
+    @pytest.mark.parametrize(
+        "url, credentials, expected_url",
+        [
+            (
+                "https://gitlab.example.com/group/repo.git",
+                {"oauth_app_token": "oauth456"},
+                "https://oauth2:oauth456@gitlab.example.com/group/repo.git",
+            ),
+            (
+                "https://git.example.com:8443/group/repo.git",
+                {"github_username": "user", "personal_access_token": "t/k@n"},
+                "https://user:t%2Fk%40n@git.example.com:8443/group/repo.git",
+            ),
+            (
+                "http://gitlab.example.com/group/repo.git",
+                {"oauth_app_token": "oauth456"},
+                "http://gitlab.example.com/group/repo.git",
+            ),
+            (
+                "https://deploy:own-token@gitlab.example.com/group/repo.git",
+                {"oauth_app_token": "oauth456"},
+                "https://deploy:own-token@gitlab.example.com/group/repo.git",
+            ),
+            (
+                "https://[2001:db8::1]:8443/group/repo.git",
+                {"oauth_app_token": "oauth456"},
+                "https://[2001:db8::1]:8443/group/repo.git",
+            ),
+        ],
+    )
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_repository_credentials_on_any_https_host(
+        self, _mock_mkdtemp, mock_clone, url, credentials, expected_url
+    ):
+        provider = IacProvider()
+        with (
+            mock.patch.object(provider, "_detect_branch_name", return_value="main"),
+            mock.patch("prowler.providers.iac.iac_provider.validate_outbound_url"),
+        ):
+            provider._clone_repository(url, **credentials)
+        mock_clone.assert_called_with(
+            expected_url,
+            "/tmp/fake-dir",
+            depth=1,
+            config=mock.ANY,
+            pool_manager=mock.ANY,
+        )
+
+    @pytest.mark.parametrize(
+        "url, expected_token",
+        [
+            ("https://github.com/user/repo.git", "github-only"),
+            ("https://gitlab.example.com/group/repo.git", None),
+        ],
+    )
+    @mock.patch.dict(os.environ, {"GITHUB_OAUTH_APP_TOKEN": "github-only"})
+    def test_github_env_token_only_reaches_github(self, url, expected_token):
+        with mock.patch.object(
+            IacProvider, "_clone_repository", return_value=("/tmp/fake-dir", "main")
+        ) as mock_clone:
+            IacProvider(scan_repository_url=url)
+        mock_clone.assert_called_once_with(url, None, None, expected_token)
+
     @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
     @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
     def test_clone_repository_validates_redirect_destinations(
@@ -1047,6 +1111,35 @@ class TestIacProvider:
         assert connection.is_connected is True
         mock_getaddrinfo.assert_called_once_with("github.com", None)
         mock_ls_remote.assert_called_once_with("https://github.com/user/repo.git")
+
+    @pytest.mark.parametrize(
+        "repository_url, expected_url",
+        [
+            (
+                "https://gitlab.example.com/group/repo.git",
+                "https://oauth2:t%2Fk%40n@gitlab.example.com/group/repo.git",
+            ),
+            (
+                "http://gitlab.example.com/group/repo.git",
+                "http://gitlab.example.com/group/repo.git",
+            ),
+        ],
+    )
+    def test_test_connection_token_only_on_https(self, repository_url, expected_url):
+        with (
+            patch(
+                "prowler.lib.network.ssrf.socket.getaddrinfo",
+                return_value=[(None, None, None, None, ("140.82.121.4", 0))],
+            ),
+            patch("prowler.providers.iac.iac_provider.ls_remote") as mock_ls_remote,
+        ):
+            connection = IacProvider.test_connection(
+                scan_repository_url=repository_url,
+                oauth_app_token="t/k@n",
+            )
+
+        assert connection.is_connected is True
+        mock_ls_remote.assert_called_once_with(expected_url)
 
     def test_test_connection_does_not_echo_raw_error(self):
         with (
