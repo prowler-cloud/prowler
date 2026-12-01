@@ -32,6 +32,10 @@ def mock_make_api_call(self, operation_name, kwarg):
                         "KeyAlgorithm": "ML_DSA_65",
                         "SigningAlgorithm": "ML_DSA_65",
                     },
+                    "RevocationConfiguration": {
+                        "CrlConfiguration": {"Enabled": False},
+                        "OcspConfiguration": {"Enabled": True},
+                    },
                 }
             ]
         }
@@ -62,4 +66,6 @@ class Test_ACMPCA_Service:
         assert ca.type == "SUBORDINATE"
         assert ca.key_algorithm == "ML_DSA_65"
         assert ca.signing_algorithm == "ML_DSA_65"
+        assert ca.crl_enabled is False
+        assert ca.ocsp_enabled is True
         assert ca.tags == [{"Key": "Environment", "Value": "test"}]
