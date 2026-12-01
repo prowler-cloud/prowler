@@ -297,13 +297,31 @@ class Test_bedrockagentcore_vpc_endpoints_configured:
             VPC(aws_provider),
             _agentcore_client(
                 [_runtime(subnets=[subnet_id])],
-                gateway_scan_errors={
-                    AWS_REGION_US_EAST_1: "AccessDeniedException"
-                },
+                gateway_scan_errors={AWS_REGION_US_EAST_1: "AccessDeniedException"},
             ),
         )
 
         assert result == []
+
+    @mock_aws
+    def test_gateway_listing_error_passes_when_gateway_endpoint_present(self):
+        ec2_client = client("ec2", region_name=AWS_REGION_US_EAST_1)
+        vpc_id, subnet_id = _create_vpc_and_subnet(ec2_client)
+        _create_endpoints(ec2_client, vpc_id, AGENTCORE_SERVICES)
+        from prowler.providers.aws.services.vpc.vpc_service import VPC
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        result = _execute(
+            aws_provider,
+            VPC(aws_provider),
+            _agentcore_client(
+                [_runtime(subnets=[subnet_id])],
+                gateway_scan_errors={AWS_REGION_US_EAST_1: "AccessDeniedException"},
+            ),
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
 
     @mock_aws
     def test_gateway_listing_error_still_fails_missing_required_endpoints(self):
@@ -317,9 +335,7 @@ class Test_bedrockagentcore_vpc_endpoints_configured:
             VPC(aws_provider),
             _agentcore_client(
                 [_runtime(subnets=[subnet_id])],
-                gateway_scan_errors={
-                    AWS_REGION_US_EAST_1: "AccessDeniedException"
-                },
+                gateway_scan_errors={AWS_REGION_US_EAST_1: "AccessDeniedException"},
             ),
         )
 

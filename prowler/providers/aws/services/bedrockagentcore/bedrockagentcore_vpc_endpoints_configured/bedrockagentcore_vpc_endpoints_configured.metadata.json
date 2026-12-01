@@ -40,5 +40,5 @@
     "bedrockagentcore_runtime_vpc_configured",
     "bedrock_vpc_endpoints_configured"
   ],
-  "Notes": "This check only evaluates VPCs that contain AgentCore runtimes in VPC network mode. Public-mode runtimes are skipped. Only interface VPC endpoints in the 'available' state are considered. The required services are the official AgentCore PrivateLink names: bedrock-agentcore and bedrock-agentcore-control; bedrock-agentcore.gateway is required only when the region has AgentCore gateways. Resource-scoped scans do not load a runtime's subnets unless those subnet ARNs are also in audit_resources, so those runtimes are skipped."
+  "Notes": "This check only evaluates VPCs that contain AgentCore runtimes in VPC network mode. Public-mode runtimes are skipped. Only interface VPC endpoints in the 'available' state are considered. The required services are the official AgentCore PrivateLink names: bedrock-agentcore and bedrock-agentcore-control; bedrock-agentcore.gateway is required only when the region has AgentCore gateways. Resource-scoped scans do not load a runtime's subnets, VPC endpoints, or AgentCore gateways unless those ARNs are also in audit_resources: missing subnet ARNs skip the runtime, missing gateway ARNs can omit the gateway endpoint requirement, and missing endpoint ARNs can produce a FAIL."
 }
