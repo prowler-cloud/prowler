@@ -19,6 +19,7 @@ class VPC(AWSService):
         self.vpcs = {}
         self.vpc_peering_connections = []
         self.vpc_endpoints = []
+        self.vpc_endpoints_lookup_failed_regions = set()
         self.vpc_endpoint_policy_supported = {}
         self.vpc_endpoint_services = []
         self.__threading_call__(self._describe_vpcs)
@@ -252,6 +253,7 @@ class VPC(AWSService):
                             f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
         except Exception as error:
+            self.vpc_endpoints_lookup_failed_regions.add(regional_client.region)
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )

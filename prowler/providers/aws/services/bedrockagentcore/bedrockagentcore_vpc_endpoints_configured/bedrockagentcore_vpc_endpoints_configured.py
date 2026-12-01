@@ -13,6 +13,14 @@ AGENTCORE_ENDPOINT_SERVICES = {
     "bedrock-agentcore": "AgentCore data plane",
 }
 
+# Data plane and control plane are always required. The gateway endpoint is
+# added only when the region has AgentCore gateways.
+REQUIRED_ENDPOINT_SERVICES = (
+    "bedrock-agentcore",
+    "bedrock-agentcore-control",
+)
+GATEWAY_ENDPOINT_SERVICE = "bedrock-agentcore.gateway"
+
 
 def _matched_endpoint_service(service_name: str) -> str | None:
     """Return the AgentCore service suffix matched by a VPC endpoint service name."""
@@ -22,16 +30,30 @@ def _matched_endpoint_service(service_name: str) -> str | None:
     return None
 
 
+def _required_endpoint_services(region: str) -> tuple[str, ...]:
+    """Return the AgentCore endpoints required in a region."""
+    if any(
+        gateway.region == region
+        for gateway in bedrockagentcore_client.gateways.values()
+    ):
+        return (*REQUIRED_ENDPOINT_SERVICES, GATEWAY_ENDPOINT_SERVICE)
+    return REQUIRED_ENDPOINT_SERVICES
+
+
 class bedrockagentcore_vpc_endpoints_configured(Check):
     """Ensure VPCs that host AgentCore runtimes have AgentCore interface endpoints.
 
     Evaluates each VPC that contains at least one AgentCore runtime in VPC
-    network mode against the three AgentCore PrivateLink services (data plane,
-    control plane, and gateway). Only endpoints in the ``available`` state count.
-    - PASS: the VPC has an available interface endpoint for every AgentCore service.
+    network mode against the AgentCore PrivateLink services required in that
+    region: data plane, control plane, and the gateway when the region has
+    AgentCore gateways. Only endpoints in the ``available`` state count.
+    - PASS: the VPC has an available interface endpoint for every required service.
     - FAIL: one or more required endpoints are missing or not available.
-    - MANUAL: runtime inventory or VPC placement could not be determined.
     Public-mode runtimes do not produce findings, because they are not in a customer VPC.
+    Unreadable inventory (scan errors, undescribed runtimes, unresolved subnets,
+    a region whose VPC endpoints could not be listed, or a region whose gateway
+    inventory could not be listed when the gateway endpoint is missing) is skipped
+    with no finding.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
@@ -45,71 +67,34 @@ class bedrockagentcore_vpc_endpoints_configured(Check):
         scan_error_regions = set(
             (bedrockagentcore_client.agent_runtimes_scan_errors or {}).keys()
         )
-        for region, error in (
-            bedrockagentcore_client.agent_runtimes_scan_errors or {}
-        ).items():
-            report = Check_Report_AWS(
-                metadata=self.metadata(), resource={"region": region}
-            )
-            report.region = region
-            report.resource_id = "runtime/unknown"
-            report.resource_arn = (
-                f"arn:{bedrockagentcore_client.audited_partition}:"
-                f"bedrock-agentcore:{region}:"
-                f"{bedrockagentcore_client.audited_account}:runtime/unknown"
-            )
-            report.status = "MANUAL"
-            report.status_extended = (
-                f"Could not list AgentCore runtimes in region {region} "
-                f"({error}); runtime VPC endpoint coverage is indeterminate."
-            )
-            findings.append(report)
+        endpoint_lookup_failed_regions = (
+            vpc_client.vpc_endpoints_lookup_failed_regions or set()
+        )
+        gateway_scan_error_regions = set(
+            (bedrockagentcore_client.gateways_scan_errors or {}).keys()
+        )
 
         vpc_ids_to_evaluate: set[str] = set()
         for runtime in bedrockagentcore_client.agent_runtimes.values():
             if runtime.region in scan_error_regions:
-                # Regional MANUAL already covers incomplete inventory; do not
-                # emit PASS/FAIL from a partial page of runtimes.
+                # Incomplete runtime inventory; do not emit PASS/FAIL from a
+                # partial page of runtimes.
                 continue
-
             if not runtime.detail_retrieved or runtime.network_mode is None:
-                report = Check_Report_AWS(metadata=self.metadata(), resource=runtime)
-                report.status = "MANUAL"
-                if not runtime.detail_retrieved:
-                    report.status_extended = (
-                        f"Bedrock AgentCore runtime {runtime.name} in region "
-                        f"{runtime.region} could not be described; its VPC "
-                        "placement and endpoint coverage are indeterminate."
-                    )
-                else:
-                    report.status_extended = (
-                        f"Bedrock AgentCore runtime {runtime.name} in region "
-                        f"{runtime.region} has no network mode; its VPC "
-                        "placement and endpoint coverage are indeterminate."
-                    )
-                findings.append(report)
                 continue
-
             if runtime.network_mode != "VPC":
                 continue
 
             vpc_ids = self._vpc_ids_for_runtime(runtime)
             if vpc_ids is None:
-                report = Check_Report_AWS(metadata=self.metadata(), resource=runtime)
-                report.status = "MANUAL"
-                report.status_extended = (
-                    f"Bedrock AgentCore runtime {runtime.name} uses VPC network "
-                    f"mode in region {runtime.region}, but its subnets could not "
-                    "be resolved to a VPC; endpoint coverage is indeterminate."
-                )
-                findings.append(report)
                 continue
-
             vpc_ids_to_evaluate.update(vpc_ids)
 
         for vpc_id in vpc_ids_to_evaluate:
             vpc = vpc_client.vpcs.get(vpc_id)
             if not vpc:
+                continue
+            if vpc.region in endpoint_lookup_failed_regions:
                 continue
 
             report = Check_Report_AWS(metadata=self.metadata(), resource=vpc)
@@ -127,14 +112,23 @@ class bedrockagentcore_vpc_endpoints_configured(Check):
 
             missing_services = [
                 suffix
-                for suffix in AGENTCORE_ENDPOINT_SERVICES
+                for suffix in _required_endpoint_services(vpc.region)
                 if suffix not in found_services
             ]
+            # If gateway listing failed and no gateway was collected, we
+            # cannot tell whether the gateway endpoint is required. Do not
+            # PASS on that incomplete inventory when the endpoint is missing.
+            if (
+                not missing_services
+                and vpc.region in gateway_scan_error_regions
+                and GATEWAY_ENDPOINT_SERVICE not in found_services
+            ):
+                continue
             if not missing_services:
                 report.status = "PASS"
                 report.status_extended = (
                     f"VPC {vpc.id} has available VPC endpoints for all "
-                    "AgentCore services."
+                    "required AgentCore services."
                 )
             else:
                 missing_labels = [

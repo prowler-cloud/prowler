@@ -8,10 +8,10 @@
   "ServiceName": "bedrockagentcore",
   "SubServiceName": "",
   "ResourceIdTemplate": "",
-  "Severity": "high",
+  "Severity": "medium",
   "ResourceType": "AwsEc2Vpc",
   "ResourceGroup": "network",
-  "Description": "**Amazon VPCs** that contain **Amazon Bedrock AgentCore runtimes** are evaluated for **interface VPC endpoints** to the AgentCore data plane (`bedrock-agentcore`), control plane (`bedrock-agentcore-control`), and gateway (`bedrock-agentcore.gateway`). Only endpoints in the `available` state count as private **AWS PrivateLink** connectivity in the runtime VPC.",
+  "Description": "**Amazon VPCs** that contain **Amazon Bedrock AgentCore runtimes** are checked for **interface VPC endpoints** to the AgentCore data plane (`bedrock-agentcore`) and control plane (`bedrock-agentcore-control`). The gateway (`bedrock-agentcore.gateway`) endpoint is required only when the region has AgentCore gateways. Only endpoints in the `available` state count.",
   "Risk": "Without private AgentCore endpoints, runtime, control-plane and gateway API traffic exits the VPC via an internet gateway or NAT Gateway. This expands exposure to network path threats (for example DNS hijack or MITM), weakens egress isolation, and adds an internet dependency for AgentCore API access.",
   "RelatedUrl": "",
   "AdditionalURLs": [
@@ -40,5 +40,5 @@
     "bedrockagentcore_runtime_vpc_configured",
     "bedrock_vpc_endpoints_configured"
   ],
-  "Notes": "This check only evaluates VPCs that contain AgentCore runtimes in VPC network mode. Public-mode runtimes are skipped. Only interface VPC endpoints in the 'available' state are considered. The required services are the official AgentCore PrivateLink names: bedrock-agentcore, bedrock-agentcore-control, and bedrock-agentcore.gateway."
+  "Notes": "This check only evaluates VPCs that contain AgentCore runtimes in VPC network mode. Public-mode runtimes are skipped. Only interface VPC endpoints in the 'available' state are considered. The required services are the official AgentCore PrivateLink names: bedrock-agentcore and bedrock-agentcore-control; bedrock-agentcore.gateway is required only when the region has AgentCore gateways. Resource-scoped scans do not load a runtime's subnets unless those subnet ARNs are also in audit_resources, so those runtimes are skipped."
 }

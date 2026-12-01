@@ -444,6 +444,77 @@ class Test_VPC_Service:
             {"Key": "test", "Value": "test"},
         ]
         assert vpc.vpc_endpoints[0].type == "Gateway"
+        assert vpc.vpc_endpoints_lookup_failed_regions == set()
+
+    @mock_aws
+    def test_describe_vpc_endpoints_records_region_on_failure(self):
+        client("ec2", region_name=AWS_REGION_US_EAST_1)
+
+        def access_denied_api_call(self, operation_name, kwarg):
+            if operation_name == "DescribeVpcEndpoints":
+                raise ClientError(
+                    {
+                        "Error": {
+                            "Code": "UnauthorizedOperation",
+                            "Message": "Access denied",
+                        }
+                    },
+                    operation_name,
+                )
+            return make_api_call(self, operation_name, kwarg)
+
+        with mock.patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=access_denied_api_call,
+        ):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+            from prowler.providers.aws.services.vpc.vpc_service import VPC
+
+            vpc = VPC(aws_provider)
+            assert vpc.vpc_endpoints == []
+            assert vpc.vpc_endpoints_lookup_failed_regions == {AWS_REGION_US_EAST_1}
+
+    @mock_aws
+    def test_describe_vpc_endpoints_records_region_on_later_page_failure(self):
+        ec2_client = client("ec2", region_name=AWS_REGION_US_EAST_1)
+        created_vpc = ec2_client.create_vpc(CidrBlock="10.0.0.0/16")["Vpc"]
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        from prowler.providers.aws.services.vpc.vpc_service import VPC
+
+        vpc = VPC(aws_provider)
+        assert AWS_REGION_US_EAST_1 not in vpc.vpc_endpoints_lookup_failed_regions
+
+        class FlakyPaginator:
+            def paginate(self):
+                yield {
+                    "VpcEndpoints": [
+                        {
+                            "VpcEndpointId": "vpce-1",
+                            "VpcId": created_vpc["VpcId"],
+                            "ServiceName": "com.amazonaws.us-east-1.bedrock-agentcore",
+                            "State": "available",
+                            "VpcEndpointType": "Interface",
+                            "OwnerId": AWS_ACCOUNT_NUMBER,
+                            "SubnetIds": [],
+                        }
+                    ]
+                }
+                raise ClientError(
+                    {
+                        "Error": {
+                            "Code": "RequestLimitExceeded",
+                            "Message": "Rate exceeded",
+                        }
+                    },
+                    "DescribeVpcEndpoints",
+                )
+
+        regional_client = mock.MagicMock()
+        regional_client.region = AWS_REGION_US_EAST_1
+        regional_client.get_paginator.return_value = FlakyPaginator()
+        vpc._describe_vpc_endpoints(regional_client)
+
+        assert AWS_REGION_US_EAST_1 in vpc.vpc_endpoints_lookup_failed_regions
 
     # Test VPC Describe VPC Endpoint Services
     @mock_aws
