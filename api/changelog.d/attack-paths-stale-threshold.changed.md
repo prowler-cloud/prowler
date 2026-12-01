@@ -1,1 +1,1 @@
-Attack Paths stale scan cleanup now waits 24 hours instead of 16 before failing a scan on a responsive worker, so scans of very large accounts are no longer revoked while still progressing
+Attack Paths stale scan cleanup now waits 24 hours by default instead of 16 before failing a scan on a responsive worker, giving scans of very large accounts more time to finish

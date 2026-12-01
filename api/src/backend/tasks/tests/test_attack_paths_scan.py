@@ -3129,6 +3129,10 @@ class TestCleanupStaleAttackPathsScans:
             (1440 * 60 + 1, True),
         ],
     )
+    @patch(
+        "tasks.jobs.attack_paths.cleanup.ATTACK_PATHS_SCAN_STALE_THRESHOLD_MINUTES",
+        1440,
+    )
     @patch("tasks.jobs.attack_paths.cleanup.recover_graph_data_ready")
     @patch("tasks.jobs.attack_paths.cleanup.graph_database.drop_database")
     @patch(
