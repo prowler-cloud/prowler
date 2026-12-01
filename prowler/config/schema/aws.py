@@ -480,6 +480,16 @@ class AWSProviderConfig(ProviderConfigBase):
         description='Minimum supported EKS minor version, expected as "X.Y".',
     )
 
+    # --- CloudFront -------------------------------------------------------
+    cloudfront_min_hsts_max_age: Optional[int] = Field(
+        default=None,
+        gt=0,
+        description=(
+            "Minimum Strict-Transport-Security max-age in seconds required by "
+            "the CloudFront security headers check. Must be greater than 0."
+        ),
+    )
+
     # --- CodeBuild --------------------------------------------------------
     excluded_sensitive_environment_variables: Optional[list[str]] = None
     codebuild_github_allowed_organizations: Optional[list[str]] = None
