@@ -79,6 +79,13 @@ class App(AzureService):
                                         min_tls_version=getattr(
                                             app_configurations, "min_tls_version", ""
                                         ),
+                                        remote_debugging_enabled=bool(
+                                            getattr(
+                                                app_configurations,
+                                                "remote_debugging_enabled",
+                                                False,
+                                            )
+                                        ),
                                     ),
                                     client_cert_mode=self._get_client_cert_mode(
                                         getattr(app, "client_cert_enabled", False),
@@ -274,6 +281,7 @@ class SiteConfigResource:
     http20_enabled: bool
     ftps_state: str
     min_tls_version: str
+    remote_debugging_enabled: bool = False
 
 
 @dataclass
