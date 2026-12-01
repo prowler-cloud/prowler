@@ -348,7 +348,21 @@ class Test_cloudfront_distributions_security_headers_enforced:
             in result[0].status_extended
         )
 
-    @pytest.mark.parametrize("value", [True, False, "one-year", 0, -1, [], {}])
+    @pytest.mark.parametrize(
+        "value",
+        [
+            True,
+            False,
+            "one-year",
+            0,
+            -1,
+            [],
+            {},
+            float("inf"),
+            float("-inf"),
+            float("nan"),
+        ],
+    )
     def test_invalid_minimum_falls_back_to_default(self, value):
         distribution = _distribution(
             [

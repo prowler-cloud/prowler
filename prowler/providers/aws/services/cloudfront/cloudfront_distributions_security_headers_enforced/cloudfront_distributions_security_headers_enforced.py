@@ -30,7 +30,7 @@ def _resolve_min_hsts_max_age(value) -> int:
         return CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
     try:
         value = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
     return value if value > 0 else CLOUDFRONT_MIN_HSTS_MAX_AGE_DEFAULT
 
