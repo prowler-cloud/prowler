@@ -1,11 +1,11 @@
 import json
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from os import environ
 from typing import Generator, List
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from alive_progress import alive_bar
 from colorama import Fore, Style
@@ -105,32 +105,37 @@ class IacProvider(Provider):
         self._temp_clone_dir = None  # Track temporary directory for cleanup
 
         if scan_repository_url:
-            oauth_app_token = oauth_app_token or environ.get("GITHUB_OAUTH_APP_TOKEN")
-            github_username = github_username or environ.get("GITHUB_USERNAME")
-            personal_access_token = personal_access_token or environ.get(
-                "GITHUB_PERSONAL_ACCESS_TOKEN"
-            )
+            # The GITHUB_* variables only ever reach github.com: the GitHub provider
+            # reads them too, and another Git host must not receive that token
+            if urlsplit(scan_repository_url).hostname == "github.com":
+                oauth_app_token = oauth_app_token or environ.get(
+                    "GITHUB_OAUTH_APP_TOKEN"
+                )
+                github_username = github_username or environ.get("GITHUB_USERNAME")
+                personal_access_token = personal_access_token or environ.get(
+                    "GITHUB_PERSONAL_ACCESS_TOKEN"
+                )
 
             if oauth_app_token:
                 self.oauth_app_token = oauth_app_token
                 self.github_username = None
                 self.personal_access_token = None
                 self._auth_method = "OAuth App Token"
-                logger.info("Using OAuth App Token for GitHub authentication")
+                logger.info("Using OAuth App Token for repository authentication")
             elif github_username and personal_access_token:
                 self.github_username = github_username
                 self.personal_access_token = personal_access_token
                 self.oauth_app_token = None
                 self._auth_method = "Personal Access Token"
                 logger.info(
-                    "Using GitHub username and personal access token for authentication"
+                    "Using username and personal access token for repository authentication"
                 )
             else:
                 self.github_username = None
                 self.personal_access_token = None
                 self.oauth_app_token = None
                 logger.debug(
-                    "No GitHub authentication method provided; proceeding without authentication."
+                    "No authentication method provided; proceeding without authentication."
                 )
 
             # Clone repository and detect branch during initialization
@@ -351,6 +356,26 @@ class IacProvider(Provider):
             logger.error(f"Error detecting branch name: {error}")
             return "main"  # Safe fallback
 
+    @staticmethod
+    def _with_credentials(repository_url: str, username: str, secret: str) -> str:
+        """
+        Return the repository URL with the credentials in it, for any Git host.
+
+        The URL is returned unchanged when it already carries its own credentials,
+        when it is not HTTPS, or when its host is an IPv6 literal, which the Git
+        client cannot parse once credentials are added.
+        """
+        parts = urlsplit(repository_url)
+        if "@" in parts.netloc:
+            return repository_url
+        if parts.scheme != "https" or ":" in (parts.hostname or ""):
+            logger.warning(
+                "Credentials are only added to HTTPS URLs with a host name or IPv4 address; cloning without them."
+            )
+            return repository_url
+        userinfo = f"{quote(username, safe='')}:{quote(secret, safe='')}"
+        return urlunsplit(parts._replace(netloc=f"{userinfo}@{parts.netloc}"))
+
     def _clone_repository(
         self,
         repository_url: str,
@@ -359,7 +384,7 @@ class IacProvider(Provider):
         oauth_app_token: str = None,
     ) -> tuple[str, str]:
         """
-        Clone a git repository to a temporary directory, supporting GitHub authentication.
+        Clone a git repository to a temporary directory, authenticating over HTTPS when credentials are given.
 
         Returns:
             tuple[str, str]: (temporary_directory, branch_name)
@@ -373,14 +398,12 @@ class IacProvider(Provider):
             original_url = repository_url
 
             if github_username and personal_access_token:
-                repository_url = repository_url.replace(
-                    "https://github.com/",
-                    f"https://{github_username}:{personal_access_token}@github.com/",
+                repository_url = self._with_credentials(
+                    repository_url, github_username, personal_access_token
                 )
             elif oauth_app_token:
-                repository_url = repository_url.replace(
-                    "https://github.com/",
-                    f"https://oauth2:{oauth_app_token}@github.com/",
+                repository_url = self._with_credentials(
+                    repository_url, "oauth2", oauth_app_token
                 )
 
             temporary_directory = tempfile.mkdtemp()
@@ -765,16 +788,9 @@ class IacProvider(Provider):
             with tempfile.TemporaryDirectory():
                 try:
                     if oauth_app_token:
-                        # If token is provided, use it for authentication
-                        # Extract the domain and path from the URL
-                        url_pattern = r"(https?://)([^/]+)/(.+)"
-                        match = re.match(url_pattern, scan_repository_url)
-                        if match:
-                            protocol, domain, path = match.groups()
-                            # Construct URL with token
-                            auth_url = f"{protocol}x-access-token:{oauth_app_token}@{domain}/{path}"
-                        else:
-                            auth_url = scan_repository_url
+                        auth_url = IacProvider._with_credentials(
+                            scan_repository_url, "oauth2", oauth_app_token
+                        )
                     else:
                         # Public repository
                         auth_url = scan_repository_url
