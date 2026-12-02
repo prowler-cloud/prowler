@@ -59,18 +59,19 @@ class ApiGatewayV2(AWSService):
         try:
             for api in self.apis:
                 regional_client = self.regional_clients[api.region]
-                stages = regional_client.get_stages(ApiId=api.id)
-                for stage in stages["Items"]:
-                    logging = False
-                    if "AccessLogSettings" in stage:
-                        logging = True
-                    api.stages.append(
-                        Stage(
-                            name=stage["StageName"],
-                            logging=logging,
-                            tags=[stage.get("Tags")],
+                get_stages_paginator = regional_client.get_paginator("get_stages")
+                for page in get_stages_paginator.paginate(ApiId=api.id):
+                    for stage in page.get("Items", []):
+                        logging = False
+                        if "AccessLogSettings" in stage:
+                            logging = True
+                        api.stages.append(
+                            Stage(
+                                name=stage["StageName"],
+                                logging=logging,
+                                tags=[stage.get("Tags")],
+                            )
                         )
-                    )
         except ClientError as error:
             if error.response["Error"]["Code"] == "NotFoundException":
                 logger.warning(

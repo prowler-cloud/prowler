@@ -1,4 +1,5 @@
 import botocore
+import pytest
 from boto3 import client
 from mock import patch
 from moto import mock_aws
@@ -9,6 +10,7 @@ from prowler.providers.aws.services.apigatewayv2.apigatewayv2_service import (
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
     AWS_REGION_US_EAST_1,
+    mocked_api_response,
     set_mocked_aws_provider,
 )
 
@@ -130,6 +132,174 @@ class Test_ApiGatewayV2_Service:
         aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
         apigatewayv2 = ApiGatewayV2(aws_provider)
         assert apigatewayv2.apis[0].stages[0].logging is True
+
+    @pytest.mark.parametrize("first_page_items", ["nonempty", "empty", "absent"])
+    @mock_aws
+    def test_get_stages_pagination(self, first_page_items):
+        apigatewayv2_client = client("apigatewayv2", region_name=AWS_REGION_US_EAST_1)
+        api = apigatewayv2_client.create_api(Name="test-api", ProtocolType="HTTP")
+        stage_requests = []
+
+        def paginated_stages(regional_client, operation_name, api_params):
+            if operation_name == "GetStages":
+                stage_requests.append(api_params.copy())
+                if "NextToken" not in api_params:
+                    response = {
+                        "Items": [
+                            {
+                                "StageName": "production",
+                                "AccessLogSettings": {
+                                    "DestinationArn": f"arn:aws:logs:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:log-group:api-logs",
+                                    "Format": "$context.requestId",
+                                },
+                                "Tags": {"Environment": "production"},
+                            }
+                        ],
+                        "NextToken": "next-stage-page",
+                    }
+                    if first_page_items == "empty":
+                        response["Items"] = []
+                    elif first_page_items == "absent":
+                        response.pop("Items")
+                else:
+                    assert api_params["NextToken"] == "next-stage-page"
+                    response = {
+                        "Items": [
+                            {
+                                "StageName": "canary",
+                                "Tags": {"Environment": "canary"},
+                            }
+                        ]
+                    }
+                return mocked_api_response("apigatewayv2", operation_name, response)
+            return mock_make_api_call(regional_client, operation_name, api_params)
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with patch("botocore.client.BaseClient._make_api_call", new=paginated_stages):
+            apigatewayv2 = ApiGatewayV2(aws_provider)
+
+        expected_stages = [
+            ("production", True, [{"Environment": "production"}]),
+            ("canary", False, [{"Environment": "canary"}]),
+        ]
+        if first_page_items != "nonempty":
+            expected_stages = expected_stages[1:]
+        assert [
+            (stage.name, stage.logging, stage.tags)
+            for stage in apigatewayv2.apis[0].stages
+        ] == expected_stages
+        assert stage_requests == [
+            {"ApiId": api["ApiId"]},
+            {"ApiId": api["ApiId"], "NextToken": "next-stage-page"},
+        ]
+
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            patch(
+                "prowler.providers.aws.services.apigatewayv2.apigatewayv2_api_access_logging_enabled.apigatewayv2_api_access_logging_enabled.apigatewayv2_client",
+                new=apigatewayv2,
+            ),
+        ):
+            from prowler.providers.aws.services.apigatewayv2.apigatewayv2_api_access_logging_enabled.apigatewayv2_api_access_logging_enabled import (
+                apigatewayv2_api_access_logging_enabled,
+            )
+
+            findings = apigatewayv2_api_access_logging_enabled().execute()
+
+        expected_findings = [
+            ("test-api-production", "PASS"),
+            ("test-api-canary", "FAIL"),
+        ]
+        if first_page_items != "nonempty":
+            expected_findings = expected_findings[1:]
+        assert [
+            (finding.resource_id, finding.status) for finding in findings
+        ] == expected_findings
+        assert findings[-1].status_extended == (
+            f"API Gateway V2 test-api ID {api['ApiId']} in stage canary has access logging disabled."
+        )
+        assert findings[-1].resource_arn == apigatewayv2.apis[0].arn
+        assert findings[-1].region == AWS_REGION_US_EAST_1
+
+    @mock_aws
+    def test_get_stages_pagination_for_each_api(self):
+        apigatewayv2_client = client("apigatewayv2", region_name=AWS_REGION_US_EAST_1)
+        api_ids = [
+            apigatewayv2_client.create_api(Name=name, ProtocolType="HTTP")["ApiId"]
+            for name in ["first-api", "second-api"]
+        ]
+        stage_requests = {api_id: [] for api_id in api_ids}
+
+        def paginated_stages(regional_client, operation_name, api_params):
+            if operation_name == "GetStages":
+                api_id = api_params["ApiId"]
+                stage_requests[api_id].append(api_params.copy())
+                if "NextToken" not in api_params:
+                    response = {
+                        "Items": [{"StageName": "first"}],
+                        "NextToken": f"next-page-{api_id}",
+                    }
+                else:
+                    assert api_params["NextToken"] == f"next-page-{api_id}"
+                    response = {"Items": [{"StageName": "second"}]}
+                return mocked_api_response("apigatewayv2", operation_name, response)
+            return mock_make_api_call(regional_client, operation_name, api_params)
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with patch("botocore.client.BaseClient._make_api_call", new=paginated_stages):
+            apigatewayv2 = ApiGatewayV2(aws_provider)
+
+        assert {
+            api.id: [stage.name for stage in api.stages] for api in apigatewayv2.apis
+        } == {api_id: ["first", "second"] for api_id in api_ids}
+        for api_id in api_ids:
+            assert stage_requests[api_id] == [
+                {"ApiId": api_id},
+                {"ApiId": api_id, "NextToken": f"next-page-{api_id}"},
+            ]
+
+    @mock_aws
+    def test_get_stages_later_page_error_keeps_collected_stages(self):
+        apigatewayv2_client = client("apigatewayv2", region_name=AWS_REGION_US_EAST_1)
+        apigatewayv2_client.create_api(Name="test-api", ProtocolType="HTTP")
+
+        def failing_later_page(regional_client, operation_name, api_params):
+            if operation_name == "GetStages":
+                if "NextToken" not in api_params:
+                    return mocked_api_response(
+                        "apigatewayv2",
+                        operation_name,
+                        {
+                            "Items": [{"StageName": "production"}],
+                            "NextToken": "next-page",
+                        },
+                    )
+                raise botocore.exceptions.ClientError(
+                    {
+                        "Error": {
+                            "Code": "TooManyRequestsException",
+                            "Message": "Rate exceeded",
+                        }
+                    },
+                    operation_name,
+                )
+            return mock_make_api_call(regional_client, operation_name, api_params)
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with (
+            patch("botocore.client.BaseClient._make_api_call", new=failing_later_page),
+            patch(
+                "prowler.providers.aws.services.apigatewayv2.apigatewayv2_service.logger"
+            ) as mock_logger,
+        ):
+            apigatewayv2 = ApiGatewayV2(aws_provider)
+
+        assert [stage.name for stage in apigatewayv2.apis[0].stages] == ["production"]
+        mock_logger.error.assert_called_once()
+        assert "TooManyRequestsException" in mock_logger.error.call_args[0][0]
 
     # Test ApiGatewayV2 Get Stages with NotFoundException
     @mock_aws
