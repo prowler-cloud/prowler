@@ -88,6 +88,34 @@ def mock_make_api_call_pagination(self, operation_name, kwarg):
     return orig(self, operation_name, kwarg)
 
 
+# Mocked botocore _make_api_call function where the first
+# ListMultiRegionAccessPoints page succeeds and the second page raises.
+def mock_make_api_call_pagination_page_two_fails(self, operation_name, kwarg):
+    if operation_name == "ListAccessPoints":
+        return {"AccessPointList": []}
+    if operation_name == "ListMultiRegionAccessPoints":
+        if kwarg.get("NextToken") == "token-page-2":
+            raise botocore.exceptions.ClientError(
+                {
+                    "Error": {
+                        "Code": "InternalError",
+                        "Message": "page two failed",
+                    }
+                },
+                "ListMultiRegionAccessPoints",
+            )
+        return {
+            "AccessPoints": [
+                {
+                    "Name": "test-mrap",
+                    "Regions": [{"Bucket": "test-bucket"}],
+                }
+            ],
+            "NextToken": "token-page-2",
+        }
+    return orig(self, operation_name, kwarg)
+
+
 class Test_S3_Service:
     # Test S3 Service
     @mock_aws
@@ -666,6 +694,20 @@ class Test_S3_Service:
         assert len(s3control.multi_region_access_points) == 2
         names = {mrap.name for mrap in s3control.multi_region_access_points.values()}
         assert names == {"test-mrap", "test-mrap-2"}
+
+    # Test S3Control keeps MRAPs from successful pages when a later page fails
+    @patch(
+        "botocore.client.BaseClient._make_api_call",
+        new=mock_make_api_call_pagination_page_two_fails,
+    )
+    @mock_aws
+    def test_list_multi_region_access_points_page_failure_keeps_first_page(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        s3control = S3Control(aws_provider)
+
+        assert len(s3control.multi_region_access_points) == 1
+        names = {mrap.name for mrap in s3control.multi_region_access_points.values()}
+        assert names == {"test-mrap"}
 
     # Test S3Control Get Access Point
     @patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call)

@@ -661,8 +661,9 @@ class S3Control(AWSService):
             region = "us-west-2"
             client = self.session.client(self.service, region)
             # ListMultiRegionAccessPoints is paginated with NextToken and
-            # has no boto3 paginator, so follow it manually.
-            list_multi_region_access_points = []
+            # has no boto3 paginator, so follow it manually. Each page is
+            # added to the inventory as it arrives so a failure on a later
+            # page does not discard the pages already retrieved.
             next_token = None
             seen_tokens = set()
             while True:
@@ -670,37 +671,36 @@ class S3Control(AWSService):
                 if next_token:
                     request["NextToken"] = next_token
                 response = client.list_multi_region_access_points(**request)
-                list_multi_region_access_points.extend(response.get("AccessPoints", []))
+                for mr_access_point in response.get("AccessPoints", []):
+                    mr_ap_arn = f"arn:{self.audited_partition}:s3::{self.audited_account}:accesspoint/{mr_access_point['Name']}"
+                    bucket_list = []
+                    for mrap_region in mr_access_point.get("Regions", []):
+                        bucket_list.append(mrap_region.get("Bucket", ""))
+                    self.multi_region_access_points[mr_ap_arn] = MultiRegionAccessPoint(
+                        arn=mr_ap_arn,
+                        account_id=self.audited_account,
+                        name=mr_access_point["Name"],
+                        buckets=bucket_list,
+                        region=region,
+                        public_access_block=PublicAccessBlock(
+                            block_public_acls=mr_access_point.get(
+                                "PublicAccessBlock", {}
+                            ).get("BlockPublicAcls", False),
+                            ignore_public_acls=mr_access_point.get(
+                                "PublicAccessBlock", {}
+                            ).get("IgnorePublicAcls", False),
+                            block_public_policy=mr_access_point.get(
+                                "PublicAccessBlock", {}
+                            ).get("BlockPublicPolicy", False),
+                            restrict_public_buckets=mr_access_point.get(
+                                "PublicAccessBlock", {}
+                            ).get("RestrictPublicBuckets", False),
+                        ),
+                    )
                 next_token = response.get("NextToken")
                 if not next_token or next_token in seen_tokens:
                     break
                 seen_tokens.add(next_token)
-            for mr_access_point in list_multi_region_access_points:
-                mr_ap_arn = f"arn:{self.audited_partition}:s3::{self.audited_account}:accesspoint/{mr_access_point['Name']}"
-                bucket_list = []
-                for mrap_region in mr_access_point.get("Regions", []):
-                    bucket_list.append(mrap_region.get("Bucket", ""))
-                self.multi_region_access_points[mr_ap_arn] = MultiRegionAccessPoint(
-                    arn=mr_ap_arn,
-                    account_id=self.audited_account,
-                    name=mr_access_point["Name"],
-                    buckets=bucket_list,
-                    region=region,
-                    public_access_block=PublicAccessBlock(
-                        block_public_acls=mr_access_point.get(
-                            "PublicAccessBlock", {}
-                        ).get("BlockPublicAcls", False),
-                        ignore_public_acls=mr_access_point.get(
-                            "PublicAccessBlock", {}
-                        ).get("IgnorePublicAcls", False),
-                        block_public_policy=mr_access_point.get(
-                            "PublicAccessBlock", {}
-                        ).get("BlockPublicPolicy", False),
-                        restrict_public_buckets=mr_access_point.get(
-                            "PublicAccessBlock", {}
-                        ).get("RestrictPublicBuckets", False),
-                    ),
-                )
         except Exception as error:
             logger.error(
                 f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
