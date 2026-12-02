@@ -21,8 +21,11 @@ class sns_topics_not_publicly_accessible(Check):
 
             if topic.policy:
                 for statement in topic.policy["Statement"]:
-                    if statement["Effect"] == "Allow" and has_public_principal(
-                        statement
+                    # An Allow statement with NotPrincipal grants access to
+                    # every principal except the listed ones, so it counts
+                    # as public unless its conditions restrict it below.
+                    if statement["Effect"] == "Allow" and (
+                        has_public_principal(statement) or "NotPrincipal" in statement
                     ):
                         if has_restrictive_source_arn_condition(statement):
                             continue
