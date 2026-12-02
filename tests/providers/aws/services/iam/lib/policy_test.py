@@ -2454,6 +2454,24 @@ class Test_Policy:
         }
         assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
 
+    def test_is_policy_public_allow_not_principal_with_private_ip_condition(self):
+        # A private-IP condition restricts the NotPrincipal grant, so the
+        # policy is not public.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "s3:GetObject",
+                    "Resource": "*",
+                    "Condition": {"IpAddress": {"aws:SourceIp": "10.0.0.0/8"}},
+                }
+            ]
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
     def test_is_policy_public_allow_not_principal_with_org_condition(self):
         # A restrictive organization condition still limits the grant, so
         # the NotPrincipal statement is not public.
