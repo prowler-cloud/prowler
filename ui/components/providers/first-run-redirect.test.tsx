@@ -221,6 +221,20 @@ describe("FirstRunRedirect", () => {
     });
   });
 
+  describe("on the MCP consent page", () => {
+    it("defers the first run so the MCP client sign-in can finish", () => {
+      // Given
+      pathnameMock.mockReturnValue("/oauth/consent");
+
+      // When
+      render(<FirstRunRedirect hasProviders={false} />);
+
+      // Then
+      expect(replaceMock).not.toHaveBeenCalled();
+      expect(isFirstRunHandled()).toBe(false);
+    });
+  });
+
   describe("when the user cannot add providers", () => {
     it("leaves the user where they are, since an empty list may just be limited visibility", () => {
       // Given
