@@ -626,17 +626,27 @@ class S3Control(AWSService):
     def _list_access_points(self, regional_client):
         logger.info("S3 - Listing account access points...")
         try:
-            list_access_points = regional_client.list_access_points(
-                AccountId=self.audited_account
-            )["AccessPointList"]
-            for ap in list_access_points:
-                self.access_points[ap["AccessPointArn"]] = AccessPoint(
-                    arn=ap["AccessPointArn"],
-                    account_id=self.audited_account,
-                    name=ap["Name"],
-                    bucket=ap["Bucket"],
-                    region=regional_client.region,
-                )
+            # ListAccessPoints returns at most 1000 access points per call
+            # and has no boto3 paginator, so follow NextToken manually.
+            next_token = None
+            seen_tokens = set()
+            while True:
+                request = {"AccountId": self.audited_account}
+                if next_token:
+                    request["NextToken"] = next_token
+                response = regional_client.list_access_points(**request)
+                for ap in response.get("AccessPointList", []):
+                    self.access_points[ap["AccessPointArn"]] = AccessPoint(
+                        arn=ap["AccessPointArn"],
+                        account_id=self.audited_account,
+                        name=ap["Name"],
+                        bucket=ap["Bucket"],
+                        region=regional_client.region,
+                    )
+                next_token = response.get("NextToken")
+                if not next_token or next_token in seen_tokens:
+                    break
+                seen_tokens.add(next_token)
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -650,9 +660,21 @@ class S3Control(AWSService):
         try:
             region = "us-west-2"
             client = self.session.client(self.service, region)
-            list_multi_region_access_points = client.list_multi_region_access_points(
-                AccountId=self.audited_account
-            ).get("AccessPoints", [])
+            # ListMultiRegionAccessPoints is paginated with NextToken and
+            # has no boto3 paginator, so follow it manually.
+            list_multi_region_access_points = []
+            next_token = None
+            seen_tokens = set()
+            while True:
+                request = {"AccountId": self.audited_account}
+                if next_token:
+                    request["NextToken"] = next_token
+                response = client.list_multi_region_access_points(**request)
+                list_multi_region_access_points.extend(response.get("AccessPoints", []))
+                next_token = response.get("NextToken")
+                if not next_token or next_token in seen_tokens:
+                    break
+                seen_tokens.add(next_token)
             for mr_access_point in list_multi_region_access_points:
                 mr_ap_arn = f"arn:{self.audited_partition}:s3::{self.audited_account}:accesspoint/{mr_access_point['Name']}"
                 bucket_list = []
