@@ -129,6 +129,22 @@ class CloudFront(AWSService):
             try:
                 distribution_config = client.get_distribution_config(Id=distribution_id)
 
+                cache_behavior = distribution_config["DistributionConfig"][
+                    "DefaultCacheBehavior"
+                ]
+                distributions[distribution_id].default_cache_config = (
+                    DefaultCacheConfigBehaviour(
+                        realtime_log_config_arn=cache_behavior.get(
+                            "RealtimeLogConfigArn"
+                        ),
+                        viewer_protocol_policy=ViewerProtocolPolicy(
+                            cache_behavior["ViewerProtocolPolicy"]
+                        ),
+                        field_level_encryption_id=cache_behavior.get(
+                            "FieldLevelEncryptionId", ""
+                        ),
+                    )
+                )
                 # Global Config
                 distributions[distribution_id].logging_enabled = distribution_config[
                     "DistributionConfig"
@@ -142,34 +158,14 @@ class CloudFront(AWSService):
                 )
                 distributions[distribution_id].web_acl_id = distribution_config[
                     "DistributionConfig"
-                ]["WebACLId"]
+                ].get("WebACLId", "")
                 distributions[distribution_id].default_root_object = (
                     distribution_config["DistributionConfig"].get(
                         "DefaultRootObject", ""
                     )
                 )
                 distributions[distribution_id].viewer_protocol_policy = (
-                    distribution_config["DistributionConfig"][
-                        "DefaultCacheBehavior"
-                    ].get("ViewerProtocolPolicy", "")
-                )
-
-                # Default Cache Config
-                default_cache_config = DefaultCacheConfigBehaviour(
-                    realtime_log_config_arn=distribution_config["DistributionConfig"][
-                        "DefaultCacheBehavior"
-                    ].get("RealtimeLogConfigArn"),
-                    viewer_protocol_policy=ViewerProtocolPolicy(
-                        distribution_config["DistributionConfig"][
-                            "DefaultCacheBehavior"
-                        ].get("ViewerProtocolPolicy")
-                    ),
-                    field_level_encryption_id=distribution_config["DistributionConfig"][
-                        "DefaultCacheBehavior"
-                    ].get("FieldLevelEncryptionId"),
-                )
-                distributions[distribution_id].default_cache_config = (
-                    default_cache_config
+                    cache_behavior.get("ViewerProtocolPolicy", "")
                 )
 
             except Exception as error:
