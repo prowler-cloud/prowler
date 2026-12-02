@@ -261,13 +261,34 @@ class Test_ApiGatewayV2_Service:
                 {"ApiId": api_id, "NextToken": f"next-page-{api_id}"},
             ]
 
+    @pytest.mark.parametrize(
+        "error_code,log_method",
+        [
+            ("TooManyRequestsException", "error"),
+            ("NotFoundException", "warning"),
+            ("RuntimeError", "error"),
+        ],
+    )
     @mock_aws
-    def test_get_stages_later_page_error_keeps_collected_stages(self):
+    def test_get_stages_later_page_error_keeps_collected_stages(
+        self, error_code, log_method
+    ):
         apigatewayv2_client = client("apigatewayv2", region_name=AWS_REGION_US_EAST_1)
-        apigatewayv2_client.create_api(Name="test-api", ProtocolType="HTTP")
+        failed_api_id, healthy_api_id = [
+            apigatewayv2_client.create_api(Name=name, ProtocolType="HTTP")["ApiId"]
+            for name in ["failed-api", "healthy-api"]
+        ]
+        stage_requests = []
 
         def failing_later_page(regional_client, operation_name, api_params):
             if operation_name == "GetStages":
+                stage_requests.append(api_params.copy())
+                if api_params["ApiId"] == healthy_api_id:
+                    return mocked_api_response(
+                        "apigatewayv2",
+                        operation_name,
+                        {"Items": [{"StageName": "healthy"}]},
+                    )
                 if "NextToken" not in api_params:
                     return mocked_api_response(
                         "apigatewayv2",
@@ -277,11 +298,13 @@ class Test_ApiGatewayV2_Service:
                             "NextToken": "next-page",
                         },
                     )
+                if error_code == "RuntimeError":
+                    raise RuntimeError("Stage page unavailable")
                 raise botocore.exceptions.ClientError(
                     {
                         "Error": {
-                            "Code": "TooManyRequestsException",
-                            "Message": "Rate exceeded",
+                            "Code": error_code,
+                            "Message": "Stage page unavailable",
                         }
                     },
                     operation_name,
@@ -297,9 +320,20 @@ class Test_ApiGatewayV2_Service:
         ):
             apigatewayv2 = ApiGatewayV2(aws_provider)
 
-        assert [stage.name for stage in apigatewayv2.apis[0].stages] == ["production"]
-        mock_logger.error.assert_called_once()
-        assert "TooManyRequestsException" in mock_logger.error.call_args[0][0]
+        assert {
+            api.id: [stage.name for stage in api.stages] for api in apigatewayv2.apis
+        } == {failed_api_id: ["production"], healthy_api_id: ["healthy"]}
+        assert stage_requests == [
+            {"ApiId": failed_api_id},
+            {"ApiId": failed_api_id, "NextToken": "next-page"},
+            {"ApiId": healthy_api_id},
+        ]
+        log = getattr(mock_logger, log_method)
+        log.assert_called_once()
+        assert error_code in log.call_args[0][0]
+        getattr(
+            mock_logger, "warning" if log_method == "error" else "error"
+        ).assert_not_called()
 
     # Test ApiGatewayV2 Get Stages with NotFoundException
     @mock_aws

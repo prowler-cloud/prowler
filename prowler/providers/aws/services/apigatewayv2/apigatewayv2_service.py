@@ -56,8 +56,8 @@ class ApiGatewayV2(AWSService):
 
     def _get_stages(self):
         logger.info("APIGatewayv2 - Getting stages for APIs...")
-        try:
-            for api in self.apis:
+        for api in self.apis:
+            try:
                 regional_client = self.regional_clients[api.region]
                 get_stages_paginator = regional_client.get_paginator("get_stages")
                 for page in get_stages_paginator.paginate(ApiId=api.id):
@@ -72,19 +72,19 @@ class ApiGatewayV2(AWSService):
                                 tags=[stage.get("Tags")],
                             )
                         )
-        except ClientError as error:
-            if error.response["Error"]["Code"] == "NotFoundException":
-                logger.warning(
-                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-                )
-            else:
+            except ClientError as error:
+                if error.response["Error"]["Code"] == "NotFoundException":
+                    logger.warning(
+                        f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
+                else:
+                    logger.error(
+                        f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
+            except Exception as error:
                 logger.error(
-                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
                 )
-        except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
-            )
 
 
 class Stage(BaseModel):
