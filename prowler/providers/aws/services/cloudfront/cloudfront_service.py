@@ -111,6 +111,9 @@ class CloudFront(AWSService):
                                 certificate=certificate,
                                 minimum_protocol_version=minimum_protocol_version,
                                 cache_behaviors=cache_behaviors,
+                                listed_realtime_log_config_arn=item.get(
+                                    "DefaultCacheBehavior", {}
+                                ).get("RealtimeLogConfigArn"),
                             )
                             self.distributions[distribution_id] = distribution
 
@@ -356,7 +359,9 @@ class Distribution(BaseModel):
     arn: str
     id: str
     region: str
-    logging_enabled: bool = False
+    # Legacy logging is unknown until GetDistributionConfig returns its setting.
+    logging_enabled: Optional[bool] = None
+    listed_realtime_log_config_arn: Optional[str] = None
     logging_v2_enabled: bool = False
     default_cache_config: Optional[DefaultCacheConfigBehaviour] = None
     geo_restriction_type: Optional[GeoRestrictionType] = None

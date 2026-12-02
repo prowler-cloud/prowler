@@ -187,6 +187,68 @@ def mock_make_api_call(self, operation_name, kwarg):
 @patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call)
 class Test_CloudFront_Service:
     @mock_aws
+    @pytest.mark.parametrize(
+        "config_denied, listed_log_arn, v2_enabled, expected_status",
+        [
+            (True, "", False, "MANUAL"),
+            (True, "", True, "PASS"),
+            (
+                True,
+                "arn:aws:cloudfront::123456789012:realtime-log-config/test",
+                False,
+                "PASS",
+            ),
+            (
+                False,
+                "arn:aws:cloudfront::123456789012:realtime-log-config/test",
+                False,
+                "FAIL",
+            ),
+        ],
+    )
+    def test_logging_check_uses_available_evidence(
+        self, config_denied, listed_log_arn, v2_enabled, expected_status
+    ):
+        client("cloudfront", region_name=AWS_REGION_US_EAST_1).create_distribution(
+            DistributionConfig=example_distribution_config("logging-evidence")
+        )
+
+        def logging_response(api_client, operation, params):
+            if operation == "GetDistributionConfig" and config_denied:
+                raise ClientError({"Error": {"Code": "AccessDenied"}}, operation)
+            response = mock_make_api_call(api_client, operation, params)
+            if operation == "ListDistributions" and listed_log_arn:
+                summary = response["DistributionList"]["Items"][0]
+                summary["DefaultCacheBehavior"]["RealtimeLogConfigArn"] = listed_log_arn
+            if operation == "GetDistributionConfig":
+                config = response["DistributionConfig"]
+                config["DefaultCacheBehavior"].pop("RealtimeLogConfigArn")
+                config["Logging"]["Enabled"] = False
+            return response
+
+        with patch("botocore.client.BaseClient._make_api_call", new=logging_response):
+            service = CloudFront(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        if v2_enabled:
+            (distribution,) = service.distributions.values()
+            distribution.logging_v2_enabled = True
+
+        with patch(
+            "prowler.providers.aws.services.cloudfront.cloudfront_service.CloudFront",
+            return_value=service,
+        ):
+            from prowler.providers.aws.services.cloudfront.cloudfront_distributions_logging_enabled import (
+                cloudfront_distributions_logging_enabled as logging_check,
+            )
+
+        with patch.object(logging_check, "cloudfront_client", service):
+            (finding,) = (
+                logging_check.cloudfront_distributions_logging_enabled().execute()
+            )
+
+        assert finding.status == expected_status
+
+    @mock_aws
     @pytest.mark.parametrize("failed_index", [0, 1, 2])
     @pytest.mark.parametrize("error_code", ["AccessDenied", "NoSuchDistribution"])
     def test_get_distribution_config_continues_after_error(
