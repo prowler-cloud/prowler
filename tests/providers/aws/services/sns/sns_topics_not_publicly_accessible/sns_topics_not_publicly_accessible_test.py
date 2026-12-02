@@ -443,6 +443,7 @@ class Test_sns_topics_not_publicly_accessible:
         # A private-IP condition restricts the NotPrincipal grant, so the
         # topic is not public (same verdict as is_policy_public).
         sns_client = mock.MagicMock
+        sns_client.audited_account = AWS_ACCOUNT_NUMBER
         sns_client.topics = []
         sns_client.topics.append(
             Topic(
@@ -477,6 +478,7 @@ class Test_sns_topics_not_publicly_accessible:
         # 0.0.0.0/0 is not a private range, so the NotPrincipal grant is
         # still public.
         sns_client = mock.MagicMock
+        sns_client.audited_account = AWS_ACCOUNT_NUMBER
         sns_client.topics = []
         sns_client.topics.append(
             Topic(
@@ -511,6 +513,7 @@ class Test_sns_topics_not_publicly_accessible:
         # The private-IP restriction applies to wildcard principals too,
         # matching is_policy_public.
         sns_client = mock.MagicMock
+        sns_client.audited_account = AWS_ACCOUNT_NUMBER
         sns_client.topics = []
         sns_client.topics.append(
             Topic(
