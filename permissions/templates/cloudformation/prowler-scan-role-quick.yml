@@ -1,9 +1,11 @@
 AWSTemplateFormatVersion: "2010-09-09"
 
 Description: |
-  Creates the read-only ProwlerScan IAM Role for a single AWS account so Prowler Cloud
+  Creates the ProwlerScan IAM Role for a single AWS account so Prowler Cloud
   can scan it. Trimmed-down version of prowler-scan-role.yml for the quick onboarding
   flow: the only input is the External ID, everything else is fixed for Prowler Cloud.
+  The role is read-only except for securityhub:BatchImportFindings, which the Security Hub
+  integration uses to send findings.
   For self-hosted Prowler, AWS Organizations or the S3 integration use prowler-scan-role.yml.
 
 Parameters:
