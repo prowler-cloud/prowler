@@ -7,16 +7,22 @@ from prowler.lib.logger import logger
 from prowler.lib.scan_filters.scan_filters import is_resource_filtered
 from prowler.providers.aws.lib.service.service import AWSService
 
+DEFAULT_PATH_PATTERN = "Default (*)"
+
 
 class CloudFront(AWSService):
     def __init__(self, provider):
         # Call AWSService's __init__
         super().__init__(__class__.__name__, provider, global_service=True)
         self.distributions = {}
+        self.response_headers_policies = {}
         self._list_distributions(self.client, self.region)
         self._get_distribution_config(self.client, self.distributions, self.region)
         self._list_tags_for_resource(self.client, self.distributions, self.region)
         self._get_log_delivery_sources(self.distributions, self.region)
+        self._get_response_headers_policies(
+            self.client, self.distributions, self.region
+        )
 
     def _list_distributions(self, client, region) -> dict:
         logger.info("CloudFront - Listing Distributions...")
@@ -73,6 +79,27 @@ class CloudFront(AWSService):
                                         ),
                                     )
                                 )
+                            cache_behaviors = [
+                                CacheBehavior(
+                                    path_pattern=DEFAULT_PATH_PATTERN,
+                                    response_headers_policy_id=item.get(
+                                        "DefaultCacheBehavior", {}
+                                    ).get("ResponseHeadersPolicyId", ""),
+                                )
+                            ]
+                            for cache_behavior in item.get("CacheBehaviors", {}).get(
+                                "Items", []
+                            ):
+                                cache_behaviors.append(
+                                    CacheBehavior(
+                                        path_pattern=cache_behavior.get(
+                                            "PathPattern", ""
+                                        ),
+                                        response_headers_policy_id=cache_behavior.get(
+                                            "ResponseHeadersPolicyId", ""
+                                        ),
+                                    )
+                                )
                             distribution = Distribution(
                                 arn=distribution_arn,
                                 id=distribution_id,
@@ -83,6 +110,7 @@ class CloudFront(AWSService):
                                 default_certificate=default_certificate,
                                 certificate=certificate,
                                 minimum_protocol_version=minimum_protocol_version,
+                                cache_behaviors=cache_behaviors,
                             )
                             self.distributions[distribution_id] = distribution
 
@@ -92,9 +120,10 @@ class CloudFront(AWSService):
             )
 
     def _get_distribution_config(self, client, distributions, region) -> dict:
+        """Collect configuration independently for each distribution."""
         logger.info("CloudFront - Getting Distributions...")
-        try:
-            for distribution_id in distributions.keys():
+        for distribution_id in distributions.keys():
+            try:
                 distribution_config = client.get_distribution_config(Id=distribution_id)
 
                 # Global Config
@@ -140,23 +169,24 @@ class CloudFront(AWSService):
                     default_cache_config
                 )
 
-        except Exception as error:
-            logger.error(
-                f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            except Exception as error:
+                logger.error(
+                    f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
     def _list_tags_for_resource(self, client, distributions, region):
+        """Collect tags independently for each distribution."""
         logger.info("CloudFront - List Tags...")
-        try:
-            for distribution in distributions.values():
+        for distribution in distributions.values():
+            try:
                 response = client.list_tags_for_resource(Resource=distribution.arn)[
                     "Tags"
                 ]
                 distribution.tags = response.get("Items")
-        except Exception as error:
-            logger.error(
-                f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            except Exception as error:
+                logger.error(
+                    f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
     def _get_log_delivery_sources(self, distributions, region):
         """Check for Standard Logging v2 via CloudWatch Logs delivery sources.
@@ -206,6 +236,39 @@ class CloudFront(AWSService):
                 f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def _get_response_headers_policies(self, client, distributions, region):
+        """Retrieve the response headers policies attached to cache behaviors.
+
+        Each unique policy (custom or AWS-managed) is fetched once. A failure
+        to read one policy does not prevent the others from being collected.
+        """
+        logger.info("CloudFront - Getting Response Headers Policies...")
+        policy_ids = {
+            cache_behavior.response_headers_policy_id
+            for distribution in distributions.values()
+            for cache_behavior in distribution.cache_behaviors
+            if cache_behavior.response_headers_policy_id
+        }
+        for policy_id in policy_ids:
+            try:
+                policy = client.get_response_headers_policy(Id=policy_id)[
+                    "ResponseHeadersPolicy"
+                ]
+                config = policy.get("ResponseHeadersPolicyConfig", {})
+                security_headers = config.get("SecurityHeadersConfig", {})
+                self.response_headers_policies[policy_id] = ResponseHeadersPolicy(
+                    id=policy_id,
+                    name=config.get("Name", ""),
+                    strict_transport_security="StrictTransportSecurity"
+                    in security_headers,
+                    content_type_options="ContentTypeOptions" in security_headers,
+                    frame_options="FrameOptions" in security_headers,
+                )
+            except Exception as error:
+                logger.error(
+                    f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
+
 
 class OriginsSSLProtocols(Enum):
     SSLv3 = "SSLv3"
@@ -244,6 +307,40 @@ class DefaultCacheConfigBehaviour(BaseModel):
     field_level_encryption_id: str
 
 
+class CacheBehavior(BaseModel):
+    """Cache behavior of a CloudFront distribution.
+
+    Attributes:
+        path_pattern: Path pattern of the behavior, or "Default (*)" for the
+            default cache behavior.
+        response_headers_policy_id: ID of the attached response headers
+            policy, empty if none is attached.
+    """
+
+    path_pattern: str
+    response_headers_policy_id: str = ""
+
+
+class ResponseHeadersPolicy(BaseModel):
+    """Security headers configured in a CloudFront response headers policy.
+
+    Attributes:
+        id: Response headers policy ID.
+        name: Response headers policy name.
+        strict_transport_security: Whether the Strict-Transport-Security
+            header is configured.
+        content_type_options: Whether the X-Content-Type-Options header is
+            configured.
+        frame_options: Whether the X-Frame-Options header is configured.
+    """
+
+    id: str
+    name: str = ""
+    strict_transport_security: bool = False
+    content_type_options: bool = False
+    frame_options: bool = False
+
+
 class Origin(BaseModel):
     id: str
     domain_name: str
@@ -273,3 +370,4 @@ class Distribution(BaseModel):
     ssl_support_method: Optional[SSLSupportMethod] = None
     certificate: Optional[str] = None
     minimum_protocol_version: str = ""
+    cache_behaviors: list[CacheBehavior] = []

@@ -1,0 +1,109 @@
+---
+title: 'AI Security'
+sidebarTitle: 'AI Security'
+description: 'Review the security posture of AI model vendors and cloud AI services in one page: key figures, the AI stack layer by layer, AI compliance frameworks and the failed AI checks to fix first.'
+---
+
+import { VersionBadge } from "/snippets/version-badge.mdx"
+import { SubscriptionBanner } from "/snippets/subscription-banner.mdx"
+
+<VersionBadge version="5.53.0" />
+
+The AI Security page brings together every AI check that Prowler runs, whatever provider it belongs to. It answers the question **"How securely are the AI vendors and AI services of the organization configured, and what should be fixed first?"**
+
+<SubscriptionBanner />
+
+![AI Security page with key figures, the AI stack and AI compliance frameworks](/images/prowler-app/ai-security/ai-security-overview.png)
+
+## How AI Security Works
+
+AI Security is the AI Security Posture Management (AI-SPM) view of Prowler. It uses the standard Prowler flow, so AI findings can be muted, alerted on and exported like any other finding:
+
+1. **Install** the Claude, OpenAI or ChatGPT providers and the AI compliance frameworks from the Registry. Cloud AI checks are built in.
+2. **Connect** each AI vendor organization as a provider, with a read-only admin key. These providers never read conversation content.
+3. **Scan** the providers as usual. AI checks are tagged with the `gen-ai` category.
+4. **Review** the results on this page.
+
+The page covers two layers of the AI stack:
+
+* **Model vendors:** Claude, OpenAI and ChatGPT organizations, added as providers from the Registry. Every check of these providers counts as an AI check.
+* **Cloud AI services:** The AI services that run in AWS, Azure and Google Cloud accounts. Only the checks in the `gen-ai` category of these providers count.
+
+### Covered Cloud AI Services
+
+The cloud AI checks are built into Prowler and run on every connected AWS, Azure or Google Cloud provider:
+
+| Cloud | Service | What Prowler checks |
+|-------|---------|---------------------|
+| AWS | Amazon Bedrock | Guardrails (prompt attack, sensitive information and grounding filters), model invocation logging, encryption with customer-managed keys, agent roles, API keys, VPC endpoints |
+| AWS | Amazon Bedrock AgentCore | Runtime VPC configuration, identity propagation, payment role separation, full-access policies |
+| AWS | Amazon SageMaker | Notebook instances, training jobs and models: encryption, network isolation, VPC settings, root and internet access, model monitoring |
+| AWS | IAM, AWS CloudTrail, Amazon CloudWatch, Amazon GuardDuty, AWS Organizations | Stale and wildcard access to AI services, AI audit logging, LLMjacking detection, GuardDuty AI Protection, AI services data opt-out policy |
+| Azure | Azure AI services and Azure OpenAI | Public network access, private endpoints, local authentication, managed identity, encryption with customer-managed keys, diagnostic logging, Prompt Shields content filter |
+| Azure | Azure AI Search, Azure API Management | Public access to AI Search, LLMjacking detection on API Management |
+| Google Cloud | Vertex AI | Workbench instances: public IP, root and terminal access, file downloads, automatic upgrades |
+| Google Cloud | Gemini, API keys | Gemini API usage and API keys restricted for the Gemini API |
+
+<Note>
+In Prowler Private Cloud, the model vendor providers and the AI compliance frameworks are installed from the Registry, so they require the Registry to be enabled in the installation.
+</Note>
+
+## Opening AI Security
+
+To open the page, sign in to Prowler Cloud at [cloud.prowler.com](https://cloud.prowler.com/sign-in) and select **AI Security** in the left navigation, right below **Overview**.
+
+The page always covers every AI provider of the tenant. Every link to the Findings page shows the failing, unmuted findings in the `gen-ai` category.
+
+In Prowler Local Server, **AI Security** appears in the **Premium** section of the left navigation and opens the upgrade dialog.
+
+## Key Figures
+
+The three cards at the top summarize the latest scans of the AI providers:
+
+* **Pass findings:** The percentage of passing findings among the passing and failing ones, with the totals of each.
+* **Failed findings:** The number of failing findings, split by severity. To open the findings of a severity, click it.
+* **New failed findings:** The failing findings that were not in the previous scan. To open them, click "View new findings".
+
+## Your AI Stack
+
+This section lists each provider type of both layers, with the number of failing findings per layer. A row shows one of the following states:
+
+* **Not connected:** No provider of that type has been added. To add one, click "Add Provider". Adding a provider requires the "Manage Providers" permission. When a Claude, OpenAI or ChatGPT row shows "Install from Registry" instead, the provider package is not installed in the tenant yet: click it to open the Registry filtered to that vendor, install the package, and then add the provider.
+* **No completed scan yet:** The provider has been added but has no completed scan. To start one, click "Launch scan".
+* **No AI services found:** The provider has been scanned, but the scan returned no AI findings, for example because the cloud account runs none of the AI services that Prowler checks.
+* **Results:** A bar with the failing findings split by severity, from critical to informational, the services that have failing findings, and the number of failing findings. To open the failing findings of that provider type on the Findings page, click the row.
+
+<Note>
+Each layer is scanned through its own provider. A gap in one layer stays open, however well the other layer scores.
+</Note>
+
+![Your AI Stack section showing model vendors and cloud AI services with failing findings per provider](/images/prowler-app/ai-security/ai-stack.png)
+
+## Compliance Frameworks
+
+This section shows the AI compliance frameworks installed in the tenant, with the same cards as the Compliance page. These frameworks are distributed through the Registry in the **AI Security** bundle:
+
+* OWASP Top 10 for LLM Applications 2025
+* OWASP Top 10 for Agentic Applications 2026
+* OWASP MCP Top 10 2025
+* NIST AI Risk Management Framework (AI RMF) 1.0
+* ISO/IEC 42001:2023
+* EU AI Act (Regulation (EU) 2024/1689)
+
+Each card aggregates the framework across every compatible provider type, using the latest completed scan of each provider. To open the detail of a framework, click its card. To go to the Compliance page, click "Open in Compliance". See [Cross-Provider Compliance](/user-guide/compliance/tutorials/cross-provider-compliance).
+
+When none of these frameworks is installed, the section shows "No AI frameworks installed". To install one, click "Install from Registry", which opens the Registry filtered to compliance packages. If the frameworks cannot be loaded, the section shows an error. To try again, reload the page.
+
+![AI compliance framework cards with passing requirements and score](/images/prowler-app/ai-security/compliance-frameworks.png)
+
+## Top Risks
+
+This section lists up to six failed AI checks, ranked as on the Findings page: by severity first, then by new and changed failures. Each row shows the severity, the check title and identifier, the affected provider types and the number of failing resources.
+
+To open the failing findings of a check, click its title. To open every failing AI finding, click "View all AI findings".
+
+![Top Risks list of failed AI checks ranked by severity](/images/prowler-app/ai-security/top-risks.png)
+
+## When the Page Shows No Results
+
+When no Claude, OpenAI, ChatGPT, AWS, Azure or Google Cloud provider is connected, the page shows "No AI findings yet". To fill the page, add one of these providers and scan it.
