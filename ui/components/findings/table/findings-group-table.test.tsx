@@ -4,6 +4,12 @@ import { Fragment, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resolveFindingIdsByVisibleGroupResources } from "@/actions/findings/findings-by-resource";
+import { useCloudUpgradeStore } from "@/store";
+import { PAID_PLAN_UPGRADE_FEATURE } from "@/types/cloud-upgrade";
+import {
+  FINDINGS_ROW_TYPE,
+  type FindingGroupRow,
+} from "@/types/findings-table";
 import type { JiraDispatchModalPayload } from "@/types/jira-dispatch";
 
 import { FindingsGroupTable } from "./findings-group-table";
@@ -38,16 +44,18 @@ vi.mock("@/components/shadcn/table", () => ({
   DataTable: ({
     data,
     toolbarRightContent,
-    getRowAttributes,
+    getRowCanSelect,
     onRowSelectionChange,
     renderAfterRow,
+    previewLock,
   }: {
     data?: Array<{ checkId?: string }>;
     toolbarRightContent?: ReactNode;
-    getRowAttributes?: (row: {
+    getRowCanSelect?: (row: {
       index: number;
       original: { checkId?: string };
-    }) => Record<string, string | undefined>;
+    }) => boolean;
+    previewLock?: { visibleRowCount: number; overlay: ReactNode };
     onRowSelectionChange?: (
       updater: (previous: Record<string, boolean>) => Record<string, boolean>,
     ) => void;
@@ -58,13 +66,23 @@ vi.mock("@/components/shadcn/table", () => ({
   }) => (
     <div>
       <div data-testid="table-toolbar-right">{toolbarRightContent}</div>
+      {previewLock && (
+        <div
+          data-testid="preview-lock"
+          data-visible={previewLock.visibleRowCount}
+        >
+          {previewLock.overlay}
+        </div>
+      )}
       <table>
         <tbody>
           {(data ?? []).map((original, index) => (
             <Fragment key={original.checkId ?? index}>
               <tr
                 data-testid={`row-${index}`}
-                {...getRowAttributes?.({ index, original })}
+                data-can-select={String(
+                  getRowCanSelect?.({ index, original }) ?? true,
+                )}
               >
                 <td>{original.checkId}</td>
                 <td>
@@ -98,9 +116,18 @@ vi.mock("@/components/shadcn/table", () => ({
   ),
 }));
 
-vi.mock("@/components/onboarding", () => ({
-  OnboardingTrigger: () => <div data-testid="onboarding-trigger" />,
-  PageReady: () => <div data-testid="page-ready" />,
+vi.mock("@/components/lighthouse/context-contributor", () => ({
+  LighthouseContextContributor: ({
+    contributorId,
+    item,
+  }: {
+    contributorId: string;
+    item: unknown;
+  }) => (
+    <output data-testid={`context-${contributorId}`}>
+      {JSON.stringify(item)}
+    </output>
+  ),
 }));
 
 vi.mock("@/components/filters/custom-checkbox-muted-findings", () => ({
@@ -158,14 +185,27 @@ vi.mock("../floating-selection-actions", () => ({
   FloatingSelectionActions: FloatingSelectionActionsMock,
 }));
 
-function makeGroup(checkId: string, resourcesFail = 2) {
+function makeGroup(
+  checkId: string,
+  resourcesFail = 2,
+  overrides: Partial<FindingGroupRow> = {},
+): FindingGroupRow {
   return {
+    id: `group-${checkId}`,
+    rowType: FINDINGS_ROW_TYPE.GROUP,
     checkId,
     checkTitle: `Title ${checkId}`,
+    severity: "high",
+    status: "FAIL",
     resourcesFail,
     resourcesTotal: Math.max(resourcesFail, 1),
+    newCount: 0,
+    changedCount: 0,
     mutedCount: 0,
-  } as unknown as Parameters<typeof FindingsGroupTable>[0]["data"][number];
+    providers: [],
+    updatedAt: "2026-07-27T00:00:00Z",
+    ...overrides,
+  };
 }
 
 function getLastFloatingActionsProps(): {
@@ -185,6 +225,41 @@ describe("FindingsGroupTable", () => {
     vi.clearAllMocks();
   });
 
+  it("publishes the loaded total and selected finding groups as context", async () => {
+    // Given
+    const user = userEvent.setup();
+    const data = [
+      makeGroup("check-a", 1, {
+        id: "group-1",
+        checkTitle: "Public bucket",
+        severity: "critical",
+      }),
+    ];
+
+    render(
+      <FindingsGroupTable
+        data={data}
+        metadata={{
+          pagination: { page: 1, pages: 1, count: 12 },
+          version: "v1",
+        }}
+        resolvedFilters={{}}
+        hasHistoricalData={false}
+      />,
+    );
+
+    // When
+    await user.click(screen.getByRole("button", { name: "Select check-a" }));
+
+    // Then
+    expect(screen.getByTestId("context-findings-summary")).toHaveTextContent(
+      '"total":12',
+    );
+    expect(
+      await screen.findByTestId("context-finding-group-group-1"),
+    ).toHaveTextContent('"checkId":"check-a"');
+  });
+
   it("renders the muted findings filter in the table toolbar", () => {
     // Given / When
     render(
@@ -199,51 +274,6 @@ describe("FindingsGroupTable", () => {
     expect(
       screen.getByRole("checkbox", { name: "Include muted findings" }),
     ).toBeInTheDocument();
-  });
-
-  it("mounts the tour only when finding groups exist", () => {
-    // Given / When
-    const { rerender } = render(
-      <FindingsGroupTable
-        data={[]}
-        resolvedFilters={{}}
-        hasHistoricalData={false}
-      />,
-    );
-
-    // Then
-    expect(screen.queryByTestId("onboarding-trigger")).not.toBeInTheDocument();
-    expect(screen.getByTestId("page-ready")).toBeInTheDocument();
-
-    // When
-    rerender(
-      <FindingsGroupTable
-        data={[makeGroup("check-a")]}
-        resolvedFilters={{}}
-        hasHistoricalData={false}
-      />,
-    );
-
-    // Then
-    expect(screen.getByTestId("onboarding-trigger")).toBeInTheDocument();
-  });
-
-  it("anchors the finding-group tour to the first row only", () => {
-    // Given / When
-    render(
-      <FindingsGroupTable
-        data={[makeGroup("check-a"), makeGroup("check-b")]}
-        resolvedFilters={{}}
-        hasHistoricalData={false}
-      />,
-    );
-
-    // Then
-    expect(screen.getByTestId("row-0")).toHaveAttribute(
-      "data-tour-id",
-      "explore-findings-group",
-    );
-    expect(screen.getByTestId("row-1")).not.toHaveAttribute("data-tour-id");
   });
 
   it("opens a drillable group from the expanded deep link", () => {
@@ -353,6 +383,111 @@ describe("FindingsGroupTable", () => {
       filters: { "filter[severity]": "high" },
       hasDateOrScanFilter: false,
       resourceSearch: undefined,
+    });
+  });
+
+  describe("when the table is locked to a preview", () => {
+    const lockedGroups = [
+      makeGroup("check-a"),
+      makeGroup("check-b"),
+      makeGroup("check-c"),
+    ];
+
+    beforeEach(() => {
+      useCloudUpgradeStore.getState().closeCloudUpgrade();
+    });
+
+    it("floats the unlock prompt over the table and keeps locked groups unselectable", () => {
+      // Given / When
+      render(
+        <FindingsGroupTable
+          data={lockedGroups}
+          metadata={{
+            pagination: { page: 1, pages: 1, count: 40 },
+            version: "v1",
+          }}
+          resolvedFilters={{}}
+          hasHistoricalData={false}
+          previewRowLimit={2}
+        />,
+      );
+
+      // Then
+      expect(screen.getByTestId("preview-lock")).toHaveAttribute(
+        "data-visible",
+        "2",
+      );
+      expect(
+        screen.getByRole("button", { name: "Unlock All Findings" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("row-1")).toHaveAttribute(
+        "data-can-select",
+        "true",
+      );
+      expect(screen.getByTestId("row-2")).toHaveAttribute(
+        "data-can-select",
+        "false",
+      );
+    });
+
+    it("still opens an expanded deep link inside the preview", () => {
+      // Given / When
+      render(
+        <FindingsGroupTable
+          data={lockedGroups}
+          resolvedFilters={{}}
+          hasHistoricalData={false}
+          expandedCheckId="check-b"
+          previewRowLimit={2}
+        />,
+      );
+
+      // Then
+      expect(
+        screen.getByRole("button", { name: "Select finding-1" }),
+      ).toBeInTheDocument();
+    });
+
+    it("ignores an expanded deep link that points past the preview", () => {
+      // Given / When
+      render(
+        <FindingsGroupTable
+          data={lockedGroups}
+          resolvedFilters={{}}
+          hasHistoricalData={false}
+          expandedCheckId="check-c"
+          previewRowLimit={2}
+        />,
+      );
+
+      // Then
+      expect(
+        screen.queryByRole("button", { name: "Select finding-1" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("answers a drill-down past the preview with the upgrade prompt", async () => {
+      // Given
+      const user = userEvent.setup();
+      render(
+        <FindingsGroupTable
+          data={lockedGroups}
+          resolvedFilters={{}}
+          hasHistoricalData={false}
+          previewRowLimit={2}
+        />,
+      );
+
+      // When
+      await user.click(screen.getByRole("button", { name: "Expand check-c" }));
+
+      // Then
+      expect(useCloudUpgradeStore.getState().activeFeature).toBe(
+        PAID_PLAN_UPGRADE_FEATURE.FINDINGS_PREVIEW,
+      );
+      expect(
+        screen.queryByRole("button", { name: "Select finding-1" }),
+      ).not.toBeInTheDocument();
     });
   });
 });

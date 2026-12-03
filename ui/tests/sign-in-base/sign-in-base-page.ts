@@ -67,8 +67,10 @@ export class SignInPage extends BasePage {
     this.signUpLink = page.getByRole("link", { name: "Sign up" });
     this.backButton = page.getByRole("button", { name: "Back" });
 
-    // UI elements - title is a <p> element, not a heading
-    this.logo = page.getByRole("img", { name: /Prowler/ });
+    // UI elements - ProwlerBrand exposes the deployed brand variant as an image.
+    this.logo = page.getByRole("img", {
+      name: /^Prowler (Cloud|Local Server)$/,
+    });
     // Use text matching with exact=true to avoid matching other elements
     this.pageTitle = page.getByText("Welcome back", { exact: true });
 
@@ -196,6 +198,9 @@ export class SignInPage extends BasePage {
    */
   async loginAndVerify(credentials: SignInCredentials): Promise<void> {
     await this.goto();
+    // Like the auth setups: the E2E tenant owns no providers, so a fresh
+    // context would otherwise land on the add-provider wizard, not Overview.
+    await this.skipFirstRunRedirect();
     await this.login(credentials);
     await this.verifySuccessfulLogin();
   }
@@ -393,7 +398,10 @@ export class SignInPage extends BasePage {
       );
     }
 
-    await this.loginAndVerify(credentials);
+    await this.goto();
+    await this.skipFirstRunRedirect();
+    await this.login(credentials);
+    await this.verifySuccessfulLogin();
     await this.page.context().storageState({ path: storagePath });
   }
 }

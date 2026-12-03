@@ -1,20 +1,31 @@
 "use client";
 
 import { Home } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { LighthouseIcon } from "@/components/icons/Icons";
-import { Badge } from "@/components/shadcn/badge/badge";
 import { NavigationButton } from "@/components/shadcn/navigation-button";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/shadcn/tooltip";
+import { PremiumTag } from "@/components/shared/premium-badge";
+import { PREMIUM_BADGE_TOOLTIP } from "@/lib/cloud-upgrade";
+import {
+  isLighthouseChatRoute,
+  LIGHTHOUSE_ROUTE,
+} from "@/lib/lighthouse-routes";
 import { useCloudUpgradeStore } from "@/store";
-import { CLOUD_UPGRADE_FEATURE } from "@/types/cloud-upgrade";
+import {
+  CLOUD_UPGRADE_FEATURE,
+  CLOUD_UPGRADE_SURFACE,
+} from "@/types/cloud-upgrade";
 
-import { useAppSidebarMode } from "./app-sidebar-mode-store";
+import {
+  useAppSidebarMode,
+  useHydratedAppSidebarMode,
+} from "./app-sidebar-mode-store";
 import {
   APP_SIDEBAR_MODE,
   type AppSidebarMode,
@@ -44,7 +55,8 @@ export function AppSidebarModeToggle({
   onSelect,
 }: AppSidebarModeToggleProps) {
   const router = useRouter();
-  const mode = useAppSidebarMode((state) => state.mode);
+  const pathname = usePathname();
+  const mode = useHydratedAppSidebarMode();
   const setMode = useAppSidebarMode((state) => state.setMode);
   const openCloudUpgrade = useCloudUpgradeStore(
     (state) => state.openCloudUpgrade,
@@ -57,6 +69,7 @@ export function AppSidebarModeToggle({
       openCloudUpgrade(
         CLOUD_UPGRADE_FEATURE.LIGHTHOUSE_AI,
         onSelect?.() ?? undefined,
+        CLOUD_UPGRADE_SURFACE.SIDEBAR,
       );
       return;
     }
@@ -64,8 +77,11 @@ export function AppSidebarModeToggle({
     setMode(nextMode);
     onSelect?.();
 
-    if (nextMode === APP_SIDEBAR_MODE.CHAT) {
-      router.push("/lighthouse");
+    if (
+      nextMode === APP_SIDEBAR_MODE.CHAT &&
+      !isLighthouseChatRoute(pathname)
+    ) {
+      router.push(LIGHTHOUSE_ROUTE.CHAT);
     }
   };
 
@@ -91,11 +107,7 @@ export function AppSidebarModeToggle({
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
             <span>{item.label}</span>
-            {isCloudUpsell && (
-              <Badge variant="cloud" size="sm">
-                Cloud
-              </Badge>
-            )}
+            {isCloudUpsell && <PremiumTag compact />}
           </NavigationButton>
         );
 
@@ -105,7 +117,7 @@ export function AppSidebarModeToggle({
           <Tooltip key={item.value} delayDuration={100}>
             <TooltipTrigger asChild>{button}</TooltipTrigger>
             <TooltipContent side="right">
-              Available in Prowler Cloud
+              Managed Lighthouse AI. {PREMIUM_BADGE_TOOLTIP}
             </TooltipContent>
           </Tooltip>
         );

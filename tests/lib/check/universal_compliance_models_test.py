@@ -26,8 +26,10 @@ from prowler.lib.check.compliance_models import (
     UniversalComplianceRequirement,
     adapt_legacy_to_universal,
     get_bulk_compliance_frameworks_universal,
+    get_universal_compliance_entry_point_dirs,
     load_compliance_framework_universal,
 )
+from prowler.lib.check.models import CheckMetadata
 from tests.lib.outputs.compliance.fixtures import (
     CIS_1_4_AWS,
     ENS_RD2022_AWS,
@@ -793,6 +795,46 @@ class TestLoadComplianceFrameworkUniversal:
         assert fw.icon == "prowlerthreatscore"
         assert fw.outputs.table_config.group_by == "Section"
 
+    def test_load_universal_reads_file_as_utf8(self, tmp_path, monkeypatch):
+        # U+201D is E2 80 9D in UTF-8, and 0x9D has no meaning in cp1252, the
+        # default encoding of open() on Windows. Mimic that default here so the
+        # test also fails on a POSIX runner when the loader does not ask for UTF-8.
+        data = {
+            "framework": "TestFW",
+            "name": "Café “quoted”",
+            "version": "1.0",
+            "description": "desc",
+            "attributes_metadata": [{"key": "Section", "type": "str"}],
+            "requirements": [
+                {
+                    "id": "1.1",
+                    "description": "Sécurité “x”",
+                    "attributes": {"Section": "IAM"},
+                    "checks": {"aws": ["check_a"]},
+                }
+            ],
+        }
+        path = tmp_path / "non_ascii.json"
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        real_open = open
+
+        def windows_default_open(file, mode="r", *args, **kwargs):
+            if "b" not in mode and kwargs.get("encoding") is None and not args:
+                kwargs["encoding"] = "cp1252"
+            return real_open(file, mode, *args, **kwargs)
+
+        monkeypatch.setattr(
+            "prowler.lib.check.compliance_models.open",
+            windows_default_open,
+            raising=False,
+        )
+
+        fw = load_compliance_framework_universal(str(path))
+        assert fw is not None
+        assert fw.name == "Café “quoted”"
+        assert fw.requirements[0].description == "Sécurité “x”"
+
     def test_load_universal_multi_provider(self, tmp_path):
         data = {
             "framework": "CSA_CCM",
@@ -889,6 +931,85 @@ class TestSmokeLoadAllJSONs:
         assert fw.framework
         assert fw.name
         assert len(fw.requirements) >= 0
+
+
+class TestCyberEssentialsFramework:
+    """Schema and content checks for the Cyber Essentials universal framework."""
+
+    @staticmethod
+    def _path():
+        base = os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "..",
+            "..",
+            "prowler",
+            "compliance",
+            "cyber_essentials_3.3.json",
+        )
+        return os.path.normpath(base)
+
+    def test_loads_and_supports_providers(self):
+        fw = load_compliance_framework_universal(self._path())
+        assert fw is not None
+        assert fw.framework == "Cyber-Essentials"
+        assert fw.version == "3.3"
+        assert fw.get_providers() == ["azure", "cloudflare"]
+        assert fw.supports_provider("azure")
+        assert fw.supports_provider("cloudflare")
+
+    def test_every_requirement_declares_cloudflare(self):
+        # get_providers() unions provider keys across requirements, so it stays
+        # green even if a single requirement carries the cloudflare key. Assert
+        # per requirement instead, including the ones that map to no Cloudflare
+        # check: an explicit empty list records "reviewed, nothing applies",
+        # whereas a missing key is an unreviewed gap.
+        fw = load_compliance_framework_universal(self._path())
+        missing = [req.id for req in fw.requirements if "cloudflare" not in req.checks]
+        assert missing == []
+
+    def test_cloudflare_check_ids_are_valid(self):
+        fw = load_compliance_framework_universal(self._path())
+        referenced = {
+            check
+            for req in fw.requirements
+            for check in req.checks.get("cloudflare", [])
+        }
+        assert referenced, "expected at least one Cloudflare check mapping"
+
+        available = set(CheckMetadata.get_bulk(provider="cloudflare"))
+        assert (
+            referenced <= available
+        ), f"unknown Cloudflare CheckIDs: {sorted(referenced - available)}"
+
+    def test_covers_all_five_themes(self):
+        fw = load_compliance_framework_universal(self._path())
+        themes = {req.attributes["Theme"] for req in fw.requirements}
+        assert themes == {
+            "Firewalls",
+            "Secure Configuration",
+            "Security Update Management",
+            "User Access Control",
+            "Malware Protection",
+        }
+
+    def test_requirement_ids_are_unique(self):
+        fw = load_compliance_framework_universal(self._path())
+        ids = [req.id for req in fw.requirements]
+        assert len(ids) == len(set(ids))
+
+    def test_attribute_values_conform_to_enums(self):
+        fw = load_compliance_framework_universal(self._path())
+        for req in fw.requirements:
+            assert req.attributes["AssessmentStatus"] in {"Automated", "Manual"}
+            assert req.attributes["CloudApplicability"] in {
+                "full",
+                "partial",
+                "non-applicable",
+            }
+            # Requirements with no checks must not claim to be Automated.
+            if not req.checks.get("azure"):
+                assert req.attributes["AssessmentStatus"] == "Manual"
 
 
 class TestBackwardCompat:
@@ -1237,3 +1358,130 @@ class TestGetBulkUniversalEntryPoints:
 
         assert "pkg_a_1.0" in bulk
         assert "pkg_b_1.0" in bulk
+
+
+class TestGetUniversalComplianceEntryPointDirs:
+    """Directories external packages contribute."""
+
+    @staticmethod
+    def _entry_point(path=None, *, file_path=None, load_error=None):
+        ep = MagicMock()
+        ep.name = "external"
+        ep.group = "prowler.compliance.universal"
+        if load_error is not None:
+            ep.load.side_effect = load_error
+            return ep
+        module = MagicMock()
+        if path is not None:
+            module.__path__ = [path]
+        else:
+            # A module, not a package: only __file__.
+            del module.__path__
+            module.__file__ = file_path
+        ep.load.return_value = module
+        return ep
+
+    @patch("prowler.lib.check.compliance_models.importlib.metadata.entry_points")
+    def test_returns_entry_point_dirs_in_order(self, mock_ep):
+        with (
+            tempfile.TemporaryDirectory() as dir_a,
+            tempfile.TemporaryDirectory() as dir_b,
+        ):
+            mock_ep.return_value = [
+                self._entry_point(dir_a),
+                self._entry_point(dir_b),
+            ]
+
+            assert get_universal_compliance_entry_point_dirs() == [dir_a, dir_b]
+
+        mock_ep.assert_called_with(group="prowler.compliance.universal")
+
+    @patch("prowler.lib.check.compliance_models.importlib.metadata.entry_points")
+    def test_dedupes_the_same_directory(self, mock_ep):
+        """Two entry points, one directory: loaded once."""
+        with tempfile.TemporaryDirectory() as ep_dir:
+            mock_ep.return_value = [
+                self._entry_point(ep_dir),
+                self._entry_point(ep_dir),
+            ]
+
+            assert get_universal_compliance_entry_point_dirs() == [ep_dir]
+
+    @patch("prowler.lib.check.compliance_models.importlib.metadata.entry_points")
+    def test_dedupes_a_directory_reached_through_a_symlink(self, mock_ep, tmp_path):
+        """Same directory behind a symlink: still loaded once."""
+        real = tmp_path / "real"
+        real.mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(real, target_is_directory=True)
+        mock_ep.return_value = [
+            self._entry_point(str(real)),
+            self._entry_point(str(link)),
+        ]
+
+        assert get_universal_compliance_entry_point_dirs() == [str(real)]
+
+    @patch("prowler.lib.check.compliance_models.importlib.metadata.entry_points")
+    def test_skips_paths_that_are_not_directories(self, mock_ep):
+        mock_ep.return_value = [self._entry_point("/does/not/exist")]
+
+        assert get_universal_compliance_entry_point_dirs() == []
+
+    @patch("prowler.lib.check.compliance_models.importlib.metadata.entry_points")
+    def test_a_broken_entry_point_does_not_hide_the_others(self, mock_ep):
+        with tempfile.TemporaryDirectory() as ep_dir:
+            mock_ep.return_value = [
+                self._entry_point(load_error=ImportError("boom")),
+                self._entry_point(ep_dir),
+            ]
+
+            assert get_universal_compliance_entry_point_dirs() == [ep_dir]
+
+    @patch("prowler.lib.check.compliance_models.importlib.metadata.entry_points")
+    def test_module_without_path_falls_back_to_its_file_directory(self, mock_ep):
+        with tempfile.TemporaryDirectory() as ep_dir:
+            module_file = os.path.join(ep_dir, "compliance.py")
+            with open(module_file, "w"):
+                pass
+            mock_ep.return_value = [self._entry_point(file_path=module_file)]
+
+            assert get_universal_compliance_entry_point_dirs() == [ep_dir]
+
+
+class TestGdprAzureFramework:
+    """Schema and content checks for the GDPR Azure legacy framework."""
+
+    @staticmethod
+    def _path():
+        base = os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "..",
+            "..",
+            "prowler",
+            "compliance",
+            "azure",
+            "gdpr_azure.json",
+        )
+        return os.path.normpath(base)
+
+    def test_loads_and_supports_azure(self):
+        fw = load_compliance_framework_universal(self._path())
+        assert fw is not None
+        assert fw.framework == "GDPR"
+        assert fw.get_providers() == ["azure"]
+        assert fw.supports_provider("azure")
+
+    def test_covers_expected_articles(self):
+        fw = load_compliance_framework_universal(self._path())
+        ids = {req.id for req in fw.requirements}
+        assert ids == {"article_25", "article_30", "article_32"}
+
+    def test_requirements_have_azure_checks(self):
+        fw = load_compliance_framework_universal(self._path())
+        for req in fw.requirements:
+            assert req.checks.get("azure")
+
+    def test_appears_in_bulk_azure_frameworks(self):
+        bulk = get_bulk_compliance_frameworks_universal("azure")
+        assert "gdpr_azure" in bulk

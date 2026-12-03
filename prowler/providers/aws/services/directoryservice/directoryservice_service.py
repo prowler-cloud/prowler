@@ -72,9 +72,9 @@ class DirectoryService(AWSService):
 
     def _list_log_subscriptions(self, regional_client):
         logger.info("DirectoryService - Listing Log Subscriptions...")
-        try:
-            for directory in self.directories.values():
-                if directory.region == regional_client.region:
+        for directory in self.directories.values():
+            if directory.region == regional_client.region:
+                try:
                     list_log_subscriptions_paginator = regional_client.get_paginator(
                         "list_log_subscriptions"
                     )
@@ -95,10 +95,10 @@ class DirectoryService(AWSService):
                                 )
                             )
                     self.directories[directory.id].log_subscriptions = log_subscriptions
-        except Exception as error:
-            logger.error(
-                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+                except Exception as error:
+                    logger.error(
+                        f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
 
     def _describe_event_topics(self, regional_client):
         logger.info("DirectoryService - Describing Event Topics...")

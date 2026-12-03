@@ -1,3 +1,5 @@
+import errno
+import logging
 import os
 import time
 import uuid
@@ -13,6 +15,11 @@ from api.models import (
     ResourceTagMapping,
     StateChoices,
     StatusChoices,
+)
+from config.settings.sentry import (
+    ERROR_CATEGORY_ATTRIBUTE,
+    FILESYSTEM_ERROR_CATEGORY,
+    before_send,
 )
 from prowler.lib.check.models import Severity
 from reportlab.lib import colors
@@ -1397,7 +1404,7 @@ class TestGenerateComplianceReportsOptimized:
     ):
         """Cleanup must run when all generated (supported) reports are uploaded."""
         mock_scan_summary_filter.return_value.exists.return_value = True
-        mock_provider_get.return_value = Mock(uid="provider-uid", provider="m365")
+        mock_provider_get.return_value = Mock(uid="provider-uid", provider="kubernetes")
         mock_get_bulk.return_value = {}
         mock_aggregate_stats.return_value = {}
         mock_generate_output_dir.return_value = (
@@ -1448,7 +1455,7 @@ class TestGenerateComplianceReportsOptimized:
     ):
         """Cleanup must not run when a generated report upload fails."""
         mock_scan_summary_filter.return_value.exists.return_value = True
-        mock_provider_get.return_value = Mock(uid="provider-uid", provider="m365")
+        mock_provider_get.return_value = Mock(uid="provider-uid", provider="kubernetes")
         mock_get_bulk.return_value = {}
         mock_aggregate_stats.return_value = {}
         mock_generate_output_dir.return_value = (
@@ -1472,6 +1479,53 @@ class TestGenerateComplianceReportsOptimized:
         mock_generate_output_dir.assert_called_once()
         mock_threatscore.assert_called_once()
         mock_rmtree.assert_not_called()
+
+    @patch("tasks.jobs.report.rmtree")
+    @patch("tasks.jobs.report._upload_to_s3")
+    @patch("tasks.jobs.report.generate_ens_report")
+    @patch("tasks.jobs.report._generate_compliance_output_directory")
+    @patch("tasks.jobs.report._aggregate_requirement_statistics_from_database")
+    @patch("tasks.jobs.report.Compliance.get_bulk")
+    @patch("tasks.jobs.report.Provider.objects.get")
+    @patch("tasks.jobs.report.ScanSummary.objects.filter")
+    def test_m365_generates_ens_report(
+        self,
+        mock_scan_summary_filter,
+        mock_provider_get,
+        mock_get_bulk,
+        mock_aggregate_stats,
+        mock_generate_output_dir,
+        mock_ens,
+        mock_upload_to_s3,
+        mock_rmtree,
+    ):
+        """M365 has an ENS RD2022 catalog, so its ENS PDF is generated and uploaded."""
+        mock_scan_summary_filter.return_value.exists.return_value = True
+        mock_provider_get.return_value = Mock(uid="provider-uid", provider="m365")
+        mock_get_bulk.return_value = {}
+        mock_aggregate_stats.return_value = {}
+        mock_generate_output_dir.return_value = (
+            "/tmp/tenant/scan/ens/prowler-output-provider-20240101000000"
+        )
+        mock_upload_to_s3.return_value = "s3://bucket/tenant/scan/ens/report.pdf"
+
+        result = generate_compliance_reports(
+            tenant_id=str(uuid.uuid4()),
+            scan_id=str(uuid.uuid4()),
+            provider_id=str(uuid.uuid4()),
+            generate_threatscore=False,
+            generate_ens=True,
+            generate_nis2=False,
+            generate_csa=False,
+            generate_cis=False,
+        )
+
+        assert result["ens"] == {
+            "upload": True,
+            "path": "s3://bucket/tenant/scan/ens/report.pdf",
+        }
+        mock_ens.assert_called_once()
+        assert mock_ens.call_args.kwargs["compliance_id"] == "ens_rd2022_m365"
 
 
 @pytest.mark.django_db
@@ -1675,6 +1729,78 @@ class TestGenerateComplianceReportsCIS:
 
         assert result["cis"]["upload"] is False
         assert result["cis"]["error"] == "dir boom"
+
+    @patch("tasks.jobs.report._aggregate_requirement_statistics_from_database")
+    @patch("tasks.jobs.report._generate_compliance_output_directory")
+    @patch("tasks.jobs.report.Compliance.get_bulk")
+    def test_output_directory_failures_are_grouped_per_errno(
+        self,
+        mock_get_bulk,
+        mock_generate_output_dir,
+        mock_stats,
+        monkeypatch,
+        caplog,
+        tenants_fixture,
+        scans_fixture,
+        aws_provider,
+    ):
+        """A full disk and a missing mount point must not share a Sentry issue.
+
+        Both are OSError raised from the same ``os.makedirs`` call, so they only
+        stay apart if the exception reaches ``before_send``, which fingerprints
+        it by errno.
+        """
+        tenant = tenants_fixture[0]
+        scan = scans_fixture[0]
+        provider = aws_provider
+
+        self._force_scan_has_findings(monkeypatch)
+        mock_stats.return_value = {}
+        mock_get_bulk.return_value = {"cis_5.0_aws": Mock()}
+
+        fingerprints = []
+        for error_number, message in (
+            (errno.ENOSPC, "No space left on device: '/tmp/prowler_api_output'"),
+            (errno.ENOENT, "No such file or directory: '/mnt/output'"),
+        ):
+            mock_generate_output_dir.side_effect = OSError(error_number, message)
+            caplog.clear()
+
+            with caplog.at_level(logging.ERROR, logger="tasks.jobs.report"):
+                generate_compliance_reports(
+                    tenant_id=str(tenant.id),
+                    scan_id=str(scan.id),
+                    provider_id=str(provider.id),
+                    generate_threatscore=False,
+                    generate_ens=False,
+                    generate_nis2=False,
+                    generate_csa=False,
+                    generate_cis=True,
+                )
+
+            record = next(
+                record
+                for record in caplog.records
+                if "Error generating output directory" in record.getMessage()
+            )
+            # Without exc_info the Sentry event carries no exception at all and
+            # nothing can tell the two failures apart.
+            assert record.exc_info is not None
+            # The category is what scopes the errno fingerprint to this record.
+            assert (
+                getattr(record, ERROR_CATEGORY_ATTRIBUTE, None)
+                == FILESYSTEM_ERROR_CATEGORY
+            )
+
+            # Same hint the Sentry logging integration builds for this record.
+            event = {}
+            before_send(event, {"log_record": record, "exc_info": record.exc_info})
+            fingerprints.append(event["fingerprint"])
+
+        assert fingerprints == [
+            ["{{ default }}", "errno:ENOSPC"],
+            ["{{ default }}", "errno:ENOENT"],
+        ]
 
 
 class TestPickLatestCisVariant:
