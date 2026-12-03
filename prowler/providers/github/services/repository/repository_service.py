@@ -22,6 +22,8 @@ class Repository(GithubService):
         """Check if a file exists in the repository. Returns True if exists, False if not, None if error."""
         try:
             return repo.get_contents(filename) is not None
+        except github.RateLimitExceededException:
+            raise
         except Exception as error:
             if "404" in str(error):
                 return False
@@ -30,6 +32,28 @@ class Repository(GithubService):
                     f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
                 return None
+
+    @staticmethod
+    def _is_graphql_rate_limit_error(error: Exception) -> bool:
+        """Check if an error is a rate limit reported by the GitHub GraphQL API.
+
+        GraphQL reports a rate limit as an error in the response body, which
+        PyGithub raises as a plain GithubException.
+        https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#exceeding-the-rate-limit
+
+        Args:
+            error: The exception raised by the GraphQL query.
+
+        Returns:
+            bool: True when GitHub rejected the query because of a rate limit.
+        """
+        data = getattr(error, "data", None)
+        errors = data.get("errors", []) if isinstance(data, dict) else []
+        return any(
+            graphql_error.get("type") == "RATE_LIMITED"
+            or github.Requester.Requester.isRateLimitError(graphql_error.get("message"))
+            for graphql_error in errors
+        )
 
     def _has_security_policy(self, repo) -> Optional[bool]:
         """Check if a repository has a security policy.
@@ -62,6 +86,10 @@ class Repository(GithubService):
         except github.RateLimitExceededException:
             raise
         except Exception as error:
+            if self._is_graphql_rate_limit_error(error):
+                raise github.RateLimitExceededException(
+                    error.status, error.data, error.headers
+                ) from error
             logger.warning(
                 f"{repo.full_name}: could not get the security policy status from GitHub, looking for a SECURITY.md file instead: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
