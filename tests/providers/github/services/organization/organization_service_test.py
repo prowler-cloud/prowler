@@ -1,8 +1,14 @@
 from unittest.mock import MagicMock, patch
 
-from github import GithubException, RateLimitExceededException
+import pytest
+from github import (
+    GithubException,
+    RateLimitExceededException,
+    UnknownObjectException,
+)
 from pytest import raises
 
+from prowler.providers.github.models import GithubAppIdentityInfo
 from prowler.providers.github.services.organization.organization_service import (
     Org,
     Organization,
@@ -128,12 +134,7 @@ class Test_Organization_Scoping:
         )
 
         mock_client = MagicMock()
-        mock_orgs = MagicMock()
-        mock_orgs.totalCount = 2
-        mock_orgs.__iter__ = MagicMock(
-            return_value=iter([self.mock_org1, self.mock_org2])
-        )
-        mock_client.get_organizations.return_value = mock_orgs
+        mock_client.get_organization.side_effect = [self.mock_org1, self.mock_org2]
 
         with patch(
             "prowler.providers.github.services.organization.organization_service.GithubService.__init__"
@@ -149,6 +150,7 @@ class Test_Organization_Scoping:
             assert 2 in orgs
             assert orgs[1].name == "test-org1"
             assert orgs[2].name == "test-org2"
+            mock_client.get_organizations.assert_not_called()
 
     def test_github_app_no_organizations_found(self):
         """Test GitHub App when no organizations are accessible"""
@@ -163,9 +165,6 @@ class Test_Organization_Scoping:
         )
 
         mock_client = MagicMock()
-        mock_orgs = MagicMock()
-        mock_orgs.totalCount = 0
-        mock_client.get_organizations.return_value = mock_orgs
 
         with patch(
             "prowler.providers.github.services.organization.organization_service.GithubService.__init__"
@@ -177,6 +176,7 @@ class Test_Organization_Scoping:
             orgs = organization_service._list_organizations()
 
             assert len(orgs) == 0
+            mock_client.get_organizations.assert_not_called()
 
     def test_base_permission_extraction(self):
         """Test that base_permission is populated from organization's default_repository_permission"""
@@ -622,3 +622,178 @@ class Test_Organization_Default_Workflow_Permissions:
 
         with raises(RateLimitExceededException):
             organization_service._get_actions_workflow_permissions(mock_org)
+
+
+class Test_Organization_App_Installations:
+    """A GitHub App has one client per installation; each account is read by its own."""
+
+    def _org(self, org_id, login, member_view=True):
+        org = MagicMock()
+        org.id = org_id
+        org.login = login
+        org.two_factor_requirement_enabled = True if member_view else None
+        org.default_repository_permission = "read" if member_view else None
+        org.members_can_delete_repositories = False if member_view else None
+        return org
+
+    def _provider(self, installations, organizations):
+        provider = set_mocked_github_provider()
+        provider.repositories = []
+        provider.organizations = organizations
+        provider.identity = GithubAppIdentityInfo(
+            app_id="1", app_name="app", installations=installations
+        )
+        return provider
+
+    def _service(self, provider, clients, installation_clients):
+        organization_service = Organization.__new__(Organization)
+        organization_service.clients = clients
+        organization_service.installation_clients = installation_clients
+        organization_service.provider = provider
+        return organization_service
+
+    @pytest.mark.parametrize("reverse", [False, True])
+    def test_scoped_organization_is_read_only_by_its_own_installation(self, reverse):
+        """The public view of another installation must not replace the full record"""
+        client_a, client_b = MagicMock(), MagicMock()
+        client_a.get_organization.return_value = self._org(1, "org-a")
+        client_b.get_organization.return_value = self._org(
+            1, "org-a", member_view=False
+        )
+        clients = [client_b, client_a] if reverse else [client_a, client_b]
+        organization_service = self._service(
+            self._provider(["org-a", "org-b"], ["org-a"]),
+            clients,
+            {"org-a": client_a, "org-b": client_b},
+        )
+
+        orgs = organization_service._list_organizations()
+
+        assert orgs[1].mfa_required is True
+        assert orgs[1].base_permission == "read"
+        assert orgs[1].members_can_delete_repositories is False
+        client_a.get_organization.assert_called_once_with("org-a")
+        client_b.get_organization.assert_not_called()
+
+    def test_unscoped_app_lists_the_installed_organizations(self):
+        """An unscoped scan reads each installation, not every organization on GitHub"""
+        client_a, client_b = MagicMock(), MagicMock()
+        client_a.get_organization.return_value = self._org(1, "org-a")
+        client_b.get_organization.return_value = self._org(2, "org-b")
+        organization_service = self._service(
+            self._provider(["org-a", "org-b"], []),
+            [client_a, client_b],
+            {"org-a": client_a, "org-b": client_b},
+        )
+
+        orgs = organization_service._list_organizations()
+
+        assert {org.name for org in orgs.values()} == {"org-a", "org-b"}
+        client_a.get_organization.assert_called_once_with("org-a")
+        client_b.get_organization.assert_called_once_with("org-b")
+        client_a.get_organizations.assert_not_called()
+        client_b.get_organizations.assert_not_called()
+
+    def test_organization_name_matches_installation_case_insensitively(self):
+        client_a, client_b = MagicMock(), MagicMock()
+        client_a.get_organization.return_value = self._org(1, "org-a")
+        organization_service = self._service(
+            self._provider(["org-a", "org-b"], ["Org-A"]),
+            [client_b, client_a],
+            {"org-a": client_a, "org-b": client_b},
+        )
+
+        orgs = organization_service._list_organizations()
+
+        assert orgs[1].mfa_required is True
+        client_a.get_organization.assert_called_once_with("Org-A")
+        client_b.get_organization.assert_not_called()
+
+    def _personal_account_clients(self):
+        client_a, client_b = MagicMock(), MagicMock()
+        client_a.get_organization.return_value = self._org(1, "org-a")
+        client_b.get_organization.side_effect = UnknownObjectException(
+            404, "Not Found", None
+        )
+        user = MagicMock()
+        user.id = 100
+        user.login = "user-b"
+        client_b.get_user.return_value = user
+        return client_a, client_b
+
+    def test_scoped_personal_account_is_read_by_its_own_installation(self):
+        client_a, client_b = self._personal_account_clients()
+        organization_service = self._service(
+            self._provider(["org-a", "user-b"], ["user-b"]),
+            [client_a, client_b],
+            {"org-a": client_a, "user-b": client_b},
+        )
+
+        orgs = organization_service._list_organizations()
+
+        assert list(orgs) == [100]
+        assert orgs[100].name == "user-b"
+        client_b.get_user.assert_called_once_with("user-b")
+        client_a.get_organization.assert_not_called()
+        client_a.get_user.assert_not_called()
+
+    def test_unscoped_app_skips_personal_account_installations(self):
+        """Unscoped scans list organizations only, as they do for a token"""
+        client_a, client_b = self._personal_account_clients()
+        organization_service = self._service(
+            self._provider(["org-a", "user-b"], []),
+            [client_a, client_b],
+            {"org-a": client_a, "user-b": client_b},
+        )
+
+        orgs = organization_service._list_organizations()
+
+        assert list(orgs) == [1]
+        client_b.get_user.assert_not_called()
+
+    def test_organization_without_installation_is_read_once(self):
+        client_a, client_b = MagicMock(), MagicMock()
+        public_view = self._org(3, "other-org", member_view=False)
+        client_a.get_organization.return_value = public_view
+        client_b.get_organization.return_value = public_view
+        organization_service = self._service(
+            self._provider(["org-a", "org-b"], ["other-org"]),
+            [client_a, client_b],
+            {"org-a": client_a, "org-b": client_b},
+        )
+
+        with patch("prowler.providers.github.lib.service.service.logger") as logger:
+            orgs = organization_service._list_organizations()
+
+        assert orgs[3].name == "other-org"
+        assert (
+            client_a.get_organization.call_count + client_b.get_organization.call_count
+            == 1
+        )
+        assert "not installed on 'other-org'" in str(logger.warning.call_args)
+
+    def test_unscoped_app_keeps_going_when_an_installation_fails(self):
+        client_a, client_b = MagicMock(), MagicMock()
+        client_a.get_organization.side_effect = GithubException(403, "Forbidden", None)
+        client_b.get_organization.return_value = self._org(2, "org-b")
+        organization_service = self._service(
+            self._provider(["org-a", "org-b"], []),
+            [client_a, client_b],
+            {"org-a": client_a, "org-b": client_b},
+        )
+
+        orgs = organization_service._list_organizations()
+
+        assert list(orgs) == [2]
+
+    def test_unscoped_app_propagates_rate_limit(self):
+        client_a = MagicMock()
+        client_a.get_organization.side_effect = RateLimitExceededException(
+            429, "Rate limit exceeded", None
+        )
+        organization_service = self._service(
+            self._provider(["org-a"], []), [client_a], {"org-a": client_a}
+        )
+
+        with raises(RateLimitExceededException):
+            organization_service._list_organizations()
