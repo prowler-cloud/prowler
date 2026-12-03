@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 from github import (
@@ -150,6 +150,10 @@ class Test_Organization_Scoping:
             assert 2 in orgs
             assert orgs[1].name == "test-org1"
             assert orgs[2].name == "test-org2"
+            assert mock_client.get_organization.call_args_list == [
+                call("test-org1"),
+                call("test-org2"),
+            ]
             mock_client.get_organizations.assert_not_called()
 
     def test_github_app_no_organizations_found(self):
@@ -733,6 +737,7 @@ class Test_Organization_App_Installations:
 
         assert list(orgs) == [100]
         assert orgs[100].name == "user-b"
+        client_b.get_organization.assert_called_once_with("user-b")
         client_b.get_user.assert_called_once_with("user-b")
         client_a.get_organization.assert_not_called()
         client_a.get_user.assert_not_called()
@@ -749,6 +754,8 @@ class Test_Organization_App_Installations:
         orgs = organization_service._list_organizations()
 
         assert list(orgs) == [1]
+        client_a.get_organization.assert_called_once_with("org-a")
+        client_b.get_organization.assert_called_once_with("user-b")
         client_b.get_user.assert_not_called()
 
     def test_organization_without_installation_is_read_once(self):
@@ -766,10 +773,8 @@ class Test_Organization_App_Installations:
             orgs = organization_service._list_organizations()
 
         assert orgs[3].name == "other-org"
-        assert (
-            client_a.get_organization.call_count + client_b.get_organization.call_count
-            == 1
-        )
+        client_a.get_organization.assert_called_once_with("other-org")
+        client_b.get_organization.assert_not_called()
         assert "not installed on 'other-org'" in str(logger.warning.call_args)
 
     def test_unscoped_app_keeps_going_when_an_installation_fails(self):
@@ -785,6 +790,8 @@ class Test_Organization_App_Installations:
         orgs = organization_service._list_organizations()
 
         assert list(orgs) == [2]
+        client_a.get_organization.assert_called_once_with("org-a")
+        client_b.get_organization.assert_called_once_with("org-b")
 
     def test_unscoped_app_propagates_rate_limit(self):
         client_a = MagicMock()
@@ -797,3 +804,5 @@ class Test_Organization_App_Installations:
 
         with raises(RateLimitExceededException):
             organization_service._list_organizations()
+
+        client_a.get_organization.assert_called_once_with("org-a")

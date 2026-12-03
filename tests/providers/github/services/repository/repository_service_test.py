@@ -1518,7 +1518,6 @@ class Test_Repository_App_Installations:
             repos = repository_service._list_repositories()
 
         assert repos[1].full_name == "other-org/repo1"
-        assert (
-            self.client_a.get_repo.call_count + self.client_b.get_repo.call_count == 1
-        )
+        self.client_a.get_repo.assert_called_once_with("other-org/repo1")
+        self.client_b.get_repo.assert_not_called()
         assert "not installed on 'other-org'" in str(logger.warning.call_args)
