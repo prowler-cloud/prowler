@@ -203,6 +203,28 @@ class TestAWSELBv2PQCTLSAllowedPolicies:
         assert _validate({"elbv2_listener_pqc_tls_allowed_policies": value}) == {}
 
 
+class TestAWSKmsPqcKeySpecs:
+    def test_valid_key_spec_list_round_trips(self):
+        specs = ["ML_DSA_65", "ML_KEM_768"]
+
+        assert _validate({"kms_pqc_key_specs": specs}) == {"kms_pqc_key_specs": specs}
+
+    def test_key_is_exposed_in_scan_config_schema(self):
+        aws_properties = SCAN_CONFIG_SCHEMA["properties"]["aws"]["properties"]
+
+        assert "kms_pqc_key_specs" in aws_properties
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "ML_DSA_65",
+            ["ML_DSA_65", 123],
+        ],
+    )
+    def test_invalid_key_spec_values_are_dropped(self, value):
+        assert _validate({"kms_pqc_key_specs": value}) == {}
+
+
 class TestAWSAgentCoreLogGroupNamePrefixes:
     def test_valid_prefix_list_round_trips(self):
         prefixes = [
