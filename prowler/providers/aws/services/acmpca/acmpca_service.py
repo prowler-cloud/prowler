@@ -9,6 +9,11 @@ from prowler.lib.scan_filters.scan_filters import is_resource_filtered
 from prowler.providers.aws.aws_provider import AwsProvider
 from prowler.providers.aws.lib.service.service import AWSService
 
+# Statuses of certificate authorities that cannot issue certificates, so the
+# acmpca checks skip them: deleted CAs, CAs whose creation failed, and CAs
+# whose own certificate has expired.
+ACMPCA_INACTIVE_STATUSES = frozenset({"DELETED", "EXPIRED", "FAILED"})
+
 
 class ACMPCA(AWSService):
     """AWS Private CA service class to list certificate authorities."""

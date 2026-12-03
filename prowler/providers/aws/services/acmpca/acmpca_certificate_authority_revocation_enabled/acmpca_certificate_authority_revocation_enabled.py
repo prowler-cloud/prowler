@@ -1,5 +1,8 @@
 from prowler.lib.check.models import Check, Check_Report_AWS
 from prowler.providers.aws.services.acmpca.acmpca_client import acmpca_client
+from prowler.providers.aws.services.acmpca.acmpca_service import (
+    ACMPCA_INACTIVE_STATUSES,
+)
 
 
 class acmpca_certificate_authority_revocation_enabled(Check):
@@ -9,19 +12,21 @@ class acmpca_certificate_authority_revocation_enabled(Check):
     certificate revocation list (CRL), the Online Certificate Status
     Protocol (OCSP), or both. CAs in short-lived certificate mode PASS
     because their certificates are valid for at most seven days, which
-    limits exposure without a revocation mechanism. Deleted CAs are skipped.
+    limits exposure without a revocation mechanism. Deleted, expired and
+    failed CAs are skipped because they cannot issue certificates.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
         """Execute the check against AWS Private CAs.
 
         Returns:
-            A list of reports with each non-deleted CA revocation status.
+            A list of reports with the revocation status of each CA that can
+            issue certificates.
         """
 
         findings = []
         for ca in acmpca_client.certificate_authorities.values():
-            if ca.status == "DELETED":
+            if ca.status in ACMPCA_INACTIVE_STATUSES:
                 continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=ca)
             mechanisms = []
