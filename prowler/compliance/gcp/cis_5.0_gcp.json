@@ -1,6 +1,6 @@
 {
   "Framework": "CIS",
-  "Name": "CIS Google Cloud Platform Foundation Benchmark v5.0.0",
+  "Name": "CIS Google Cloud Platform Foundation Benchmark v5.0.1",
   "Version": "5.0",
   "Provider": "GCP",
   "Description": "The CIS Google Cloud Platform Foundations Benchmark provides prescriptive guidance for configuring security options for a subset of GCP with an emphasis on foundational, testable, and architecture agnostic settings.",
@@ -175,7 +175,7 @@
     },
     {
       "Id": "1.6",
-      "Description": "Ensure That Service Account Has No Admin Privileges",
+      "Description": "Ensure That Service Accounts Have No Admin Privileges",
       "Checks": [
         "iam_sa_no_administrative_privileges"
       ],
@@ -190,7 +190,7 @@
           "RemediationProcedure": "**From Google Cloud Console**  1. Go to `IAM & admin/IAM` using `https://console.cloud.google.com/iam-admin/iam` 2. Under the `IAM` Tab look for `VIEW BY PRINCIPALS` 3. Filter `PRINCIPALS` using `type : Service account` 4. Look for the Service Account with the Principal nomenclature: `SERVICE_ACCOUNT_NAME@PROJECT_ID.iam.gserviceaccount.com` 5. Identify `User-Managed user created` service account with roles containing `*Admin` or `*admin` or role matching `Editor` or role matching `Owner` under `Role` Column. 6. Click on `Edit (Pencil Icon)` for the Service Account, it will open all the roles which are assigned to the Service Account. 7. Click the `Delete bin` icon to remove the role from the Principal (service account in this case)  **From Google Cloud CLI**   gcloud projects get-iam-policy PROJECT_ID --format json > iam.json   1. Using a text editor, Remove `Role` which contains `roles/*Admin` or `roles/*admin` or matched `roles/editor` or matches 'roles/owner`. Add a role to the bindings array that defines the group members and the role for those members.   For example, to grant the role roles/appengine.appViewer to the `ServiceAccount` which is roles/editor, you would change the example shown below as follows:   {  bindings: [  {  members: [  serviceAccount:our-project-123@appspot.gserviceaccount.com,  ],  role: roles/appengine.appViewer  },  {  members: [  user:email1@gmail.com  ],  role: roles/owner  },  {  members: [  serviceAccount:our-project-123@appspot.gserviceaccount.com,  serviceAccount:123456789012-compute@developer.gserviceaccount.com  ],  role: roles/editor  }  ],  etag: BwUjMhCsNvY=  } 2. Update the project's IAM policy:   gcloud projects set-iam-policy PROJECT_ID iam.json ",
           "AuditProcedure": "**From Google Cloud Console**  1. Go to `IAM & admin/IAM` using `https://console.cloud.google.com/iam-admin/iam` 2. Under the `IAM` Tab look for `VIEW BY PRINCIPALS` 3. Filter `PRINCIPALS` using `type : Service account` 4. Look for the Service Account with the nomenclature: `SERVICE_ACCOUNT_NAME@PROJECT_ID.iam.gserviceaccount.com` 5. Ensure that there are no such Service Accounts with roles containing `*Admin` or `*admin` or role matching `Editor` or role matching `Owner` under `Role` column.  **From Google Cloud CLI**  1. Get the policy that you want to modify, and write it to a JSON file:   gcloud projects get-iam-policy PROJECT_ID --format json > iam.json   2. The contents of the JSON file will look similar to the following. Note that `role` of members group associated with each `serviceaccount` does not contain `*Admin` or `*admin` or does not match `roles/editor` or does not match `roles/owner`.  This recommendation is only applicable to `User-Managed user-created` service accounts. These accounts have the nomenclature: `SERVICE_ACCOUNT_NAME@PROJECT_ID.iam.gserviceaccount.com`. Note that some Google-managed, Google-created service accounts have the same naming format, and should be excluded (e.g., `appsdev-apps-dev-script-auth@system.gserviceaccount.com` which needs the Owner role).  **Sample Json output:**   {  bindings: [  {  members: [  serviceAccount:our-project-123@appspot.gserviceaccount.com,  ],  role: roles/appengine.appAdmin  },  {  members: [  user:email1@gmail.com  ],  role: roles/owner  },  {  members: [  serviceAccount:our-project-123@appspot.gserviceaccount.com,  serviceAccount:123456789012-compute@developer.gserviceaccount.com  ],  role: roles/editor  }  ],  etag: BwUjMhCsNvY=,  version: 1  }",
           "AdditionalInformation": "Default (user-managed but not user-created) service accounts have the `Editor (roles/editor)` role assigned to them to support GCP services they offer.  Such Service accounts are: `PROJECT_NUMBER-compute@developer.gserviceaccount.com`, `PROJECT_ID@appspot.gserviceaccount.com`.",
-          "References": "https://cloud.google.com/sdk/gcloud/reference/iam/service-accounts/:https://cloud.google.com/iam/docs/understanding-roles:https://cloud.google.com/iam/docs/understanding-service-accounts",
+          "References": "https://cloud.google.com/sdk/gcloud/reference/iam/service-accounts/:https://cloud.google.com/iam/docs/understanding-roles:https://cloud.google.com/iam/docs/understanding-service-accounts:https://cloud.google.com/iam/docs/best-practices-service-accounts",
           "DefaultValue": "User Managed (and not user-created) default service accounts have the `Editor (roles/editor)` role assigned to them to support GCP services they offer.   By default, there are no roles assigned to `User Managed User created` service accounts.",
           "SubSection": null
         }
@@ -1865,7 +1865,7 @@
           "RemediationProcedure": "**From Google Cloud Console**  1. Go to [https://console.cloud.google.com/sql/instances](https://console.cloud.google.com/sql/instances).  2. Click on an instance name to see its configuration overview.  3. In the left-side panel, select `Connections`.  3. In the `security` section, select SSL mode as `Allow only SSL connections`.  4. Under `Configure SSL server certificates` click `Create new certificate` and save the setting  **From Google Cloud CLI**  To enforce SSL encryption for an instance run the command:   gcloud sql instances patch INSTANCE_NAME --ssl-mode= ENCRYPTED_ONLY   Note: `RESTART` is required for type MySQL Generation 1 Instances (`backendType: FIRST_GEN`) to get this configuration in effect.",
           "AuditProcedure": "**From Google Cloud Console**  1. Go to [https://console.cloud.google.com/sql/instances](https://console.cloud.google.com/sql/instances).  2. Click on an instance name to see its configuration overview.  3. In the left-side panel, select `Connections`.  3. In the `Security` section, ensure that `Allow only SSL connections` option is selected.  **From Google Cloud CLI**  1. Get the detailed configuration for every SQL database instance using the following command:   gcloud sql instances list --format=json   Ensure that section `settings: ipConfiguration` has the parameter `sslMode` set to `ENCRYPTED_ONLY `.",
           "AdditionalInformation": "By default `Settings: ipConfiguration` has no `authorizedNetworks` set/configured. In that case even if by default `sslMode` is not set, which is equivalent to `sslMode:ALLOW_UNENCRYPTED_AND_ENCRYPTED ` there is no risk as instance cannot be accessed outside of the network unless `authorizedNetworks` are configured. However, If default for `sslMode` is not updated to `ENCRYPTED_ONLY ` any `authorizedNetworks` created later on will not enforce SSL only connection.",
-          "References": "https://cloud.google.com/sql/docs/postgres/configure-ssl-instance/",
+          "References": "https://cloud.google.com/sql/docs/postgres/configure-ssl-instance/:https://docs.cloud.google.com/sql/docs/mysql/authorize-ssl:https://docs.cloud.google.com/sql/docs/mysql/configure-ssl-instance#console",
           "DefaultValue": "By default parameter `settings: ipConfiguration: sslMode` is not set which is equivalent to `sslMode:ALLOW_UNENCRYPTED_AND_ENCRYPTED`.",
           "SubSection": null
         }
@@ -1963,7 +1963,9 @@
     {
       "Id": "6.9",
       "Description": "Ensure Cloud SQL Database Instances Have Deletion Protection Enabled",
-      "Checks": [],
+      "Checks": [
+        "cloudsql_instance_deletion_protection_enabled"
+      ],
       "Attributes": [
         {
           "Section": "6 Cloud SQL Database Services",

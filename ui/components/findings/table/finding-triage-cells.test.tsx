@@ -80,6 +80,8 @@ beforeAll(() => {
   });
 });
 
+import { USAGE_LIMIT_MESSAGE, UsageLimitError } from "@/lib/action-errors";
+import { PRICING_URL } from "@/lib/external-urls";
 import { useCloudUpgradeStore } from "@/store";
 import { CLOUD_UPGRADE_FEATURE } from "@/types/cloud-upgrade";
 import { FINDING_STATUS } from "@/types/components";
@@ -152,7 +154,7 @@ it("should open finding triage upgrade from a Cloud-only status cell", async () 
   // When
   await user.click(
     screen.getByRole("button", {
-      name: "Change triage status - available in Prowler Cloud",
+      name: "Change triage status - premium feature in Prowler Cloud and Private Cloud",
     }),
   );
 
@@ -176,7 +178,7 @@ it("should render the Cloud-only triage action with the shared button", () => {
   // Then
   expect(
     screen.getByRole("button", {
-      name: "Change triage status - available in Prowler Cloud",
+      name: "Change triage status - premium feature in Prowler Cloud and Private Cloud",
     }),
   ).toHaveAttribute("data-slot", "button");
 });
@@ -957,7 +959,7 @@ describe("finding triage cells", () => {
     ).toBeVisible();
     expect(screen.getByLabelText("Note text")).toBeDisabled();
     const saveUpgrade = screen.getByRole("button", {
-      name: "Save - available in Prowler Cloud",
+      name: "See plans",
     });
     expect(saveUpgrade).not.toBeDisabled();
 
@@ -1278,6 +1280,37 @@ describe("finding triage cells", () => {
       }),
     );
     expect(statusControl).toHaveTextContent("Open");
+  });
+
+  it("should offer the plans when the usage limit refuses the status update", async () => {
+    // Given
+    const user = userEvent.setup();
+    const onTriageUpdateAction = vi
+      .fn()
+      .mockRejectedValue(new UsageLimitError());
+    render(
+      <FindingTriageStatusCell
+        triage={makeTriageSummary({
+          status: FINDING_TRIAGE_STATUS.OPEN,
+          label: "Open",
+        })}
+        onTriageUpdateAction={onTriageUpdateAction}
+      />,
+    );
+
+    // When
+    await user.click(screen.getByRole("combobox", { name: "Triage status" }));
+    await user.click(screen.getByRole("option", { name: "Remediating" }));
+
+    // Then
+    await waitFor(() => expect(toastMock).toHaveBeenCalled());
+    const toastOptions = toastMock.mock.calls[0][0];
+    expect(toastOptions.description).toBe(USAGE_LIMIT_MESSAGE);
+    render(<>{toastOptions.action}</>);
+    expect(screen.getByRole("link", { name: "View plans" })).toHaveAttribute(
+      "href",
+      PRICING_URL,
+    );
   });
 
   it("should not confirm when moving between Mutelist shortcut statuses", async () => {
