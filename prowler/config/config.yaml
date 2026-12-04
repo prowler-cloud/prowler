@@ -595,7 +595,7 @@ azure:
   # community support to the latest generally available (GA) minor version and
   # the two before it. Lower this value if your clusters are enrolled in
   # long-term support.
-  aks_cluster_oldest_version_supported: "1.34"
+  aks_cluster_oldest_version_supported: "1.35"
 
   # Configurable minimal risk level for attack path notifications
   # azure.defender_attack_path_notifications_properly_configured

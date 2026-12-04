@@ -2,7 +2,7 @@ from prowler.lib.check.models import Check, Check_Report_Azure
 from prowler.lib.logger import logger
 from prowler.providers.azure.services.aks.aks_client import aks_client
 
-DEFAULT_OLDEST_VERSION_SUPPORTED = "1.34"
+DEFAULT_OLDEST_VERSION_SUPPORTED = "1.35"
 
 
 def _minor_version(version: str) -> tuple[int, int]:

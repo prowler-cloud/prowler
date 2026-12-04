@@ -176,7 +176,7 @@ class Test_aks_cluster_uses_a_supported_version:
             assert result[0].status == "FAIL"
             assert (
                 result[0].status_extended
-                == f"AKS cluster 'test-cluster' is running an unsupported Kubernetes version 1.33 in subscription '{AZURE_SUBSCRIPTION_DISPLAY}'. The oldest supported version is 1.34."
+                == f"AKS cluster 'test-cluster' is running an unsupported Kubernetes version 1.33 in subscription '{AZURE_SUBSCRIPTION_DISPLAY}'. The oldest supported version is 1.35."
             )
             assert result[0].resource_name == "test-cluster"
             assert result[0].resource_id == "/sub/rg/cluster1"
@@ -211,7 +211,7 @@ class Test_aks_cluster_uses_a_supported_version:
             assert result[0].status == "FAIL"
             assert (
                 result[0].status_extended
-                == f"AKS cluster 'test-cluster' is running an unsupported Kubernetes version 1.28.3 in subscription '{AZURE_SUBSCRIPTION_DISPLAY}'. The oldest supported version is 1.34."
+                == f"AKS cluster 'test-cluster' is running an unsupported Kubernetes version 1.28.3 in subscription '{AZURE_SUBSCRIPTION_DISPLAY}'. The oldest supported version is 1.35."
             )
             assert result[0].resource_name == "test-cluster"
             assert result[0].resource_id == "/sub/rg/cluster1"
