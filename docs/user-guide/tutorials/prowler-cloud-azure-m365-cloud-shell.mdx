@@ -1,0 +1,96 @@
+---
+title: 'Connecting Azure and Microsoft 365 With Azure Cloud Shell'
+description: 'Create the read-only app Prowler needs with one command in Azure Cloud Shell, and remove it with one command when the provider is deleted'
+---
+
+import { VersionBadge } from "/snippets/version-badge.mdx"
+import { SubscriptionBanner } from "/snippets/subscription-banner.mdx"
+
+<VersionBadge version="5.55.0" />
+
+To connect an Azure subscription, an Azure organization or a Microsoft 365 tenant without creating the app registration by hand, the Prowler Cloud connect form shows a "Set up with Azure Cloud Shell" panel with one command. The command creates a read-only app for Prowler in the Microsoft Entra tenant, grants its permissions and prints the values to enter in the form.
+
+<SubscriptionBanner>
+To create the app from a local terminal instead, or to change what it gets, see [Creating the Service Principal and Its Permissions with a Script](/user-guide/providers/azure/create-prowler-service-principal#creating-the-service-principal-and-its-permissions-with-a-script-optional).
+</SubscriptionBanner>
+
+## How It Works
+
+The command downloads [`permissions/prowler-azure-m365-scan-identity.sh`](https://github.com/prowler-cloud/prowler/blob/master/permissions/prowler-azure-m365-scan-identity.sh) from the Prowler repository, pinned to one commit, and runs it with the Azure CLI already signed in to Cloud Shell. Prowler never receives administrator access: the person running the command does, in their own Cloud Shell session.
+
+Each Prowler tenant gets its own app, named after the Prowler tenant ID, so it can be removed on its own:
+
+| Provider | App created | Access granted |
+|----------|-------------|----------------|
+| **Azure subscription** | `Prowler <prowler-tenant-id> Azure <subscription-id>` | Microsoft Graph `AuditLog.Read.All`, `Directory.Read.All` and `Policy.Read.All`; `Reader` on the subscription |
+| **Azure organization** | `Prowler <prowler-tenant-id> Azure` | The same Microsoft Graph permissions; `Reader` on the tenant root Management Group |
+| **Microsoft 365** (client secret) | `Prowler <prowler-tenant-id> M365` | The Microsoft Graph permissions in [Microsoft 365 Authentication](/user-guide/providers/microsoft365/authentication#application-permissions-for-app-only-authentication), `Exchange.ManageAsApp` and the `Global Reader` directory role |
+
+The command also creates a client secret valid for 180 days and prints it once, with the Tenant ID and Client ID. The secret is stored nowhere else.
+
+<Note>
+In a tenant without Exchange Online, the Microsoft 365 command skips `Exchange.ManageAsApp` and says so in a warning at the end of its output. Every other permission is granted, and the checks that need Exchange Online do not run.
+</Note>
+
+## Before You Start
+
+The person running the command needs:
+
+- **Microsoft Entra ID:** Privileged Role Administrator or Global Administrator, to grant admin consent.
+- **Azure:** Owner or User Access Administrator on the subscription, or on the tenant root Management Group for an organization, to assign `Reader`.
+- **Microsoft Entra ID, when users cannot register applications in the tenant:** Application Developer or Cloud Application Administrator, to create the app.
+
+Global Administrators do not have Azure access to the tenant root Management Group by default. To grant it, see [Elevate access to manage all Azure subscriptions and management groups](https://learn.microsoft.com/en-us/azure/role-based-access-control/elevate-access-global-admin).
+
+## Connecting a Provider
+
+1. Sign in to [Prowler Cloud](https://cloud.prowler.com/sign-in), go to "Configuration" > "Providers" and click "Add Provider".
+2. Open the connect form:
+    - **Azure subscription:** select "Microsoft Azure" and enter the subscription ID.
+    - **Azure organization:** select "Microsoft Azure", then "Azure Management Group", and enter the tenant ID. The panel shows in the "Authentication Details" step. See [Azure Management Groups](/user-guide/tutorials/prowler-cloud-azure-management-groups).
+    - **Microsoft 365:** select "Microsoft 365", enter the domain and choose "App client secret".
+3. For Azure, in the "Set up with Azure Cloud Shell" panel, leave "Include ProwlerRole" cleared unless the Function App checks are needed (see [ProwlerRole](#prowlerrole)).
+4. Copy the command and click "Open Azure Cloud Shell". Choose "Bash" if Cloud Shell asks, paste the command and press Enter.
+5. When the command finishes, copy the values it printed into the fields under the panel and continue.
+
+Wait about a minute before the first connection test: a new app and its secret take a moment to become usable for sign-in. For an organization, if discovery reports an incomplete hierarchy right after setup, click "Retry discovery" after a minute, once the new `Reader` assignment applies.
+
+Prowler Cloud does not support government clouds yet. For a Prowler Private Cloud deployment that scans Azure Government, open Cloud Shell at `https://shell.azure.us` instead of using the button.
+
+### ProwlerRole
+
+"Include ProwlerRole" adds the `ProwlerRole` custom role on the same scope. It lets the Function App checks read Function keys and App Service app settings, which can contain secrets. Without it, the app only reads, and those checks report that they could not run. See [Checks Requiring ProwlerRole](/user-guide/providers/azure/authentication#checks-requiring-prowlerrole).
+
+### Renewing the Client Secret
+
+The client secret expires after 180 days. Before it does:
+
+1. In Microsoft Entra ID, open "App registrations" > the app > "Certificates & secrets" and add a client secret with the description `prowler-scan`.
+2. In Prowler Cloud, enter the new secret with "Update Credentials".
+3. Delete the old secret.
+
+The uninstall command only accepts one credential on the app, named `prowler-scan`, so keep a single secret with that description.
+
+## Removing the App
+
+Deleting a provider in Prowler Cloud does not touch the Microsoft Entra tenant. The delete dialog of an Azure organization, an Azure subscription or a Microsoft 365 provider also shows a command that removes what the setup created. Run it only if the provider was connected with the Cloud Shell command. It removes:
+
+- Every Azure role assignment the app holds on the subscription or the tenant root Management Group (`Reader`, and `ProwlerRole` if added).
+- The app registration, with its service principal, client secret, permissions, admin consent and `Global Reader` assignment.
+
+Copy the command from the dialog and run it in Azure Cloud Shell. The `ProwlerRole` definition stays, since other identities may use it. Running the command needs, for Azure, Owner or User Access Administrator on the subscription or the tenant root Management Group, and for every provider, ownership of the app or the Cloud Application Administrator role in Microsoft Entra ID.
+
+The command stops without changing anything if the app holds something the setup did not add, such as another credential, a redirect URI or an extra permission: the app may serve another workload. In that case, remove what Prowler needs by hand, as described in [Removing What the Script Created](/user-guide/providers/azure/create-prowler-service-principal#removing-what-the-script-created).
+
+The deleted app registration stays in "Deleted applications" in Microsoft Entra ID for 30 days, where it can be restored or deleted permanently.
+
+### Subscriptions in an Organization
+
+Subscriptions onboarded through an Azure organization use the organization's app, so their delete dialogs show no command. Delete the organization to get the command that removes that app.
+
+A subscription first connected on its own and later onboarded through its organization keeps its own app in the tenant. To remove that app, run this in Azure Cloud Shell:
+
+```console
+curl -fsSL https://raw.githubusercontent.com/prowler-cloud/prowler/master/permissions/prowler-azure-m365-scan-identity.sh -o prowler-azure-m365-scan-identity.sh
+bash prowler-azure-m365-scan-identity.sh --uninstall --azure --subscription <subscription-id> --app-name "Prowler <prowler-tenant-id> Azure <subscription-id>" --apply
+```
