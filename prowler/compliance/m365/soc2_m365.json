@@ -19,8 +19,6 @@
       ],
       "Checks": [
         "admincenter_users_between_two_and_four_global_admins",
-        "admincenter_users_admins_reduced_license_footprint",
-        "entra_admin_users_cloud_only",
         "entra_admin_portals_access_restriction",
         "entra_pim_global_administrator_approval_required",
         "entra_pim_privileged_role_administrator_approval_required",
@@ -74,9 +72,7 @@
       ],
       "Checks": [
         "defenderxdr_critical_asset_management_pending_approvals",
-        "defenderxdr_endpoint_privileged_user_exposed_credentials",
-        "entra_identity_protection_user_risk_enabled",
-        "entra_identity_protection_sign_in_risk_enabled"
+        "defenderxdr_endpoint_privileged_user_exposed_credentials"
       ]
     },
     {
@@ -96,7 +92,8 @@
         "defender_priority_account_protection_enabled",
         "defender_domain_dmarc_records_published",
         "exchange_external_email_tagging_enabled",
-        "exchange_organization_reject_direct_send_enabled"
+        "exchange_organization_reject_direct_send_enabled",
+        "defender_domain_dkim_enabled"
       ]
     },
     {
@@ -121,13 +118,11 @@
         {
           "ItemId": "cc_4_2",
           "Section": "CC4.0 - Monitoring Activities",
-          "Service": "defenderidentity",
-          "Type": "automated"
+          "Service": "m365",
+          "Type": "manual"
         }
       ],
-      "Checks": [
-        "defenderidentity_health_issues_no_open"
-      ]
+      "Checks": []
     },
     {
       "Id": "cc_5_2",
@@ -178,7 +173,13 @@
         "exchange_application_access_policy_restricts_mailbox_apps",
         "sharepoint_modern_authentication_required",
         "admincenter_organization_customer_lockbox_enabled",
-        "entra_policy_default_user_cannot_read_bitlocker_keys"
+        "entra_policy_default_user_cannot_read_bitlocker_keys",
+        "entra_password_protection_lockout_threshold_limited",
+        "entra_password_protection_custom_banned_list_enforced",
+        "entra_authentication_method_sms_voice_disabled",
+        "entra_idle_session_timeout_configured",
+        "entra_conditional_access_policy_sign_in_frequency_all_users",
+        "entra_users_mfa_capable"
       ]
     },
     {
@@ -196,7 +197,6 @@
       "Checks": [
         "entra_policy_guest_invite_only_for_admin_roles",
         "entra_policy_guest_invitations_restricted_to_allowed_domains",
-        "entra_dynamic_group_for_guests_created",
         "entra_access_review_guest_users_configured",
         "entra_managed_device_required_for_mfa_registration"
       ]
@@ -227,7 +227,8 @@
         "entra_policy_default_user_cannot_create_security_groups",
         "entra_policy_default_user_cannot_create_m365_groups",
         "admincenter_users_between_two_and_four_global_admins",
-        "exchange_roles_assignment_policy_addins_disabled"
+        "exchange_roles_assignment_policy_addins_disabled",
+        "entra_policy_ensure_default_user_cannot_create_tenants"
       ]
     },
     {
@@ -238,7 +239,7 @@
         {
           "ItemId": "cc_6_6",
           "Section": "CC6.0 - Logical and Physical Access",
-          "Service": "entra",
+          "Service": "teams",
           "Type": "automated"
         }
       ],
@@ -260,7 +261,9 @@
         "teams_unmanaged_communication_disabled",
         "teams_external_users_cannot_start_conversations",
         "teams_meeting_anonymous_user_join_disabled",
-        "teams_meeting_anonymous_user_start_disabled"
+        "teams_meeting_anonymous_user_start_disabled",
+        "teams_meeting_external_lobby_bypass_disabled",
+        "teams_meeting_dial_in_lobby_bypass_disabled"
       ]
     },
     {
@@ -327,8 +330,6 @@
       ],
       "Checks": [
         "intune_device_compliance_policy_unassigned_devices_not_compliant_by_default",
-        "defender_strict_preset_security_policy_enabled",
-        "entra_default_app_management_policy_enabled",
         "defenderxdr_endpoint_privileged_user_exposed_credentials"
       ]
     },
@@ -445,13 +446,11 @@
         {
           "ItemId": "cc_a_1_1",
           "Section": "CCA1.0 - Additional Criterial for Availability",
-          "Service": "exchange",
-          "Type": "automated"
+          "Service": "m365",
+          "Type": "manual"
         }
       ],
-      "Checks": [
-        "exchange_organization_delicensing_resiliency_enabled"
-      ]
+      "Checks": []
     },
     {
       "Id": "cc_c_1_1",
@@ -542,12 +541,11 @@
         {
           "ItemId": "pi_1_5",
           "Section": "PI1.0 - Processing Integrity",
-          "Service": "exchange",
+          "Service": "admincenter",
           "Type": "automated"
         }
       ],
       "Checks": [
-        "exchange_organization_delicensing_resiliency_enabled",
         "admincenter_organization_customer_lockbox_enabled"
       ]
     }
