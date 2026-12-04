@@ -23,8 +23,9 @@ ARG ZIZMOR_SHA256_AMD64=a8000f3c683319a523d3b20df0e75457ba591f049cfcbfa98966631b
 ARG ZIZMOR_SHA256_ARM64=d66e37ef8a375fb07939c630ebf9709a6e0f20242bdc3faf672a7ed97e0b768d
 
 # High CVEs fixed in Debian trixie but not yet in the pinned base image:
-#   openssl/libssl3t64/openssl-provider-legacy 3.5.7-1~deb13u2  CVE-2026-14456,
-#   -14457, -18798, -54874, -63072, -63073, -63074, -63075, -63076, -75803
+#   openssl/libssl3t64/openssl-provider-legacy 3.5.10-1~deb13u1  CVE-2026-14456,
+#   -14457, -18798, -54874, -63072, -63073, -63074, -63075, -63076, -75803,
+#   -107494, -124709
 #   libsqlite3-0 3.46.1-7+deb13u2  CVE-2026-11822, -11824
 #   gzip 1.13-1+deb13u1  CVE-2026-41992
 #   perl-base 5.40.1-6+deb13u1  CVE-2026-42497, -48962, -57432
@@ -39,8 +40,12 @@ ARG ZIZMOR_SHA256_ARM64=d66e37ef8a375fb07939c630ebf9709a6e0f20242bdc3faf672a7ed9
 # openssl packages are flagged separately, so all are named.
 # Drop each one once the base image ships its fixed version.
 # --error-on=any: a transient fetch failure would otherwise skip these upgrades silently.
+# The layer cache is keyed on this instruction, not on the Debian archive: bump the date
+# to take a fix for a package that is already named below.
+ARG APT_SECURITY_REFRESH=2026-12-04
 # hadolint ignore=DL3008
-RUN apt-get update --error-on=any && apt-get install -y --no-install-recommends \
+RUN echo "apt security refresh: ${APT_SECURITY_REFRESH}" && \
+    apt-get update --error-on=any && apt-get install -y --no-install-recommends \
     wget libicu76 libunwind8 libssl3 libcurl4 ca-certificates apt-transport-https gnupg \
     build-essential pkg-config libzstd-dev zlib1g-dev \
     && apt-get install -y --no-install-recommends --only-upgrade \
