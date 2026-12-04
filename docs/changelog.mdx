@@ -4,6 +4,58 @@ description: "New features and improvements in each Prowler release"
 rss: true
 ---
 
+<Update label="v5.54.0" description="December 4, 2026">
+  ### 📋 Compliance — CIS Benchmark Updates
+
+  - **CIS AWS Foundations Benchmark 7.0** follows v7.1.0 and goes from 70 to 94 requirements. It adds 3.1.5 for S3, 3.2.5 for RDS deletion protection and a new "Machine Learning" section with 22 Amazon Bedrock recommendations on identity and access management, guardrails and content safety, storage, logging and networking. Five of the new requirements are evaluated by existing RDS and Bedrock checks, and the rest are left to manual review.
+  - **CIS Kubernetes 2.0.1** follows v2.1.0, with the new requirements 4.1.11, 5.1.14 and 5.2.13. Requirement 1.2.1 now accepts an `AuthenticationConfiguration` that restricts anonymous access and is left to manual review, so `apiserver_anonymous_requests` no longer counts toward it.
+  - **CIS Oracle Cloud 3.1** is re-synced with the v3.1.2 text, and requirement 3.1 moves from Level 2 to Level 1, which changes the results of scans filtered by profile level.
+  - **CIS Google Cloud 5.0** follows v5.0.1, with requirement 1.6 retitled.
+  - **CIS Azure 3.0** maps the new `app_function_remote_debugging_disabled` check to requirement 9.12. Contributed by @pouria-l. Thank you!
+
+  The compliance IDs stay the same, so saved filters and existing scan results keep working. Results stored before this release keep the previous number of requirements.
+
+  See the [Compliance](/user-guide/compliance/tutorials/compliance) guide and the full catalog at [Prowler Hub](https://hub.prowler.com/compliance).
+
+  ### 🆕 New Checks for AWS and Azure
+
+  - `acmpca_certificate_authority_revocation_enabled` verifies that AWS Private CA certificate authorities have certificate revocation enabled through a certificate revocation list (CRL) or the Online Certificate Status Protocol (OCSP), and `cloudfront_distributions_security_headers_enforced` verifies that every CloudFront cache behavior has a response headers policy that sets `Strict-Transport-Security`, `X-Content-Type-Options` and `X-Frame-Options`. Contributed by @MAqibS. Thank you!
+  - `sagemaker_feature_group_offline_store_encrypted_with_cmk` verifies that SageMaker Feature Group offline stores set a KMS key. The SageMaker service now collects Feature Groups. Contributed by @cvas22. Thank you!
+  - `app_remote_debugging_disabled` and `app_function_remote_debugging_disabled` verify that Azure App Service web apps and Function apps have remote debugging disabled, and `postgresql_flexible_server_public_network_access_disabled` verifies that Azure Database for PostgreSQL flexible servers have public network access disabled. Contributed by @pouria-l. Thank you!
+
+  Explore all checks at [Prowler Hub](https://hub.prowler.com/check).
+
+  ### ☁️ Azure — Bleu Sovereign Cloud
+
+  `--azure-region AzureBleuCloud` scans tenants in Bleu, the French sovereign cloud built on Microsoft Azure, through its own Microsoft Entra ID authority, Azure Resource Manager, Microsoft Graph and Log Analytics endpoints, without passing each endpoint through `AzureCustom`. See [Using Non-Default Azure Regions](/user-guide/providers/azure/use-non-default-cloud). Contributed by @alexkm-bleucloud. Thank you!
+
+  ### 🛠️ Improvements and Fixes
+
+  - `aks_network_policy_enabled` no longer passes AKS clusters whose network policy is `none`. Contributed by @odiumuniverse. Thank you!
+  - `acmpca_certificate_authority_pqc_key_algorithm` and `acmpca_certificate_authority_revocation_enabled` skip certificate authorities in `EXPIRED` or `FAILED` status, which cannot issue certificates. Contributed by @MAqibS. Thank you!
+  - CloudFront configuration and tag collection continues after an API error on one distribution, and Directory Service log subscription collection continues after an API error on one directory, so the other resources of the Region keep their data. Contributed by @leela-padala. Thank you!
+  - Universal compliance frameworks with non-ASCII characters load on Windows. Contributed by @goranai. Thank you!
+  - The C5 compliance framework description for AWS, Azure and Google Cloud describes the BSI criteria catalogue instead of quoting the NIS2 Directive. Contributed by @pouria-l. Thank you!
+  - Attack Paths scans in Prowler App have 24 hours to finish instead of 16 before the stale scan cleanup fails them, which gives scans of very large accounts time to complete. `ATTACK_PATHS_SCAN_STALE_THRESHOLD_MINUTES` still overrides the limit.
+  - **Prowler Cloud:** scheduled scans no longer run for organizations whose trial has expired or whose subscription is cancelled.
+  - **Prowler Cloud:** alert digest emails load their sample of affected resources in milliseconds instead of minutes on large organizations.
+  - **Prowler Cloud:** the Registry page reports the expired trial instead of a server error, and report downloads and the other paid features unlock for trials of a paid plan.
+
+  ### 🙌 External Contributors
+
+  Thank you to our community contributors for this release!
+
+  - @pouria-l: App Service and Function app remote debugging and PostgreSQL public network access checks, the CIS Azure 3.0 mapping and the C5 description ([#13614](https://github.com/prowler-cloud/prowler/pull/13614), [#13633](https://github.com/prowler-cloud/prowler/pull/13633), [#13616](https://github.com/prowler-cloud/prowler/pull/13616), [#13640](https://github.com/prowler-cloud/prowler/pull/13640), [#13663](https://github.com/prowler-cloud/prowler/pull/13663))
+  - @MAqibS: AWS Private CA revocation and CloudFront security headers checks, and inactive certificate authorities skipped ([#13609](https://github.com/prowler-cloud/prowler/pull/13609), [#13610](https://github.com/prowler-cloud/prowler/pull/13610), [#13629](https://github.com/prowler-cloud/prowler/pull/13629))
+  - @leela-padala: CloudFront and Directory Service collection after API errors ([#13593](https://github.com/prowler-cloud/prowler/pull/13593), [#13600](https://github.com/prowler-cloud/prowler/pull/13600))
+  - @cvas22: SageMaker Feature Group offline store CMK check ([#13166](https://github.com/prowler-cloud/prowler/pull/13166))
+  - @alexkm-bleucloud: Bleu sovereign cloud for the Azure provider ([#13236](https://github.com/prowler-cloud/prowler/pull/13236))
+  - @odiumuniverse: AKS network policy `none` ([#13594](https://github.com/prowler-cloud/prowler/pull/13594))
+  - @goranai: universal compliance frameworks read as UTF-8 ([#13625](https://github.com/prowler-cloud/prowler/pull/13625))
+
+  See the [full release notes on GitHub](https://github.com/prowler-cloud/prowler/releases/tag/5.54.0) for the complete list of changes.
+</Update>
+
 <Update label="v5.53.0" description="November 27, 2026">
   ### 🤖 AI Security — Model Vendors, Cloud AI Services and AI Frameworks
 
