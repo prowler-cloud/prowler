@@ -143,7 +143,8 @@ class TestGithubActionsService:
         assert result.finding_id == "githubactions_template_injection"
         assert result.ident == "template-injection"
         assert result.severity == "high"
-        assert result.line_range == "line 10"
+        # zizmor rows are 0-based
+        assert result.line_range == "line 11"
         assert result.workflow_file == ".github/workflows/test.yml"
         assert result.repo_name == "test-repo"
         assert result.confidence == "High"
@@ -171,7 +172,41 @@ class TestGithubActionsService:
         repo.owner = "owner"
 
         result = GithubActions._parse_finding(finding, "wf.yml", location, repo)
-        assert result.line_range == "lines 5-10"
+        assert result.line_range == "lines 6-11"
+
+    @pytest.mark.parametrize(
+        ("start_point", "end_point", "expected"),
+        [
+            # A one-line step: the exclusive end sits at column 0 of the next row
+            ({"row": 9, "column": 8}, {"row": 10, "column": 0}, "line 10"),
+            ({"row": 9, "column": 23}, {"row": 9, "column": 47}, "line 10"),
+            ({"row": 7, "column": 2}, {"row": 29, "column": 0}, "lines 8-29"),
+            ({"row": 7, "column": 2}, {"row": 28, "column": 14}, "lines 8-29"),
+            ({"row": 9}, {}, "location unknown"),
+        ],
+    )
+    def test_parse_finding_line_range_is_one_based(
+        self, start_point, end_point, expected
+    ):
+        finding = {
+            "ident": "template-injection",
+            "desc": "Template Injection",
+            "determinations": {"severity": "high", "confidence": "High"},
+        }
+        location = {
+            "symbolic": {},
+            "concrete": {
+                "location": {"start_point": start_point, "end_point": end_point}
+            },
+        }
+        repo = MagicMock()
+        repo.id = 1
+        repo.name = "repo"
+        repo.full_name = "owner/repo"
+        repo.owner = "owner"
+
+        result = GithubActions._parse_finding(finding, "wf.yml", location, repo)
+        assert result.line_range == expected
 
     def test_parse_finding_unknown_severity(self):
         finding = {
@@ -396,6 +431,180 @@ class TestGithubActionsService:
             finding.workflow_url
             == "https://github.com/owner/repo/blob/main/.github/workflows/release.yml"
         )
+
+    @staticmethod
+    def _zizmor_location(kind, annotation, start_point, end_point):
+        location = {
+            "symbolic": {
+                "key": {"Local": {"verbatim_path": ".github/workflows/ci.yml"}},
+                "annotation": annotation,
+            },
+            "concrete": {
+                "location": {"start_point": start_point, "end_point": end_point}
+            },
+        }
+        if kind:
+            location["symbolic"]["kind"] = kind
+        return location
+
+    @staticmethod
+    def _scan_with_zizmor_output(zizmor_output, exclude_workflows=None):
+        mock_repo = MagicMock()
+        mock_repo.id = 1
+        mock_repo.name = "repo"
+        mock_repo.full_name = "owner/repo"
+        mock_repo.owner = "owner"
+        mock_repo.default_branch = MagicMock()
+        mock_repo.default_branch.name = "main"
+
+        mock_repo_module = MagicMock()
+        mock_repo_module.repository_client.repositories = {1: mock_repo}
+
+        mock_provider = MagicMock()
+        mock_provider.session.token = "test-token"
+        mock_provider.exclude_workflows = exclude_workflows or []
+
+        service = GithubActions.__new__(GithubActions)
+        service.findings = {}
+
+        with (
+            patch.object(service, "_clone_repository", return_value="/tmp/repo"),
+            patch.object(service, "_run_zizmor", return_value=zizmor_output),
+            patch.dict(
+                sys.modules,
+                {
+                    "prowler.providers.github.services.repository.repository_client": mock_repo_module,
+                },
+            ),
+            patch("shutil.rmtree"),
+        ):
+            service._scan_repositories(mock_provider)
+
+        return service.findings[1]
+
+    def test_scan_repositories_reports_one_finding_at_primary_location(self):
+        # zizmor 1.24.1 and 1.32.0 output for `- run: echo "${{ github.event.issue.title }}"`
+        # on line 10: one finding with Hidden, Primary and Related locations.
+        zizmor_output = [
+            {
+                "ident": "template-injection",
+                "desc": "code injection via template expansion",
+                "determinations": {"severity": "High", "confidence": "High"},
+                "locations": [
+                    self._zizmor_location(
+                        "Hidden",
+                        "this step",
+                        {"row": 9, "column": 8},
+                        {"row": 10, "column": 0},
+                    ),
+                    self._zizmor_location(
+                        "Primary",
+                        "may expand into attacker-controllable code",
+                        {"row": 9, "column": 23},
+                        {"row": 9, "column": 47},
+                    ),
+                    self._zizmor_location(
+                        "Related",
+                        "this run block",
+                        {"row": 9, "column": 8},
+                        {"row": 9, "column": 11},
+                    ),
+                ],
+            }
+        ]
+
+        findings = self._scan_with_zizmor_output(zizmor_output)
+
+        assert len(findings) == 1
+        assert findings[0].line_range == "line 10"
+        assert findings[0].annotation == "may expand into attacker-controllable code"
+
+    def test_scan_repositories_without_primary_uses_first_location(self):
+        zizmor_output = [
+            {
+                "ident": "unpinned-uses",
+                "desc": "unpinned action reference",
+                "determinations": {"severity": "High", "confidence": "High"},
+                "locations": [
+                    self._zizmor_location(
+                        None,
+                        "action is not pinned",
+                        {"row": 16, "column": 15},
+                        {"row": 16, "column": 37},
+                    ),
+                    self._zizmor_location(
+                        None,
+                        "this step",
+                        {"row": 16, "column": 8},
+                        {"row": 17, "column": 0},
+                    ),
+                ],
+            }
+        ]
+
+        findings = self._scan_with_zizmor_output(zizmor_output)
+
+        assert len(findings) == 1
+        assert findings[0].line_range == "line 17"
+        assert findings[0].annotation == "action is not pinned"
+
+    @pytest.mark.parametrize(
+        ("locations", "exclude_workflows"),
+        [
+            ([], None),
+            # Primary location without a local path
+            (
+                [
+                    {
+                        "symbolic": {"kind": "Primary", "annotation": "no path"},
+                        "concrete": {
+                            "location": {
+                                "start_point": {"row": 1, "column": 0},
+                                "end_point": {"row": 1, "column": 5},
+                            }
+                        },
+                    }
+                ],
+                None,
+            ),
+            # Workflow excluded with --exclude-workflows
+            (
+                [
+                    {
+                        "symbolic": {
+                            "kind": "Primary",
+                            "annotation": "excluded",
+                            "key": {
+                                "Local": {"verbatim_path": ".github/workflows/ci.yml"}
+                            },
+                        },
+                        "concrete": {
+                            "location": {
+                                "start_point": {"row": 1, "column": 0},
+                                "end_point": {"row": 1, "column": 5},
+                            }
+                        },
+                    }
+                ],
+                ["ci.yml"],
+            ),
+        ],
+    )
+    def test_scan_repositories_skips_findings_without_reportable_location(
+        self, locations, exclude_workflows
+    ):
+        zizmor_output = [
+            {
+                "ident": "template-injection",
+                "desc": "code injection via template expansion",
+                "determinations": {"severity": "High", "confidence": "High"},
+                "locations": locations,
+            }
+        ]
+
+        findings = self._scan_with_zizmor_output(zizmor_output, exclude_workflows)
+
+        assert findings == []
 
     def test_init_github_actions_disabled(self):
         mock_provider = MagicMock()
