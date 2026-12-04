@@ -17,8 +17,7 @@
         }
       ],
       "Checks": [
-        "defenderxdr_critical_asset_management_pending_approvals",
-        "defenderxdr_endpoint_privileged_user_exposed_credentials"
+        "defenderxdr_critical_asset_management_pending_approvals"
       ]
     },
     {
@@ -33,6 +32,7 @@
         }
       ],
       "Checks": [
+        "defenderxdr_endpoint_privileged_user_exposed_credentials",
         "entra_users_mfa_enabled",
         "entra_legacy_authentication_blocked",
         "entra_identity_protection_user_risk_enabled",
@@ -148,8 +148,13 @@
         "entra_admin_consent_workflow_enabled",
         "entra_policy_guest_users_access_restrictions",
         "sharepoint_external_sharing_restricted",
+        "sharepoint_external_sharing_managed",
         "sharepoint_guest_sharing_restricted",
+        "teams_external_file_sharing_restricted",
+        "teams_meeting_anonymous_user_join_disabled",
+        "entra_cross_tenant_access_default_outbound_restricted",
         "admincenter_groups_not_public_visibility",
+        "admincenter_organization_customer_lockbox_enabled",
         "exchange_application_access_policy_restricts_mailbox_apps"
       ]
     },
@@ -183,8 +188,7 @@
         "entra_policy_guest_invite_only_for_admin_roles",
         "entra_policy_guest_invitations_restricted_to_allowed_domains",
         "entra_pim_global_administrator_approval_required",
-        "entra_pim_privileged_role_administrator_approval_required",
-        "entra_device_registration_join_restricted"
+        "entra_pim_privileged_role_administrator_approval_required"
       ]
     },
     {
@@ -317,10 +321,7 @@
           "Service": "m365"
         }
       ],
-      "Checks": [
-        "entra_break_glass_account_fido2_security_key_registered",
-        "entra_emergency_access_exclusion"
-      ]
+      "Checks": []
     },
     {
       "Id": "164_308_a_7_ii_a",
@@ -463,7 +464,12 @@
         "exchange_application_access_policy_restricts_mailbox_apps",
         "exchange_shared_mailbox_sign_in_disabled",
         "sharepoint_external_sharing_restricted",
-        "sharepoint_guest_sharing_restricted"
+        "sharepoint_external_sharing_managed",
+        "sharepoint_guest_sharing_restricted",
+        "teams_external_file_sharing_restricted",
+        "teams_meeting_anonymous_user_join_disabled",
+        "entra_cross_tenant_access_default_outbound_restricted",
+        "admincenter_organization_customer_lockbox_enabled"
       ]
     },
     {
@@ -508,9 +514,7 @@
           "Service": "m365"
         }
       ],
-      "Checks": [
-        "entra_policy_default_user_cannot_read_bitlocker_keys"
-      ]
+      "Checks": []
     },
     {
       "Id": "164_312_b",
@@ -542,8 +546,7 @@
         }
       ],
       "Checks": [
-        "exchange_organization_delicensing_resiliency_enabled",
-        "admincenter_organization_customer_lockbox_enabled"
+        "exchange_organization_delicensing_resiliency_enabled"
       ]
     },
     {
