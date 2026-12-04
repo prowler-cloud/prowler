@@ -4,6 +4,14 @@ All notable changes to the **Prowler API** are documented in this file.
 
 <!-- changelog: release notes start -->
 
+## [1.55.0] (Prowler v5.54.0)
+
+### 🔄 Changed
+
+- Attack Paths stale scan cleanup now waits 24 hours by default instead of 16 before failing a scan on a responsive worker, giving scans of very large accounts more time to finish [(#13635)](https://github.com/prowler-cloud/prowler/pull/13635)
+
+---
+
 ## [1.54.0] (Prowler v5.53.0)
 
 ### 🐞 Fixed
