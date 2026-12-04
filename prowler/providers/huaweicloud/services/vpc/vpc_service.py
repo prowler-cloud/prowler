@@ -184,6 +184,7 @@ DEFAULT_SECURITY_GROUP_NAMES = ("default", "Sys-default")
 
 # Ports flagged as sensitive when open from the internet.
 SENSITIVE_PORTS = frozenset({22, 3389, 3306, 6379, 27017})
+ICMP_PROTOCOLS = frozenset({"icmp", "icmpv6", "1", "58"})
 
 
 def rule_source_is_open(rule: SecurityGroupRule) -> bool:
@@ -204,18 +205,24 @@ def rule_source_is_open(rule: SecurityGroupRule) -> bool:
 
 
 def rule_covers_all_ports(rule: SecurityGroupRule) -> bool:
-    """True when a rule effectively opens every TCP/UDP port.
+    """True when a non-ICMP rule effectively opens every port.
 
     Huawei encodes "all ports" as both port_range_min and port_range_max being
     None. A range that spans the full 1-65535 window is equivalent.
     """
+    # For ICMP, the port fields hold type/code rather than transport ports.
+    if rule.protocol.lower() in ICMP_PROTOCOLS:
+        return False
     if rule.port_range_min is None and rule.port_range_max is None:
         return True
     return rule.port_range_min == 1 and rule.port_range_max == 65535
 
 
 def rule_covers_port(rule: SecurityGroupRule, port: int) -> bool:
-    """True when the port is inside the rule's port range (all-ports included)."""
+    """True when a non-ICMP rule covers the port (all-ports included)."""
+    # For ICMP, the port fields hold type/code rather than transport ports.
+    if rule.protocol.lower() in ICMP_PROTOCOLS:
+        return False
     if rule_covers_all_ports(rule):
         return True
     if rule.port_range_min is None:
