@@ -121,6 +121,67 @@ class TestLoggingService:
         assert org_sinks[0].include_children is True
         assert org_sinks[0].filter == "all"
 
+    def test_sinks_disabled_field_collected(self):
+        """_get_sinks() and _get_org_sinks() read the LogSink disabled field."""
+        from prowler.providers.gcp.models import GCPOrganization, GCPProject
+
+        org_id = "999888777"
+        provider = set_mocked_gcp_provider(project_ids=[GCP_PROJECT_ID])
+        provider.projects = {
+            GCP_PROJECT_ID: GCPProject(
+                id=GCP_PROJECT_ID,
+                number="123456789012",
+                name="test",
+                labels={},
+                lifecycle_state="ACTIVE",
+                organization=GCPOrganization(id=org_id, name=f"organizations/{org_id}"),
+            )
+        }
+
+        # The mocked sinks.list() answers both the project and the organization call
+        mock_client = MagicMock()
+        mock_client.sinks().list().execute.return_value = {
+            "sinks": [
+                {
+                    "name": "disabled-sink",
+                    "destination": "storage.googleapis.com/example-bucket",
+                    "disabled": True,
+                },
+                {
+                    "name": "enabled-sink",
+                    "destination": "storage.googleapis.com/example-bucket",
+                    "disabled": False,
+                },
+                {
+                    "name": "sink-without-disabled-field",
+                    "destination": "storage.googleapis.com/example-bucket",
+                },
+            ]
+        }
+        mock_client.sinks().list_next.return_value = None
+        mock_client.projects().metrics().list().execute.return_value = {"metrics": []}
+        mock_client.projects().metrics().list_next.return_value = None
+
+        with (
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__is_api_active__",
+                new=mock_is_api_active,
+            ),
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__generate_client__",
+                return_value=mock_client,
+            ),
+        ):
+            logging_svc = Logging(provider)
+
+        for parent in (GCP_PROJECT_ID, f"organizations/{org_id}"):
+            sinks = [s for s in logging_svc.sinks if s.project_id == parent]
+            assert [(s.name, s.disabled) for s in sinks] == [
+                ("disabled-sink", True),
+                ("enabled-sink", False),
+                ("sink-without-disabled-field", False),
+            ]
+
     def test_org_sinks_skipped_when_no_organization(self):
         """_get_org_sinks() adds nothing when projects have no organization."""
         with (
@@ -193,6 +254,7 @@ class TestGetProjectsCoveredByAggregatedMetric:
         bucket_name=None,
         sink_destination=None,
         sink_filter="all",
+        sink_disabled=False,
         with_alert=True,
         project_org_id=None,
     ):
@@ -240,6 +302,7 @@ class TestGetProjectsCoveredByAggregatedMetric:
                 filter=sink_filter,
                 project_id=f"organizations/{self.ORG}",
                 include_children=include_children,
+                disabled=sink_disabled,
             )
         ]
         monitoring_client = MagicMock()
@@ -274,6 +337,10 @@ class TestGetProjectsCoveredByAggregatedMetric:
         assert self._run(logging_client, monitoring_client) == {
             GCP_PROJECT_ID: "central-metric"
         }
+
+    def test_not_covered_when_sink_is_disabled(self):
+        logging_client, monitoring_client = self._clients(sink_disabled=True)
+        assert self._run(logging_client, monitoring_client) == {}
 
     def test_not_covered_without_alert(self):
         logging_client, monitoring_client = self._clients(with_alert=False)

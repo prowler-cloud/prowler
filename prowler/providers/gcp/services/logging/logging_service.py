@@ -32,6 +32,7 @@ class Logging(GCPService):
                                 destination=sink["destination"],
                                 filter=sink.get("filter", "all"),
                                 project_id=project_id,
+                                disabled=sink.get("disabled", False),
                             )
                         )
 
@@ -64,6 +65,7 @@ class Logging(GCPService):
                                 filter=sink.get("filter", "all"),
                                 project_id=f"organizations/{org_id}",
                                 include_children=sink.get("includeChildren", False),
+                                disabled=sink.get("disabled", False),
                             )
                         )
 
@@ -114,6 +116,7 @@ class Sink(BaseModel):
     filter: str
     project_id: str
     include_children: bool = False
+    disabled: bool = False
 
 
 class Metric(BaseModel):
@@ -238,6 +241,9 @@ def get_projects_covered_by_aggregated_metric(
     org_to_metric = {}
     for sink in logging_client.sinks:
         if not getattr(sink, "include_children", False):
+            continue
+        # A disabled sink does not export any log entries.
+        if getattr(sink, "disabled", False):
             continue
         if not _sink_delivers_activity_logs(getattr(sink, "filter", "all")):
             continue
