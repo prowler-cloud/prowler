@@ -22,6 +22,8 @@ class Repository(GithubService):
         """Check if a file exists in the repository. Returns True if exists, False if not, None if error."""
         try:
             return repo.get_contents(filename) is not None
+        except github.RateLimitExceededException:
+            raise
         except Exception as error:
             if "404" in str(error):
                 return False
@@ -30,6 +32,76 @@ class Repository(GithubService):
                     f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
                 return None
+
+    @staticmethod
+    def _is_graphql_rate_limit_error(error: Exception) -> bool:
+        """Check if an error is a rate limit reported by the GitHub GraphQL API.
+
+        GraphQL reports a rate limit as an error in the response body, which
+        PyGithub raises as a plain GithubException.
+        https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#exceeding-the-rate-limit
+
+        Args:
+            error: The exception raised by the GraphQL query.
+
+        Returns:
+            bool: True when GitHub rejected the query because of a rate limit.
+        """
+        data = getattr(error, "data", None)
+        errors = data.get("errors", []) if isinstance(data, dict) else []
+        return any(
+            graphql_error.get("type") == "RATE_LIMITED"
+            or github.Requester.Requester.isRateLimitError(graphql_error.get("message"))
+            for graphql_error in errors
+        )
+
+    def _has_security_policy(self, repo) -> Optional[bool]:
+        """Check if a repository has a security policy.
+
+        GitHub is asked first, since it also reports a policy inherited from the
+        organization's default community health files. When it cannot answer,
+        SECURITY.md is looked up in the folders GitHub supports.
+        https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file
+
+        Args:
+            repo: The PyGithub repository instance to query.
+
+        Returns:
+            Optional[bool]: True when the repository has a security policy, False when it does not, and None when it cannot be determined.
+        """
+        query = """
+        query ($owner: String!, $name: String!) {
+          repository(owner: $owner, name: $name) {
+            isSecurityPolicyEnabled
+          }
+        }
+        """
+        try:
+            _, response = repo.requester.graphql_query(
+                query, {"owner": repo.owner.login, "name": repo.name}
+            )
+            enabled = response["data"]["repository"]["isSecurityPolicyEnabled"]
+            if isinstance(enabled, bool):
+                return enabled
+        except github.RateLimitExceededException:
+            raise
+        except Exception as error:
+            if self._is_graphql_rate_limit_error(error):
+                raise github.RateLimitExceededException(
+                    error.status, error.data, error.headers
+                ) from error
+            logger.warning(
+                f"{repo.full_name}: could not get the security policy status from GitHub, looking for a SECURITY.md file instead: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+        securitymd_exists = False
+        for path in ("SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"):
+            file_exists = self._file_exists(repo, path)
+            if file_exists:
+                return True
+            if file_exists is None:
+                securitymd_exists = None
+        return securitymd_exists
 
     def _validate_repository_format(self, repo_name: str) -> bool:
         """
@@ -564,7 +636,7 @@ class Repository(GithubService):
         """Process a single repository and extract all its information."""
         try:
             default_branch = repo.default_branch
-            securitymd_exists = self._file_exists(repo, "SECURITY.md")
+            securitymd_exists = self._has_security_policy(repo)
             # CODEOWNERS file can be in .github/, root, or docs/
             # https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-file-location
             codeowners_paths = [
