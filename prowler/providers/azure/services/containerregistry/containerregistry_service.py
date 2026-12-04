@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Optional
 
 from azure.mgmt.containerregistry.v2023_11_01_preview import (
     ContainerRegistryManagementClient,
@@ -51,6 +52,9 @@ class ContainerRegistry(AzureService):
                                 ),
                                 admin_user_enabled=getattr(
                                     registry, "admin_user_enabled", False
+                                ),
+                                anonymous_pull_enabled=getattr(
+                                    registry, "anonymous_pull_enabled", None
                                 ),
                                 monitor_diagnostic_settings=self._get_registry_monitor_settings(
                                     registry.name, resource_group, subscription
@@ -118,3 +122,5 @@ class ContainerRegistryInfo:
     admin_user_enabled: bool
     monitor_diagnostic_settings: list[DiagnosticSetting]
     private_endpoint_connections: list[PrivateEndpointConnection]
+    # None when Azure does not report the property for the registry.
+    anonymous_pull_enabled: Optional[bool] = None
