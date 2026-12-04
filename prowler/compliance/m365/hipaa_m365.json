@@ -1,0 +1,649 @@
+{
+  "Framework": "HIPAA",
+  "Name": "HIPAA compliance framework for Microsoft 365",
+  "Version": "",
+  "Provider": "M365",
+  "Description": "The Health Insurance Portability and Accountability Act of 1996 (HIPAA) is legislation that helps US workers to retain health insurance coverage when they change or lose jobs. The legislation also seeks to encourage electronic health records to improve the efficiency and quality of the US healthcare system through improved information sharing. This framework maps HIPAA requirements to Microsoft 365 security best practices.",
+  "Requirements": [
+    {
+      "Id": "164_308_a_1_ii_a",
+      "Name": "164.308(a)(1)(ii)(A) Risk analysis",
+      "Description": "Conduct an accurate and thorough assessment of the potential risks and vulnerabilities to the confidentiality, integrity, and availability of electronic protected health information held by the covered entity or business associate.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_1_ii_a",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defenderxdr_critical_asset_management_pending_approvals"
+      ]
+    },
+    {
+      "Id": "164_308_a_1_ii_b",
+      "Name": "164.308(a)(1)(ii)(B) Risk Management",
+      "Description": "Implement security measures sufficient to reduce risks and vulnerabilities to a reasonable and appropriate level to comply with 164.306(a): Ensure the confidentiality, integrity, and availability of all electronic protected health information the covered entity or business associate creates, receives, maintains, or transmits.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_1_ii_b",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defenderxdr_endpoint_privileged_user_exposed_credentials",
+        "entra_users_mfa_enabled",
+        "entra_legacy_authentication_blocked",
+        "entra_identity_protection_user_risk_enabled",
+        "entra_identity_protection_sign_in_risk_enabled",
+        "entra_conditional_access_policy_block_high_medium_sign_in_risk",
+        "defender_strict_preset_security_policy_enabled"
+      ]
+    },
+    {
+      "Id": "164_308_a_1_ii_d",
+      "Name": "164.308(a)(1)(ii)(D) Information system activity review",
+      "Description": "Implement procedures to regularly review records of information system activity, such as audit logs, access reports, and security incident tracking reports.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_1_ii_d",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "purview_audit_log_search_enabled",
+        "exchange_organization_mailbox_auditing_enabled",
+        "exchange_user_mailbox_auditing_enabled",
+        "exchange_mailbox_audit_bypass_disabled",
+        "entra_access_review_guest_users_configured",
+        "entra_access_review_privileged_roles_configured"
+      ]
+    },
+    {
+      "Id": "164_308_a_3_i",
+      "Name": "164.308(a)(3)(i) Workforce security",
+      "Description": "Implement policies and procedures to ensure that all members of its workforce have appropriate access to electronic protected health information, as provided under paragraph (a)(4) of this section, and to prevent those workforce members who do not have access under paragraph (a)(4) of this section from obtaining access to electronic protected health information.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_3_i",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_policy_guest_users_access_restrictions",
+        "entra_policy_guest_invite_only_for_admin_roles",
+        "entra_admin_portals_access_restriction",
+        "admincenter_users_between_two_and_four_global_admins",
+        "entra_access_review_guest_users_configured",
+        "entra_access_review_privileged_roles_configured"
+      ]
+    },
+    {
+      "Id": "164_308_a_3_ii_a",
+      "Name": "164.308(a)(3)(ii)(A) Authorization and/or supervision",
+      "Description": "Implement procedures for the authorization and/or supervision of workforce members who work with electronic protected health information or in locations where it might be accessed.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_3_ii_a",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_pim_global_administrator_approval_required",
+        "entra_pim_privileged_role_administrator_approval_required",
+        "entra_admin_consent_workflow_enabled",
+        "entra_access_review_privileged_roles_configured"
+      ]
+    },
+    {
+      "Id": "164_308_a_3_ii_b",
+      "Name": "164.308(a)(3)(ii)(B) Workforce clearance procedure",
+      "Description": "Implement procedures to determine that the access of a workforce member to electronic protected health information is appropriate.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_3_ii_b",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_access_review_guest_users_configured",
+        "entra_access_review_privileged_roles_configured"
+      ]
+    },
+    {
+      "Id": "164_308_a_3_ii_c",
+      "Name": "164.308(a)(3)(ii)(C) Termination procedures",
+      "Description": "Implement procedures for terminating access to electronic protected health information when the employment of, or other arrangement with, a workforce member ends or as required by determinations made as specified in paragraph (a)(3)(ii)(b).",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_3_ii_c",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_access_review_guest_users_configured",
+        "entra_access_review_privileged_roles_configured",
+        "entra_dynamic_group_member_of_rule_not_used"
+      ]
+    },
+    {
+      "Id": "164_308_a_4_i",
+      "Name": "164.308(a)(4)(i) Information access management",
+      "Description": "Implement policies and procedures for authorizing access to electronic protected health information that are consistent with the applicable requirements of subpart E of this part.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_4_i",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_policy_restricts_user_consent_for_apps",
+        "entra_admin_consent_workflow_enabled",
+        "entra_policy_guest_users_access_restrictions",
+        "sharepoint_external_sharing_restricted",
+        "sharepoint_external_sharing_managed",
+        "sharepoint_guest_sharing_restricted",
+        "teams_external_file_sharing_restricted",
+        "teams_meeting_anonymous_user_join_disabled",
+        "entra_cross_tenant_access_default_outbound_restricted",
+        "admincenter_groups_not_public_visibility",
+        "admincenter_organization_customer_lockbox_enabled",
+        "exchange_application_access_policy_restricts_mailbox_apps"
+      ]
+    },
+    {
+      "Id": "164_308_a_4_ii_a",
+      "Name": "164.308(a)(4)(ii)(A) Isolating health care clearinghouse functions",
+      "Description": "If a health care clearinghouse is part of a larger organization, the clearinghouse must implement policies and procedures that protect the electronic protected health information of the clearinghouse from unauthorized access by the larger organization.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_4_ii_a",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "164_308_a_4_ii_b",
+      "Name": "164.308(a)(4)(ii)(B) Access authorization",
+      "Description": "Implement policies and procedures for granting access to electronic protected health information, as one illustrative example, through access to a workstation, transaction, program, process, or other mechanism.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_4_ii_b",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_admin_consent_workflow_enabled",
+        "entra_policy_restricts_user_consent_for_apps",
+        "entra_policy_guest_invite_only_for_admin_roles",
+        "entra_policy_guest_invitations_restricted_to_allowed_domains",
+        "entra_pim_global_administrator_approval_required",
+        "entra_pim_privileged_role_administrator_approval_required"
+      ]
+    },
+    {
+      "Id": "164_308_a_4_ii_c",
+      "Name": "164.308(a)(4)(ii)(C) Access establishment and modification",
+      "Description": "Implement policies and procedures that, based upon the covered entity's or the business associate's access authorization policies, establish, document, review, and modify a user's right of access to a workstation, transaction, program, or process.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_4_ii_c",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_access_review_guest_users_configured",
+        "entra_access_review_privileged_roles_configured",
+        "entra_policy_default_user_cannot_create_security_groups",
+        "entra_policy_default_user_cannot_create_m365_groups"
+      ]
+    },
+    {
+      "Id": "164_308_a_5_ii_b",
+      "Name": "164.308(a)(5)(ii)(B) Protection from malicious software",
+      "Description": "Procedures for guarding against, detecting, and reporting malicious software.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_5_ii_b",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_malware_policy_common_attachments_filter_enabled",
+        "defender_malware_policy_comprehensive_attachments_filter_applied",
+        "defender_malware_policy_notifications_internal_users_malware_enabled",
+        "defender_safe_attachments_policy_enabled",
+        "defender_atp_safe_attachments_and_docs_configured",
+        "defender_safelinks_policy_enabled",
+        "defender_zap_for_teams_enabled",
+        "defender_antiphishing_policy_configured",
+        "defender_strict_preset_security_policy_enabled",
+        "teams_security_reporting_enabled"
+      ]
+    },
+    {
+      "Id": "164_308_a_5_ii_c",
+      "Name": "164.308(a)(5)(ii)(C) Log-in monitoring",
+      "Description": "Procedures for monitoring log-in attempts and reporting discrepancies.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_5_ii_c",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_identity_protection_sign_in_risk_enabled",
+        "entra_identity_protection_user_risk_enabled",
+        "entra_conditional_access_policy_block_high_medium_sign_in_risk",
+        "entra_password_protection_lockout_threshold_limited",
+        "entra_password_protection_lockout_duration_configured",
+        "purview_audit_log_search_enabled"
+      ]
+    },
+    {
+      "Id": "164_308_a_5_ii_d",
+      "Name": "164.308(a)(5)(ii)(D) Password management",
+      "Description": "Procedures for creating, changing, and safeguarding passwords.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_5_ii_d",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "admincenter_settings_password_never_expire",
+        "entra_password_protection_custom_banned_list_enforced",
+        "entra_password_protection_on_premises_enforced",
+        "entra_password_protection_lockout_threshold_limited",
+        "entra_password_protection_lockout_duration_configured",
+        "entra_password_hash_sync_enabled",
+        "entra_policy_admin_self_service_password_reset_disabled",
+        "entra_device_registration_laps_enabled"
+      ]
+    },
+    {
+      "Id": "164_308_a_6_i",
+      "Name": "164.308(a)(6)(i) Security incident procedures",
+      "Description": "Implement policies and procedures to address security incidents.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_6_i",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_malware_policy_notifications_internal_users_malware_enabled",
+        "defender_antispam_outbound_policy_configured"
+      ]
+    },
+    {
+      "Id": "164_308_a_6_ii",
+      "Name": "164.308(a)(6)(ii) Response and reporting",
+      "Description": "Identify and respond to suspected or known security incidents; mitigate, to the extent practicable, harmful effects of security incidents that are known to the covered entity or business associate; and document security incidents and their outcomes.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_6_ii",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_chat_report_policy_configured",
+        "teams_security_reporting_enabled",
+        "defender_zap_for_teams_enabled",
+        "defenderidentity_health_issues_no_open",
+        "entra_identity_protection_user_risk_enabled"
+      ]
+    },
+    {
+      "Id": "164_308_a_7_i",
+      "Name": "164.308(a)(7)(i) Contingency plan",
+      "Description": "Establish (and implement as needed) policies and procedures for responding to an emergency or other occurrence (for example, fire, vandalism, system failure, and natural disaster) that damages systems that contain electronic protected health information.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_7_i",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "164_308_a_7_ii_a",
+      "Name": "164.308(a)(7)(ii)(A) Data backup plan",
+      "Description": "Establish and implement procedures to create and maintain retrievable exact copies of electronic protected health information.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_7_ii_a",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "164_308_a_7_ii_b",
+      "Name": "164.308(a)(7)(ii)(B) Disaster recovery plan",
+      "Description": "Establish (and implement as needed) procedures to restore any loss of data.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_7_ii_b",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "164_308_a_7_ii_c",
+      "Name": "164.308(a)(7)(ii)(C) Emergency mode operation plan",
+      "Description": "Establish (and implement as needed) procedures to enable continuation of critical business processes for protection of the security of electronic protected health information while operating in emergency mode.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_7_ii_c",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_break_glass_account_fido2_security_key_registered",
+        "entra_emergency_access_exclusion"
+      ]
+    },
+    {
+      "Id": "164_308_a_8",
+      "Name": "164.308(a)(8) Evaluation",
+      "Description": "Perform a periodic technical and nontechnical evaluation, based initially upon the standards implemented under this rule and subsequently, in response to environmental or operational changes affecting the security of electronic protected health information, that establishes the extent to which an entity's security policies and procedures meet the requirements of this subpart.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_a_8",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "164_308_b_1",
+      "Name": "164.308(b)(1) Business associate contracts and other arrangements",
+      "Description": "A covered entity may permit a business associate to create, receive, maintain, or transmit electronic protected health information on the covered entity's behalf only if the covered entity obtains satisfactory assurances, in accordance with § 164.314(a), that the business associate will appropriately safeguard the information. A covered entity is not required to obtain such satisfactory assurances from a business associate that is a subcontractor.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_b_1",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "164_308_b_2",
+      "Name": "164.308(b)(2)",
+      "Description": "A business associate may permit a business associate that is a subcontractor to create, receive, maintain, or transmit electronic protected health information on its behalf only if the business associate obtains satisfactory assurances, in accordance with § 164.314(a), that the subcontractor will appropriately safeguard the information.",
+      "Attributes": [
+        {
+          "ItemId": "164_308_b_2",
+          "Section": "164.308 Administrative Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "164_310_a_1",
+      "Name": "164.310(a)(1) Facility access controls",
+      "Description": "Implement policies and procedures to limit physical access to its electronic information systems and the facility or facilities in which they are housed, while ensuring that properly authorized access is allowed.",
+      "Attributes": [
+        {
+          "ItemId": "164_310_a_1",
+          "Section": "164.310 Physical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "164_310_d_1",
+      "Name": "164.310(d)(1) Device and media controls",
+      "Description": "Implement policies and procedures that govern the receipt and removal of hardware and electronic media that contain electronic protected health information into and out of a facility, and the movement of these items within the facility.",
+      "Attributes": [
+        {
+          "ItemId": "164_310_d_1",
+          "Section": "164.310 Physical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_device_registration_join_restricted",
+        "entra_device_registration_max_devices_per_user_limited",
+        "intune_device_compliance_policy_unassigned_devices_not_compliant_by_default",
+        "entra_conditional_access_policy_mdm_compliant_device_required",
+        "sharepoint_onedrive_sync_restricted_unmanaged_devices",
+        "entra_policy_default_user_cannot_read_bitlocker_keys"
+      ]
+    },
+    {
+      "Id": "164_312_a_1",
+      "Name": "164.312(a)(1) Access control",
+      "Description": "Implement technical policies and procedures for electronic information systems that maintain electronic protected health information to allow access only to those persons or software programs that have been granted access rights as specified in 164.308(a)(4).",
+      "Attributes": [
+        {
+          "ItemId": "164_312_a_1",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_conditional_access_policy_all_apps_all_users",
+        "entra_all_apps_conditional_access_coverage",
+        "entra_conditional_access_policy_no_exclusion_gaps",
+        "entra_users_mfa_enabled",
+        "entra_admin_users_mfa_enabled",
+        "entra_legacy_authentication_blocked",
+        "entra_managed_device_required_for_authentication",
+        "entra_conditional_access_policy_untrusted_locations_blocked",
+        "entra_conditional_access_policy_block_unknown_device_platforms",
+        "entra_conditional_access_policy_app_enforced_restrictions",
+        "entra_conditional_access_policy_approved_client_app_required_for_mobile",
+        "entra_admin_portals_access_restriction",
+        "exchange_application_access_policy_restricts_mailbox_apps",
+        "exchange_shared_mailbox_sign_in_disabled",
+        "sharepoint_external_sharing_restricted",
+        "sharepoint_external_sharing_managed",
+        "sharepoint_guest_sharing_restricted",
+        "teams_external_file_sharing_restricted",
+        "teams_meeting_anonymous_user_join_disabled",
+        "entra_cross_tenant_access_default_outbound_restricted",
+        "admincenter_organization_customer_lockbox_enabled"
+      ]
+    },
+    {
+      "Id": "164_312_a_2_i",
+      "Name": "164.312(a)(2)(i) Unique user identification",
+      "Description": "Assign a unique name and/or number for identifying and tracking user identity.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_a_2_i",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "exchange_shared_mailbox_sign_in_disabled"
+      ]
+    },
+    {
+      "Id": "164_312_a_2_ii",
+      "Name": "164.312(a)(2)(ii) Emergency access procedure",
+      "Description": "Establish (and implement as needed) procedures for obtaining necessary electronic protected health information during an emergency.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_a_2_ii",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_break_glass_account_fido2_security_key_registered",
+        "entra_emergency_access_exclusion"
+      ]
+    },
+    {
+      "Id": "164_312_a_2_iv",
+      "Name": "164.312(a)(2)(iv) Encryption and decryption",
+      "Description": "Implement a mechanism to encrypt and decrypt electronic protected health information.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_a_2_iv",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "164_312_b",
+      "Name": "164.312(b) Audit controls",
+      "Description": "Implement hardware, software, and/or procedural mechanisms that record and examine activity in information systems that contain or use electronic protected health information.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_b",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "purview_audit_log_search_enabled",
+        "exchange_organization_mailbox_auditing_enabled",
+        "exchange_user_mailbox_auditing_enabled",
+        "exchange_mailbox_audit_bypass_disabled"
+      ]
+    },
+    {
+      "Id": "164_312_c_1",
+      "Name": "164.312(c)(1) Integrity",
+      "Description": "Implement policies and procedures to protect electronic protected health information from improper alteration or destruction.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_c_1",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "exchange_organization_delicensing_resiliency_enabled"
+      ]
+    },
+    {
+      "Id": "164_312_c_2",
+      "Name": "164.312(c)(2) Mechanism to authenticate electronic protected health information",
+      "Description": "Implement electronic mechanisms to corroborate that electronic protected health information has not been altered or destroyed in an unauthorized manner.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_c_2",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_domain_dkim_enabled"
+      ]
+    },
+    {
+      "Id": "164_312_d",
+      "Name": "164.312(d) Person or entity authentication",
+      "Description": "Implement procedures to verify that a person or entity seeking access to electronic protected health information is the one claimed.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_d",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_users_mfa_enabled",
+        "entra_users_mfa_capable",
+        "entra_admin_users_mfa_enabled",
+        "entra_admin_users_phishing_resistant_mfa_enabled",
+        "entra_conditional_access_policy_mfa_enforced_for_guest_users",
+        "entra_legacy_authentication_blocked",
+        "entra_authentication_method_sms_voice_disabled",
+        "entra_authentication_method_email_otp_disabled",
+        "entra_authentication_method_authenticator_show_context",
+        "entra_conditional_access_policy_device_code_flow_blocked",
+        "entra_conditional_access_policy_authentication_transfer_blocked",
+        "entra_conditional_access_policy_token_protection_enforced",
+        "entra_admin_users_sign_in_frequency_enabled",
+        "entra_conditional_access_policy_sign_in_frequency_all_users",
+        "exchange_organization_modern_authentication_enabled",
+        "exchange_transport_config_smtp_auth_disabled",
+        "sharepoint_modern_authentication_required",
+        "entra_app_registration_client_secret_unused",
+        "entra_service_principal_no_secrets_for_permanent_tier0_roles"
+      ]
+    },
+    {
+      "Id": "164_312_e_1",
+      "Name": "164.312(e)(1) Transmission security",
+      "Description": "Implement technical security measures to guard against unauthorized access to electronic protected health information that is being transmitted over an electronic communications network.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_e_1",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "exchange_transport_rules_mail_forwarding_disabled",
+        "defender_antispam_outbound_policy_forwarding_disabled",
+        "exchange_organization_reject_direct_send_enabled",
+        "exchange_transport_config_smtp_auth_disabled",
+        "entra_app_registration_redirect_uris_secure"
+      ]
+    },
+    {
+      "Id": "164_312_e_2_i",
+      "Name": "164.312(e)(2)(i) Integrity controls",
+      "Description": "Implement security measures to ensure that electronically transmitted electronic protected health information is not improperly modified without detection until disposed of.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_e_2_i",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_domain_dkim_enabled",
+        "defender_domain_dmarc_records_published"
+      ]
+    },
+    {
+      "Id": "164_312_e_2_ii",
+      "Name": "164.312(e)(2)(ii) Encryption",
+      "Description": "Implement a mechanism to encrypt electronic protected health information whenever deemed appropriate.",
+      "Attributes": [
+        {
+          "ItemId": "164_312_e_2_ii",
+          "Section": "164.312 Technical Safeguards",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    }
+  ]
+}
