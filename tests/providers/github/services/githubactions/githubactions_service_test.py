@@ -448,7 +448,7 @@ class TestGithubActionsService:
         return location
 
     @staticmethod
-    def _scan_with_zizmor_output(zizmor_output):
+    def _scan_with_zizmor_output(zizmor_output, exclude_workflows=None):
         mock_repo = MagicMock()
         mock_repo.id = 1
         mock_repo.name = "repo"
@@ -462,7 +462,7 @@ class TestGithubActionsService:
 
         mock_provider = MagicMock()
         mock_provider.session.token = "test-token"
-        mock_provider.exclude_workflows = []
+        mock_provider.exclude_workflows = exclude_workflows or []
 
         service = GithubActions.__new__(GithubActions)
         service.findings = {}
@@ -547,6 +547,64 @@ class TestGithubActionsService:
         assert len(findings) == 1
         assert findings[0].line_range == "line 17"
         assert findings[0].annotation == "action is not pinned"
+
+    @pytest.mark.parametrize(
+        ("locations", "exclude_workflows"),
+        [
+            ([], None),
+            # Primary location without a local path
+            (
+                [
+                    {
+                        "symbolic": {"kind": "Primary", "annotation": "no path"},
+                        "concrete": {
+                            "location": {
+                                "start_point": {"row": 1, "column": 0},
+                                "end_point": {"row": 1, "column": 5},
+                            }
+                        },
+                    }
+                ],
+                None,
+            ),
+            # Workflow excluded with --exclude-workflows
+            (
+                [
+                    {
+                        "symbolic": {
+                            "kind": "Primary",
+                            "annotation": "excluded",
+                            "key": {
+                                "Local": {"verbatim_path": ".github/workflows/ci.yml"}
+                            },
+                        },
+                        "concrete": {
+                            "location": {
+                                "start_point": {"row": 1, "column": 0},
+                                "end_point": {"row": 1, "column": 5},
+                            }
+                        },
+                    }
+                ],
+                ["ci.yml"],
+            ),
+        ],
+    )
+    def test_scan_repositories_skips_findings_without_reportable_location(
+        self, locations, exclude_workflows
+    ):
+        zizmor_output = [
+            {
+                "ident": "template-injection",
+                "desc": "code injection via template expansion",
+                "determinations": {"severity": "High", "confidence": "High"},
+                "locations": locations,
+            }
+        ]
+
+        findings = self._scan_with_zizmor_output(zizmor_output, exclude_workflows)
+
+        assert findings == []
 
     def test_init_github_actions_disabled(self):
         mock_provider = MagicMock()
