@@ -29,7 +29,7 @@ def build_cluster(kubernetes_version):
 
 class Test_aks_cluster_uses_a_supported_version:
     def test_no_subscriptions(self):
-        aks_client = mock.MagicMock
+        aks_client = mock.MagicMock()
 
         with (
             mock.patch(
@@ -52,7 +52,7 @@ class Test_aks_cluster_uses_a_supported_version:
 
     @pytest.mark.parametrize("kubernetes_version", ["1.34", "1.34.10", "1.35.7", "2.0"])
     def test_pass(self, kubernetes_version):
-        aks_client = mock.MagicMock
+        aks_client = mock.MagicMock()
 
         with (
             mock.patch(
@@ -88,7 +88,7 @@ class Test_aks_cluster_uses_a_supported_version:
         "kubernetes_version", ["1.33", "1.33.5", "1.28", "1.9", "0.9"]
     )
     def test_fail(self, kubernetes_version):
-        aks_client = mock.MagicMock
+        aks_client = mock.MagicMock()
 
         with (
             mock.patch(
@@ -115,10 +115,12 @@ class Test_aks_cluster_uses_a_supported_version:
                 == f"AKS cluster 'test-cluster' is running an unsupported Kubernetes version {kubernetes_version} in subscription '{AZURE_SUBSCRIPTION_DISPLAY}'. The oldest supported version is 1.34."
             )
             assert result[0].resource_name == "test-cluster"
+            assert result[0].resource_id == "/sub/rg/cluster1"
             assert result[0].subscription == AZURE_SUBSCRIPTION_ID
+            assert result[0].location == "eastus"
 
     def test_lowered_baseline(self):
-        aks_client = mock.MagicMock
+        aks_client = mock.MagicMock()
 
         with (
             mock.patch(
@@ -140,9 +142,17 @@ class Test_aks_cluster_uses_a_supported_version:
             result = check.execute()
             assert len(result) == 1
             assert result[0].status == "PASS"
+            assert (
+                result[0].status_extended
+                == f"AKS cluster 'test-cluster' is running a supported Kubernetes version 1.31 in subscription '{AZURE_SUBSCRIPTION_DISPLAY}'."
+            )
+            assert result[0].resource_name == "test-cluster"
+            assert result[0].resource_id == "/sub/rg/cluster1"
+            assert result[0].subscription == AZURE_SUBSCRIPTION_ID
+            assert result[0].location == "eastus"
 
     def test_unconfigured_baseline(self):
-        aks_client = mock.MagicMock
+        aks_client = mock.MagicMock()
 
         with (
             mock.patch(
@@ -164,12 +174,20 @@ class Test_aks_cluster_uses_a_supported_version:
             result = check.execute()
             assert len(result) == 1
             assert result[0].status == "FAIL"
+            assert (
+                result[0].status_extended
+                == f"AKS cluster 'test-cluster' is running an unsupported Kubernetes version 1.33 in subscription '{AZURE_SUBSCRIPTION_DISPLAY}'. The oldest supported version is 1.34."
+            )
+            assert result[0].resource_name == "test-cluster"
+            assert result[0].resource_id == "/sub/rg/cluster1"
+            assert result[0].subscription == AZURE_SUBSCRIPTION_ID
+            assert result[0].location == "eastus"
 
     # An explicit null in config.yaml survives audit_config.get(), so the check
     # has to fall back on its own rather than crash on None.split()
     @pytest.mark.parametrize("baseline", [None, "", "1", "not-a-version", 1])
     def test_invalid_baseline_falls_back_to_default(self, baseline):
-        aks_client = mock.MagicMock
+        aks_client = mock.MagicMock()
 
         with (
             mock.patch(
@@ -191,11 +209,18 @@ class Test_aks_cluster_uses_a_supported_version:
             result = check.execute()
             assert len(result) == 1
             assert result[0].status == "FAIL"
-            assert "The oldest supported version is 1.34." in result[0].status_extended
+            assert (
+                result[0].status_extended
+                == f"AKS cluster 'test-cluster' is running an unsupported Kubernetes version 1.28.3 in subscription '{AZURE_SUBSCRIPTION_DISPLAY}'. The oldest supported version is 1.34."
+            )
+            assert result[0].resource_name == "test-cluster"
+            assert result[0].resource_id == "/sub/rg/cluster1"
+            assert result[0].subscription == AZURE_SUBSCRIPTION_ID
+            assert result[0].location == "eastus"
 
     @pytest.mark.parametrize("kubernetes_version", [None, ""])
     def test_cluster_without_version_is_skipped(self, kubernetes_version):
-        aks_client = mock.MagicMock
+        aks_client = mock.MagicMock()
 
         with (
             mock.patch(
@@ -218,7 +243,7 @@ class Test_aks_cluster_uses_a_supported_version:
             assert len(result) == 0
 
     def test_unparseable_version_is_skipped(self):
-        aks_client = mock.MagicMock
+        aks_client = mock.MagicMock()
 
         with (
             mock.patch(
