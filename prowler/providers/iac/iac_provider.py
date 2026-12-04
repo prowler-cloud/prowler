@@ -369,12 +369,38 @@ class IacProvider(Provider):
         if "@" in parts.netloc:
             return repository_url
         if parts.scheme != "https" or ":" in (parts.hostname or ""):
-            logger.warning(
-                "Credentials are only added to HTTPS URLs with a host name or IPv4 address; cloning without them."
-            )
             return repository_url
         userinfo = f"{quote(username, safe='')}:{quote(secret, safe='')}"
         return urlunsplit(parts._replace(netloc=f"{userinfo}@{parts.netloc}"))
+
+    @staticmethod
+    def _authenticated_url(
+        config, repository_url: str, username: str, secret: str
+    ) -> str:
+        """
+        Return the URL to hand to the Git client so the credentials reach the host it really connects to.
+
+        Git rewrites URLs through ``url.*.insteadOf``, so the credentials go on the rewritten
+        URL: a rule that sends the repository to a mirror keeps working, and a rule that turns
+        HTTPS into HTTP gets no credentials. When the rewritten URL cannot take them (a rule
+        that turns HTTPS into SSH), they go on the supplied URL, which then stays on HTTPS.
+        A URL that Git would rewrite again once it carries credentials is never used.
+        """
+        if "@" in urlsplit(repository_url).netloc:
+            return repository_url
+        for candidate in dict.fromkeys(
+            (effective_url(config, repository_url), repository_url)
+        ):
+            authenticated = IacProvider._with_credentials(candidate, username, secret)
+            if (
+                authenticated != candidate
+                and effective_url(config, authenticated) == authenticated
+            ):
+                return authenticated
+        logger.warning(
+            "Credentials are only added to HTTPS URLs with a host name or IPv4 address that the Git configuration does not rewrite; cloning without them."
+        )
+        return repository_url
 
     def _clone_repository(
         self,
@@ -392,22 +418,25 @@ class IacProvider(Provider):
         # one config for both: git rewrites the URL again inside porcelain, and the
         # guard must judge the same destination dulwich will connect to
         config = git_config()
-        target = effective_url(config, repository_url)
+        original_url = repository_url
+        if github_username and personal_access_token:
+            repository_url = self._authenticated_url(
+                config, repository_url, github_username, personal_access_token
+            )
+        elif oauth_app_token:
+            repository_url = self._authenticated_url(
+                config, repository_url, "oauth2", oauth_app_token
+            )
+        try:
+            target = proxy_base_url(effective_url(config, repository_url))
+        except ValueError as error:
+            raise OutboundURLNotAllowedError(
+                f"Could not read the repository URL: {error}"
+            )
         validate_outbound_url(target, allowed_schemes=ALLOWED_SCHEMES)
         try:
-            original_url = repository_url
-
-            if github_username and personal_access_token:
-                repository_url = self._with_credentials(
-                    repository_url, github_username, personal_access_token
-                )
-            elif oauth_app_token:
-                repository_url = self._with_credentials(
-                    repository_url, "oauth2", oauth_app_token
-                )
-
             temporary_directory = tempfile.mkdtemp()
-            pool_manager = guarded_pool_manager(config, proxy_base_url(target))
+            pool_manager = guarded_pool_manager(config, target)
             logger.info(
                 f"Cloning repository {original_url} into {temporary_directory}..."
             )
@@ -788,8 +817,11 @@ class IacProvider(Provider):
             with tempfile.TemporaryDirectory():
                 try:
                     if oauth_app_token:
-                        auth_url = IacProvider._with_credentials(
-                            scan_repository_url, "oauth2", oauth_app_token
+                        auth_url = IacProvider._authenticated_url(
+                            git_config(),
+                            scan_repository_url,
+                            "oauth2",
+                            oauth_app_token,
                         )
                     else:
                         # Public repository

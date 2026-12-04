@@ -5,6 +5,7 @@ from unittest import mock
 from unittest.mock import MagicMock, patch
 
 import pytest
+from dulwich.config import ConfigDict
 
 from prowler.lib.check.models import CheckReportIAC
 from prowler.lib.network.ssrf import OutboundURLNotAllowedError
@@ -33,6 +34,15 @@ from tests.providers.iac.iac_fixtures import (
     get_invalid_trivy_output,
     get_sample_trivy_json_output,
 )
+
+
+@pytest.fixture(autouse=True)
+def empty_git_config():
+    """The clone URL depends on the Git configuration: keep the developer's own out of the tests."""
+    with mock.patch(
+        "prowler.providers.iac.iac_provider.git_config", return_value=ConfigDict()
+    ):
+        yield
 
 
 class TestIacProvider:
@@ -939,6 +949,128 @@ class TestIacProvider:
             config=mock.ANY,
             pool_manager=mock.ANY,
         )
+
+    @pytest.mark.parametrize(
+        "rules, expected_url",
+        [
+            # a mirror rule keeps routing the clone, and the mirror gets the credentials
+            (
+                {"https://mirror.example.com/": "https://gitlab.example.com/"},
+                "https://oauth2:oauth456@mirror.example.com/group/repo.git",  # trufflehog:ignore
+            ),
+            # a rule that turns HTTPS into HTTP gets no credentials
+            (
+                {"http://": "https://"},
+                "https://gitlab.example.com/group/repo.git",
+            ),
+            # an HTTPS-to-SSH rule cannot carry them: the supplied URL does, over HTTPS
+            (
+                {"git@gitlab.example.com:": "https://gitlab.example.com/"},
+                "https://oauth2:oauth456@gitlab.example.com/group/repo.git",  # trufflehog:ignore
+            ),
+            # nor does a second rule that would rewrite the authenticated URL
+            (
+                {
+                    "https://mirror.example.com/": "https://gitlab.example.com/",
+                    "http://": "https://oauth2",
+                },
+                "https://gitlab.example.com/group/repo.git",
+            ),
+        ],
+    )
+    def test_authenticated_url_follows_the_git_configuration(self, rules, expected_url):
+        config = ConfigDict()
+        for replacement, prefix in rules.items():
+            config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
+        assert (
+            IacProvider._authenticated_url(
+                config,
+                "https://gitlab.example.com/group/repo.git",
+                "oauth2",
+                "oauth456",
+            )
+            == expected_url
+        )
+
+    @pytest.mark.parametrize(
+        "replacement, expected_url",
+        [
+            (
+                "https://mirror.example.com/",
+                "https://oauth2:oauth456@mirror.example.com/group/repo.git",  # trufflehog:ignore
+            ),
+            (
+                "http://gitlab.example.com/",
+                "https://oauth2:oauth456@gitlab.example.com/group/repo.git",  # trufflehog:ignore
+            ),
+            ("http://", "https://gitlab.example.com/group/repo.git"),
+        ],
+    )
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_and_connection_follow_the_git_configuration(
+        self, _mock_mkdtemp, mock_clone, replacement, expected_url
+    ):
+        url = "https://gitlab.example.com/group/repo.git"
+        config = ConfigDict()
+        prefix = (
+            "https://" if replacement == "http://" else "https://gitlab.example.com/"
+        )
+        config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
+        provider = IacProvider()
+        with (
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config", return_value=config
+            ),
+            mock.patch("prowler.providers.iac.iac_provider.validate_outbound_url"),
+            mock.patch(
+                "prowler.providers.iac.iac_provider.ls_remote"
+            ) as mock_ls_remote,
+            mock.patch.object(provider, "_detect_branch_name", return_value="main"),
+        ):
+            provider._clone_repository(url, oauth_app_token="oauth456")
+            IacProvider.test_connection(
+                scan_repository_url=url, oauth_app_token="oauth456"
+            )
+        assert mock_clone.call_args[0][0] == expected_url
+        mock_ls_remote.assert_called_once_with(expected_url)
+
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_repository_validates_the_destination_it_clones(
+        self, _mock_mkdtemp, _mock_clone
+    ):
+        url = "https://gitlab.example.com/group/repo.git"
+        config = ConfigDict()
+        config.set(
+            (b"url", b"git@other.example.com:"),
+            b"insteadOf",
+            b"https://gitlab.example.com/",
+        )
+        provider = IacProvider()
+        with (
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config", return_value=config
+            ),
+            mock.patch(
+                "prowler.providers.iac.iac_provider.validate_outbound_url"
+            ) as mock_validate,
+            mock.patch(
+                "prowler.providers.iac.iac_provider.guarded_pool_manager"
+            ) as mock_pool_manager,
+            mock.patch.object(provider, "_detect_branch_name", return_value="main"),
+        ):
+            provider._clone_repository(url, oauth_app_token="oauth456")
+        assert mock_validate.call_args[0][0] == url
+        assert mock_pool_manager.call_args[0][1] == url
+
+    def test_clone_repository_rejects_a_url_it_cannot_read(self):
+        provider = IacProvider()
+        with pytest.raises(OutboundURLNotAllowedError):
+            provider._clone_repository(
+                "https://gitlab.example.com:abc/group/repo.git",
+                oauth_app_token="oauth456",
+            )
 
     @pytest.mark.parametrize(
         "url, expected_token",
