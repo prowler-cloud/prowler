@@ -42,6 +42,7 @@ GRAPH_ONLY=0
 SKIP_CUSTOM_ROLE=0
 CLIENT_SECRET=0
 USE_EXISTING_APP=0
+UNINSTALL=0
 CERTIFICATE=""
 CERTIFICATE_END_DATE=""
 APP_NAME="Prowler Scan"
@@ -64,6 +65,7 @@ NEEDS=""
 usage() {
   cat <<'EOF'
 Usage: prowler-azure-m365-scan-identity.sh [--azure] [--m365] [options] [--apply]
+       prowler-azure-m365-scan-identity.sh --uninstall [--azure --subscription ID... | --azure --management-group ID] [--app-name NAME] [--apply]
 
 Creates the app registration Prowler scans with, in the tenant and cloud your
 Azure CLI is signed in to. Every role and permission it gets is read-only.
@@ -99,6 +101,18 @@ Identity:
                            credential. The private key never leaves your machine.
   --client-secret          Create a client secret, valid for 180 days, and print
                            it ONCE on the terminal.
+
+  --uninstall              Remove what the script created instead: the Azure role
+                           assignments on the scope given with --azure, then the
+                           app registration with its service principal, credentials,
+                           permissions and Global Reader assignment. Stops if the app
+                           has anything this script did not add: permissions, consent,
+                           credentials (including federated and service principal
+                           ones), sign-in settings (audience, redirect or identifier
+                           URIs), an exposed API, app roles, or directory roles other
+                           than Global Reader.
+                           Takes no --m365: the app is removed either way.
+                           Leaves the ProwlerRole definition, which others may use.
 
   --apply                  Run the commands. Without it this is a dry run.
   -h, --help               Show this help.
@@ -150,6 +164,7 @@ while [ "$#" -gt 0 ]; do
     --skip-custom-role) SKIP_CUSTOM_ROLE=1 ;;
     --client-secret) CLIENT_SECRET=1 ;;
     --use-existing-app) USE_EXISTING_APP=1 ;;
+    --uninstall) UNINSTALL=1 ;;
     --apply) APPLY=1 ;;
     --subscription)
       need_value "$@"
@@ -165,7 +180,13 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-[ "$DO_AZURE" -eq 1 ] || [ "$DO_M365" -eq 1 ] || die "Choose --azure, --m365 or both. See --help."
+if [ "$UNINSTALL" -eq 1 ]; then
+  [ "$CLIENT_SECRET" -eq 0 ] && [ -z "$CERTIFICATE" ] && [ "$GRAPH_ONLY" -eq 0 ] &&
+    [ "$SKIP_CUSTOM_ROLE" -eq 0 ] && [ "$USE_EXISTING_APP" -eq 0 ] && [ "$DO_M365" -eq 0 ] ||
+    die "--uninstall only takes --azure with its scope, --app-name and --apply."
+else
+  [ "$DO_AZURE" -eq 1 ] || [ "$DO_M365" -eq 1 ] || die "Choose --azure, --m365 or both. See --help."
+fi
 case "$APP_NAME" in
   *[!A-Za-z0-9\ ._-]*) die "--app-name may only contain letters, digits, spaces, dots, dashes and underscores." ;;
   *[A-Za-z0-9]*) ;;
@@ -243,6 +264,106 @@ elif [ "$DO_AZURE" -eq 1 ]; then
       die "Subscription $sub was not found for the signed-in account (the Azure CLI error is above)."
     [ "$sub_tenant" = "$TENANT_ID" ] || die "Subscription $sub belongs to tenant $sub_tenant, not to the signed-in tenant $TENANT_ID."
   done
+fi
+
+# ---------------------------------------------------------------- uninstall
+if [ "$UNINSTALL" -eq 1 ]; then
+  say ""
+  say "== Remove app registration \"$APP_NAME\""
+  found=$(az ad app list --filter "displayName eq '$APP_NAME'" --query "[].appId" -o tsv)
+  case "$(printf '%s' "$found" | grep -c . || true)" in
+    0) say "  Nothing to remove: no app registration is named \"$APP_NAME\" in this tenant."; exit 0 ;;
+    1) APP_ID="$found" ;;
+    *) die "More than one app registration is named \"$APP_NAME\". Remove the right one by hand (see the Prowler docs)." ;;
+  esac
+  say "  App registration $APP_ID"
+  # Only an app that looks like one this script created: no permission, consent or credential
+  # beyond the script's own. Anything else may serve another workload, so it is left alone.
+  refuse() { die "The app registration \"$APP_NAME\" $1 this script did not add. It may serve another workload: remove what Prowler needs by hand (see the Prowler docs)."; }
+  # "resourceAppId permissionId" lines for every application permission the script grants.
+  allowed=""
+  for api in "$GRAPH_APP_ID" "$EXCHANGE_APP_ID"; do
+    api_sp=$(az ad sp list --filter "appId eq '$api'" --query "[0].id" -o tsv)
+    [ -n "$api_sp" ] || continue
+    roles=$(az ad sp show --id "$api_sp" --query "appRoles[?contains(allowedMemberTypes,'Application')].[value,id]" -o tsv)
+    for name in "${M365_GRAPH_PERMISSIONS[@]}" "$EXCHANGE_PERMISSION"; do
+      id=$(printf '%s\n' "$roles" | awk -v name="$name" '$1 == name { print $2 }')
+      [ -z "$id" ] || allowed="$allowed$api $id
+$api_sp $id
+"
+    done
+  done
+  declared=$(az ad app show --id "$APP_ID" --query "requiredResourceAccess[].[resourceAppId, join(',', resourceAccess[].join(':', [id, type]))]" -o tsv)
+  while IFS=$'\t' read -r api entries <&3; do
+    [ -n "$api" ] || continue
+    for entry in $(printf '%s' "$entries" | tr ',' ' '); do
+      if [ "${entry#*:}" != "Role" ] || ! has "$allowed" "$api ${entry%%:*}"; then
+        refuse "has permissions"
+      fi
+    done
+  done 3<<<"$declared"
+  # Setup adds at most one credential, named $CREDENTIAL_NAME.
+  credentials=$(az ad app show --id "$APP_ID" --query "[length([passwordCredentials, keyCredentials][] | [?displayName!='$CREDENTIAL_NAME']), length([passwordCredentials, keyCredentials][] | [?displayName=='$CREDENTIAL_NAME'])]" -o tsv | tr '\n\t' '  ')
+  [ "$credentials" = "0 0 " ] || [ "$credentials" = "0 1 " ] || refuse "has credentials"
+  # The shape setup creates: single tenant, no sign-in or API surface of its own.
+  surface=$(az ad app show --id "$APP_ID" --query "[signInAudience, length(web.redirectUris || \`[]\`), length(spa.redirectUris || \`[]\`), length(publicClient.redirectUris || \`[]\`), length(identifierUris || \`[]\`), length(appRoles || \`[]\`), length(api.oauth2PermissionScopes || \`[]\`)]" -o tsv | tr '\n\t' '  ' | tr -s ' ')
+  [ "$surface" = "AzureADMyOrg 0 0 0 0 0 0 " ] || refuse "has a sign-in audience, redirect URIs, an exposed API or app roles"
+  federated=$(az ad app federated-credential list --id "$APP_ID" --query "length(@)" -o tsv)
+  [ "$federated" -eq 0 ] || refuse "has $federated federated credential(s)"
+
+  SP_ID=$(az ad sp list --filter "appId eq '$APP_ID'" --query "[0].id" -o tsv)
+  if [ -n "$SP_ID" ]; then
+    sp_credentials=$(az ad sp show --id "$SP_ID" --query "length([passwordCredentials, keyCredentials][])" -o tsv)
+    [ "$sp_credentials" -eq 0 ] || refuse "has $sp_credentials service principal credential(s)"
+    granted=$(az rest --method get --url "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/appRoleAssignments?\$top=999" --query "value[].[resourceId, appRoleId]" -o tsv | tr '\t' ' ')
+    while read -r grant <&3; do
+      [ -z "$grant" ] || has "$allowed" "$grant" || refuse "holds consented permissions"
+    done 3<<<"$granted"
+    delegated=$(az rest --method get --url "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/oauth2PermissionGrants" --query "length(value)" -o tsv)
+    [ "$delegated" -eq 0 ] || refuse "holds $delegated delegated permission grant(s)"
+    reader_id=$(az rest --method get --url "$GRAPH_URL/v1.0/roleManagement/directory/roleDefinitions?\$filter=displayName eq '$DIRECTORY_ROLE'" --query "value[?isBuiltIn].id | [0]" -o tsv)
+    directory=$(az rest --method get --url "$GRAPH_URL/v1.0/roleManagement/directory/roleAssignments?\$filter=principalId eq '$SP_ID'" --query "length(value[?roleDefinitionId!='$reader_id'])" -o tsv)
+    [ "$directory" -eq 0 ] || refuse "holds $directory directory role(s)"
+  fi
+  if [ "$DO_AZURE" -eq 1 ] && [ -z "$SP_ID" ]; then
+    warn "The app has no service principal, so its Azure role assignments cannot be looked up. Any left from an earlier one show as \"Identity not found\" on the scope: remove them in the portal."
+  elif [ "$DO_AZURE" -eq 1 ]; then
+    say ""
+    say "== Azure role assignments"
+    NEEDS="Removing role assignments needs Owner or User Access Administrator on the scope."
+    for scope in "${SCOPES[@]}"; do
+      assignments=$(az role assignment list --assignee-object-id "$SP_ID" --scope "$scope" --query "[].[id, roleDefinitionName]" -o tsv)
+      if [ -z "$assignments" ]; then
+        say "  [none]   on $scope"
+        continue
+      fi
+      while IFS=$'\t' read -r assignment_id role_name <&3; do
+        say "  [remove] $role_name on $scope"
+        run az role assignment delete --ids "$assignment_id"
+      done 3<<<"$assignments"
+    done
+  else
+    warn "Azure role assignments were not looked up: pass --azure with the --subscription or --management-group used at setup to remove them. Left in place, they show as \"Identity not found\"."
+  fi
+
+  say ""
+  say "== App registration"
+  NEEDS="Deleting an app registration needs ownership of it or the Cloud Application Administrator role."
+  say "  [delete] App registration $APP_ID, with its service principal, credentials, permissions and directory roles."
+  run az ad app delete --id "$APP_ID"
+  say "  It stays in \"Deleted applications\" in Microsoft Entra ID for 30 days, where it can be restored or deleted permanently."
+  say "  The custom role $CUSTOM_ROLE is kept: other identities may use it. Remove it with 'az role definition delete --name $CUSTOM_ROLE --scope <scope>' when nothing does."
+
+  say ""
+  for warning in ${WARNINGS[@]+"${WARNINGS[@]}"}; do
+    say "Warning: $warning"
+  done
+  if [ "$APPLY" -eq 0 ]; then
+    say "Dry run: nothing was changed. --apply would run the $COMMANDS command(s) marked with \$ above."
+  else
+    say "Done: $COMMANDS command(s) were run."
+  fi
+  exit 0
 fi
 
 # ---------------------------------------------------------------- app registration
