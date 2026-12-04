@@ -261,6 +261,9 @@ class CloudFront(AWSService):
                     name=config.get("Name", ""),
                     strict_transport_security="StrictTransportSecurity"
                     in security_headers,
+                    strict_transport_security_max_age=security_headers.get(
+                        "StrictTransportSecurity", {}
+                    ).get("AccessControlMaxAgeSec", 0),
                     content_type_options="ContentTypeOptions" in security_headers,
                     frame_options="FrameOptions" in security_headers,
                 )
@@ -329,6 +332,8 @@ class ResponseHeadersPolicy(BaseModel):
         name: Response headers policy name.
         strict_transport_security: Whether the Strict-Transport-Security
             header is configured.
+        strict_transport_security_max_age: max-age in seconds of the
+            Strict-Transport-Security header, 0 if it is not configured.
         content_type_options: Whether the X-Content-Type-Options header is
             configured.
         frame_options: Whether the X-Frame-Options header is configured.
@@ -337,6 +342,7 @@ class ResponseHeadersPolicy(BaseModel):
     id: str
     name: str = ""
     strict_transport_security: bool = False
+    strict_transport_security_max_age: int = 0
     content_type_options: bool = False
     frame_options: bool = False
 
