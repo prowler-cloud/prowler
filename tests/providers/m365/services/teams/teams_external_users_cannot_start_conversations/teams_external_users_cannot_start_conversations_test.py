@@ -110,3 +110,45 @@ class Test_teams_external_users_cannot_start_conversations:
             assert result[0].resource_name == "Teams User Settings"
             assert result[0].resource_id == "userSettings"
             assert result[0].location == "global"
+
+    def test_unmanaged_communication_disabled_entirely(self):
+        teams_client = mock.MagicMock()
+        teams_client.audited_tenant = "audited_tenant"
+        teams_client.audited_domain = DOMAIN
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_m365_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.m365.lib.powershell.m365_powershell.M365PowerShell.connect_microsoft_teams"
+            ),
+            mock.patch(
+                "prowler.providers.m365.services.teams.teams_external_users_cannot_start_conversations.teams_external_users_cannot_start_conversations.teams_client",
+                new=teams_client,
+            ),
+        ):
+            from prowler.providers.m365.services.teams.teams_external_users_cannot_start_conversations.teams_external_users_cannot_start_conversations import (
+                teams_external_users_cannot_start_conversations,
+            )
+            from prowler.providers.m365.services.teams.teams_service import UserSettings
+
+            # AllowTeamsConsumerInbound is ignored while AllowTeamsConsumer is off.
+            teams_client.user_settings = UserSettings(
+                allow_teams_consumer=False,
+                allow_teams_consumer_inbound=True,
+            )
+
+            check = teams_external_users_cannot_start_conversations()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].status == "PASS"
+            assert (
+                result[0].status_extended
+                == "External Teams users cannot initiate conversations: communication with unmanaged Teams accounts is disabled."
+            )
+            assert result[0].resource == teams_client.user_settings.dict()
+            assert result[0].resource_name == "Teams User Settings"
+            assert result[0].resource_id == "userSettings"
+            assert result[0].location == "global"
