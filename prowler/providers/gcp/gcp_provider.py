@@ -182,9 +182,14 @@ class GcpProvider(Provider):
         """
         logger.info("Instantiating GCP Provider ...")
 
-        # Update retry configuration if provided
+        # Set the retry configuration for this provider. Reset it to the default when it is not
+        # provided, so a value set by a previous provider instance is not reused (0 is a valid value)
+        gcp_config.DEFAULT_RETRY_ATTEMPTS = (
+            retries_max_attempts
+            if retries_max_attempts is not None
+            else gcp_config.RETRY_ATTEMPTS_DEFAULT
+        )
         if retries_max_attempts is not None:
-            gcp_config.DEFAULT_RETRY_ATTEMPTS = retries_max_attempts
             logger.info(f"GCP retry attempts set to {retries_max_attempts}")
 
         if skip_api_check:
