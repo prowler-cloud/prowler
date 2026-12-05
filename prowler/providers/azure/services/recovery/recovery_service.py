@@ -35,6 +35,7 @@ class BackupVault(BaseModel):
     location: str
     backup_protected_items: dict[str, BackupItem] = Field(default_factory=dict)
     backup_policies: dict[str, BackupPolicy] = Field(default_factory=dict)
+    immutability_state: Optional[str] = None
 
 
 class Recovery(AzureService):
@@ -68,6 +69,11 @@ class Recovery(AzureService):
                         id=vault.id,
                         name=vault.name,
                         location=vault.location,
+                        immutability_state=self._get_vault_immutability_state(
+                            client=client,
+                            subscription_id=subscription_id,
+                            vault=vault,
+                        ),
                     )
                     vaults_dict[subscription_id][vault_obj.id] = vault_obj
         except Exception as error:
@@ -77,6 +83,48 @@ class Recovery(AzureService):
                 f"[{error.__traceback__.tb_lineno}]: {error}"
             )
         return vaults_dict
+
+    def _get_vault_immutability_state(
+        self, client, subscription_id: str, vault
+    ) -> Optional[str]:
+        """
+        Retrieve the immutability state of a Recovery Services vault.
+
+        The vault list response does not include the security settings, so
+        the vault is fetched individually.
+
+        Returns:
+            "Unlocked", "Locked" or "Disabled" ("Disabled" also when
+            immutability was never configured), or None when the security
+            settings could not be retrieved.
+        """
+        try:
+            vault_details = client.vaults.get(
+                resource_group_name=vault.id.split("/")[4],
+                vault_name=vault.name,
+            )
+            security_settings = getattr(
+                getattr(vault_details, "properties", None),
+                "security_settings",
+                None,
+            )
+            if security_settings is None:
+                return None
+            immutability_settings = getattr(
+                security_settings, "immutability_settings", None
+            )
+            if immutability_settings is None:
+                return "Disabled"
+            state = getattr(immutability_settings, "state", None)
+            state = getattr(state, "value", state)
+            return state if isinstance(state, str) else None
+        except Exception as error:
+            logger.error(
+                f"Subscription ID: {subscription_id} -- "
+                f"{error.__class__.__name__}"
+                f"[{error.__traceback__.tb_lineno}]: {error}"
+            )
+            return None
 
 
 class RecoveryBackup(AzureService):
