@@ -100,7 +100,7 @@ class Test_kms_cmk_asymmetric_pqc_key_spec:
         assert result[0].status == "PASS"
         assert (
             result[0].status_extended
-            == f"KMS CMK {KEY_ID} uses post-quantum key spec {spec} for {key_usage}."
+            == f"KMS CMK {KEY_ID} uses key spec {spec} for {key_usage}, which is in the allowed key specs."
         )
         assert result[0].resource_id == KEY_ID
         assert result[0].resource_arn == KEY_ARN
@@ -115,7 +115,7 @@ class Test_kms_cmk_asymmetric_pqc_key_spec:
         assert (
             result[0].status_extended
             == f"KMS CMK {KEY_ID} uses key spec {spec} for {key_usage}, "
-            "which is not post-quantum (ML-DSA or ML-KEM)."
+            "which is not in the allowed key specs."
         )
         assert result[0].resource_id == KEY_ID
         assert result[0].resource_arn == KEY_ARN
@@ -129,7 +129,7 @@ class Test_kms_cmk_asymmetric_pqc_key_spec:
         assert (
             result[0].status_extended
             == f"KMS CMK {KEY_ID} uses key spec RSA_3072 for <none>, "
-            "which is not post-quantum (ML-DSA or ML-KEM)."
+            "which is not in the allowed key specs."
         )
 
     @pytest.mark.parametrize("spec", SKIP_SPECS)
@@ -162,7 +162,7 @@ class Test_kms_cmk_asymmetric_pqc_key_spec:
         assert result[0].status == "PASS"
         assert (
             result[0].status_extended
-            == f"KMS CMK {KEY_ID} uses post-quantum key spec RSA_3072 for ENCRYPT_DECRYPT."
+            == f"KMS CMK {KEY_ID} uses key spec RSA_3072 for ENCRYPT_DECRYPT, which is in the allowed key specs."
         )
 
     def test_configurable_allowlist_rejects_unlisted_post_quantum_spec(self):
@@ -176,7 +176,7 @@ class Test_kms_cmk_asymmetric_pqc_key_spec:
         assert (
             result[0].status_extended
             == f"KMS CMK {KEY_ID} uses key spec ML_KEM_512 for ENCAPSULATE_DECAPSULATE, "
-            "which is not post-quantum (ML-DSA or ML-KEM)."
+            "which is not in the allowed key specs."
         )
 
     def test_empty_allowlist_fails_post_quantum_spec(self):
@@ -214,13 +214,59 @@ class Test_kms_cmk_asymmetric_pqc_key_spec:
         assert by_id["ml-dsa"].status == "PASS"
         assert (
             by_id["ml-dsa"].status_extended
-            == "KMS CMK ml-dsa uses post-quantum key spec ML_DSA_65 for SIGN_VERIFY."
+            == "KMS CMK ml-dsa uses key spec ML_DSA_65 for SIGN_VERIFY, which is in the allowed key specs."
         )
         assert by_id["rsa"].status == "FAIL"
         assert (
             by_id["rsa"].status_extended
             == "KMS CMK rsa uses key spec RSA_3072 for ENCRYPT_DECRYPT, "
-            "which is not post-quantum (ML-DSA or ML-KEM)."
+            "which is not in the allowed key specs."
+        )
+
+    @mock_aws
+    @pytest.mark.parametrize(
+        ("audit_config", "expected_status", "membership"),
+        [
+            ({}, "FAIL", "not in the allowed key specs"),
+            ({"kms_pqc_key_specs": ["RSA_3072"]}, "PASS", "in the allowed key specs"),
+        ],
+    )
+    def test_moto_rsa_key_reports_allowlist_membership(
+        self, audit_config, expected_status, membership
+    ):
+        kms = client("kms", region_name=AWS_REGION_US_EAST_1)
+        metadata = kms.create_key(
+            KeySpec="RSA_3072", KeyUsage="ENCRYPT_DECRYPT", MultiRegion=False
+        )["KeyMetadata"]
+
+        from prowler.providers.aws.services.kms.kms_service import KMS
+
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_US_EAST_1], audit_config=audit_config
+        )
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.kms.kms_cmk_asymmetric_pqc_key_spec.kms_cmk_asymmetric_pqc_key_spec.kms_client",
+                new=KMS(aws_provider),
+            ),
+        ):
+            from prowler.providers.aws.services.kms.kms_cmk_asymmetric_pqc_key_spec.kms_cmk_asymmetric_pqc_key_spec import (
+                kms_cmk_asymmetric_pqc_key_spec,
+            )
+
+            result = kms_cmk_asymmetric_pqc_key_spec().execute()
+
+        assert len(result) == 1
+        assert result[0].resource_id == metadata["KeyId"]
+        assert result[0].status == expected_status
+        assert (
+            result[0].status_extended
+            == f"KMS CMK {metadata['KeyId']} uses key spec RSA_3072 for ENCRYPT_DECRYPT, "
+            f"which is {membership}."
         )
 
     @mock_aws

@@ -44,18 +44,17 @@ class kms_cmk_asymmetric_pqc_key_spec(Check):
                 continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=key)
             usage = key.key_usage or "<none>"
-            if key.spec in pqc_key_specs:
-                report.status = "PASS"
-                report.status_extended = (
-                    f"KMS CMK {key.id} uses post-quantum key spec {key.spec} "
-                    f"for {usage}."
-                )
-            else:
-                report.status = "FAIL"
-                report.status_extended = (
-                    f"KMS CMK {key.id} uses key spec {key.spec} for {usage}, "
-                    "which is not post-quantum (ML-DSA or ML-KEM)."
-                )
+            is_allowed = key.spec in pqc_key_specs
+            report.status = "PASS" if is_allowed else "FAIL"
+            membership = (
+                "in the allowed key specs"
+                if is_allowed
+                else "not in the allowed key specs"
+            )
+            report.status_extended = (
+                f"KMS CMK {key.id} uses key spec {key.spec} for {usage}, "
+                f"which is {membership}."
+            )
             findings.append(report)
 
         return findings
