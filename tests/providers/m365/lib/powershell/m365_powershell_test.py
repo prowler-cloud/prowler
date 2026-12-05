@@ -1271,6 +1271,37 @@ class Testm365PowerShell:
 
         session.close()
 
+    @patch("subprocess.Popen")
+    def test_get_mailbox_audit_config_requests_every_mailbox(self, mock_popen):
+        """Get-MailboxAuditBypassAssociation returns 1000 results unless told otherwise"""
+        mock_popen.return_value = MagicMock()
+        credentials = M365Credentials(
+            client_id="test_client_id",
+            client_secret="test_client_secret",
+            tenant_id="test_tenant_id",
+        )
+        identity = M365IdentityInfo(
+            identity_id="test_id",
+            identity_type="Service Principal",
+            tenant_id="test_tenant",
+            tenant_domain="example.com",
+            tenant_domains=["example.com"],
+            location="test_location",
+        )
+        with patch.object(M365PowerShell, "init_credential"):
+            session = M365PowerShell(credentials, identity)
+
+        mailboxes = [{"Name": "mailbox", "Id": "id", "AuditBypassEnabled": False}]
+        session.execute = MagicMock(return_value=mailboxes)
+
+        assert session.get_mailbox_audit_config() == mailboxes
+        session.execute.assert_called_once_with(
+            "Get-MailboxAuditBypassAssociation -ResultSize Unlimited | ConvertTo-Json -Depth 10",
+            json_parse=True,
+        )
+
+        session.close()
+
 
 def _region_config(region):
     return M365RegionConfig(name=region, **get_regions_config(region))

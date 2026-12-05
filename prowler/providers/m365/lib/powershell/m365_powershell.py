@@ -627,7 +627,7 @@ class M365PowerShell(PowerShellSession):
             }
         """
         return self.execute(
-            "Get-MailboxAuditBypassAssociation | ConvertTo-Json -Depth 10",
+            "Get-MailboxAuditBypassAssociation -ResultSize Unlimited | ConvertTo-Json -Depth 10",
             json_parse=True,
         )
 
