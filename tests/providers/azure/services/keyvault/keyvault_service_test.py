@@ -554,3 +554,156 @@ class Test_KeyVault_get_keys:
 
         assert keys == []
         mock_key_client_cls.assert_not_called()
+
+
+class Test_KeyVault_process_single_keyvault:
+    def _build_keyvault_service(self):
+        mock_provider = MagicMock()
+        mock_provider.identity = MagicMock()
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=mock_provider,
+            ),
+            patch(
+                "prowler.providers.azure.services.monitor.monitor_service.Monitor",
+                new=MagicMock(),
+            ),
+            patch(
+                "prowler.providers.azure.services.keyvault.keyvault_service.KeyVault._get_key_vaults",
+                return_value={},
+            ),
+        ):
+            from prowler.providers.azure.services.keyvault.keyvault_service import (
+                KeyVault,
+            )
+
+            return KeyVault(set_mocked_azure_provider())
+
+    def test_process_single_keyvault_extracts_private_endpoint_statuses(self):
+        from azure.mgmt.keyvault.v2023_07_01.models import (
+            PrivateEndpointConnectionItem,
+            PrivateLinkServiceConnectionState,
+            Sku,
+            Vault,
+        )
+        from azure.mgmt.keyvault.v2023_07_01.models import (
+            VaultProperties as AzureVaultProperties,
+        )
+
+        keyvault_service = self._build_keyvault_service()
+        vault = Vault(
+            location="westeurope",
+            properties=AzureVaultProperties(
+                tenant_id="tenant-id",
+                sku=Sku(family="A", name="standard"),
+                public_network_access="Enabled",
+            ),
+        )
+        vault.id = f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/{RESOURCE_GROUP}/providers/Microsoft.KeyVault/vaults/my-vault"
+        vault.name = "my-vault"
+        vault.properties.private_endpoint_connections = [
+            PrivateEndpointConnectionItem(
+                id="conn-approved",
+                private_link_service_connection_state=PrivateLinkServiceConnectionState(
+                    status="Approved"
+                ),
+            ),
+            PrivateEndpointConnectionItem(
+                id="conn-pending",
+                private_link_service_connection_state=PrivateLinkServiceConnectionState(
+                    status="Pending"
+                ),
+            ),
+            PrivateEndpointConnectionItem(
+                id="conn-rejected",
+                private_link_service_connection_state=PrivateLinkServiceConnectionState(
+                    status="Rejected"
+                ),
+            ),
+            PrivateEndpointConnectionItem(
+                id="conn-disconnected",
+                private_link_service_connection_state=PrivateLinkServiceConnectionState(
+                    status="Disconnected"
+                ),
+            ),
+            PrivateEndpointConnectionItem(
+                id="conn-no-state",
+                private_link_service_connection_state=None,
+            ),
+        ]
+
+        with (
+            patch.object(keyvault_service, "_get_keys", return_value=[]),
+            patch.object(keyvault_service, "_get_secrets", return_value=[]),
+            patch.object(
+                keyvault_service, "_get_vault_monitor_settings", return_value=[]
+            ),
+        ):
+            info = keyvault_service._process_single_keyvault(
+                {
+                    "subscription": AZURE_SUBSCRIPTION_ID,
+                    "keyvault": vault,
+                    "provider": set_mocked_azure_provider(),
+                }
+            )
+
+        assert info is not None
+        assert info.properties.public_network_access_disabled is False
+        assert [
+            (conn.id, conn.status)
+            for conn in info.properties.private_endpoint_connections
+        ] == [
+            ("conn-approved", "Approved"),
+            ("conn-pending", "Pending"),
+            ("conn-rejected", "Rejected"),
+            ("conn-disconnected", "Disconnected"),
+            ("conn-no-state", None),
+        ]
+
+    def test_process_single_keyvault_public_network_access_variants(self):
+        from azure.mgmt.keyvault.v2023_07_01.models import (
+            Sku,
+            Vault,
+        )
+        from azure.mgmt.keyvault.v2023_07_01.models import (
+            VaultProperties as AzureVaultProperties,
+        )
+
+        keyvault_service = self._build_keyvault_service()
+        cases = [
+            ("Disabled", True),
+            ("disabled", True),
+            ("Enabled", False),
+            (None, False),
+        ]
+
+        with (
+            patch.object(keyvault_service, "_get_keys", return_value=[]),
+            patch.object(keyvault_service, "_get_secrets", return_value=[]),
+            patch.object(
+                keyvault_service, "_get_vault_monitor_settings", return_value=[]
+            ),
+        ):
+            for raw_value, expected in cases:
+                vault = Vault(
+                    location="westeurope",
+                    properties=AzureVaultProperties(
+                        tenant_id="tenant-id",
+                        sku=Sku(family="A", name="standard"),
+                        public_network_access=raw_value,
+                    ),
+                )
+                vault.id = f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/{RESOURCE_GROUP}/providers/Microsoft.KeyVault/vaults/my-vault"
+                vault.name = "my-vault"
+
+                info = keyvault_service._process_single_keyvault(
+                    {
+                        "subscription": AZURE_SUBSCRIPTION_ID,
+                        "keyvault": vault,
+                        "provider": set_mocked_azure_provider(),
+                    }
+                )
+                assert info is not None
+                assert info.properties.public_network_access_disabled is expected
+                assert info.properties.private_endpoint_connections == []
