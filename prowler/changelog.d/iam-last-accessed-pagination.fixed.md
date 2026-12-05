@@ -1,0 +1,1 @@
+AWS IAM scans collect service last accessed reports across all pages returned by `GetServiceLastAccessedDetails`, so stale access to Bedrock and SageMaker is evaluated for principals that can access more than 100 services
