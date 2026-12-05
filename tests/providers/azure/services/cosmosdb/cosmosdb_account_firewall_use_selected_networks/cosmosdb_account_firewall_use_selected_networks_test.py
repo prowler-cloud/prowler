@@ -271,7 +271,7 @@ class Test_cosmosdb_account_firewall_use_selected_networks:
             assert result[0].status == "PASS"
             assert (
                 result[0].status_extended
-                == f"CosmosDB account {account_name} from subscription {AZURE_SUBSCRIPTION_DISPLAY} has public network access disabled."
+                == f"CosmosDB account {account_name} from subscription {AZURE_SUBSCRIPTION_DISPLAY} has public network access secured by a network security perimeter."
             )
             assert result[0].subscription == AZURE_SUBSCRIPTION_ID
             assert result[0].resource_name == account_name
