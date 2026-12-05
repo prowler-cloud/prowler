@@ -1262,3 +1262,35 @@ class TestGCPProvider:
                 )
 
         assert "Cloud Asset API" in str(exc_info.value)
+
+    def test_get_projects_uses_configured_retry_attempts(self):
+        """get_projects must use the retry attempts set with
+        --gcp-retries-max-attempts, not the value read when gcp_provider.py
+        was imported."""
+        from prowler.providers.gcp import config as gcp_config
+
+        asset_service = MagicMock()
+        asset_service.assets.return_value.list.return_value.execute.return_value = {
+            "assets": []
+        }
+        asset_service.assets.return_value.list_next.return_value = None
+
+        original_retry_attempts = gcp_config.DEFAULT_RETRY_ATTEMPTS
+        try:
+            gcp_config.DEFAULT_RETRY_ATTEMPTS = 10
+            with patch(
+                "prowler.providers.gcp.gcp_provider.discovery.build",
+                return_value=asset_service,
+            ) as mocked_build:
+                GcpProvider.get_projects(
+                    credentials=MagicMock(),
+                    organization_id="test-organization-id",
+                    credentials_file="test_credentials_file",
+                )
+        finally:
+            gcp_config.DEFAULT_RETRY_ATTEMPTS = original_retry_attempts
+
+        assert mocked_build.call_args.kwargs["num_retries"] == 10
+        asset_service.assets.return_value.list.return_value.execute.assert_called_with(
+            num_retries=10
+        )
