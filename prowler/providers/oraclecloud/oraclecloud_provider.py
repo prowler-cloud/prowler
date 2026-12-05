@@ -722,7 +722,8 @@ class OraclecloudProvider(Provider):
                 # Audit all compartments in tenancy (including nested)
                 def list_all_compartments(parent_compartment_id, compartments_list):
                     try:
-                        compartment_list = identity_client.list_compartments(
+                        compartment_list = oci.pagination.list_call_get_all_results(
+                            identity_client.list_compartments,
                             parent_compartment_id,
                             compartment_id_in_subtree=True,
                             lifecycle_state="ACTIVE",
