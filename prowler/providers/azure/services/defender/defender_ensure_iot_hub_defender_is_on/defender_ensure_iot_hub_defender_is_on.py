@@ -15,11 +15,11 @@ class defender_ensure_iot_hub_defender_is_on(Check):
             )
             if not iot_security_solutions:
                 report = Check_Report_Azure(metadata=self.metadata(), resource={})
-                report.status = "FAIL"
+                report.status = "MANUAL"
                 report.subscription = subscription_id
                 report.resource_name = subscription_id
                 report.resource_id = f"/subscriptions/{subscription_id}"
-                report.status_extended = f"No IoT Security Solutions found in the subscription {subscription_name} ({subscription_id})."
+                report.status_extended = f"No IoT Security Solutions found in the subscription {subscription_name} ({subscription_id}). Manually verify whether it contains IoT Hubs; subscriptions without IoT Hubs are not applicable."
                 findings.append(report)
             else:
                 for iot_security_solution in iot_security_solutions.values():
