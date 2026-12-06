@@ -1,3 +1,4 @@
+import re
 from typing import List, Optional, Tuple
 
 from huaweicloudsdkcore.exceptions.exceptions import ClientRequestException
@@ -9,11 +10,42 @@ from huaweicloudsdkobs.v1 import (
     GetBucketPolicyPublicStatusRequest,
     GetBucketPublicStatusRequest,
     ListBucketsRequest,
+    ObsClient,
 )
 
 from prowler.lib.logger import logger
 from prowler.providers.huaweicloud.lib.service.service import HuaweiCloudService
 from prowler.providers.huaweicloud.models import HuaweiCloudBaseModel
+
+# Unregistrable RFC 6761 origin so any wildcard rule matching it fails CORS checks
+# whether OBS returns "*" literally or echoes the request Origin.
+CORS_PROBE_ORIGIN = "https://prowler-cors-probe.invalid"
+
+_OBS_ERROR_CODE_RE = re.compile(r"<Code>([^<]+)</Code>")
+_OBJECT_LOCK_NOT_CONFIGURED_404_CODES = frozenset(
+    {
+        "ObjectLockConfigurationNotFoundError",
+        "NoSuchObjectLockConfiguration",
+        "NoSuchBucketObjectLockConfiguration",
+    }
+)
+_NOTIFICATION_NOT_CONFIGURED_404_CODES = frozenset(
+    {
+        "NoSuchNotificationConfiguration",
+        "NoSuchBucketNotification",
+        "NotificationConfigurationNotFoundError",
+    }
+)
+
+
+def _extract_obs_error_code(error: ClientRequestException) -> str:
+    """Return the OBS XML <Code> value when present, or error.error_code."""
+    error_msg = getattr(error, "error_msg", None) or ""
+    if isinstance(error_msg, str):
+        match = _OBS_ERROR_CODE_RE.search(error_msg)
+        if match:
+            return match.group(1).strip()
+    return str(getattr(error, "error_code", None) or "").strip()
 
 
 class OBS(HuaweiCloudService):
@@ -99,8 +131,8 @@ class OBS(HuaweiCloudService):
                     object_lock_enabled = self._get_bucket_object_lock(
                         bucket_client, bucket_name
                     )
-                    az_redundancy, cors_allow_origin = self._get_bucket_metadata(
-                        bucket_client, bucket_name
+                    az_redundancy, cors_allow_origin, is_parallel_fs = (
+                        self._get_bucket_metadata(bucket_client, bucket_name)
                     )
                     event_notification_enabled = self._get_bucket_notification(
                         bucket_client, bucket_name
@@ -119,6 +151,7 @@ class OBS(HuaweiCloudService):
                             acl=acl,
                             object_lock_enabled=object_lock_enabled,
                             az_redundancy=az_redundancy,
+                            is_parallel_fs=is_parallel_fs,
                             cors_allow_origin=cors_allow_origin,
                             event_notification_enabled=event_notification_enabled,
                             acl_everyone_permissions=acl_everyone_permissions,
@@ -130,19 +163,64 @@ class OBS(HuaweiCloudService):
                 f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def _get_subresource_config(
+        self,
+        bucket_client,
+        bucket_name: str,
+        subresource: str,
+        sdk_method,
+        sdk_request,
+        wrapper_attr: str,
+        body_response_type: str,
+    ):
+        """Fetch an OBS XML subresource configuration cleanly for real and mocked clients."""
+        # huaweicloudsdkobs ObsClient.deserialize strips the root XML tag via
+        # ignore_root=True, leaving GetBucket*Response wrapper fields None on real
+        # responses whose root element is the configuration itself. Deserializing
+        # directly into the inner body type works around that SDK behavior.
+        if isinstance(bucket_client, ObsClient):
+            return self._call_with_retries(
+                bucket_client.call_api,
+                resource_path="/",
+                method="GET",
+                query_params=[(subresource, "")],
+                cname=bucket_name,
+                response_type=body_response_type,
+            )
+
+        response = self._call_with_retries(sdk_method, sdk_request)
+        return getattr(response, wrapper_attr, None)
+
     def _get_bucket_object_lock(
         self, bucket_client, bucket_name: str
     ) -> Optional[bool]:
         """Return whether bucket-level WORM (Object Lock) is enabled, or None on error."""
         try:
-            response = self._call_with_retries(
-                bucket_client.get_bucket_object_lock,
-                GetBucketObjectLockRequest(bucket_name=bucket_name),
+            config = self._get_subresource_config(
+                bucket_client=bucket_client,
+                bucket_name=bucket_name,
+                subresource="object-lock",
+                sdk_method=bucket_client.get_bucket_object_lock,
+                sdk_request=GetBucketObjectLockRequest(
+                    bucket_name=bucket_name,
+                    object_lock="",
+                ),
+                wrapper_attr="object_lock_configuration",
+                body_response_type="SetBucketObjectLockRequestBody",
             )
-            config = getattr(response, "object_lock_configuration", None)
             return getattr(config, "object_lock_enabled", None) == "Enabled"
         except ClientRequestException as error:
-            if getattr(error, "status_code", None) == 404:
+            status_code = getattr(error, "status_code", None)
+            error_code = _extract_obs_error_code(error)
+            error_msg = str(getattr(error, "error_msg", None) or "").lower()
+            if (
+                status_code == 404
+                and error_code in _OBJECT_LOCK_NOT_CONFIGURED_404_CODES
+            ) or (
+                status_code == 400
+                and error_code == "InvalidRequest"
+                and "object lock is not enabled" in error_msg
+            ):
                 return False
             logger.error(
                 f"OBS - Object lock check failed for bucket {bucket_name}: {error}"
@@ -156,44 +234,59 @@ class OBS(HuaweiCloudService):
 
     def _get_bucket_metadata(
         self, bucket_client, bucket_name: str
-    ) -> Tuple[Optional[str], Optional[str]]:
-        """Return (az_redundancy, cors_allow_origin) for a bucket, or (None, None) on error."""
+    ) -> Tuple[Optional[str], Optional[str], Optional[bool]]:
+        """Return (az_redundancy, cors_allow_origin, is_parallel_fs), or (None, None, None) on error."""
         try:
             response = self._call_with_retries(
                 bucket_client.get_bucket_metadata,
                 GetBucketMetadataRequest(
                     bucket_name=bucket_name,
-                    origin="https://prowler.com",
+                    origin=CORS_PROBE_ORIGIN,
                 ),
             )
             raw_az = getattr(response, "x_obs_az_redundancy", None)
             raw_cors = getattr(response, "access_control_allow_origin", None)
+            raw_fs = getattr(response, "x_obs_fs_file_interface", None)
             az_redundancy = raw_az if isinstance(raw_az, str) else ""
             cors_allow_origin = raw_cors if isinstance(raw_cors, str) else ""
-            return az_redundancy, cors_allow_origin
+            is_parallel_fs = (
+                isinstance(raw_fs, str) and raw_fs.strip().lower() == "enabled"
+            )
+            return az_redundancy, cors_allow_origin, is_parallel_fs
         except Exception as error:
             logger.error(
                 f"OBS - Metadata check failed for bucket {bucket_name}: {error}"
             )
-            return None, None
+            return None, None, None
 
     def _get_bucket_notification(
         self, bucket_client, bucket_name: str
     ) -> Optional[bool]:
         """Return whether bucket event notifications are configured, or None on error."""
         try:
-            response = self._call_with_retries(
-                bucket_client.get_bucket_notification,
-                GetBucketNotificationRequest(bucket_name=bucket_name),
+            config = self._get_subresource_config(
+                bucket_client=bucket_client,
+                bucket_name=bucket_name,
+                subresource="notification",
+                sdk_method=bucket_client.get_bucket_notification,
+                sdk_request=GetBucketNotificationRequest(
+                    bucket_name=bucket_name,
+                    notification="",
+                ),
+                wrapper_attr="notification_configuration",
+                body_response_type="SetBucketNotificationRequestBody",
             )
-            config = getattr(response, "notification_configuration", None)
             if not config:
                 return False
             topics = getattr(config, "topic_configuration", None) or []
             functions = getattr(config, "function_stage_configuration", None) or []
             return bool(topics or functions)
         except ClientRequestException as error:
-            if getattr(error, "status_code", None) == 404:
+            if (
+                getattr(error, "status_code", None) == 404
+                and _extract_obs_error_code(error)
+                in _NOTIFICATION_NOT_CONFIGURED_404_CODES
+            ):
                 return False
             logger.error(
                 f"OBS - Notification check failed for bucket {bucket_name}: {error}"
@@ -238,6 +331,7 @@ class Bucket(HuaweiCloudBaseModel):
     acl: str = ""
     object_lock_enabled: Optional[bool] = None
     az_redundancy: Optional[str] = None
+    is_parallel_fs: Optional[bool] = None
     cors_allow_origin: Optional[str] = None
     event_notification_enabled: Optional[bool] = None
     acl_everyone_permissions: Optional[List[str]] = None

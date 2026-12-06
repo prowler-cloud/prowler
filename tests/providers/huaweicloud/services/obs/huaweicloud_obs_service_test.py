@@ -93,6 +93,8 @@ class TestOBSService:
         bucket_items = [
             SimpleNamespace(name="locked", location="cn-north-4"),
             SimpleNamespace(name="unlocked-404", location="cn-north-4"),
+            SimpleNamespace(name="unlocked-400", location="cn-north-4"),
+            SimpleNamespace(name="missing-404", location="cn-north-4"),
             SimpleNamespace(name="error-500", location="cn-north-4"),
         ]
         service_client = mock.MagicMock(region=REGION)
@@ -105,6 +107,7 @@ class TestOBSService:
         )
 
         def object_lock(request):
+            assert request.object_lock == ""
             if request.bucket_name == "locked":
                 return SimpleNamespace(
                     object_lock_configuration=SimpleNamespace(
@@ -120,6 +123,34 @@ class TestOBSService:
                         request_id="req-1",
                     ),
                 )
+            if request.bucket_name == "unlocked-400":
+                raise ClientRequestException(
+                    400,
+                    SdkError(
+                        error_msg=(
+                            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                            "<Error><Code>InvalidRequest</Code>"
+                            "<Message>The default object lock rule cannot be get, because object lock is not enabled for this bucket.</Message>"
+                            "</Error>"
+                        ),
+                        error_code="400",
+                        request_id="req-400",
+                    ),
+                )
+            if request.bucket_name == "missing-404":
+                raise ClientRequestException(
+                    404,
+                    SdkError(
+                        error_msg=(
+                            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                            "<Error><Code>NoSuchBucket</Code>"
+                            "<Message>The specified bucket does not exist</Message>"
+                            "</Error>"
+                        ),
+                        error_code="404",
+                        request_id="req-missing",
+                    ),
+                )
             raise Exception("Internal Server Error")
 
         service_client.get_bucket_object_lock.side_effect = object_lock
@@ -129,6 +160,8 @@ class TestOBSService:
         by_name = {bucket.name: bucket for bucket in obs.buckets}
         assert by_name["locked"].object_lock_enabled is True
         assert by_name["unlocked-404"].object_lock_enabled is False
+        assert by_name["unlocked-400"].object_lock_enabled is False
+        assert by_name["missing-404"].object_lock_enabled is None
         assert by_name["error-500"].object_lock_enabled is None
 
     def test_list_buckets_parses_metadata_notification_and_acl(self):
@@ -136,10 +169,14 @@ class TestOBSService:
             ClientRequestException,
             SdkError,
         )
+        from prowler.providers.huaweicloud.services.obs.obs_service import (
+            CORS_PROBE_ORIGIN,
+        )
 
         bucket_items = [
             SimpleNamespace(name="hardened", location="cn-north-4"),
             SimpleNamespace(name="risky", location="cn-north-4"),
+            SimpleNamespace(name="missing-bucket", location="cn-north-4"),
             SimpleNamespace(name="errored", location="cn-north-4"),
         ]
         service_client = mock.MagicMock(region=REGION)
@@ -155,20 +192,29 @@ class TestOBSService:
         )
 
         def metadata(request):
-            assert request.origin == "https://prowler.com"
+            assert request.origin == CORS_PROBE_ORIGIN
             if request.bucket_name == "hardened":
                 return SimpleNamespace(
                     x_obs_az_redundancy="3az",
+                    x_obs_fs_file_interface=None,
                     access_control_allow_origin="https://example.com",
                 )
             if request.bucket_name == "risky":
                 return SimpleNamespace(
                     x_obs_az_redundancy=None,
+                    x_obs_fs_file_interface="Enabled",
                     access_control_allow_origin="*",
+                )
+            if request.bucket_name == "missing-bucket":
+                return SimpleNamespace(
+                    x_obs_az_redundancy=None,
+                    x_obs_fs_file_interface=None,
+                    access_control_allow_origin=CORS_PROBE_ORIGIN,
                 )
             raise Exception("Metadata failed")
 
         def notification(request):
+            assert request.notification == ""
             if request.bucket_name == "hardened":
                 return SimpleNamespace(
                     notification_configuration=SimpleNamespace(
@@ -185,6 +231,20 @@ class TestOBSService:
                         request_id="req-2",
                     ),
                 )
+            if request.bucket_name == "missing-bucket":
+                raise ClientRequestException(
+                    404,
+                    SdkError(
+                        error_msg=(
+                            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                            "<Error><Code>NoSuchBucket</Code>"
+                            "<Message>The specified bucket does not exist</Message>"
+                            "</Error>"
+                        ),
+                        error_code="404",
+                        request_id="req-missing-notif",
+                    ),
+                )
             raise Exception("Notification failed")
 
         def acl(request):
@@ -199,7 +259,7 @@ class TestOBSService:
                         ]
                     )
                 )
-            if request.bucket_name == "risky":
+            if request.bucket_name in ("risky", "missing-bucket"):
                 return SimpleNamespace(
                     access_control_list=SimpleNamespace(
                         grant=[
@@ -221,16 +281,103 @@ class TestOBSService:
         by_name = {bucket.name: bucket for bucket in obs.buckets}
 
         assert by_name["hardened"].az_redundancy == "3az"
+        assert by_name["hardened"].is_parallel_fs is False
         assert by_name["hardened"].cors_allow_origin == "https://example.com"
         assert by_name["hardened"].event_notification_enabled is True
         assert by_name["hardened"].acl_everyone_permissions == []
 
         assert by_name["risky"].az_redundancy == ""
+        assert by_name["risky"].is_parallel_fs is True
         assert by_name["risky"].cors_allow_origin == "*"
         assert by_name["risky"].event_notification_enabled is False
         assert by_name["risky"].acl_everyone_permissions == ["READ"]
 
+        assert by_name["missing-bucket"].cors_allow_origin == CORS_PROBE_ORIGIN
+        assert by_name["missing-bucket"].is_parallel_fs is False
+        assert by_name["missing-bucket"].event_notification_enabled is None
+
         assert by_name["errored"].az_redundancy is None
+        assert by_name["errored"].is_parallel_fs is None
         assert by_name["errored"].cors_allow_origin is None
         assert by_name["errored"].event_notification_enabled is None
         assert by_name["errored"].acl_everyone_permissions is None
+
+    def test_real_obs_client_deserializes_object_lock_and_notification_xml(self):
+        from huaweicloudsdkobs.v1 import ObsClient
+        from huaweicloudsdkobs.v1.obs_credentials import ObsCredentials
+        from huaweicloudsdkobs.v1.region.obs_region import ObsRegion
+
+        real_client = (
+            ObsClient.new_builder()
+            .with_credentials(ObsCredentials("ak", "sk"))
+            .with_region(ObsRegion.value_of("cn-north-4"))
+            .build()
+        )
+        list_resp = _buckets_response(
+            SimpleNamespace(name="worm-and-notif", location="cn-north-4")
+        )
+
+        with (
+            mock.patch.object(real_client, "list_buckets", return_value=list_resp),
+            mock.patch.object(
+                real_client,
+                "get_bucket_public_status",
+                return_value=SimpleNamespace(is_public=False),
+            ),
+            mock.patch.object(
+                real_client,
+                "get_bucket_policy_public_status",
+                return_value=SimpleNamespace(is_public=False),
+            ),
+            mock.patch.object(
+                real_client,
+                "get_bucket_metadata",
+                return_value=SimpleNamespace(
+                    x_obs_az_redundancy="3az",
+                    x_obs_fs_file_interface=None,
+                    access_control_allow_origin=None,
+                ),
+            ),
+            mock.patch.object(
+                real_client,
+                "get_bucket_acl",
+                return_value=SimpleNamespace(
+                    access_control_list=SimpleNamespace(grant=[])
+                ),
+            ),
+            mock.patch.object(real_client, "_do_http_request_sync") as mock_http,
+        ):
+
+            def fake_http(request):
+                query = request.query_params or []
+                if ("object-lock", "") in query:
+                    resp = mock.MagicMock()
+                    resp.headers = {"Content-Type": "application/xml"}
+                    resp.content = (
+                        b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                        b'<ObjectLockConfiguration xmlns="http://obs.myhwclouds.com/doc/2015-06-30/">'
+                        b"<ObjectLockEnabled>Enabled</ObjectLockEnabled>"
+                        b"</ObjectLockConfiguration>"
+                    )
+                    resp.text = resp.content.decode()
+                    return resp
+                if ("notification", "") in query:
+                    resp = mock.MagicMock()
+                    resp.headers = {"Content-Type": "application/xml"}
+                    resp.content = (
+                        b"<NotificationConfiguration>"
+                        b"<TopicConfiguration><Id>topic-1</Id></TopicConfiguration>"
+                        b"</NotificationConfiguration>"
+                    )
+                    resp.text = resp.content.decode()
+                    return resp
+                raise AssertionError(f"Unexpected query_params: {query}")
+
+            mock_http.side_effect = fake_http
+
+            obs = OBS(_provider_with_client(real_client))
+
+        assert len(obs.buckets) == 1
+        bucket = obs.buckets[0]
+        assert bucket.object_lock_enabled is True
+        assert bucket.event_notification_enabled is True

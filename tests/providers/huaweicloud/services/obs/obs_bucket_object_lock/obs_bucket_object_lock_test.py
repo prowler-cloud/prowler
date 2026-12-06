@@ -133,6 +133,38 @@ class TestObsBucketObjectLock:
 
             assert len(result) == 0
 
+    def test_parallel_file_system_skipped(self):
+        obs_client = mock.MagicMock()
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_huaweicloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.huaweicloud.services.obs.obs_bucket_object_lock.obs_bucket_object_lock.obs_client",
+                new=obs_client,
+            ),
+        ):
+            from prowler.providers.huaweicloud.services.obs.obs_bucket_object_lock.obs_bucket_object_lock import (
+                obs_bucket_object_lock,
+            )
+            from prowler.providers.huaweicloud.services.obs.obs_service import Bucket
+
+            bucket = Bucket(
+                name="pfs-bucket",
+                region="cn-north-4",
+                object_lock_enabled=False,
+                is_parallel_fs=True,
+            )
+            obs_client.buckets = [bucket]
+            obs_client.audited_account = "123456789012"
+
+            check = obs_bucket_object_lock()
+            result = check.execute()
+
+            assert len(result) == 0
+
     def test_no_buckets(self):
         obs_client = mock.MagicMock()
 

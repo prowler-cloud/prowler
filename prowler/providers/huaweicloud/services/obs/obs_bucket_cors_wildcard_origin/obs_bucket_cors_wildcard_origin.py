@@ -1,5 +1,6 @@
 from prowler.lib.check.models import Check, CheckReportHuaweiCloud
 from prowler.providers.huaweicloud.services.obs.obs_client import obs_client
+from prowler.providers.huaweicloud.services.obs.obs_service import CORS_PROBE_ORIGIN
 
 
 class obs_bucket_cors_wildcard_origin(Check):
@@ -17,7 +18,8 @@ class obs_bucket_cors_wildcard_origin(Check):
             report.resource_id = bucket.name
             report.resource_arn = f"huaweicloud:obs:{bucket.region}:{obs_client.audited_account}:bucket/{bucket.name}"
 
-            if bucket.cors_allow_origin.strip() == "*":
+            allow_origin = bucket.cors_allow_origin.strip()
+            if allow_origin == "*" or allow_origin.lower() == CORS_PROBE_ORIGIN:
                 report.status = "FAIL"
                 report.status_extended = (
                     f"OBS bucket {bucket.name} allows wildcard CORS origin (*)."

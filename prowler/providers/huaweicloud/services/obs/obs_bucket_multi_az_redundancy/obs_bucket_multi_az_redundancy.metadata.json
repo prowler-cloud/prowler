@@ -6,7 +6,7 @@
   "ServiceName": "obs",
   "SubServiceName": "",
   "ResourceIdTemplate": "",
-  "Severity": "medium",
+  "Severity": "low",
   "ResourceType": "NotDefined",
   "ResourceGroup": "storage",
   "Description": "**Huawei Cloud Object Storage Service (OBS)** buckets have **multi-AZ (3AZ) redundancy** enabled to store data synchronously across multiple availability zones within a region.",
@@ -32,5 +32,5 @@
   ],
   "DependsOn": [],
   "RelatedTo": [],
-  "Notes": ""
+  "Notes": "Multi-AZ (3AZ) redundancy is only available in supported Huawei Cloud regions and cannot be enabled for buckets in regions without multi-AZ support."
 }

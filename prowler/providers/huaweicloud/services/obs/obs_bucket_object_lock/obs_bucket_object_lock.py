@@ -9,7 +9,7 @@ class obs_bucket_object_lock(Check):
         findings = []
 
         for bucket in obs_client.buckets:
-            if bucket.object_lock_enabled is None:
+            if bucket.object_lock_enabled is None or bucket.is_parallel_fs:
                 continue
 
             report = CheckReportHuaweiCloud(metadata=self.metadata(), resource=bucket)
