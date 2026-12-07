@@ -113,9 +113,10 @@ Identity:
                            ones), sign-in settings (audience, redirect or identifier
                            URIs), an exposed API, app roles, directory roles other
                            than Global Reader, group or administrative unit
-                           memberships, or any Azure role other than Reader and
-                           ProwlerRole on the scope, including below it (checked
-                           wherever the signed-in account can read). Without --azure, Azure role
+                           memberships, an Azure role other than Reader and
+                           ProwlerRole on the scope, or any Azure role assignment
+                           (Reader too) below the scope or anywhere else the
+                           signed-in account can read. Without --azure, Azure role
                            assignments are neither checked nor removed.
                            It cannot tell who added the roles it accepts: after
                            --use-existing-app on an app that other workloads use,
@@ -163,6 +164,21 @@ graph_list() {
     page=$(az rest --method get --url "$url" --query "[\"@odata.nextLink\" || '', value[].$2] | []" -o tsv) || return 1
     printf '%s\n' "$page" | sed 1d
     url=$(printf '%s\n' "$page" | sed -n 1p)
+  done
+}
+
+# Prints the ID of every Azure role assignment of the principal $1 that the signed-in
+# account can read, at any scope, following every Azure Resource Graph page.
+role_assignments_anywhere() {
+  local token="" options page
+  while :; do
+    options="\"\$top\":1000${token:+,\"\$skipToken\":\"$token\"}"
+    page=$(az rest --method post --url "$ARM_URL/providers/Microsoft.ResourceGraph/resources?api-version=2021-03-01" \
+      --body "{\"query\":\"authorizationresources | where type =~ 'microsoft.authorization/roleassignments' and tostring(properties.principalId) =~ '$1' | project id\",\"options\":{$options}}" \
+      --query "[\"\$skipToken\" || '', data[].id] | []" -o tsv) || return 1
+    printf '%s\n' "$page" | sed 1d
+    token=$(printf '%s\n' "$page" | sed -n 1p)
+    [ -n "$token" ] || return 0
   done
 }
 
@@ -394,12 +410,14 @@ $api_sp $id
     done
     # The list above leaves out assignments below each scope (a child subscription, resource
     # group or resource). Azure Resource Graph returns the service principal's assignments that
-    # the signed-in account can read, wherever they are. It lags behind: one it still returns
+    # the signed-in account can read, wherever they are; any of them that is not removed above,
+    # whatever its role, stops the uninstall. It lags behind: one it still returns
     # after a deletion (a retry after a partial uninstall) is skipped once Azure says it is gone.
-    elsewhere=$(az rest --method post --url "$ARM_URL/providers/Microsoft.ResourceGraph/resources?api-version=2021-03-01" \
-      --body "{\"query\":\"authorizationresources | where type =~ 'microsoft.authorization/roleassignments' and tostring(properties.principalId) =~ '$SP_ID' | project id, scope = tostring(properties.scope)\",\"options\":{\"\$top\":1000}}" \
-      --query "data[].[id, scope]" -o tsv) || exit 1
-    while IFS=$'\t' read -r assignment_id scope <&3; do
+    elsewhere=$(role_assignments_anywhere "$SP_ID") || exit 1
+    while read -r assignment_id <&3; do
+      # An assignment's ID is its scope followed by /providers/Microsoft.Authorization/roleAssignments/<ID>.
+      scope=$(printf '%s' "$assignment_id" | sed 's|/providers/Microsoft.Authorization/roleAssignments/[^/]*$||I')
+      [ -n "$scope" ] || scope="/"
       [ -z "$assignment_id" ] || has "$(printf '%s' "$removals" | cut -f1)" "$assignment_id" && continue
       if ! error=$(az rest --method get --url "$ARM_URL$assignment_id?api-version=2022-04-01" -o none 2>&1); then
         case "$error" in *RoleAssignmentNotFound*|*NotFound*) continue ;; esac
