@@ -154,3 +154,29 @@ class Test_SQS_Service:
             sqs_service._get_queue_attributes()
 
         assert sqs_service.queues == []
+
+
+class Test_SQS_Service_RedrivePolicy:
+    @mock_aws
+    def test_get_queue_attributes_redrive_policy(self):
+        sqs_client = client("sqs", region_name=AWS_REGION_EU_WEST_1)
+        dlq_url = sqs_client.create_queue(QueueName=f"{test_queue}-dlq")["QueueUrl"]
+        dlq_arn = sqs_client.get_queue_attributes(
+            QueueUrl=dlq_url, AttributeNames=["QueueArn"]
+        )["Attributes"]["QueueArn"]
+        sqs_client.create_queue(
+            QueueName=test_queue,
+            Attributes={
+                "RedrivePolicy": dumps(
+                    {"deadLetterTargetArn": dlq_arn, "maxReceiveCount": "5"}
+                )
+            },
+        )
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        sqs = SQS(aws_provider)
+        queues = {q.name: q for q in sqs.queues}
+        assert queues[test_queue].attributes_retrieved is True
+        assert queues[test_queue].redrive_policy["deadLetterTargetArn"] == dlq_arn
+        assert str(queues[test_queue].redrive_policy["maxReceiveCount"]) == "5"
+        assert queues[f"{test_queue}-dlq"].redrive_policy is None
+        assert queues[f"{test_queue}-dlq"].attributes_retrieved is True

@@ -58,7 +58,17 @@ class SQS(AWSService):
                     queue_attributes = regional_client.get_queue_attributes(
                         QueueUrl=queue.id, AttributeNames=["All"]
                     )
+                    queue.attributes_retrieved = True
                     if "Attributes" in queue_attributes:
+                        if "RedrivePolicy" in queue_attributes["Attributes"]:
+                            try:
+                                queue.redrive_policy = loads(
+                                    queue_attributes["Attributes"]["RedrivePolicy"]
+                                )
+                            except ValueError as error:
+                                logger.warning(
+                                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                                )
                         if "Policy" in queue_attributes["Attributes"]:
                             queue.policy = loads(
                                 queue_attributes["Attributes"]["Policy"]
@@ -136,4 +146,6 @@ class Queue(BaseModel):
     region: str
     policy: dict = None
     kms_key_id: str = None
+    redrive_policy: Optional[dict] = None
+    attributes_retrieved: bool = False
     tags: Optional[list] = []
