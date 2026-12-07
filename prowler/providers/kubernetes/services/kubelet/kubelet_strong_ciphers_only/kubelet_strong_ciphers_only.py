@@ -22,7 +22,7 @@ class kubelet_strong_ciphers_only(Check):
                 report.status = "MANUAL"
                 report.status_extended = f"Kubelet does not have the argument `tlsCipherSuites` in config file {cm.name}, verify it in the node's arguments."
             else:
-                if cm.kubelet_args["tlsCipherSuites"].issubset(
+                if set(cm.kubelet_args["tlsCipherSuites"]).issubset(
                     kubelet_client.audit_config.get(
                         "kubelet_strong_ciphers", default_kubelet_strong_ciphers
                     )
