@@ -7,6 +7,10 @@ from prowler.providers.kubernetes.services.apiserver.apiserver_client import (
 class apiserver_audit_log_maxbackup_set(Check):
     def execute(self) -> Check_Report_Kubernetes:
         findings = []
+        # An explicit null in the config falls back to the CIS default.
+        minimum_maxbackup = (
+            apiserver_client.audit_config.get("audit_log_maxbackup") or 10
+        )
         for pod in apiserver_client.apiserver_pods:
             report = Check_Report_Kubernetes(metadata=self.metadata(), resource=pod)
             report.status = "PASS"
@@ -17,11 +21,7 @@ class apiserver_audit_log_maxbackup_set(Check):
                 # Check if "--audit-log-maxbackup" is set to at least 10 or as appropriate
                 for command in container.command:
                     if command.startswith("--audit-log-maxbackup"):
-                        if int(
-                            command.split("=")[1]
-                        ) >= apiserver_client.audit_config.get(
-                            "audit_log_maxbackup", 10
-                        ):
+                        if int(command.split("=")[1]) >= minimum_maxbackup:
                             audit_log_maxbackup_set = True
                             break
                 if not audit_log_maxbackup_set:

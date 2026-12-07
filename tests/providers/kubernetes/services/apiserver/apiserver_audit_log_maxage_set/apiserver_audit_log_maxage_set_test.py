@@ -113,3 +113,14 @@ class Test_apiserver_audit_log_maxage_set:
 
         assert len(result) == 1
         assert result[0].status == "FAIL"
+
+    def test_null_config_falls_back_to_default(self):
+        result = run_check(
+            [
+                make_apiserver_pod(["--audit-log-maxage=30"]),
+                make_apiserver_pod(["--audit-log-maxage=7"]),
+            ],
+            audit_config={"audit_log_maxage": None},
+        )
+
+        assert [finding.status for finding in result] == ["PASS", "FAIL"]
