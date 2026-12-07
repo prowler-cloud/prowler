@@ -150,7 +150,7 @@ To remove it, run the same command with `--apply`:
 bash prowler-azure-m365-scan-identity.sh --uninstall --apply
 ```
 
-It deletes the application registration with its service principal, credentials, permissions and `Global Reader` assignment. It stops without changing anything if the application has anything the script did not add: permissions, consent, credentials (including federated and service principal credentials), sign-in settings (audience, redirect or identifier URIs), an exposed API, app roles, or directory roles other than `Global Reader`.
+It deletes the application registration with its service principal, credentials, permissions and `Global Reader` assignment. It stops without changing anything if the application has anything the script did not add: permissions, consent, credentials (including federated and service principal credentials), sign-in settings (audience, redirect or identifier URIs), an exposed API, app roles, directory roles other than `Global Reader`, group or administrative unit memberships, or, with `--azure`, Azure roles other than `Reader` and `ProwlerRole` on the scope.
 
 To remove the pieces by hand instead, delete the application registration only if it was created for Prowler. If the script ran with `--use-existing-app` on an application that other workloads use, remove only what the script added and leave the application in place: the Microsoft Graph and Exchange application permissions (and their admin consent), the `Global Reader` assignment and the `prowler-scan` credential.
 

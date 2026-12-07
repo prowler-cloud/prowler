@@ -28,6 +28,8 @@ DIRECTORY_ROLE="Global Reader"
 # Azure RBAC roles. The custom role matches permissions/prowler-azure-custom-role.json.
 BUILTIN_ROLE="Reader"
 CUSTOM_ROLE="ProwlerRole"
+# The built-in Reader role has the same ID in every tenant and cloud.
+READER_ROLE_ID="acdd72a7-3385-48ef-bd42-f606fba81ae7"
 CUSTOM_ROLE_DESCRIPTION="Role used for checks that require read-only access to Azure resources and are not covered by the Reader role."
 CUSTOM_ROLE_ACTIONS=(Microsoft.Web/sites/host/listkeys/action Microsoft.Web/sites/config/list/Action)
 
@@ -109,8 +111,11 @@ Identity:
                            has anything this script did not add: permissions, consent,
                            credentials (including federated and service principal
                            ones), sign-in settings (audience, redirect or identifier
-                           URIs), an exposed API, app roles, or directory roles other
-                           than Global Reader.
+                           URIs), an exposed API, app roles, directory roles other
+                           than Global Reader, group or administrative unit
+                           memberships, or Azure roles other than Reader and
+                           ProwlerRole on the scope. Without --azure, Azure role
+                           assignments are neither checked nor removed.
                            Takes no --m365: the app is removed either way.
                            Leaves the ProwlerRole definition, which others may use.
 
@@ -135,6 +140,17 @@ warn() {
 
 # True when the list $1 (one item per line) contains the line $2, ignoring case.
 has() { printf '%s\n' "$1" | grep -qixF -- "$2"; }
+
+# Prints one line per item of a Microsoft Graph collection, following every @odata.nextLink:
+# a page may hold only part of the results. $2 is the JMESPath of each line, applied to the item.
+graph_list() {
+  local url="$1" page
+  while [ -n "$url" ]; do
+    page=$(az rest --method get --url "$url" --query "[\"@odata.nextLink\" || '', value[].$2] | []" -o tsv) || return 1
+    printf '%s\n' "$page" | sed 1d
+    url=$(printf '%s\n' "$page" | sed -n 1p)
+  done
+}
 
 # Prints a command, then runs it only with --apply. Output is kept in $OUT.
 # This is the only place where the script changes anything.
@@ -272,7 +288,13 @@ if [ "$UNINSTALL" -eq 1 ]; then
   say "== Remove app registration \"$APP_NAME\""
   found=$(az ad app list --filter "displayName eq '$APP_NAME'" --query "[].appId" -o tsv)
   case "$(printf '%s' "$found" | grep -c . || true)" in
-    0) say "  Nothing to remove: no app registration is named \"$APP_NAME\" in this tenant."; exit 0 ;;
+    0)
+      say "  Nothing to remove: no app registration is named \"$APP_NAME\" in this tenant."
+      # Azure keeps role assignments after their principal is deleted, and they can no longer be
+      # found by app name, so --azure cannot remove them now.
+      say "Warning: if this app was deleted earlier, its Azure role assignments were not removed with it. They show as \"Identity not found\" on the scope: remove them in the portal."
+      exit 0
+      ;;
     1) APP_ID="$found" ;;
     *) die "More than one app registration is named \"$APP_NAME\". Remove the right one by hand (see the Prowler docs)." ;;
   esac
@@ -315,15 +337,39 @@ $api_sp $id
   if [ -n "$SP_ID" ]; then
     sp_credentials=$(az ad sp show --id "$SP_ID" --query "length([passwordCredentials, keyCredentials][])" -o tsv)
     [ "$sp_credentials" -eq 0 ] || refuse "has $sp_credentials service principal credential(s)"
-    granted=$(az rest --method get --url "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/appRoleAssignments?\$top=999" --query "value[].[resourceId, appRoleId]" -o tsv | tr '\t' ' ')
+    granted=$(graph_list "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/appRoleAssignments?\$top=999" "join(' ', [resourceId, appRoleId])") || exit 1
     while read -r grant <&3; do
       [ -z "$grant" ] || has "$allowed" "$grant" || refuse "holds consented permissions"
     done 3<<<"$granted"
-    delegated=$(az rest --method get --url "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/oauth2PermissionGrants" --query "length(value)" -o tsv)
+    delegated=$(graph_list "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/oauth2PermissionGrants" "id") || exit 1
+    delegated=$(printf '%s' "$delegated" | grep -c . || true)
     [ "$delegated" -eq 0 ] || refuse "holds $delegated delegated permission grant(s)"
     reader_id=$(az rest --method get --url "$GRAPH_URL/v1.0/roleManagement/directory/roleDefinitions?\$filter=displayName eq '$DIRECTORY_ROLE'" --query "value[?isBuiltIn].id | [0]" -o tsv)
-    directory=$(az rest --method get --url "$GRAPH_URL/v1.0/roleManagement/directory/roleAssignments?\$filter=principalId eq '$SP_ID'" --query "length(value[?roleDefinitionId!='$reader_id'])" -o tsv)
+    directory=$(graph_list "$GRAPH_URL/v1.0/roleManagement/directory/roleAssignments?\$filter=principalId eq '$SP_ID'" "roleDefinitionId") || exit 1
+    directory=$(printf '%s\n' "$directory" | grep -v -x -F -e "$reader_id" -e "" | grep -c . || true)
     [ "$directory" -eq 0 ] || refuse "holds $directory directory role(s)"
+    # Setup adds the service principal to no group or administrative unit; deleting it would
+    # silently end any such membership. Directory roles are checked above.
+    memberships=$(graph_list "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/memberOf" "\"@odata.type\"") || exit 1
+    memberships=$(printf '%s\n' "$memberships" | grep -v -x -F -e "#microsoft.graph.directoryRole" -e "" | grep -c . || true)
+    [ "$memberships" -eq 0 ] || refuse "is a member of $memberships group(s) or administrative unit(s)"
+  fi
+  # Setup assigns only the built-in Reader (matched by its fixed ID) and the custom role. Every
+  # scope is checked before anything is removed, so a refusal leaves everything in place.
+  removals=""
+  if [ "$DO_AZURE" -eq 1 ] && [ -n "$SP_ID" ]; then
+    for scope in "${SCOPES[@]}"; do
+      assignments=$(az role assignment list --assignee-object-id "$SP_ID" --scope "$scope" --query "[].[id, roleDefinitionId, roleDefinitionName]" -o tsv)
+      while IFS=$'\t' read -r assignment_id role_id role_name <&3; do
+        [ -n "$assignment_id" ] || continue
+        case "$role_id" in
+          */"$READER_ROLE_ID") ;;
+          *) [ "$role_name" = "$CUSTOM_ROLE" ] || refuse "holds the Azure role $role_name on $scope, which" ;;
+        esac
+        removals="$removals$assignment_id	$role_name	$scope
+"
+      done 3<<<"$assignments"
+    done
   fi
   if [ "$DO_AZURE" -eq 1 ] && [ -z "$SP_ID" ]; then
     warn "The app has no service principal, so its Azure role assignments cannot be looked up. Any left from an earlier one show as \"Identity not found\" on the scope: remove them in the portal."
@@ -331,19 +377,14 @@ $api_sp $id
     say ""
     say "== Azure role assignments"
     NEEDS="Removing role assignments needs Owner or User Access Administrator on the scope."
-    for scope in "${SCOPES[@]}"; do
-      assignments=$(az role assignment list --assignee-object-id "$SP_ID" --scope "$scope" --query "[].[id, roleDefinitionName]" -o tsv)
-      if [ -z "$assignments" ]; then
-        say "  [none]   on $scope"
-        continue
-      fi
-      while IFS=$'\t' read -r assignment_id role_name <&3; do
-        say "  [remove] $role_name on $scope"
-        run az role assignment delete --ids "$assignment_id"
-      done 3<<<"$assignments"
-    done
+    [ -n "$removals" ] || say "  [none]   on ${SCOPES[*]}"
+    while IFS=$'\t' read -r assignment_id role_name scope <&3; do
+      [ -n "$assignment_id" ] || continue
+      say "  [remove] $role_name on $scope"
+      run az role assignment delete --ids "$assignment_id"
+    done 3<<<"$removals"
   else
-    warn "Azure role assignments were not looked up: pass --azure with the --subscription or --management-group used at setup to remove them. Left in place, they show as \"Identity not found\"."
+    warn "Azure role assignments were not looked up: pass --azure with the --subscription or --management-group used at setup to remove them with the app. Once the app is deleted they can no longer be looked up and show as \"Identity not found\" on the scope: remove them in the portal."
   fi
 
   say ""
