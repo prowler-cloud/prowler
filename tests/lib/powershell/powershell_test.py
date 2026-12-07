@@ -1,3 +1,5 @@
+import queue
+import threading
 from unittest.mock import MagicMock, patch
 
 from prowler.providers.m365.lib.powershell.m365_powershell import PowerShellSession
@@ -70,48 +72,66 @@ class TestPowerShellSession:
         session = PowerShellSession()
 
         # Test 1: Normal command execution
-        mock_process.stdout.readline.side_effect = ["Hello World\n", f"{session.END}\n"]
-        mock_process.stderr.readline.return_value = f"Write-Error: {session.END}\n"
-        with patch.object(session, "remove_ansi", side_effect=lambda x: x):
-            result = session.execute("Get-Command")
-            assert result == "Hello World"
-            mock_process.stdin.write.assert_any_call("Get-Command\n")
-            mock_process.stdin.write.assert_any_call(f"Write-Output '{session.END}'\n")
-            mock_process.stdin.write.assert_any_call(f"Write-Error '{session.END}'\n")
-
-        # Test 2: JSON parsing enabled
-        mock_process.stdout.readline.side_effect = [
-            '{"key": "value"}\n',
-            f"{session.END}\n",
-        ]
-        mock_process.stderr.readline.return_value = f"Write-Error: {session.END}\n"
-        with patch.object(session, "remove_ansi", side_effect=lambda x: x):
-            with patch.object(
-                session, "json_parse_output", return_value={"key": "value"}
-            ) as mock_json_parse:
-                result = session.execute("Get-Command", json_parse=True)
-                assert result == {"key": "value"}
-                mock_json_parse.assert_called_once_with('{"key": "value"}')
-
-        # Test 3: Timeout handling
-        mock_process.stdout.readline.side_effect = ["test output\n"]  # No END marker
-        mock_process.stderr.readline.return_value = f"Write-Error: {session.END}\n"
-        result = session.execute("Get-Command", timeout=0.1)
-        assert result == ""
-
-        # Test 4: Error handling
-        mock_process.stdout.readline.side_effect = ["\n", f"{session.END}\n"]
-        mock_process.stderr.readline.side_effect = [
-            "Write-Error: This is an error\n",
-            f"Write-Error: {session.END}\n",
-        ]
-        with patch.object(session, "remove_ansi", side_effect=lambda x: x):
-            with patch("prowler.lib.logger.logger.error") as mock_error:
+        with patch(
+            "prowler.lib.powershell.powershell.uuid.uuid4",
+            side_effect=[
+                MagicMock(hex="1"),
+                MagicMock(hex="2"),
+                MagicMock(hex="3"),
+                MagicMock(hex="4"),
+            ],
+        ):
+            marker1 = f"{session.END}:1"
+            mock_process.stdout.readline.side_effect = [
+                "Hello World\n",
+                f"{marker1}\n",
+            ]
+            mock_process.stderr.readline.return_value = f"Write-Error: {marker1}\n"
+            with patch.object(session, "remove_ansi", side_effect=lambda x: x):
                 result = session.execute("Get-Command")
-                assert result == ""
-                mock_error.assert_called_once_with(
-                    "PowerShell error output: Write-Error: This is an error"
-                )
+                assert result == "Hello World"
+                mock_process.stdin.write.assert_any_call("Get-Command\n")
+                mock_process.stdin.write.assert_any_call(f"Write-Output '{marker1}'\n")
+                mock_process.stdin.write.assert_any_call(f"Write-Error '{marker1}'\n")
+
+            # Test 2: JSON parsing enabled
+            marker2 = f"{session.END}:2"
+            mock_process.stdout.readline.side_effect = [
+                '{"key": "value"}\n',
+                f"{marker2}\n",
+            ]
+            mock_process.stderr.readline.return_value = f"Write-Error: {marker2}\n"
+            with patch.object(session, "remove_ansi", side_effect=lambda x: x):
+                with patch.object(
+                    session, "json_parse_output", return_value={"key": "value"}
+                ) as mock_json_parse:
+                    result = session.execute("Get-Command", json_parse=True)
+                    assert result == {"key": "value"}
+                    mock_json_parse.assert_called_once_with('{"key": "value"}')
+
+            # Test 3: Timeout handling
+            marker3 = f"{session.END}:3"
+            mock_process.stdout.readline.side_effect = [
+                "test output\n"
+            ]  # No END marker
+            mock_process.stderr.readline.return_value = f"Write-Error: {marker3}\n"
+            result = session.execute("Get-Command", timeout=0.1)
+            assert result == ""
+
+            # Test 4: Error handling
+            marker4 = f"{session.END}:4"
+            mock_process.stdout.readline.side_effect = ["\n", f"{marker4}\n"]
+            mock_process.stderr.readline.side_effect = [
+                "Write-Error: This is an error\n",
+                f"Write-Error: {marker4}\n",
+            ]
+            with patch.object(session, "remove_ansi", side_effect=lambda x: x):
+                with patch("prowler.lib.logger.logger.error") as mock_error:
+                    result = session.execute("Get-Command")
+                    assert result == ""
+                    mock_error.assert_called_once_with(
+                        "PowerShell error output: Write-Error: This is an error"
+                    )
 
         session.close()
 
@@ -253,3 +273,185 @@ class TestPowerShellSession:
         mock_process.stdin.flush.assert_called_once()
         mock_process.terminate.assert_called_once()
         mock_process = None
+
+    @staticmethod
+    def _make_piped_process(handler):
+        """Create a mock Popen process backed by thread-safe pipe queues."""
+        stdout_q = queue.Queue()
+        stderr_q = queue.Queue()
+        command_q = queue.Queue()
+        written_lines = []
+
+        class _PipeReader:
+            def __init__(self, q):
+                self._q = q
+
+            def readline(self):
+                return self._q.get()
+
+            def close(self):
+                self._q.put("")
+
+        class _PipeWriter:
+            def write(self, data):
+                text = data.rstrip("\n")
+                if text == "exit":
+                    command_q.put(None)
+                    return
+                written_lines.append(text)
+                if text.startswith("Write-Error '") and len(written_lines) >= 3:
+                    cmd = written_lines[-3]
+                    marker = text[len("Write-Error '") : -1]
+                    command_q.put((cmd, marker))
+
+            def flush(self):
+                pass
+
+            def close(self):
+                pass
+
+        def worker():
+            while True:
+                item = command_q.get()
+                if item is None:
+                    stdout_q.put("")
+                    stderr_q.put("")
+                    return
+                cmd, marker = item
+                handler(cmd, marker, stdout_q, stderr_q)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+        mock_process = MagicMock()
+        mock_process.stdin = _PipeWriter()
+        mock_process.stdout = _PipeReader(stdout_q)
+        mock_process.stderr = _PipeReader(stderr_q)
+        mock_process.terminate.side_effect = lambda: command_q.put(None)
+        return mock_process, written_lines
+
+    @patch("subprocess.Popen")
+    def test_execute_uses_unique_end_markers(self, mock_popen):
+        def handler(cmd, marker, stdout_q, stderr_q):
+            stdout_q.put(f"out:{cmd}\n")
+            stdout_q.put(f"{marker}\n")
+            stderr_q.put(f"Write-Error: {marker}\n")
+
+        mock_process, written_lines = self._make_piped_process(handler)
+        mock_popen.return_value = mock_process
+        session = PowerShellSession()
+
+        assert session.execute("cmd1") == "out:cmd1"
+        assert session.execute("cmd2") == "out:cmd2"
+
+        markers = [
+            line[len("Write-Output '") : -1]
+            for line in written_lines
+            if line.startswith("Write-Output '")
+        ]
+        assert len(markers) == 2
+        assert markers[0] != markers[1]
+        assert all(m.startswith(f"{session.END}:") for m in markers)
+        session.close()
+
+    @patch("subprocess.Popen")
+    def test_execute_timeout_drains_late_output_without_leaking(self, mock_popen):
+        slow_started = threading.Event()
+        release_slow = threading.Event()
+
+        def handler(cmd, marker, stdout_q, stderr_q):
+            if cmd == "slow":
+                slow_started.set()
+                release_slow.wait(timeout=5)
+                stdout_q.put("slow output\n")
+                stdout_q.put(f"{marker}\n")
+                stderr_q.put("Write-Error: late slow error\n")
+                stderr_q.put(f"Write-Error: {marker}\n")
+            else:
+                stdout_q.put(f"{cmd}\n")
+                stdout_q.put(f"{marker}\n")
+                stderr_q.put(f"Write-Error: {marker}\n")
+
+        mock_process, _ = self._make_piped_process(handler)
+        mock_popen.return_value = mock_process
+        session = PowerShellSession()
+
+        assert session.execute("ready", timeout=2) == "ready"
+
+        with (
+            patch("prowler.lib.logger.logger.warning") as mock_warning,
+            patch("prowler.lib.logger.logger.error") as mock_error,
+        ):
+            assert session.execute("slow", timeout=0.05) == ""
+            assert slow_started.wait(timeout=1)
+            assert mock_warning.call_count == 1
+
+            # Subsequent command sent while slow command is still running also times out.
+            assert session.execute("c2", timeout=0.05) == ""
+            assert mock_warning.call_count == 2
+
+            # Unblock slow command while c3 is waiting; c3 must receive only its own output.
+            timer = threading.Timer(0.05, release_slow.set)
+            timer.start()
+            try:
+                assert session.execute("c3", timeout=2) == "c3"
+            finally:
+                timer.cancel()
+
+            assert session.execute("c4", timeout=2) == "c4"
+            mock_error.assert_not_called()
+
+        session.close()
+
+    @patch("subprocess.Popen")
+    def test_execute_json_after_timeout_does_not_leak(self, mock_popen):
+        release_slow = threading.Event()
+
+        def handler(cmd, marker, stdout_q, stderr_q):
+            if cmd == "slow-json":
+                release_slow.wait(timeout=5)
+                stdout_q.put('{"stale": true}\n')
+            else:
+                stdout_q.put('{"fresh": 1}\n')
+            stdout_q.put(f"{marker}\n")
+            stderr_q.put(f"Write-Error: {marker}\n")
+
+        mock_process, _ = self._make_piped_process(handler)
+        mock_popen.return_value = mock_process
+        session = PowerShellSession()
+
+        with patch("prowler.lib.logger.logger.warning") as mock_warning:
+            assert session.execute("slow-json", json_parse=True, timeout=0.05) == {}
+            mock_warning.assert_called_once()
+
+        release_slow.set()
+        assert session.execute("fast-json", json_parse=True, timeout=2) == {"fresh": 1}
+        session.close()
+
+    @patch("subprocess.Popen")
+    def test_execute_ignores_literal_end_in_output(self, mock_popen):
+        def handler(cmd, marker, stdout_q, stderr_q):
+            stdout_q.put(f"{PowerShellSession.END}\n")
+            stdout_q.put("after literal end\n")
+            stdout_q.put(f"{marker}\n")
+            stderr_q.put(f"Write-Error: {marker}\n")
+
+        mock_process, _ = self._make_piped_process(handler)
+        mock_popen.return_value = mock_process
+        session = PowerShellSession()
+
+        result = session.execute("Get-Data", timeout=2)
+        assert result == f"{session.END}\nafter literal end"
+        session.close()
+
+    @patch("subprocess.Popen")
+    def test_read_output_handles_eof(self, mock_popen):
+        mock_process = MagicMock()
+        mock_popen.return_value = mock_process
+        session = PowerShellSession()
+
+        mock_process.stdout.readline.side_effect = ["partial\n", ""]
+        mock_process.stderr.readline.return_value = ""
+        with patch.object(session, "remove_ansi", side_effect=lambda x: x):
+            assert session.read_output(timeout=1) == "partial"
+
+        session.close()
