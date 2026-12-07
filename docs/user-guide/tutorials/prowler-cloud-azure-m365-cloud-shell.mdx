@@ -80,7 +80,7 @@ Deleting a provider in Prowler Cloud does not touch the Microsoft Entra tenant. 
 
 Copy the command from the dialog and run it in Azure Cloud Shell. The `ProwlerRole` definition stays, since other identities may use it. Running the command needs, for Azure, Owner or User Access Administrator on the subscription or the tenant root Management Group, and for every provider, ownership of the app or the Cloud Application Administrator role in Microsoft Entra ID.
 
-The command stops without changing anything if the app holds something the setup did not add, such as another credential, a redirect URI, an extra permission, a group membership or, for Azure providers, another Azure role on the subscription or Management Group: the app may serve another workload. In that case, remove what Prowler needs by hand, as described in [Removing What the Script Created](/user-guide/providers/azure/create-prowler-service-principal#removing-what-the-script-created).
+The command stops without changing anything if the app holds something the setup did not add, such as another credential, a redirect URI, an extra permission, a group membership or, for Azure providers, any other Azure role assignment, on the subscription or Management Group, below it or anywhere else the signed-in account can read: the app may serve another workload. In that case, remove what Prowler needs by hand, as described in [Removing What the Script Created](/user-guide/providers/azure/create-prowler-service-principal#removing-what-the-script-created).
 
 The deleted app registration stays in "Deleted applications" in Microsoft Entra ID for 30 days, where it can be restored or deleted permanently.
 
