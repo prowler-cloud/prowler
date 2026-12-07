@@ -1,7 +1,9 @@
 from json import dumps
 from unittest import mock
 
+import botocore
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from prowler.providers.aws.services.sqs.sqs_service import Queue
@@ -10,6 +12,8 @@ from tests.providers.aws.utils import (
     AWS_REGION_US_EAST_1,
     set_mocked_aws_provider,
 )
+
+make_api_call = botocore.client.BaseClient._make_api_call
 
 CHECK_MODULE = "prowler.providers.aws.services.sqs.sqs_queues_dead_letter_queue_configured.sqs_queues_dead_letter_queue_configured"
 
@@ -138,33 +142,56 @@ class Test_sqs_queues_dead_letter_queue_configured:
             == f"SQS queue {dlq_url} is used as a dead-letter queue by another queue."
         )
 
-    def test_no_fail_when_another_queue_redrive_policy_was_not_read(self):
-        # Review feedback: if a source queue's policy could not be read, a queue
-        # without its own redrive policy might be that queue's DLQ: no FAIL.
-        base = f"https://sqs.{AWS_REGION_US_EAST_1}.amazonaws.com/{AWS_ACCOUNT_NUMBER}"
-        arn = f"arn:aws:sqs:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}"
-        sqs_service = mock.MagicMock()
-        sqs_service.dead_letter_target_arns = {f"{arn}:other-dlq"}
-        sqs_service.dead_letter_targets_complete = False
-        sqs_service.queues = [
-            Queue(
-                id=f"{base}/maybe-dlq",
-                name="maybe-dlq",
-                arn=f"{arn}:maybe-dlq",
-                region=AWS_REGION_US_EAST_1,
-                attributes_retrieved=True,
-            ),
-            Queue(
-                id=f"{base}/orders",
-                name="orders",
-                arn=f"{arn}:orders",
-                region=AWS_REGION_US_EAST_1,
-                attributes_retrieved=True,
-                redrive_policy={"deadLetterTargetArn": f"{arn}:other-dlq"},
-            ),
-        ]
+    @mock_aws
+    def test_no_fail_when_a_selected_source_queue_cannot_be_read(self):
+        # Review feedback: exercise the service with moto and a narrow stub. The
+        # "orders" queue (which names "orders-dlq" as its DLQ) cannot be read, so
+        # "orders-dlq" gets no finding while "billing" still passes.
+        sqs = client("sqs", region_name=AWS_REGION_US_EAST_1)
+        dlq_url = sqs.create_queue(QueueName="orders-dlq")["QueueUrl"]
+        dlq_arn = sqs.get_queue_attributes(
+            QueueUrl=dlq_url, AttributeNames=["QueueArn"]
+        )["Attributes"]["QueueArn"]
+        billing_dlq_url = sqs.create_queue(QueueName="billing-dlq")["QueueUrl"]
+        billing_dlq_arn = sqs.get_queue_attributes(
+            QueueUrl=billing_dlq_url, AttributeNames=["QueueArn"]
+        )["Attributes"]["QueueArn"]
+        policy = {"maxReceiveCount": "3"}
+        orders_url = sqs.create_queue(
+            QueueName="orders",
+            Attributes={
+                "RedrivePolicy": dumps({**policy, "deadLetterTargetArn": dlq_arn})
+            },
+        )["QueueUrl"]
+        billing_url = sqs.create_queue(
+            QueueName="billing",
+            Attributes={
+                "RedrivePolicy": dumps(
+                    {**policy, "deadLetterTargetArn": billing_dlq_arn}
+                )
+            },
+        )["QueueUrl"]
 
-        result = _run(sqs_service)
+        def deny_orders_attributes(self, operation_name, kwarg):
+            if (
+                operation_name == "GetQueueAttributes"
+                and kwarg.get("QueueUrl") == orders_url
+            ):
+                raise ClientError(
+                    {"Error": {"Code": "AccessDenied", "Message": "denied"}},
+                    operation_name,
+                )
+            return make_api_call(self, operation_name, kwarg)
 
-        assert [r.resource_id for r in result] == [f"{base}/orders"]
-        assert result[0].status == "PASS"
+        with mock.patch(
+            "botocore.client.BaseClient._make_api_call", new=deny_orders_attributes
+        ):
+            sqs_service = _service()
+
+        result = {r.resource_id: r for r in _run(sqs_service)}
+
+        assert sqs_service.dead_letter_targets_complete is False
+        assert orders_url not in result
+        assert dlq_url not in result
+        assert result[billing_url].status == "PASS"
+        assert result[billing_dlq_url].status == "PASS"

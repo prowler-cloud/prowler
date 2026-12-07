@@ -54,6 +54,8 @@ class SQS(AWSService):
                                 (regional_client.region, queue)
                             )
         except Exception as error:
+            # A partial inventory may hide the source queue that names a DLQ.
+            self.dead_letter_targets_complete = False
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )

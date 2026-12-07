@@ -232,3 +232,25 @@ class Test_SQS_Service_DeadLetterTargets:
         ):
             sqs = SQS(aws_provider)
         assert sqs.dead_letter_targets_complete is False
+
+
+def mock_make_api_call_list_queues_fails(self, operation_name, kwarg):
+    if operation_name == "ListQueues":
+        raise ClientError(
+            {"Error": {"Code": "RequestThrottled", "Message": "throttled"}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
+
+
+class Test_SQS_Service_ListFailure:
+    @mock_aws
+    def test_failed_listing_marks_targets_incomplete(self):
+        client("sqs", region_name=AWS_REGION_EU_WEST_1).create_queue(QueueName="q")
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_list_queues_fails,
+        ):
+            sqs = SQS(set_mocked_aws_provider([AWS_REGION_EU_WEST_1]))
+        assert sqs.queues == []
+        assert sqs.dead_letter_targets_complete is False
