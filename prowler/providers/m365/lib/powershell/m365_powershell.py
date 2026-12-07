@@ -14,6 +14,10 @@ from prowler.providers.m365.models import (
     M365RegionConfig,
 )
 
+# Seconds to wait for a query that reads every object of a tenant. Its run time
+# grows with the tenant, and a read that runs out of time returns an empty result.
+UNLIMITED_RESULT_SIZE_TIMEOUT = 300
+
 
 class M365PowerShell(PowerShellSession):
     """
@@ -629,6 +633,7 @@ class M365PowerShell(PowerShellSession):
         return self.execute(
             "Get-MailboxAuditBypassAssociation -ResultSize Unlimited | ConvertTo-Json -Depth 10",
             json_parse=True,
+            timeout=UNLIMITED_RESULT_SIZE_TIMEOUT,
         )
 
     def get_mailbox_policy(self) -> dict:

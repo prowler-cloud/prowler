@@ -1,11 +1,15 @@
 import base64
+import inspect
 from unittest.mock import MagicMock, call, patch
 
 import pytest
 
 from prowler.lib.powershell.powershell import PowerShellSession
 from prowler.providers.m365.exceptions.exceptions import M365CertificateCreationError
-from prowler.providers.m365.lib.powershell.m365_powershell import M365PowerShell
+from prowler.providers.m365.lib.powershell.m365_powershell import (
+    UNLIMITED_RESULT_SIZE_TIMEOUT,
+    M365PowerShell,
+)
 from prowler.providers.m365.lib.regions.regions import get_regions_config
 from prowler.providers.m365.models import (
     M365Credentials,
@@ -1298,9 +1302,18 @@ class Testm365PowerShell:
         session.execute.assert_called_once_with(
             "Get-MailboxAuditBypassAssociation -ResultSize Unlimited | ConvertTo-Json -Depth 10",
             json_parse=True,
+            timeout=UNLIMITED_RESULT_SIZE_TIMEOUT,
         )
 
         session.close()
+
+    def test_unlimited_result_size_timeout_exceeds_the_default(self):
+        """A read that runs out of time returns an empty result, so the query for every mailbox waits longer"""
+        default_timeout = (
+            inspect.signature(PowerShellSession.execute).parameters["timeout"].default
+        )
+
+        assert UNLIMITED_RESULT_SIZE_TIMEOUT > default_timeout
 
 
 def _region_config(region):
