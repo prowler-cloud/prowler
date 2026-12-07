@@ -2,6 +2,7 @@ import json
 
 import botocore
 import mock
+import pytest
 from boto3 import client, resource
 from botocore.exceptions import ClientError
 from moto import mock_aws
@@ -199,6 +200,35 @@ def mock_make_api_call(self, operation_name, kwarg):
     return make_api_call(self, operation_name, kwarg)
 
 
+def unauthorized(operation_name):
+    return ClientError(
+        {
+            "Error": {
+                "Code": "UnauthorizedOperation",
+                "Message": f"You are not authorized to perform: ec2:{operation_name}",
+            }
+        },
+        operation_name,
+    )
+
+
+def answer_in_eu_west_1(responses):
+    """Mock that answers the given operations in eu-west-1, a region other than the default one of the service; an exception answer is raised."""
+
+    def mock_make_api_call_eu_west_1(self, operation_name, kwarg):
+        if (
+            self.meta.region_name == AWS_REGION_EU_WEST_1
+            and operation_name in responses
+        ):
+            response = responses[operation_name]
+            if isinstance(response, Exception):
+                raise response
+            return response
+        return make_api_call(self, operation_name, kwarg)
+
+    return mock_make_api_call_eu_west_1
+
+
 class Test_VPC_Service:
 
     # Test VPC Service
@@ -311,6 +341,104 @@ class Test_VPC_Service:
         for vpc_iter in vpc.vpcs.values():
             if vpc_iter.id == new_vpc["VpcId"]:
                 assert vpc_iter.flow_log is True
+
+    # Test that an error on a resource in eu-west-1 names eu-west-1, not the default region of the service:
+    # a denied call, or a response without a required key
+    @pytest.mark.parametrize(
+        "responses, error_text",
+        [
+            pytest.param(
+                {"DescribeFlowLogs": unauthorized("DescribeFlowLogs")},
+                "DescribeFlowLogs",
+                id="DescribeFlowLogs",
+            ),
+            pytest.param(
+                {
+                    "DescribeNetworkInterfaces": unauthorized(
+                        "DescribeNetworkInterfaces"
+                    )
+                },
+                "DescribeNetworkInterfaces",
+                id="DescribeNetworkInterfaces",
+            ),
+            pytest.param(
+                {"DescribeVpcs": {"Vpcs": [{"VpcId": "vpc-broken"}]}},
+                "'IsDefault'",
+                id="DescribeVpcs",
+            ),
+            pytest.param(
+                {
+                    "DescribeVpcPeeringConnections": {
+                        "VpcPeeringConnections": [
+                            {"VpcPeeringConnectionId": "pcx-broken"}
+                        ]
+                    }
+                },
+                "'AccepterVpcInfo'",
+                id="DescribeVpcPeeringConnections",
+            ),
+            pytest.param(
+                {
+                    "DescribeVpcPeeringConnections": {
+                        "VpcPeeringConnections": [
+                            {
+                                "VpcPeeringConnectionId": "pcx-ok",
+                                "AccepterVpcInfo": {"VpcId": "vpc-accepter"},
+                                "RequesterVpcInfo": {"VpcId": "vpc-requester"},
+                            }
+                        ]
+                    },
+                    "DescribeRouteTables": {
+                        "RouteTables": [{"RouteTableId": "rtb-broken"}]
+                    },
+                },
+                "'Routes'",
+                id="DescribeRouteTables",
+            ),
+            pytest.param(
+                {
+                    "DescribeVpcEndpoints": {
+                        "VpcEndpoints": [{"VpcEndpointId": "vpce-broken"}]
+                    }
+                },
+                "'VpcId'",
+                id="DescribeVpcEndpoints",
+            ),
+            pytest.param(
+                {
+                    "DescribeVpcEndpointServices": {
+                        "ServiceDetails": [{"ServiceName": "svc-broken"}],
+                        "ServiceNames": [],
+                    }
+                },
+                "'Owner'",
+                id="DescribeVpcEndpointServices",
+            ),
+        ],
+    )
+    @mock_aws
+    def test_resource_error_names_resource_region(self, responses, error_text, caplog):
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_US_EAST_1, AWS_REGION_EU_WEST_1],
+            profile_region=AWS_REGION_US_EAST_1,
+        )
+
+        with mock.patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=answer_in_eu_west_1(responses),
+        ):
+            vpc = VPC(aws_provider)
+
+        assert vpc.region == AWS_REGION_US_EAST_1
+        errors = [
+            record.getMessage()
+            for record in caplog.records
+            if record.levelname == "ERROR" and error_text in record.getMessage()
+        ]
+        assert errors
+        assert all(
+            message.startswith(f"{AWS_REGION_EU_WEST_1} -- ") for message in errors
+        )
 
     # Test VPC Describe VPC Peering connections
     @mock_aws
