@@ -113,9 +113,13 @@ Identity:
                            ones), sign-in settings (audience, redirect or identifier
                            URIs), an exposed API, app roles, directory roles other
                            than Global Reader, group or administrative unit
-                           memberships, or Azure roles other than Reader and
-                           ProwlerRole on the scope. Without --azure, Azure role
+                           memberships, or any Azure role other than Reader and
+                           ProwlerRole on the scope, including below it (checked
+                           wherever the signed-in account can read). Without --azure, Azure role
                            assignments are neither checked nor removed.
+                           It cannot tell who added the roles it accepts: after
+                           --use-existing-app on an app that other workloads use,
+                           remove what the script added by hand instead.
                            Takes no --m365: the app is removed either way.
                            Leaves the ProwlerRole definition, which others may use.
 
@@ -140,6 +144,16 @@ warn() {
 
 # True when the list $1 (one item per line) contains the line $2, ignoring case.
 has() { printf '%s\n' "$1" | grep -qixF -- "$2"; }
+
+# One action per line, lower case, sorted: to compare two lists of actions.
+normalize() { tr -s '[:space:]' '\n' | tr '[:upper:]' '[:lower:]' | grep . | sort; }
+
+# True when a role definition grants exactly the custom role's actions and excludes none.
+# $1: line 1 every action it grants, line 2 every action it excludes.
+custom_role_ok() {
+  [ "$(printf '%s\n' "$1" | sed -n 1p | normalize)" = "$(printf '%s\n' "${CUSTOM_ROLE_ACTIONS[@]}" | normalize)" ] &&
+    [ -z "$(printf '%s\n' "$1" | sed -n 2p | tr -d '[:space:]')" ]
+}
 
 # Prints one line per item of a Microsoft Graph collection, following every @odata.nextLink:
 # a page may hold only part of the results. $2 is the JMESPath of each line, applied to the item.
@@ -248,12 +262,14 @@ fi
 command -v az >/dev/null 2>&1 || die "The Azure CLI (az) is not installed or not in PATH."
 account=$(az account show --query "[tenantId, user.name]" -o tsv) ||
   die "The Azure CLI could not read the signed-in account (its own error is above). Run 'az login', or 'az login --allow-no-subscriptions' for a tenant without Azure subscriptions. For a cloud other than Azure commercial, run 'az cloud set' first."
-cloud=$(az cloud show --query "[name, endpoints.microsoftGraphResourceId]" -o tsv)
+cloud=$(az cloud show --query "[name, endpoints.microsoftGraphResourceId, endpoints.resourceManager]" -o tsv)
 TENANT_ID=$(printf '%s\n' "$account" | sed -n 1p)
 SIGNED_IN_AS=$(printf '%s\n' "$account" | sed -n 2p)
 CLOUD=$(printf '%s\n' "$cloud" | sed -n 1p)
 GRAPH_URL=$(printf '%s\n' "$cloud" | sed -n 2p)
 GRAPH_URL="${GRAPH_URL%/}"
+ARM_URL=$(printf '%s\n' "$cloud" | sed -n 3p)
+ARM_URL="${ARM_URL%/}"
 case "$GRAPH_URL" in
   https://*) ;;
   *) die "The cloud '$CLOUD' has no Microsoft Graph endpoint registered in the Azure CLI (see 'az cloud show')." ;;
@@ -364,12 +380,41 @@ $api_sp $id
         [ -n "$assignment_id" ] || continue
         case "$role_id" in
           */"$READER_ROLE_ID") ;;
-          *) [ "$role_name" = "$CUSTOM_ROLE" ] || refuse "holds the Azure role $role_name on $scope, which" ;;
+          *)
+            [ "$role_name" = "$CUSTOM_ROLE" ] || refuse "holds the Azure role $role_name on $scope, which"
+            # A role with this name that was later given more actions is not the one setup assigned.
+            definition=$(az role definition list --name "${role_id##*/}" --scope "$scope" \
+              --query "[0].[join(' ', permissions[].[actions, dataActions][][]), join(' ', permissions[].[notActions, notDataActions][][])]" -o tsv)
+            custom_role_ok "$definition" || refuse "holds a $CUSTOM_ROLE on $scope with permissions"
+            ;;
         esac
         removals="$removals$assignment_id	$role_name	$scope
 "
       done 3<<<"$assignments"
     done
+    # The list above leaves out assignments below each scope (a child subscription, resource
+    # group or resource). Azure Resource Graph returns the service principal's assignments that
+    # the signed-in account can read, wherever they are. It lags behind: one it still returns
+    # after a deletion (a retry after a partial uninstall) is skipped once Azure says it is gone.
+    elsewhere=$(az rest --method post --url "$ARM_URL/providers/Microsoft.ResourceGraph/resources?api-version=2021-03-01" \
+      --body "{\"query\":\"authorizationresources | where type =~ 'microsoft.authorization/roleassignments' and tostring(properties.principalId) =~ '$SP_ID' | project id, scope = tostring(properties.scope)\",\"options\":{\"\$top\":1000}}" \
+      --query "data[].[id, scope]" -o tsv) || exit 1
+    while IFS=$'\t' read -r assignment_id scope <&3; do
+      [ -z "$assignment_id" ] || has "$(printf '%s' "$removals" | cut -f1)" "$assignment_id" && continue
+      if ! error=$(az rest --method get --url "$ARM_URL$assignment_id?api-version=2022-04-01" -o none 2>&1); then
+        case "$error" in *RoleAssignmentNotFound*|*NotFound*) continue ;; esac
+        die "Could not read the Azure role assignment $assignment_id: $error"
+      fi
+      # A run with --subscription may have left out another subscription setup used.
+      reason="The app"
+      if [ -z "$MANAGEMENT_GROUP" ]; then
+        case "$(printf '%s' "$scope" | tr '[:upper:]' '[:lower:]')" in
+          /subscriptions/*/*) ;;
+          /subscriptions/*) reason="If setup used that subscription, pass it too with --subscription. Otherwise the app" ;;
+        esac
+      fi
+      die "The app registration \"$APP_NAME\" holds an Azure role on $scope. $reason may serve another workload: remove what Prowler needs by hand (see the Prowler docs)."
+    done 3<<<"$elsewhere"
   fi
   if [ "$DO_AZURE" -eq 1 ] && [ -z "$SP_ID" ]; then
     warn "The app has no service principal, so its Azure role assignments cannot be looked up. Any left from an earlier one show as \"Identity not found\" on the scope: remove them in the portal."
@@ -555,9 +600,6 @@ assign_role() {
   fi
 }
 
-# One action per line, lower case, sorted: to compare two lists of actions.
-normalize() { tr -s '[:space:]' '\n' | tr '[:upper:]' '[:lower:]' | grep . | sort; }
-
 if [ "$DO_AZURE" -eq 1 ]; then
   say ""
   say "== Azure roles"
@@ -565,7 +607,6 @@ if [ "$DO_AZURE" -eq 1 ]; then
 
   custom_role_id=""
   if [ "$SKIP_CUSTOM_ROLE" -eq 0 ]; then
-    expected=$(printf '%s\n' "${CUSTOM_ROLE_ACTIONS[@]}" | normalize)
     missing=""
     for scope in "${SCOPES[@]}"; do
       # Line 1: the role's ID. Line 2: every action it grants. Line 3: every action it excludes.
@@ -577,8 +618,7 @@ if [ "$DO_AZURE" -eq 1 ]; then
       fi
       custom_role_id=$(printf '%s\n' "$role" | sed -n 1p)
       # Never assign a role called ProwlerRole that grants something else.
-      [ "$(printf '%s\n' "$role" | sed -n 2p | normalize)" = "$expected" ] &&
-        [ -z "$(printf '%s\n' "$role" | sed -n 3p | tr -d '[:space:]')" ] ||
+      custom_role_ok "$(printf '%s\n' "$role" | sed 1d)" ||
         die "A custom role named $CUSTOM_ROLE exists on $scope but its permissions are not the ones in permissions/prowler-azure-custom-role.json. Review it before continuing."
       say "  [exists] Custom role $CUSTOM_ROLE, assignable on $scope"
     done
