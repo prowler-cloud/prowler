@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import oci
 import pytest
 
 from prowler.providers.oraclecloud.exceptions.exceptions import (
@@ -911,3 +912,48 @@ class TestGetCompartmentsToAudit:
             request.kwargs.get("page")
             for request in identity_client.list_compartments.call_args_list
         ] == [None, "page-2"]
+
+    def test_keeps_the_compartments_read_before_a_page_fails(self):
+        first_page = [self._compartment(1), self._compartment(2)]
+
+        def list_compartments(_compartment_id, **kwargs):
+            if kwargs.get("page") == "page-2":
+                raise oci.exceptions.ServiceError(
+                    status=401,
+                    code="NotAuthenticated",
+                    headers={},
+                    message="The required information to complete authentication was not provided.",
+                )
+            return MagicMock(data=first_page, has_next_page=True, next_page="page-2")
+
+        identity_client = MagicMock()
+        identity_client.get_tenancy.return_value.data = SimpleNamespace(
+            id=self.TENANCY_ID, name="test-tenancy"
+        )
+        identity_client.list_compartments.side_effect = list_compartments
+        identity_client.list_compartments.__name__ = "list_compartments"
+
+        provider = OraclecloudProvider.__new__(OraclecloudProvider)
+        provider._session = OCISession(
+            config={"region": "us-ashburn-1"}, signer=None, profile="DEFAULT"
+        )
+
+        with (
+            patch("oci.identity.IdentityClient", return_value=identity_client),
+            patch(
+                "prowler.providers.oraclecloud.oraclecloud_provider.logger"
+            ) as logger,
+        ):
+            compartments = provider.get_compartments_to_audit(
+                tenancy_id=self.TENANCY_ID
+            )
+
+        assert [compartment.name for compartment in compartments] == [
+            "test-tenancy",
+            "compartment-1",
+            "compartment-2",
+        ]
+        logger.warning.assert_called_once()
+        warning = logger.warning.call_args.args[0]
+        assert "2 compartments" in warning
+        assert "incomplete" in warning

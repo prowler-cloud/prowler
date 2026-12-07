@@ -721,13 +721,19 @@ class OraclecloudProvider(Provider):
             else:
                 # Audit all compartments in tenancy (including nested)
                 def list_all_compartments(parent_compartment_id, compartments_list):
+                    listed = 0
                     try:
-                        compartment_list = oci.pagination.list_call_get_all_results(
-                            identity_client.list_compartments,
-                            parent_compartment_id,
-                            compartment_id_in_subtree=True,
-                            lifecycle_state="ACTIVE",
-                        ).data
+                        # Read page by page, so the compartments of the pages
+                        # already read are kept if a later page fails.
+                        compartment_list = (
+                            oci.pagination.list_call_get_all_results_generator(
+                                identity_client.list_compartments,
+                                "record",
+                                parent_compartment_id,
+                                compartment_id_in_subtree=True,
+                                lifecycle_state="ACTIVE",
+                            )
+                        )
 
                         for compartment_data in compartment_list:
                             compartments_list.append(
@@ -741,9 +747,11 @@ class OraclecloudProvider(Provider):
                                     defined_tags=compartment_data.defined_tags,
                                 )
                             )
+                            listed += 1
                     except Exception as error:
                         logger.warning(
-                            f"Could not list compartments under {parent_compartment_id}: {error}"
+                            f"Could not list every compartment under {parent_compartment_id}: "
+                            f"{listed} compartments were read before the error, so the audit is incomplete: {error}"
                         )
 
                 # Add root compartment (tenancy)
