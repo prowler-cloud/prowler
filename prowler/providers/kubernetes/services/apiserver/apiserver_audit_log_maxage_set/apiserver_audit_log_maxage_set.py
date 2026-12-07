@@ -14,12 +14,12 @@ class apiserver_audit_log_maxage_set(Check):
             audit_log_maxage_set = False
             for container in pod.containers.values():
                 audit_log_maxage_set = False
-                # Check if "--audit-log-maxage" is set to 30 or as appropriate
+                # Check if "--audit-log-maxage" is set to at least 30 or as appropriate
                 for command in container.command:
                     if command.startswith("--audit-log-maxage"):
                         if int(
                             command.split("=")[1]
-                        ) == apiserver_client.audit_config.get("audit_log_maxage", 30):
+                        ) >= apiserver_client.audit_config.get("audit_log_maxage", 30):
                             audit_log_maxage_set = True
                             break
                 if not audit_log_maxage_set:
