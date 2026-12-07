@@ -7,6 +7,7 @@ import re
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable
+from contextlib import closing
 from datetime import UTC, datetime
 from typing import Any
 
@@ -2805,17 +2806,21 @@ def reset_ephemeral_resource_findings_count(tenant_id: str, scan_id: str) -> dic
     # rather than excluding them, which also fixes the case where a provider
     # whose completed scans all have a NULL `completed_at` resolved to None and
     # therefore never ran the reset at all.
+    #
+    # The walk stops early, so the server-side cursor is closed here, while its
+    # transaction is still open: otherwise it is closed only when the iterator
+    # is finalised, after the commit, and logs "named cursor isn't valid anymore".
     with rls_transaction(tenant_id):
-        candidates = (
+        with closing(
             Scan.objects.filter(tenant_id=tenant_id, provider_id=scan.provider_id)
             .latest_first()
             .only("id", "trigger", "scanner_args")
             .iterator(chunk_size=100)
-        )
-        latest_full_scope_scan_id = next(
-            (candidate.id for candidate in candidates if candidate.is_full_scope()),
-            None,
-        )
+        ) as candidates:
+            latest_full_scope_scan_id = next(
+                (candidate.id for candidate in candidates if candidate.is_full_scope()),
+                None,
+            )
     if latest_full_scope_scan_id != scan.id:
         logger.info(
             f"Scan {scan_id} is not the latest completed scan for provider "
