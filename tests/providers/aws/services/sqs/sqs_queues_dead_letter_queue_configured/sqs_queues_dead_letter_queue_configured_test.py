@@ -30,10 +30,13 @@ def _run(sqs_service):
         return sqs_queues_dead_letter_queue_configured().execute()
 
 
-def _service():
+def _service(audit_resources=None):
     from prowler.providers.aws.services.sqs.sqs_service import SQS
 
-    return SQS(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+    aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+    if audit_resources:
+        aws_provider._audit_resources = audit_resources
+    return SQS(aws_provider)
 
 
 class Test_sqs_queues_dead_letter_queue_configured:
@@ -93,6 +96,7 @@ class Test_sqs_queues_dead_letter_queue_configured:
 
     def test_queue_with_unreadable_attributes_produces_no_finding(self):
         sqs_service = mock.MagicMock()
+        sqs_service.dead_letter_target_arns = set()
         sqs_service.queues = [
             Queue(
                 id=f"https://sqs.{AWS_REGION_US_EAST_1}.amazonaws.com/{AWS_ACCOUNT_NUMBER}/hidden",
@@ -104,3 +108,31 @@ class Test_sqs_queues_dead_letter_queue_configured:
         ]
 
         assert _run(sqs_service) == []
+
+    @mock_aws
+    def test_dead_letter_queue_selected_alone_by_resource_filter(self):
+        # Review feedback: with --resource-arn selecting only the DLQ, its source
+        # queue is filtered out but the DLQ must still be recognised as one.
+        sqs = client("sqs", region_name=AWS_REGION_US_EAST_1)
+        dlq_url = sqs.create_queue(QueueName="orders-dlq")["QueueUrl"]
+        dlq_arn = sqs.get_queue_attributes(
+            QueueUrl=dlq_url, AttributeNames=["QueueArn"]
+        )["Attributes"]["QueueArn"]
+        sqs.create_queue(
+            QueueName="orders",
+            Attributes={
+                "RedrivePolicy": dumps(
+                    {"deadLetterTargetArn": dlq_arn, "maxReceiveCount": "3"}
+                )
+            },
+        )
+
+        result = _run(_service(audit_resources=[dlq_arn]))
+
+        assert len(result) == 1
+        assert result[0].resource_id == dlq_url
+        assert result[0].status == "PASS"
+        assert (
+            result[0].status_extended
+            == f"SQS queue {dlq_url} is used as a dead-letter queue by another queue."
+        )

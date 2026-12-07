@@ -12,11 +12,9 @@ class sqs_queues_dead_letter_queue_configured(Check):
 
     def execute(self) -> list[Check_Report_AWS]:
         findings = []
-        dead_letter_arns = {
-            queue.redrive_policy.get("deadLetterTargetArn")
-            for queue in sqs_client.queues
-            if queue.redrive_policy
-        }
+        # Built by the service from every listed queue, including queues left out
+        # by resource filters, so a selected DLQ is recognised as one.
+        dead_letter_arns = sqs_client.dead_letter_target_arns
         for queue in sqs_client.queues:
             if not queue.attributes_retrieved:
                 continue
