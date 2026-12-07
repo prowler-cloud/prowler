@@ -18,6 +18,12 @@ class kafka_cluster_uses_latest_version(Check):
                 report.status = "PASS"
                 report.status_extended = f"Kafka cluster '{cluster.name}' is serverless and AWS automatically manages the Kafka version."
             # For provisioned clusters, check if they're using the latest version
+            elif not kafka_client.kafka_versions:
+                report.status = "FAIL"
+                report.status_extended = (
+                    f"Kafka cluster '{cluster.name}' is not using the latest version "
+                    "because the latest Kafka version could not be determined."
+                )
             elif cluster.kafka_version != kafka_client.kafka_versions[-1].version:
                 report.status = "FAIL"
                 report.status_extended = (
