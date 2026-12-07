@@ -168,13 +168,14 @@ graph_list() {
 }
 
 # Prints the ID of every Azure role assignment of the principal $1 that the signed-in
-# account can read, at any scope, following every Azure Resource Graph page.
+# account can read, at any scope, following every Azure Resource Graph page (sorted, so pages
+# neither repeat nor skip a row). Resource Graph lags: a new assignment can take a minute or more to show.
 role_assignments_anywhere() {
   local token="" options page
   while :; do
     options="\"\$top\":1000${token:+,\"\$skipToken\":\"$token\"}"
     page=$(az rest --method post --url "$ARM_URL/providers/Microsoft.ResourceGraph/resources?api-version=2021-03-01" \
-      --body "{\"query\":\"authorizationresources | where type =~ 'microsoft.authorization/roleassignments' and tostring(properties.principalId) =~ '$1' | project id\",\"options\":{$options}}" \
+      --body "{\"query\":\"authorizationresources | where type =~ 'microsoft.authorization/roleassignments' and tostring(properties.principalId) =~ '$1' | project id | order by id asc\",\"options\":{$options}}" \
       --query "[\"\$skipToken\" || '', data[].id] | []" -o tsv) || return 1
     printf '%s\n' "$page" | sed 1d
     token=$(printf '%s\n' "$page" | sed -n 1p)
