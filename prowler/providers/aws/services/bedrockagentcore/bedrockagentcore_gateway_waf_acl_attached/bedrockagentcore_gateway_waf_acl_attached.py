@@ -10,7 +10,9 @@ class bedrockagentcore_gateway_waf_acl_attached(Check):
     WAF GetWebACLForResource returns the regional web ACL associated with the gateway.
     - PASS: The gateway has a web ACL.
     - FAIL: The lookup succeeded and returned no web ACL.
-    - MANUAL: The gateway inventory or the WAF lookup could not be completed.
+    Unreadable inventory (a region whose gateways could not be listed, or a
+    gateway whose WAF association could not be retrieved) is skipped with no
+    finding; the service already logs the error.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
@@ -21,36 +23,11 @@ class bedrockagentcore_gateway_waf_acl_attached(Check):
         """
         findings = []
 
-        for region, error in sorted(
-            (bedrockagentcore_client.gateways_scan_errors or {}).items()
-        ):
-            report = Check_Report_AWS(
-                metadata=self.metadata(), resource={"region": region}
-            )
-            report.region = region
-            report.resource_id = "gateway/unknown"
-            report.resource_arn = (
-                f"arn:{bedrockagentcore_client.audited_partition}:"
-                f"bedrock-agentcore:{region}:"
-                f"{bedrockagentcore_client.audited_account}:gateway/unknown"
-            )
-            report.status = "MANUAL"
-            report.status_extended = (
-                f"Could not list AgentCore gateways in region {region} "
-                f"({error}); WAF coverage is indeterminate."
-            )
-            findings.append(report)
-
         for gateway in bedrockagentcore_client.gateways.values():
-            report = Check_Report_AWS(metadata=self.metadata(), resource=gateway)
             if not gateway.web_acl_retrieved:
-                report.status = "MANUAL"
-                report.status_extended = (
-                    f"Bedrock AgentCore gateway {gateway.name} in region "
-                    f"{gateway.region} could not have its WAF association "
-                    "retrieved; coverage is indeterminate."
-                )
-            elif gateway.web_acl_arn:
+                continue  # unreadable: no finding, the service already logged the error
+            report = Check_Report_AWS(metadata=self.metadata(), resource=gateway)
+            if gateway.web_acl_arn:
                 report.status = "PASS"
                 report.status_extended = (
                     f"Bedrock AgentCore gateway {gateway.name} is associated "

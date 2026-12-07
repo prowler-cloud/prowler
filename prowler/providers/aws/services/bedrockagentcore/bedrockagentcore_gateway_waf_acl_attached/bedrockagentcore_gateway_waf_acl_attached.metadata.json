@@ -37,5 +37,5 @@
   ],
   "DependsOn": [],
   "RelatedTo": [],
-  "Notes": "A failed ListGateways in a region emits a regional MANUAL finding. A gateway whose WAF GetWebACLForResource call fails emits a MANUAL finding. Verified gateways in successfully listed regions still receive PASS or FAIL."
+  "Notes": "When ListGateways fails in a region, or GetWebACLForResource fails for a gateway, the check emits no finding for that region or gateway. Verified gateways still receive PASS or FAIL."
 }

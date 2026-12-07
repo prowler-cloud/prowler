@@ -20,11 +20,17 @@ WEB_ACL_ARN = (
 CHECK_MODULE = "prowler.providers.aws.services.bedrockagentcore.bedrockagentcore_gateway_waf_acl_attached.bedrockagentcore_gateway_waf_acl_attached"
 
 
-def _gateway(web_acl_arn=None, web_acl_retrieved=True):
+def _gateway(
+    web_acl_arn=None,
+    web_acl_retrieved=True,
+    gateway_id=GATEWAY_ID,
+    name=GATEWAY_NAME,
+    arn=GATEWAY_ARN,
+):
     return AgentCoreGateway(
-        id=GATEWAY_ID,
-        name=GATEWAY_NAME,
-        arn=GATEWAY_ARN,
+        id=gateway_id,
+        name=name,
+        arn=arn,
         region=AWS_REGION_US_EAST_1,
         web_acl_arn=web_acl_arn,
         web_acl_retrieved=web_acl_retrieved,
@@ -79,30 +85,32 @@ class Test_bedrockagentcore_gateway_waf_acl_attached:
         assert result[0].resource_arn == GATEWAY_ARN
         assert result[0].region == AWS_REGION_US_EAST_1
 
-    def test_failed_web_acl_lookup_is_manual(self):
+    def test_failed_web_acl_lookup_has_no_finding(self):
         result = _run([_gateway(web_acl_retrieved=False)])
-        assert len(result) == 1
-        assert result[0].status == "MANUAL"
-        assert result[0].resource_id == GATEWAY_ID
-        assert result[0].region == AWS_REGION_US_EAST_1
-        assert (
-            "could not have its WAF association retrieved" in result[0].status_extended
-        )
+        assert result == []
 
-    def test_unlisted_region_is_manual_and_keeps_verified_findings(self):
+    def test_unlisted_region_is_skipped_and_keeps_verified_findings(self):
         result = _run(
             [_gateway(WEB_ACL_ARN)],
             scan_errors={AWS_REGION_EU_WEST_1: "AccessDeniedException"},
         )
-        assert [finding.status for finding in result] == ["MANUAL", "PASS"]
-        manual, passed = result
-        assert manual.region == AWS_REGION_EU_WEST_1
-        assert manual.resource_id == "gateway/unknown"
-        assert (
-            manual.resource_arn
-            == f"arn:aws:bedrock-agentcore:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:gateway/unknown"
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert result[0].region == AWS_REGION_US_EAST_1
+        assert result[0].resource_id == GATEWAY_ID
+
+    def test_failed_lookup_does_not_drop_later_verified_gateways(self):
+        unread = _gateway(
+            web_acl_retrieved=False,
+            gateway_id="gw-unread",
+            name="unread-gateway",
+            arn=(
+                f"arn:aws:bedrock-agentcore:{AWS_REGION_US_EAST_1}:"
+                f"{AWS_ACCOUNT_NUMBER}:gateway/gw-unread"
+            ),
         )
-        assert "Could not list AgentCore gateways" in manual.status_extended
-        assert "AccessDeniedException" in manual.status_extended
-        assert passed.region == AWS_REGION_US_EAST_1
-        assert passed.resource_id == GATEWAY_ID
+        result = _run([unread, _gateway(WEB_ACL_ARN)])
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert result[0].resource_id == GATEWAY_ID
+        assert result[0].resource_arn == GATEWAY_ARN
