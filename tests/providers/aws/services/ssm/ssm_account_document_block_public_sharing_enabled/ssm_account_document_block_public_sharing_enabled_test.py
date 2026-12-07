@@ -1,5 +1,5 @@
 from contextlib import ExitStack
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from botocore.stub import Stubber
@@ -26,9 +26,10 @@ def ssm_scan():
         )
         service = SSM(provider)
         with (
+            # Keep the shared client configurable by other SSM tests.
             patch(
-                "prowler.providers.common.provider.Provider.get_global_provider",
-                return_value=provider,
+                "prowler.providers.aws.services.ssm.ssm_service.SSM",
+                new=MagicMock,
             ),
             patch(
                 "prowler.providers.aws.services.ssm.ssm_account_document_block_public_sharing_enabled.ssm_account_document_block_public_sharing_enabled.ssm_client",
