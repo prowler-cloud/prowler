@@ -75,12 +75,12 @@ The uninstall command only accepts one credential on the app, named `prowler-sca
 
 Deleting a provider in Prowler Cloud does not touch the Microsoft Entra tenant. The delete dialog of an Azure organization, an Azure subscription or a Microsoft 365 provider also shows a command that removes what the setup created. Run it only if the provider was connected with the Cloud Shell command. It removes:
 
-- Every Azure role assignment the app holds on the subscription or the tenant root Management Group (`Reader`, and `ProwlerRole` if added).
+- The `Reader` (and `ProwlerRole`, if added) assignments on the subscription or the tenant root Management Group.
 - The app registration, with its service principal, client secret, permissions, admin consent and `Global Reader` assignment.
 
 Copy the command from the dialog and run it in Azure Cloud Shell. The `ProwlerRole` definition stays, since other identities may use it. Running the command needs, for Azure, Owner or User Access Administrator on the subscription or the tenant root Management Group, and for every provider, ownership of the app or the Cloud Application Administrator role in Microsoft Entra ID.
 
-The command stops without changing anything if the app holds something the setup did not add, such as another credential, a redirect URI or an extra permission: the app may serve another workload. In that case, remove what Prowler needs by hand, as described in [Removing What the Script Created](/user-guide/providers/azure/create-prowler-service-principal#removing-what-the-script-created).
+The command stops without changing anything if the app holds something the setup did not add, such as another credential, a redirect URI, an extra permission, a group membership or, for Azure providers, another Azure role on the subscription or Management Group: the app may serve another workload. In that case, remove what Prowler needs by hand, as described in [Removing What the Script Created](/user-guide/providers/azure/create-prowler-service-principal#removing-what-the-script-created).
 
 The deleted app registration stays in "Deleted applications" in Microsoft Entra ID for 30 days, where it can be restored or deleted permanently.
 
