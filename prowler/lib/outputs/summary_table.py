@@ -143,7 +143,7 @@ def display_summary_table(
             current = {
                 "Service": "",
                 "Provider": "",
-                "Total": 0,
+                "Fail": 0,
                 "Pass": 0,
                 "Critical": 0,
                 "High": 0,
@@ -172,14 +172,13 @@ def display_summary_table(
                 ):
                     add_service_to_table(findings_table, current)
 
-                    current["Total"] = current["Pass"] = current["Muted"] = current[
+                    current["Fail"] = current["Pass"] = current["Muted"] = current[
                         "Critical"
                     ] = current["High"] = current["Medium"] = current["Low"] = 0
 
                 current["Service"] = finding.check_metadata.ServiceName
                 current["Provider"] = finding.check_metadata.Provider
 
-                current["Total"] += 1
                 if finding.muted:
                     muted_count += 1
                     current["Muted"] += 1
@@ -188,6 +187,7 @@ def display_summary_table(
                     current["Pass"] += 1
                 elif finding.status == "FAIL":
                     fail_count += 1
+                    current["Fail"] += 1
                     if finding.check_metadata.Severity == "critical":
                         current["Critical"] += 1
                     elif finding.check_metadata.Severity == "high":
@@ -259,16 +259,8 @@ def display_summary_table(
 
 
 def add_service_to_table(findings_table, current):
-    if (
-        current["Critical"] > 0
-        or current["High"] > 0
-        or current["Medium"] > 0
-        or current["Low"] > 0
-    ):
-        total_fails = (
-            current["Critical"] + current["High"] + current["Medium"] + current["Low"]
-        )
-        current["Status"] = f"{Fore.RED}FAIL ({total_fails}){Style.RESET_ALL}"
+    if current["Fail"]:
+        current["Status"] = f"{Fore.RED}FAIL ({current['Fail']}){Style.RESET_ALL}"
     else:
         current["Status"] = f"{Fore.GREEN}PASS ({current['Pass']}){Style.RESET_ALL}"
 
