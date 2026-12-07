@@ -97,6 +97,7 @@ class Test_sqs_queues_dead_letter_queue_configured:
     def test_queue_with_unreadable_attributes_produces_no_finding(self):
         sqs_service = mock.MagicMock()
         sqs_service.dead_letter_target_arns = set()
+        sqs_service.dead_letter_targets_complete = True
         sqs_service.queues = [
             Queue(
                 id=f"https://sqs.{AWS_REGION_US_EAST_1}.amazonaws.com/{AWS_ACCOUNT_NUMBER}/hidden",
@@ -136,3 +137,34 @@ class Test_sqs_queues_dead_letter_queue_configured:
             result[0].status_extended
             == f"SQS queue {dlq_url} is used as a dead-letter queue by another queue."
         )
+
+    def test_no_fail_when_another_queue_redrive_policy_was_not_read(self):
+        # Review feedback: if a source queue's policy could not be read, a queue
+        # without its own redrive policy might be that queue's DLQ: no FAIL.
+        base = f"https://sqs.{AWS_REGION_US_EAST_1}.amazonaws.com/{AWS_ACCOUNT_NUMBER}"
+        arn = f"arn:aws:sqs:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}"
+        sqs_service = mock.MagicMock()
+        sqs_service.dead_letter_target_arns = {f"{arn}:other-dlq"}
+        sqs_service.dead_letter_targets_complete = False
+        sqs_service.queues = [
+            Queue(
+                id=f"{base}/maybe-dlq",
+                name="maybe-dlq",
+                arn=f"{arn}:maybe-dlq",
+                region=AWS_REGION_US_EAST_1,
+                attributes_retrieved=True,
+            ),
+            Queue(
+                id=f"{base}/orders",
+                name="orders",
+                arn=f"{arn}:orders",
+                region=AWS_REGION_US_EAST_1,
+                attributes_retrieved=True,
+                redrive_policy={"deadLetterTargetArn": f"{arn}:other-dlq"},
+            ),
+        ]
+
+        result = _run(sqs_service)
+
+        assert [r.resource_id for r in result] == [f"{base}/orders"]
+        assert result[0].status == "PASS"

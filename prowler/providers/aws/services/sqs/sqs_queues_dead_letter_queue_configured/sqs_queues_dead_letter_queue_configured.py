@@ -7,7 +7,8 @@ class sqs_queues_dead_letter_queue_configured(Check):
 
     Queues that already serve as the dead-letter queue of another queue pass,
     since the redrive chain ends there. Queues whose attributes could not be
-    read produce no finding.
+    read produce no finding, and neither does a queue without a redrive policy
+    when another queue's policy could not be read.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
@@ -26,6 +27,10 @@ class sqs_queues_dead_letter_queue_configured(Check):
             elif queue.arn in dead_letter_arns:
                 report.status = "PASS"
                 report.status_extended = f"SQS queue {queue.id} is used as a dead-letter queue by another queue."
+            elif not sqs_client.dead_letter_targets_complete:
+                # Another queue's redrive policy could not be read, so this queue may
+                # be its DLQ: no finding rather than a FAIL built on missing data.
+                continue
             else:
                 report.status = "FAIL"
                 report.status_extended = f"SQS queue {queue.id} does not have a dead-letter queue configured."

@@ -18,6 +18,7 @@ class SQS(AWSService):
         # Kept only to discover which selected queues are another queue's DLQ.
         self._unselected_queues = []
         self.dead_letter_target_arns = set()
+        self.dead_letter_targets_complete = True
         self.__threading_call__(self._list_queues)
         self._get_queue_attributes()
         self._get_dead_letter_targets()
@@ -119,34 +120,53 @@ class SQS(AWSService):
         """Collect the DLQ ARNs referenced by every listed queue.
 
         Selected queues already carry their parsed redrive policy. Queues left out
-        by resource filters are read only for their RedrivePolicy, so a selected
-        queue that serves as their DLQ is still recognised as one.
+        by resource filters are read only for their RedrivePolicy, in parallel, so
+        a selected queue that serves as their DLQ is still recognised as one. If any
+        redrive policy could not be read, dead_letter_targets_complete is False.
         """
         logger.info("SQS - collecting dead-letter queue targets...")
         for queue in self.queues:
-            if queue.redrive_policy and queue.redrive_policy.get("deadLetterTargetArn"):
+            if not queue.attributes_retrieved:
+                self.dead_letter_targets_complete = False
+            elif queue.redrive_policy and queue.redrive_policy.get(
+                "deadLetterTargetArn"
+            ):
                 self.dead_letter_target_arns.add(
                     queue.redrive_policy["deadLetterTargetArn"]
                 )
-        for region, queue_url in self._unselected_queues:
-            try:
-                attributes = (
-                    self.regional_clients[region]
-                    .get_queue_attributes(
-                        QueueUrl=queue_url, AttributeNames=["RedrivePolicy"]
-                    )
-                    .get("Attributes", {})
+        if self._unselected_queues:
+            self.__threading_call__(
+                self._get_unselected_queue_redrive_target, self._unselected_queues
+            )
+
+    def _get_unselected_queue_redrive_target(self, unselected_queue):
+        region, queue_url = unselected_queue
+        try:
+            attributes = (
+                self.regional_clients[region]
+                .get_queue_attributes(
+                    QueueUrl=queue_url, AttributeNames=["RedrivePolicy"]
                 )
-                if "RedrivePolicy" in attributes:
-                    target = loads(attributes["RedrivePolicy"]).get(
-                        "deadLetterTargetArn"
-                    )
-                    if target:
-                        self.dead_letter_target_arns.add(target)
-            except Exception as error:
-                logger.warning(
-                    f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-                )
+                .get("Attributes", {})
+            )
+            if "RedrivePolicy" in attributes:
+                target = loads(attributes["RedrivePolicy"]).get("deadLetterTargetArn")
+                if target:
+                    self.dead_letter_target_arns.add(target)
+        except ClientError as error:
+            if (
+                error.response["Error"]["Code"]
+                != "AWS.SimpleQueueService.NonExistentQueue"
+            ):
+                self.dead_letter_targets_complete = False
+            logger.warning(
+                f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+        except Exception as error:
+            self.dead_letter_targets_complete = False
+            logger.warning(
+                f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
 
     def _list_queue_tags(self):
         logger.info("SQS - List Tags...")
