@@ -2,6 +2,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 import botocore
+from botocore.exceptions import ClientError
 
 from prowler.providers.aws.services.fms.fms_service import FMS
 from tests.providers.aws.utils import (
@@ -60,7 +61,11 @@ def mock_make_api_call(self, operation_name, kwargs):
             }
         return {"PolicyList": []}
     if operation_name == "ListComplianceStatus":
-        if kwargs.get("PolicyId") == EU_POLICY_ID:
+        # Compliance data is regional: only accept the matching region/policy pair
+        if (
+            self.meta.region_name == "eu-west-1"
+            and kwargs.get("PolicyId") == EU_POLICY_ID
+        ):
             return {
                 "PolicyComplianceStatusList": [
                     {
@@ -80,27 +85,108 @@ def mock_make_api_call(self, operation_name, kwargs):
                     }
                 ]
             }
-        return {
-            "PolicyComplianceStatusList": [
-                {
-                    "EvaluationResults": [
-                        {
-                            "ComplianceStatus": "COMPLIANT",
-                            "EvaluationLimitExceeded": False,
-                            "ViolatorCount": 10,
-                        }
-                    ],
-                    "IssueInfoMap": {"string": "test"},
-                    "LastUpdated": datetime(2024, 1, 1),
-                    "MemberAccount": "123456789012",
-                    "PolicyId": POLICY_ID,
-                    "PolicyName": POLICY_NAME,
-                    "PolicyOwner": "123456789011",
-                }
-            ]
-        }
+        if self.meta.region_name == "us-east-1" and kwargs.get("PolicyId") == POLICY_ID:
+            return {
+                "PolicyComplianceStatusList": [
+                    {
+                        "EvaluationResults": [
+                            {
+                                "ComplianceStatus": "COMPLIANT",
+                                "EvaluationLimitExceeded": False,
+                                "ViolatorCount": 10,
+                            }
+                        ],
+                        "IssueInfoMap": {"string": "test"},
+                        "LastUpdated": datetime(2024, 1, 1),
+                        "MemberAccount": "123456789012",
+                        "PolicyId": POLICY_ID,
+                        "PolicyName": POLICY_NAME,
+                        "PolicyOwner": "123456789011",
+                    }
+                ]
+            }
+        raise AssertionError(
+            f"Unexpected compliance request for region {self.meta.region_name} and PolicyId {kwargs.get('PolicyId')}"
+        )
 
     return make_api_call(self, operation_name, kwargs)
+
+
+def mock_make_api_call_us_policy_eu_access_denied(self, operation_name, kwargs):
+    """us-east-1 holds a policy while eu-west-1 denies ListPolicies outright."""
+    if operation_name == "ListPolicies" and self.meta.region_name == "eu-west-1":
+        raise ClientError(
+            {
+                "Error": {
+                    "Code": "AccessDeniedException",
+                    "Message": "User is not authorized to perform fms:ListPolicies.",
+                }
+            },
+            "ListPolicies",
+        )
+    return mock_make_api_call(self, operation_name, kwargs)
+
+
+def mock_make_api_call_us_empty_eu_no_admin(self, operation_name, kwargs):
+    """us-east-1 lists no policies while eu-west-1 reports no FMS admin."""
+    if operation_name == "ListPolicies":
+        if self.meta.region_name == "eu-west-1":
+            raise ClientError(
+                {
+                    "Error": {
+                        "Code": "AccessDeniedException",
+                        "Message": "No default admin could be found for account 123456789012.",
+                    }
+                },
+                "ListPolicies",
+            )
+        if self.meta.region_name == "us-east-1":
+            return {"PolicyList": []}
+    return mock_make_api_call(self, operation_name, kwargs)
+
+
+def mock_make_api_call_no_admin_anywhere(self, operation_name, kwargs):
+    """No audited region has an FMS admin."""
+    if operation_name == "ListPolicies":
+        raise ClientError(
+            {
+                "Error": {
+                    "Code": "AccessDeniedException",
+                    "Message": "No default admin could be found for account 123456789012.",
+                }
+            },
+            "ListPolicies",
+        )
+    return mock_make_api_call(self, operation_name, kwargs)
+
+
+def mock_make_api_call_access_denied_everywhere(self, operation_name, kwargs):
+    """Every audited region denies ListPolicies outright."""
+    if operation_name == "ListPolicies":
+        raise ClientError(
+            {
+                "Error": {
+                    "Code": "AccessDeniedException",
+                    "Message": "User is not authorized to perform fms:ListPolicies.",
+                }
+            },
+            "ListPolicies",
+        )
+    return mock_make_api_call(self, operation_name, kwargs)
+
+
+def mock_make_api_call_list_policies_generic_error(self, operation_name, kwargs):
+    """ListPolicies fails with a non-ClientError in every region."""
+    if operation_name == "ListPolicies":
+        raise RuntimeError("ListPolicies failed")
+    return mock_make_api_call(self, operation_name, kwargs)
+
+
+def mock_make_api_call_compliance_generic_error(self, operation_name, kwargs):
+    """ListComplianceStatus fails with a non-ClientError."""
+    if operation_name == "ListComplianceStatus":
+        raise RuntimeError("ListComplianceStatus failed")
+    return mock_make_api_call(self, operation_name, kwargs)
 
 
 # Patch every AWS call using Boto3
@@ -173,3 +259,78 @@ class Test_FMS_Service:
             policies_by_region[AWS_REGION_EU_WEST_1].compliance_status[0].policy_id
             == EU_POLICY_ID
         )
+
+    def test_list_policies_denied_region_keeps_collected_policies(self):
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_us_policy_eu_access_denied,
+        ):
+            aws_provider = set_mocked_aws_provider(
+                [AWS_REGION_US_EAST_1, AWS_REGION_EU_WEST_1]
+            )
+            fms = FMS(aws_provider)
+            # The eu-west-1 denial must not hide the us-east-1 policy
+            assert len(fms.fms_policies) == 1
+            assert fms.fms_admin_account is True
+            assert fms.fms_policies[0].region == AWS_REGION_US_EAST_1
+            assert fms.fms_policies[0].compliance_status[0].status == "COMPLIANT"
+
+    def test_list_policies_empty_region_with_admin_keeps_admin(self):
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_us_empty_eu_no_admin,
+        ):
+            aws_provider = set_mocked_aws_provider(
+                [AWS_REGION_US_EAST_1, AWS_REGION_EU_WEST_1]
+            )
+            fms = FMS(aws_provider)
+            # us-east-1 confirmed admin access with an empty list, so the
+            # eu-west-1 no-admin result must not clear the admin flag
+            assert len(fms.fms_policies) == 0
+            assert fms.fms_admin_account is True
+
+    def test_list_policies_no_admin_anywhere(self):
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_no_admin_anywhere,
+        ):
+            aws_provider = set_mocked_aws_provider(
+                [AWS_REGION_US_EAST_1, AWS_REGION_EU_WEST_1]
+            )
+            fms = FMS(aws_provider)
+            assert len(fms.fms_policies) == 0
+            assert fms.fms_admin_account is False
+
+    def test_list_policies_access_denied_everywhere(self):
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_access_denied_everywhere,
+        ):
+            aws_provider = set_mocked_aws_provider(
+                [AWS_REGION_US_EAST_1, AWS_REGION_EU_WEST_1]
+            )
+            fms = FMS(aws_provider)
+            assert len(fms.fms_policies) == 0
+            assert fms.fms_admin_account is None
+
+    def test_list_policies_generic_error_keeps_default_admin(self):
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_list_policies_generic_error,
+        ):
+            aws_provider = set_mocked_aws_provider(
+                [AWS_REGION_US_EAST_1, AWS_REGION_EU_WEST_1]
+            )
+            fms = FMS(aws_provider)
+            assert len(fms.fms_policies) == 0
+            assert fms.fms_admin_account is True
+
+    def test_list_compliance_status_generic_error_keeps_policy(self):
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_compliance_generic_error,
+        ):
+            aws_provider = set_mocked_aws_provider()
+            fms = FMS(aws_provider)
+            assert len(fms.fms_policies) == 1
+            assert fms.fms_policies[0].compliance_status == []

@@ -14,10 +14,16 @@ class FMS(AWSService):
         self.fms_admin_account = True
         self.fms_policies = []
         self._regions_without_admin = []
+        self._regions_with_admin = []
+        self._regions_access_denied = []
         self.__threading_call__(self._list_policies)
-        if not self.fms_policies and self._regions_without_admin:
-            # FMS is not enabled in any audited region
-            self.fms_admin_account = False
+        if not self._regions_with_admin:
+            # No region confirmed FMS admin access
+            if not self.fms_policies and self._regions_without_admin:
+                # FMS is not enabled in any audited region
+                self.fms_admin_account = False
+            elif self._regions_access_denied:
+                self.fms_admin_account = None
         self._list_compliance_status()
 
     def _list_policies(self, regional_client):
@@ -48,6 +54,9 @@ class FMS(AWSService):
                                     region=regional_client.region,
                                 )
                             )
+                # ListPolicies succeeded in this region, so FMS admin
+                # access is confirmed here even with an empty policy list
+                self._regions_with_admin.append(regional_client.region)
             except ClientError as error:
                 if error.response["Error"]["Code"] == "AccessDeniedException":
                     if (
@@ -65,7 +74,9 @@ class FMS(AWSService):
                         logger.error(
                             f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
                         )
-                        self.fms_admin_account = None
+                        # Record the denial per region instead of clearing
+                        # the shared flag: other regions may hold policies
+                        self._regions_access_denied.append(regional_client.region)
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
