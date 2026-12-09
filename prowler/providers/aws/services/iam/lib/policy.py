@@ -1015,48 +1015,6 @@ def process_actions(effect, actions, target_set):
             target_set.update(actions)
 
 
-def _action_pattern_covers(pattern: str, other: str) -> bool:
-    """
-    Whether an action pattern matches every action that another pattern matches.
-    Args:
-        pattern (str): The action pattern that has to cover the other one.
-        other (str): The action pattern to be covered.
-    Returns:
-        bool: True if the pattern covers the other one, False otherwise.
-    """
-
-    def spread_stars(wildcards):
-        # "?*", "*?" and "*?*" are the same: any text of at least one character
-        run = wildcards.group()
-        return "*" + "?*" * run.count("?") if "*" in run else run
-
-    pattern = re.sub(r"[*?]+", spread_stars, pattern.strip().lower())
-
-    def skip_stars(positions):
-        for position in list(positions):
-            while position < len(pattern) and pattern[position] == "*":
-                position += 1
-                positions.add(position)
-        return positions
-
-    # Positions in the pattern that are reachable after each character of the other one
-    positions = skip_stars({0})
-    for char in other.strip().lower():
-        following = set()
-        for position in positions:
-            if position == len(pattern):
-                continue
-            if pattern[position] == "*":
-                following.add(position)
-            # "?" is exactly one character, so it can't stand for a "*"
-            elif pattern[position] == char or (
-                pattern[position] == "?" and char != "*"
-            ):
-                following.add(position + 1)
-        positions = skip_stars(following)
-    return len(pattern) in positions
-
-
 def check_admin_access(policy: dict) -> bool:
     """
     check_admin_access checks if the policy allows admin access.
@@ -1096,15 +1054,13 @@ def check_admin_access(policy: dict) -> bool:
                     process_actions(effect, not_actions, denied_not_actions)
 
         # If there is only NotAction, it allows the rest of the actions. With other
-        # allowed actions, it is admin access when they cover all that NotAction excludes
+        # allowed actions, it is admin access when they include all that NotAction excludes
         if allowed_not_actions and (
             not allowed_actions
-            or all(
-                any(
-                    _action_pattern_covers(action, excluded)
-                    for action in allowed_actions
-                )
-                for excluded in allowed_not_actions
+            or set(
+                expand_actions(list(allowed_not_actions), InvalidActionHandling.REMOVE)
+            ).issubset(
+                expand_actions(list(allowed_actions), InvalidActionHandling.REMOVE)
             )
         ):
             allowed_actions.add("*")
