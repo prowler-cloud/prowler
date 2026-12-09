@@ -1053,8 +1053,15 @@ def check_admin_access(policy: dict) -> bool:
                     process_actions(effect, actions, denied_actions)
                     process_actions(effect, not_actions, denied_not_actions)
 
-        # If there is only NotAction, it allows the rest of the actions
-        if not allowed_actions and allowed_not_actions:
+        # If there is only NotAction, it allows the rest of the actions. With other
+        # allowed actions, it is admin access when they cover all that NotAction excludes
+        if allowed_not_actions and (
+            not allowed_actions
+            or all(
+                any(iam_pattern_matches(action, excluded) for action in allowed_actions)
+                for excluded in allowed_not_actions
+            )
+        ):
             allowed_actions.add("*")
         # Check for invalid services in allowed NotAction
         if allowed_not_actions:

@@ -2682,6 +2682,36 @@ class Test_Policy:
         }
         assert check_admin_access(policy)
 
+    def test_check_admin_access_not_action_covered_by_other_statement(self):
+        for resource in ("*", ["*", "arn:aws:s3:::bucket/*"]):
+            policy = {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {"Effect": "Allow", "NotAction": "s3:*", "Resource": "*"},
+                    {"Effect": "Allow", "Action": "s3:*", "Resource": resource},
+                ],
+            }
+            assert check_admin_access(policy)
+
+    def test_check_admin_access_not_action_partially_covered(self):
+        # Same shape as the AWS managed policy PowerUserAccess
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotAction": ["iam:*", "organizations:*"],
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Allow",
+                    "Action": ["iam:ListRoles", "organizations:DescribeOrganization"],
+                    "Resource": "*",
+                },
+            ],
+        }
+        assert not check_admin_access(policy)
+
     def test_check_admin_access_wildcard_among_other_resources(self):
         for resources in (
             ["*", "arn:aws:s3:::bucket/*"],
