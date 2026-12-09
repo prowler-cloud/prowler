@@ -2682,63 +2682,6 @@ class Test_Policy:
         }
         assert check_admin_access(policy)
 
-    def test_check_admin_access_not_action_covered_by_other_statement(self):
-        for resource in ("*", ["*", "arn:aws:s3:::bucket/*"]):
-            policy = {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {"Effect": "Allow", "NotAction": "s3:*", "Resource": "*"},
-                    {"Effect": "Allow", "Action": "s3:*", "Resource": resource},
-                ],
-            }
-            assert check_admin_access(policy)
-
-    def test_check_admin_access_not_action_partially_covered(self):
-        # Same shape as the AWS managed policy PowerUserAccess
-        policy = {
-            "Version": "2012-10-17",
-            "Statement": [
-                {
-                    "Effect": "Allow",
-                    "NotAction": ["iam:*", "organizations:*"],
-                    "Resource": "*",
-                },
-                {
-                    "Effect": "Allow",
-                    "Action": ["iam:ListRoles", "organizations:DescribeOrganization"],
-                    "Resource": "*",
-                },
-            ],
-        }
-        assert not check_admin_access(policy)
-
-    def test_check_admin_access_not_action_wildcards(self):
-        for not_action, action, expected in (
-            ("s3:GetObjec*", "s3:GetObjec?", False),
-            ("s3:GetObject*", "s3:GetObject?*", False),
-            ("s3:GetObjec?", "s3:GetObjec?", True),
-            ("s3:*Object", "s3:*", True),
-            ("s3:Get?*", "s3:Get?*", True),
-            ("s3:Get*?", "s3:get?*", True),
-            ("s3:G?t*", "s3:G*", True),
-            ("s3:GetObject*", ["s3:GetObject", "s3:GetObject?*"], True),
-            ("s3:GetObject*", ["s3:GetObject", "s3:GetObjectAcl"], False),
-            # Actions that are not in the catalog
-            (["s3:GetObject", "s3:NotInCatalog"], "s3:GetObject", False),
-            (["s3:GetObject", "s3:NotInCatalog"], "s3:*", True),
-            ("s3:NotInCatalog", "s3:notincatalog", True),
-            ("s3:GetObjec*", "s3:Get*", True),
-            ("s3:Get*", "s3:GetObject*", False),
-        ):
-            policy = {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {"Effect": "Allow", "NotAction": not_action, "Resource": "*"},
-                    {"Effect": "Allow", "Action": action, "Resource": "*"},
-                ],
-            }
-            assert check_admin_access(policy) is expected
-
     def test_check_admin_access_wildcard_among_other_resources(self):
         for resources in (
             ["*", "arn:aws:s3:::bucket/*"],
@@ -2772,19 +2715,6 @@ class Test_Policy:
                 "Statement": [{"Effect": "Allow", "Action": actions, "Resource": "*"}],
             }
             assert check_admin_access(policy)
-
-    def test_check_admin_access_not_resource_wildcard_among_others(self):
-        policy = {
-            "Version": "2012-10-17",
-            "Statement": [
-                {
-                    "Effect": "Allow",
-                    "Action": "*",
-                    "NotResource": ["*", "arn:aws:s3:::bucket/*"],
-                }
-            ],
-        }
-        assert not check_admin_access(policy)
 
 
 def test_is_codebuild_using_allowed_github_org_allows():

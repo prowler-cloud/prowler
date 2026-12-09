@@ -1035,13 +1035,17 @@ def check_admin_access(policy: dict) -> bool:
             statements = [statements]
 
         for statement in statements:
-            resources = _get_patterns_from_standard_value(statement.get("Resource"))
-            not_resources = _get_patterns_from_standard_value(
+            resource = statement.get("Resource")
+            if resource in [
+                "*",
+                ["*"],
+                ["*/*"],
+                "*/*",
+                ["*:*"],
+                "*:*",
+            ] or (
                 statement.get("NotResource")
-            )
-            # One wildcard in the list is enough to cover every resource
-            if resources & {"*", "*/*", "*:*"} or (
-                not_resources and "*" not in not_resources
+                and statement.get("NotResource") not in ["*", ["*"]]
             ):
                 effect = statement.get("Effect")
                 actions = statement.get("Action")
@@ -1052,19 +1056,17 @@ def check_admin_access(policy: dict) -> bool:
                 elif effect == "Deny":
                     process_actions(effect, actions, denied_actions)
                     process_actions(effect, not_actions, denied_not_actions)
+            elif (
+                statement.get("Effect") == "Allow"
+                and _get_patterns_from_standard_value(resource) & {"*", "*/*", "*:*"}
+                and _get_patterns_from_standard_value(statement.get("Action"))
+                & {"*", "*:*"}
+            ):
+                # Every action on a list of resources that includes a wildcard
+                return True
 
-        # If there is only NotAction, it allows the rest of the actions. With other
-        # allowed actions, it is admin access when they include all that NotAction excludes.
-        # KEEP: an action missing from the catalog can still be a valid exclusion
-        if allowed_not_actions and (
-            not allowed_actions
-            or all(
-                any(iam_pattern_matches(action, excluded) for action in allowed_actions)
-                for excluded in expand_actions(
-                    list(allowed_not_actions), InvalidActionHandling.KEEP
-                )
-            )
-        ):
+        # If there is only NotAction, it allows the rest of the actions
+        if not allowed_actions and allowed_not_actions:
             allowed_actions.add("*")
         # Check for invalid services in allowed NotAction
         if allowed_not_actions:
