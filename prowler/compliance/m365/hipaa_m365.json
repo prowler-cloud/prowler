@@ -16,9 +16,7 @@
           "Service": "m365"
         }
       ],
-      "Checks": [
-        "defenderxdr_critical_asset_management_pending_approvals"
-      ]
+      "Checks": []
     },
     {
       "Id": "164_308_a_1_ii_b",
@@ -393,7 +391,7 @@
     },
     {
       "Id": "164_308_b_2",
-      "Name": "164.308(b)(2)",
+      "Name": "164.308(b)(2) Subcontractor assurances",
       "Description": "A business associate may permit a business associate that is a subcontractor to create, receive, maintain, or transmit electronic protected health information on its behalf only if the business associate obtains satisfactory assurances, in accordance with § 164.314(a), that the subcontractor will appropriately safeguard the information.",
       "Attributes": [
         {
@@ -545,9 +543,7 @@
           "Service": "m365"
         }
       ],
-      "Checks": [
-        "exchange_organization_delicensing_resiliency_enabled"
-      ]
+      "Checks": []
     },
     {
       "Id": "164_312_c_2",
@@ -610,10 +606,7 @@
       ],
       "Checks": [
         "exchange_transport_rules_mail_forwarding_disabled",
-        "defender_antispam_outbound_policy_forwarding_disabled",
-        "exchange_organization_reject_direct_send_enabled",
-        "exchange_transport_config_smtp_auth_disabled",
-        "entra_app_registration_redirect_uris_secure"
+        "defender_antispam_outbound_policy_forwarding_disabled"
       ]
     },
     {
