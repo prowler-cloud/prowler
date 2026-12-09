@@ -4,6 +4,37 @@ All notable changes to the **Prowler SDK** are documented in this file.
 
 <!-- changelog: release notes start -->
 
+## [5.54.0] (Prowler v5.54.0)
+
+### 🚀 Added
+
+- `sagemaker_feature_group_offline_store_encrypted_with_cmk` check for AWS provider, verifying that SageMaker Feature Group offline stores set a KMS key, with Feature Group inventory added to the SageMaker service [(#13166)](https://github.com/prowler-cloud/prowler/pull/13166)
+- `AzureBleuCloud` sovereign cloud support for the Azure provider via `--azure-region` [(#13236)](https://github.com/prowler-cloud/prowler/pull/13236)
+- `acmpca_certificate_authority_revocation_enabled` check for AWS provider, verifying AWS Private CAs have certificate revocation enabled through CRL or OCSP [(#13609)](https://github.com/prowler-cloud/prowler/pull/13609)
+- `cloudfront_distributions_security_headers_enforced` check for AWS provider, verifying every CloudFront cache behavior has a response headers policy that sets Strict-Transport-Security, X-Content-Type-Options and X-Frame-Options [(#13610)](https://github.com/prowler-cloud/prowler/pull/13610)
+- `app_remote_debugging_disabled` check for Azure provider, verifying that App Service web apps have remote debugging disabled [(#13614)](https://github.com/prowler-cloud/prowler/pull/13614)
+- `postgresql_flexible_server_public_network_access_disabled` check for Azure provider, verifying that PostgreSQL flexible servers have public network access disabled [(#13616)](https://github.com/prowler-cloud/prowler/pull/13616)
+- `app_function_remote_debugging_disabled` check for Azure provider, verifying that Function apps have remote debugging disabled [(#13633)](https://github.com/prowler-cloud/prowler/pull/13633)
+
+### 🔄 Changed
+
+- CIS GCP 5.0 compliance framework synced with benchmark v5.0.1 [(#13618)](https://github.com/prowler-cloud/prowler/pull/13618)
+- CIS 3.1 compliance framework for Oracle Cloud re-synced with benchmark v3.1.2 text, with requirement 3.1 now Level 1 [(#13619)](https://github.com/prowler-cloud/prowler/pull/13619)
+- CIS Kubernetes 2.0.1 compliance framework updated to benchmark v2.1.0, adding requirements 4.1.11, 5.1.14 and 5.2.13 and leaving 1.2.1 as manual [(#13620)](https://github.com/prowler-cloud/prowler/pull/13620)
+- CIS Amazon Web Services Foundations Benchmark 7.0 for AWS updated to v7.1.0, including the new Machine Learning (Amazon Bedrock) section [(#13621)](https://github.com/prowler-cloud/prowler/pull/13621)
+- `acmpca_certificate_authority_pqc_key_algorithm` and `acmpca_certificate_authority_revocation_enabled` checks now skip EXPIRED and FAILED certificate authorities, which cannot issue certificates [(#13629)](https://github.com/prowler-cloud/prowler/pull/13629)
+- CIS 3.0 compliance framework for Azure now maps `app_function_remote_debugging_disabled` to requirement 9.12 [(#13640)](https://github.com/prowler-cloud/prowler/pull/13640)
+
+### 🐞 Fixed
+
+- CloudFront configuration and tag collection continues after an API error for another distribution [(#13593)](https://github.com/prowler-cloud/prowler/pull/13593)
+- `aks_network_policy_enabled` check no longer passes AKS clusters whose network policy is `none` [(#13594)](https://github.com/prowler-cloud/prowler/pull/13594)
+- Directory Service log subscription collection continues after a directory API error, preserving logging data for other directories in the Region [(#13600)](https://github.com/prowler-cloud/prowler/pull/13600)
+- Universal compliance frameworks with non-ASCII characters failing to load on Windows [(#13625)](https://github.com/prowler-cloud/prowler/pull/13625)
+- C5 compliance framework description for AWS, Azure and GCP no longer quotes the NIS2 Directive and now describes the BSI criteria catalogue [(#13663)](https://github.com/prowler-cloud/prowler/pull/13663)
+
+---
+
 ## [5.53.0] (Prowler v5.53.0)
 
 ### 🚀 Added
