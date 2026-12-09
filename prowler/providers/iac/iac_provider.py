@@ -107,14 +107,16 @@ class IacProvider(Provider):
         if scan_repository_url:
             # The GITHUB_* variables only ever reach github.com: the GitHub provider
             # reads them too, and another Git host must not receive that token
-            if urlsplit(scan_repository_url).hostname == "github.com":
-                oauth_app_token = oauth_app_token or environ.get(
-                    "GITHUB_OAUTH_APP_TOKEN"
-                )
-                github_username = github_username or environ.get("GITHUB_USERNAME")
-                personal_access_token = personal_access_token or environ.get(
-                    "GITHUB_PERSONAL_ACCESS_TOKEN"
-                )
+            (
+                oauth_app_token,
+                github_username,
+                personal_access_token,
+            ) = self._with_github_environment(
+                scan_repository_url,
+                oauth_app_token,
+                github_username,
+                personal_access_token,
+            )
 
             if oauth_app_token:
                 self.oauth_app_token = oauth_app_token
@@ -374,11 +376,47 @@ class IacProvider(Provider):
         return urlunsplit(parts._replace(netloc=f"{userinfo}@{parts.netloc}"))
 
     @staticmethod
-    def _authenticated_url(
-        config, repository_url: str, username: str, secret: str
-    ) -> str:
+    def _with_github_environment(
+        repository_url: str,
+        oauth_app_token: str = None,
+        github_username: str = None,
+        personal_access_token: str = None,
+    ) -> tuple:
         """
-        Return the URL to hand to the Git client so the credentials reach the host it really connects to.
+        Complete the given credentials with the GITHUB_* variables, only when they stay on github.com.
+
+        A ``url.*.insteadOf`` rule can send a github.com URL to another host and the
+        credentials follow it there, so the decision uses the URL the clone will use
+        with these same credentials.
+        """
+        given = (oauth_app_token, github_username, personal_access_token)
+        if urlsplit(repository_url).hostname != "github.com":
+            return given
+        completed = (
+            oauth_app_token or environ.get("GITHUB_OAUTH_APP_TOKEN"),
+            github_username or environ.get("GITHUB_USERNAME"),
+            personal_access_token or environ.get("GITHUB_PERSONAL_ACCESS_TOKEN"),
+        )
+        if completed[0]:
+            username, secret = "oauth2", completed[0]
+        elif completed[1] and completed[2]:
+            username, secret = completed[1], completed[2]
+        else:
+            return completed
+        try:
+            destination = IacProvider._credentialed_url(
+                git_config(), repository_url, username, secret
+            )
+        except ValueError:
+            return given
+        if destination and urlsplit(destination).hostname != "github.com":
+            return given
+        return completed
+
+    @staticmethod
+    def _credentialed_url(config, repository_url: str, username: str, secret: str):
+        """
+        Return the URL carrying the credentials that the Git client would connect to, or None when no URL can take them.
 
         Git rewrites URLs through ``url.*.insteadOf``, so the credentials go on the rewritten
         URL: a rule that sends the repository to a mirror keeps working, and a rule that turns
@@ -386,8 +424,6 @@ class IacProvider(Provider):
         that turns HTTPS into SSH), they go on the supplied URL, which then stays on HTTPS.
         A URL that Git would rewrite again once it carries credentials is never used.
         """
-        if "@" in urlsplit(repository_url).netloc:
-            return repository_url
         for candidate in dict.fromkeys(
             (effective_url(config, repository_url), repository_url)
         ):
@@ -397,6 +433,20 @@ class IacProvider(Provider):
                 and effective_url(config, authenticated) == authenticated
             ):
                 return authenticated
+        return None
+
+    @staticmethod
+    def _authenticated_url(
+        config, repository_url: str, username: str, secret: str
+    ) -> str:
+        """Return the URL to hand to the Git client: with the credentials where one can take them, unchanged otherwise."""
+        if "@" in urlsplit(repository_url).netloc:
+            return repository_url
+        authenticated = IacProvider._credentialed_url(
+            config, repository_url, username, secret
+        )
+        if authenticated:
+            return authenticated
         logger.warning(
             "Credentials are only added to HTTPS URLs with a host name or IPv4 address that the Git configuration does not rewrite; cloning without them."
         )

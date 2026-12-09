@@ -1087,6 +1087,79 @@ class TestIacProvider:
             IacProvider(scan_repository_url=url)
         mock_clone.assert_called_once_with(url, None, None, expected_token)
 
+    @pytest.mark.parametrize(
+        "rules, environment, explicit, expected",
+        [
+            # environment credentials do not follow a rule to another host
+            (
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {},
+                (None, None, None),
+            ),
+            (
+                {"https://mirror.example.com/": "https://github.com/"},
+                {
+                    "GITHUB_USERNAME": "env-user",
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "env-pat",
+                },
+                {},
+                (None, None, None),
+            ),
+            # not even when a second rule is written around the credentials
+            (
+                {
+                    "https://mirror.example.com/": "https://github.com/",
+                    "https://other.example.com/": "https://git:",
+                },
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {},
+                (None, None, None),
+            ),
+            # explicit credentials do
+            (
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {"oauth_app_token": "explicit"},
+                (None, None, "explicit"),
+            ),
+            # a rule that keeps the URL on github.com changes nothing
+            (
+                {"https://github.com/org/": "https://github.com/user/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {},
+                (None, None, "env-token"),
+            ),
+        ],
+    )
+    def test_github_env_credentials_stay_on_github_when_git_rewrites_the_url(
+        self, rules, environment, explicit, expected
+    ):
+        url = "https://github.com/user/repo.git"
+        config = ConfigDict()
+        for replacement, prefix in rules.items():
+            config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
+        with (
+            mock.patch.dict(os.environ, environment),
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config", return_value=config
+            ),
+            mock.patch.object(
+                IacProvider,
+                "_clone_repository",
+                return_value=("/tmp/fake-dir", "main"),
+            ) as mock_clone,
+        ):
+            for name in (
+                "GITHUB_OAUTH_APP_TOKEN",
+                "GITHUB_USERNAME",
+                "GITHUB_PERSONAL_ACCESS_TOKEN",
+            ):
+                if name not in environment:
+                    os.environ.pop(name, None)
+            IacProvider(scan_repository_url=url, **explicit)
+        mock_clone.assert_called_once_with(url, *expected)
+
     @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
     @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
     def test_clone_repository_validates_redirect_destinations(
