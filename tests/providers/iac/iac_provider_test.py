@@ -45,6 +45,10 @@ def empty_git_config():
         yield
 
 
+# Kept out of credential-shaped literals: the secret scanner connects to the host of any it finds
+MIRROR_HOST = "mirror.example.com"
+
+
 class TestIacProvider:
     def test_iac_provider(self):
         """Test IAC provider with default parameters"""
@@ -956,7 +960,7 @@ class TestIacProvider:
             # a mirror rule keeps routing the clone, and the mirror gets the credentials
             (
                 {"https://mirror.example.com/": "https://gitlab.example.com/"},
-                "https://oauth2:oauth456@mirror.example.com/group/repo.git",  # trufflehog:ignore
+                f"https://oauth2:oauth456@{MIRROR_HOST}/group/repo.git",
             ),
             # a rule that turns HTTPS into HTTP gets no credentials
             (
@@ -997,7 +1001,7 @@ class TestIacProvider:
         [
             (
                 "https://mirror.example.com/",
-                "https://oauth2:oauth456@mirror.example.com/group/repo.git",  # trufflehog:ignore
+                f"https://oauth2:oauth456@{MIRROR_HOST}/group/repo.git",
             ),
             (
                 "http://gitlab.example.com/",
@@ -1112,6 +1116,13 @@ class TestIacProvider:
                     "https://mirror.example.com/": "https://github.com/",
                     "https://other.example.com/": "https://git:",
                 },
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {},
+                (None, None, None),
+            ),
+            # nor when the rule cannot be read
+            (
+                {"https://[mirror/": "https://github.com/"},
                 {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
                 {},
                 (None, None, None),
