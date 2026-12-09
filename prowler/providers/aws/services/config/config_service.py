@@ -36,7 +36,7 @@ class Config(AWSService):
 
             # No config recorders in region
             if not recorders:
-                self.recorders[regional_client.region] = Recorder(
+                self.recorders[(regional_client.region, None)] = Recorder(
                     name=self.audited_account,
                     role_arn="",
                     region=regional_client.region,
@@ -46,10 +46,12 @@ class Config(AWSService):
                     if not self.audit_resources or (
                         is_resource_filtered(recorder["name"], self.audit_resources)
                     ):
-                        self.recorders[recorder["name"]] = Recorder(
-                            name=recorder["name"],
-                            role_arn=recorder["roleARN"],
-                            region=regional_client.region,
+                        self.recorders[(regional_client.region, recorder["name"])] = (
+                            Recorder(
+                                name=recorder["name"],
+                                role_arn=recorder["roleARN"],
+                                region=regional_client.region,
+                            )
                         )
 
         except Exception as error:
