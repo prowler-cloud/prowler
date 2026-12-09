@@ -124,3 +124,14 @@ class Test_apiserver_audit_log_maxsize_set:
         )
 
         assert [finding.status for finding in result] == ["PASS", "FAIL"]
+
+    def test_numeric_string_config_is_compared_as_integer(self):
+        result = run_check(
+            [
+                make_apiserver_pod(["--audit-log-maxsize=200"]),
+                make_apiserver_pod(["--audit-log-maxsize=199"]),
+            ],
+            audit_config={"audit_log_maxsize": "200"},
+        )
+
+        assert [finding.status for finding in result] == ["PASS", "FAIL"]
