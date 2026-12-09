@@ -85,6 +85,27 @@ class Test_apiserver_deny_service_external_ips:
         assert result[0].resource_name == POD_NAME
         assert result[0].namespace == "kube-system"
 
+    def test_plugin_enabled_separate_value_token(self):
+        result = run_check(
+            [
+                make_apiserver_pod(
+                    [
+                        "--enable-admission-plugins",
+                        "NodeRestriction,DenyServiceExternalIPs",
+                    ]
+                )
+            ]
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+
+    def test_enable_flag_without_value(self):
+        result = run_check([make_apiserver_pod(["--enable-admission-plugins"])])
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+
     def test_plugin_disabled(self):
         result = run_check(
             [make_apiserver_pod(["--disable-admission-plugins=DenyServiceExternalIPs"])]
