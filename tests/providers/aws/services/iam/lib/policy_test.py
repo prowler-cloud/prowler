@@ -2682,6 +2682,53 @@ class Test_Policy:
         }
         assert check_admin_access(policy)
 
+    def test_check_admin_access_wildcard_among_other_resources(self):
+        for resources in (
+            ["*", "arn:aws:s3:::bucket/*"],
+            ["arn:aws:s3:::bucket/*", "*"],
+        ):
+            policy = {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {"Effect": "Allow", "Action": "*", "Resource": resources}
+                ],
+            }
+            assert check_admin_access(policy)
+
+    def test_check_admin_access_specific_resources(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "*",
+                    "Resource": ["arn:aws:s3:::bucket", "arn:aws:s3:::bucket/*"],
+                }
+            ],
+        }
+        assert not check_admin_access(policy)
+
+    def test_check_admin_access_service_and_action_wildcard(self):
+        for actions in ("*:*", ["*:*"], ["s3:GetObject", "*:*"]):
+            policy = {
+                "Version": "2012-10-17",
+                "Statement": [{"Effect": "Allow", "Action": actions, "Resource": "*"}],
+            }
+            assert check_admin_access(policy)
+
+    def test_check_admin_access_not_resource_wildcard_among_others(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "*",
+                    "NotResource": ["*", "arn:aws:s3:::bucket/*"],
+                }
+            ],
+        }
+        assert not check_admin_access(policy)
+
 
 def test_is_codebuild_using_allowed_github_org_allows():
     trust_policy = {
