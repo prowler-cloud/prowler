@@ -2712,6 +2712,24 @@ class Test_Policy:
         }
         assert not check_admin_access(policy)
 
+    def test_check_admin_access_not_action_wildcards(self):
+        for not_action, action, expected in (
+            ("s3:GetObjec*", "s3:GetObjec?", False),
+            ("s3:GetObject*", "s3:GetObject?*", False),
+            ("s3:GetObjec?", "s3:GetObjec?", True),
+            ("s3:*Object", "s3:*", True),
+            ("s3:GetObjec*", "s3:Get*", True),
+            ("s3:Get*", "s3:GetObject*", False),
+        ):
+            policy = {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {"Effect": "Allow", "NotAction": not_action, "Resource": "*"},
+                    {"Effect": "Allow", "Action": action, "Resource": "*"},
+                ],
+            }
+            assert check_admin_access(policy) is expected
+
     def test_check_admin_access_wildcard_among_other_resources(self):
         for resources in (
             ["*", "arn:aws:s3:::bucket/*"],

@@ -1015,6 +1015,22 @@ def process_actions(effect, actions, target_set):
             target_set.update(actions)
 
 
+def _action_pattern_covers(pattern: str, other: str) -> bool:
+    """
+    Whether an action pattern matches every action that another pattern matches.
+    Args:
+        pattern (str): The action pattern that has to cover the other one.
+        other (str): The action pattern to be covered.
+    Returns:
+        bool: True if the pattern covers the other one, False otherwise.
+    """
+    # "?" is exactly one character, so it can't stand for a "*" in the other pattern
+    if "?" in pattern and "*" in other:
+        return False
+    # iam_pattern_matches expects a concrete value, where "*" would be a literal character
+    return iam_pattern_matches(pattern, other.replace("*", "\0"))
+
+
 def check_admin_access(policy: dict) -> bool:
     """
     check_admin_access checks if the policy allows admin access.
@@ -1058,7 +1074,10 @@ def check_admin_access(policy: dict) -> bool:
         if allowed_not_actions and (
             not allowed_actions
             or all(
-                any(iam_pattern_matches(action, excluded) for action in allowed_actions)
+                any(
+                    _action_pattern_covers(action, excluded)
+                    for action in allowed_actions
+                )
                 for excluded in allowed_not_actions
             )
         ):
