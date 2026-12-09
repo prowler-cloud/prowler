@@ -1054,13 +1054,15 @@ def check_admin_access(policy: dict) -> bool:
                     process_actions(effect, not_actions, denied_not_actions)
 
         # If there is only NotAction, it allows the rest of the actions. With other
-        # allowed actions, it is admin access when they include all that NotAction excludes
+        # allowed actions, it is admin access when they include all that NotAction excludes.
+        # KEEP: an action missing from the catalog can still be a valid exclusion
         if allowed_not_actions and (
             not allowed_actions
-            or set(
-                expand_actions(list(allowed_not_actions), InvalidActionHandling.REMOVE)
-            ).issubset(
-                expand_actions(list(allowed_actions), InvalidActionHandling.REMOVE)
+            or all(
+                any(iam_pattern_matches(action, excluded) for action in allowed_actions)
+                for excluded in expand_actions(
+                    list(allowed_not_actions), InvalidActionHandling.KEEP
+                )
             )
         ):
             allowed_actions.add("*")

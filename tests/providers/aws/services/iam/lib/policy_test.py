@@ -2723,6 +2723,10 @@ class Test_Policy:
             ("s3:G?t*", "s3:G*", True),
             ("s3:GetObject*", ["s3:GetObject", "s3:GetObject?*"], True),
             ("s3:GetObject*", ["s3:GetObject", "s3:GetObjectAcl"], False),
+            # Actions that are not in the catalog
+            (["s3:GetObject", "s3:NotInCatalog"], "s3:GetObject", False),
+            (["s3:GetObject", "s3:NotInCatalog"], "s3:*", True),
+            ("s3:NotInCatalog", "s3:notincatalog", True),
             ("s3:GetObjec*", "s3:Get*", True),
             ("s3:Get*", "s3:GetObject*", False),
         ):
