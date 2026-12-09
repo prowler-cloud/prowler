@@ -1,0 +1,1 @@
+`vpc_endpoint_services_allowed_principals_trust_boundaries` check no longer passes an endpoint service with several allowed principals when only the last one is trusted, and reports one finding per service
