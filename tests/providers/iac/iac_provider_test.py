@@ -47,6 +47,8 @@ def empty_git_config():
 
 # Kept out of credential-shaped literals: the secret scanner connects to the host of any it finds
 MIRROR_HOST = "mirror.example.com"
+GITLAB_HOST = "gitlab.example.com"
+GIT_HOST = "git.example.com"
 
 
 class TestIacProvider:
@@ -911,12 +913,12 @@ class TestIacProvider:
             (
                 "https://gitlab.example.com/group/repo.git",
                 {"oauth_app_token": "oauth456"},
-                "https://oauth2:oauth456@gitlab.example.com/group/repo.git",  # trufflehog:ignore
+                f"https://oauth2:oauth456@{GITLAB_HOST}/group/repo.git",
             ),
             (
                 "https://git.example.com:8443/group/repo.git",
                 {"github_username": "user", "personal_access_token": "t/k@n"},
-                "https://user:t%2Fk%40n@git.example.com:8443/group/repo.git",  # trufflehog:ignore
+                f"https://user:t%2Fk%40n@{GIT_HOST}:8443/group/repo.git",
             ),
             (
                 "http://gitlab.example.com/group/repo.git",
@@ -924,9 +926,9 @@ class TestIacProvider:
                 "http://gitlab.example.com/group/repo.git",
             ),
             (
-                "https://deploy:own-token@gitlab.example.com/group/repo.git",  # trufflehog:ignore
+                f"https://deploy:own-token@{GITLAB_HOST}/group/repo.git",
                 {"oauth_app_token": "oauth456"},
-                "https://deploy:own-token@gitlab.example.com/group/repo.git",  # trufflehog:ignore
+                f"https://deploy:own-token@{GITLAB_HOST}/group/repo.git",
             ),
             (
                 "https://[2001:db8::1]:8443/group/repo.git",
@@ -970,7 +972,7 @@ class TestIacProvider:
             # an HTTPS-to-SSH rule cannot carry them: the supplied URL does, over HTTPS
             (
                 {"git@gitlab.example.com:": "https://gitlab.example.com/"},
-                "https://oauth2:oauth456@gitlab.example.com/group/repo.git",  # trufflehog:ignore
+                f"https://oauth2:oauth456@{GITLAB_HOST}/group/repo.git",
             ),
             # nor does a second rule that would rewrite the authenticated URL
             (
@@ -1005,7 +1007,7 @@ class TestIacProvider:
             ),
             (
                 "http://gitlab.example.com/",
-                "https://oauth2:oauth456@gitlab.example.com/group/repo.git",  # trufflehog:ignore
+                f"https://oauth2:oauth456@{GITLAB_HOST}/group/repo.git",
             ),
             ("http://", "https://gitlab.example.com/group/repo.git"),
         ],
@@ -1333,7 +1335,7 @@ class TestIacProvider:
         [
             (
                 "https://gitlab.example.com/group/repo.git",
-                "https://oauth2:t%2Fk%40n@gitlab.example.com/group/repo.git",  # trufflehog:ignore
+                f"https://oauth2:t%2Fk%40n@{GITLAB_HOST}/group/repo.git",
             ),
             (
                 "http://gitlab.example.com/group/repo.git",
