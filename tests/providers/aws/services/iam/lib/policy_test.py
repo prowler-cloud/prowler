@@ -2718,6 +2718,9 @@ class Test_Policy:
             ("s3:GetObject*", "s3:GetObject?*", False),
             ("s3:GetObjec?", "s3:GetObjec?", True),
             ("s3:*Object", "s3:*", True),
+            ("s3:Get?*", "s3:Get?*", True),
+            ("s3:Get*?", "s3:get?*", True),
+            ("s3:G?t*", "s3:G*", True),
             ("s3:GetObjec*", "s3:Get*", True),
             ("s3:Get*", "s3:GetObject*", False),
         ):

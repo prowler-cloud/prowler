@@ -1024,11 +1024,37 @@ def _action_pattern_covers(pattern: str, other: str) -> bool:
     Returns:
         bool: True if the pattern covers the other one, False otherwise.
     """
-    # "?" is exactly one character, so it can't stand for a "*" in the other pattern
-    if "?" in pattern and "*" in other:
-        return False
-    # iam_pattern_matches expects a concrete value, where "*" would be a literal character
-    return iam_pattern_matches(pattern, other.replace("*", "\0"))
+
+    def spread_stars(wildcards):
+        # "?*", "*?" and "*?*" are the same: any text of at least one character
+        run = wildcards.group()
+        return "*" + "?*" * run.count("?") if "*" in run else run
+
+    pattern = re.sub(r"[*?]+", spread_stars, pattern.strip().lower())
+
+    def skip_stars(positions):
+        for position in list(positions):
+            while position < len(pattern) and pattern[position] == "*":
+                position += 1
+                positions.add(position)
+        return positions
+
+    # Positions in the pattern that are reachable after each character of the other one
+    positions = skip_stars({0})
+    for char in other.strip().lower():
+        following = set()
+        for position in positions:
+            if position == len(pattern):
+                continue
+            if pattern[position] == "*":
+                following.add(position)
+            # "?" is exactly one character, so it can't stand for a "*"
+            elif pattern[position] == char or (
+                pattern[position] == "?" and char != "*"
+            ):
+                following.add(position + 1)
+        positions = skip_stars(following)
+    return len(pattern) in positions
 
 
 def check_admin_access(policy: dict) -> bool:
