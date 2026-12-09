@@ -12,22 +12,34 @@ class elbv2_ssl_listeners(Check):
                 report.status_extended = (
                     f"ELBv2 ALB {lb.name} has HTTPS listeners only."
                 )
-                for listener in lb.listeners.values():
-                    if listener.protocol == "HTTP":
+                http_listeners = [
+                    listener
+                    for listener in lb.listeners.values()
+                    if listener.protocol == "HTTP"
+                ]
+                if http_listeners:
+                    # Every HTTP listener has to redirect to HTTPS, so one that
+                    # redirects never hides another one that does not
+                    if all(
+                        self._redirects_to_https(listener)
+                        for listener in http_listeners
+                    ):
+                        report.status_extended = f"ELBv2 ALB {lb.name} has HTTP listener but it redirects to HTTPS."
+                    else:
                         report.status = "FAIL"
                         report.status_extended = (
                             f"ELBv2 ALB {lb.name} has non-encrypted listeners."
                         )
-                        # Check if it redirects HTTP to HTTPS
-                        for rule in listener.rules:
-                            for action in rule.actions:
-                                if (
-                                    action["Type"] == "redirect"
-                                    and action["RedirectConfig"]["Protocol"] == "HTTPS"
-                                ):
-                                    report.status = "PASS"
-                                    report.status_extended = f"ELBv2 ALB {lb.name} has HTTP listener but it redirects to HTTPS."
 
                 findings.append(report)
 
         return findings
+
+    @staticmethod
+    def _redirects_to_https(listener) -> bool:
+        return any(
+            action["Type"] == "redirect"
+            and action["RedirectConfig"]["Protocol"] == "HTTPS"
+            for rule in listener.rules
+            for action in rule.actions
+        )
