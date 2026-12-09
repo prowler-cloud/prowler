@@ -15,7 +15,7 @@ class apiserver_deny_service_external_ips(Check):
             for container in pod.containers.values():
                 deny_service_external_ips = False
                 for command in container.command:
-                    if command.startswith("--disable-admission-plugins"):
+                    if command.startswith("--enable-admission-plugins"):
                         if "DenyServiceExternalIPs" in (command.split("=")[1]):
                             deny_service_external_ips = True
                 if not deny_service_external_ips:
