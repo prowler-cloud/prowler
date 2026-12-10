@@ -81,7 +81,7 @@ custom_checks_metadata_schema = {
 def parse_custom_checks_metadata_file(provider: str, parse_custom_checks_metadata_file):
     """parse_custom_checks_metadata_file returns the custom_checks_metadata object if it is valid, otherwise aborts the execution returning the ValidationError."""
     try:
-        with open(parse_custom_checks_metadata_file) as f:
+        with open(parse_custom_checks_metadata_file, encoding="utf-8") as f:
             custom_checks_metadata = yaml.safe_load(f)["CustomChecksMetadata"][provider]
             validate(custom_checks_metadata, schema=custom_checks_metadata_schema)
         return custom_checks_metadata
