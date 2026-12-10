@@ -1,6 +1,7 @@
 from argparse import ArgumentTypeError, Namespace
 from re import fullmatch, search
 
+from prowler.lib.scan_filters.excluded_tags import add_excluded_tags_argument
 from prowler.providers.aws.aws_provider import AwsProvider
 from prowler.providers.aws.config import ROLE_SESSION_NAME
 from prowler.providers.aws.lib.arn.arn import arn_type
@@ -190,6 +191,9 @@ def init_parser(self):
         action="store_true",
         help="Fix the failed findings that can be fixed by Prowler",
     )
+
+    # Excluded Tags
+    add_excluded_tags_argument(aws_parser, tag_name="AWS tags")
 
 
 def validate_session_duration(session_duration: int) -> int:

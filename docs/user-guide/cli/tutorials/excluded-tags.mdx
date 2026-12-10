@@ -1,0 +1,58 @@
+---
+title: 'Excluding Resources by Tags'
+---
+
+import { VersionBadge } from "/snippets/version-badge.mdx"
+
+<VersionBadge version="5.55.0" />
+
+To leave resources with specific tags (AWS, Azure) or labels (Google Cloud) out of the results, use the `--excluded-tags` flag followed by one or more tags separated by spaces:
+
+```console
+prowler aws --excluded-tags Environment=sandbox prowler-ignore
+prowler azure --excluded-tags Environment=sandbox
+prowler gcp --excluded-tags env=sandbox
+```
+
+Each tag accepts two formats:
+
+- `Key=Value`: matches resources whose tag `Key` has exactly the value `Value`.
+- `Key`: matches resources that have the tag `Key`, whatever its value.
+
+A resource is excluded when it carries **any** of the given tags. Prowler CLI still scans the resource, but it does not report its findings, so they do not appear in any output or in the summary.
+
+<Note>
+`--excluded-tags` is available for the AWS, Azure and Google Cloud providers.
+</Note>
+
+## How Excluded Tags Work
+
+A finding is excluded in either of these cases:
+
+- **The tags Prowler collected for its resource match.** Most AWS checks collect resource tags, and this requires no extra permission.
+- **The provider lookup found its resource.** Before running the checks, Prowler asks each cloud provider which resources carry the tags. This also covers checks that do not collect tags, which is the case for most Azure and Google Cloud checks.
+
+| Provider | Lookup | How Findings Are Matched |
+|---|---|---|
+| AWS | Resource Groups Tagging API (`GetResources`) in every audited region | Resource ARN |
+| Azure | Azure Resource Manager (`Resources - List` with a `tagName`/`tagValue` filter) in every audited subscription | Resource ID, ignoring case. Child resources of a tagged resource are excluded too |
+| Google Cloud | Cloud Asset Inventory (`searchAllResources` with a `labels.<key>` query) in every audited project | Numeric ID, short name or full resource name, within the same project |
+
+## Required Permissions
+
+| Provider | Permission |
+|---|---|
+| AWS | `tag:GetResources` (optional: without it, Prowler logs a warning and uses only the tags collected for each resource) |
+| Azure | `Microsoft.Resources/subscriptions/resources/read` (included in `Reader`) |
+| Google Cloud | `cloudasset.assets.searchAllResources` (included in `roles/cloudasset.viewer`), with the Cloud Asset API enabled |
+
+If a lookup fails, for example because a permission is missing, Prowler logs the error and excludes only the findings whose collected tags match.
+
+## Considerations
+
+- Tag keys and values are case-sensitive, except that Azure compares tag names without regard to case.
+- Only resources returned by each provider lookup can be excluded through it. For example, the AWS Resource Groups Tagging API does not return every resource type.
+- Checks that do not belong to a single resource, such as account-level settings, are never excluded.
+- Tags are not inherited. On Azure, a tag on a resource group does not exclude the resources inside it. On Google Cloud, a label on a project does not exclude the resources inside it.
+- On Google Cloud, two resources of different types with the same short name in the same project cannot be told apart. If one is labeled, findings for both are excluded.
+- To keep the findings and mark them as muted instead, use the [Mutelist](/user-guide/cli/tutorials/mutelist) with `Tags`. On AWS, `--excluded-tags` can be combined with `--resource-tags`.
