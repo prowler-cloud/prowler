@@ -16,6 +16,13 @@ class _StreamRequest:
     def __init__(
         self, marker: str, timed_out: threading.Event, *, inline_marker: bool
     ) -> None:
+        """Create a read request with its own result queue.
+
+        Args:
+            marker: End marker for this command's output.
+            timed_out: Event set when the caller stops waiting.
+            inline_marker: Whether the marker can follow output on the same line.
+        """
         self.marker = marker
         self.timed_out = timed_out
         self.inline_marker = inline_marker
@@ -30,6 +37,12 @@ class _StreamReader:
         stream_getter: Callable[[], Optional[IO[str]]],
         remove_ansi: Callable[[str], str],
     ) -> None:
+        """Initialize the queue for a single subprocess stream.
+
+        Args:
+            stream_getter: Callback that returns the current subprocess stream.
+            remove_ansi: Callback that strips terminal escape codes from output.
+        """
         self._stream_getter = stream_getter
         self._remove_ansi = remove_ansi
         self._lock = threading.Lock()
@@ -62,6 +75,12 @@ class _StreamReader:
 
     @staticmethod
     def _put_if_empty(result_queue: queue.Queue, value: str) -> None:
+        """Queue a result without waiting or replacing a previous result.
+
+        Args:
+            result_queue: Single-slot queue for the request.
+            value: Result to queue.
+        """
         try:
             result_queue.put_nowait(value)
         except queue.Full:
@@ -69,10 +88,17 @@ class _StreamReader:
 
     @classmethod
     def _deliver(cls, request: _StreamRequest, value: str) -> None:
+        """Deliver a result if its caller is still waiting.
+
+        Args:
+            request: Read request that may have timed out.
+            value: Output or error text to deliver.
+        """
         if not request.timed_out.is_set():
             cls._put_if_empty(request.result_queue, value)
 
     def _retire(self) -> None:
+        """Finish pending requests with empty results and clear the worker."""
         with self._lock:
             while self._requests:
                 pending = self._requests.popleft()
@@ -80,6 +106,7 @@ class _StreamReader:
             self._thread = None
 
     def _run(self) -> None:
+        """Read queued requests in order, draining timed-out output to its marker."""
         request: Optional[_StreamRequest] = None
         try:
             while True:
