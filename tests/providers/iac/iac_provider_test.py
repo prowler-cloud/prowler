@@ -12,6 +12,7 @@ from prowler.lib.network.ssrf import OutboundURLNotAllowedError
 from prowler.providers.iac.exceptions.exceptions import (
     IacRepositoryCloneError,
     IacScanError,
+    IacTrivyNotFoundError,
 )
 from prowler.providers.iac.iac_provider import IacProvider
 from tests.providers.iac.iac_fixtures import (
@@ -1531,3 +1532,248 @@ class TestIacProvider:
         assert connection.is_connected is False
         assert connection.error == "Failed to connect to repository."
         assert "SENTINEL_TOKEN" not in connection.error
+
+    @pytest.mark.parametrize(
+        "terminal",
+        [True, False, pytest.param(OSError("no terminal"), id="isatty-raises")],
+    )
+    @patch("prowler.providers.iac.iac_provider.alive_bar")
+    @patch("prowler.providers.iac.iac_provider.logger")
+    @patch("subprocess.run")
+    def test_run_scan_logs_trivy_stderr_with_or_without_a_terminal(
+        self, mock_subprocess, mock_logger, mock_bar, terminal
+    ):
+        mock_subprocess.return_value = MagicMock(
+            stdout=get_sample_trivy_json_output(),
+            stderr=(
+                "2026-01-01T00:00:00Z ERROR scan broke\n"
+                "2026-01-01T00:00:00Z WARN scan slow\n"
+                "2026-01-01T00:00:00Z INFO scan started\n"
+                "2026-01-01T00:00:00Z DEBUG scan detail\n"
+                "2026-01-01T00:00:00Z FATAL scan other\n"
+                "\n"
+                "unparsed"
+            ),
+        )
+        isatty = MagicMock(
+            side_effect=terminal if isinstance(terminal, Exception) else None,
+            return_value=terminal,
+        )
+        with patch("prowler.providers.iac.iac_provider.sys.stdout.isatty", isatty):
+            reports = [
+                report
+                for batch in IacProvider().run_scan(
+                    "/test/directory", ["misconfig"], []
+                )
+                for report in batch
+            ]
+
+        assert len(reports) == 3
+        mock_subprocess.assert_called_once()
+        assert mock_bar.called is (terminal is True)
+        mock_logger.error.assert_called_once_with("scan broke")
+        # another provider being garbage collected may log a warning of its own
+        mock_logger.warning.assert_any_call("scan slow")
+        mock_logger.debug.assert_called_once_with("scan detail")
+        for message in ("scan started", "scan other", "unparsed"):
+            mock_logger.info.assert_any_call(message)
+
+    @patch("prowler.providers.iac.iac_provider.alive_bar")
+    @patch("subprocess.run", side_effect=RuntimeError("scan crashed"))
+    def test_run_scan_reports_a_failure_under_the_progress_bar(
+        self, _mock_subprocess, mock_bar
+    ):
+        with (
+            patch(
+                "prowler.providers.iac.iac_provider.sys.stdout.isatty",
+                return_value=True,
+            ),
+            pytest.raises(IacScanError),
+        ):
+            list(IacProvider().run_scan("/test/directory", ["misconfig"], []))
+
+        assert mock_bar.return_value.__enter__.return_value.title == "-> Scan failed!"
+
+    @patch(
+        "subprocess.run",
+        side_effect=FileNotFoundError("No such file or directory: 'trivy'"),
+    )
+    def test_run_scan_reports_a_missing_trivy_binary(self, _mock_subprocess):
+        with pytest.raises(IacTrivyNotFoundError):
+            list(IacProvider().run_scan("/test/directory", ["misconfig"], []))
+
+    @patch("subprocess.run")
+    def test_run_scan_yields_every_finding_type_in_batches_of_100(
+        self, mock_subprocess
+    ):
+        finding = {
+            "ID": "finding-id",
+            "Title": "Example finding",
+            "Description": "Example finding",
+            "Status": "FAIL",
+            "Severity": "low",
+        }
+        vulnerability = {**finding, "VulnerabilityID": "CVE-2023-1234"}
+        mock_subprocess.return_value = MagicMock(
+            stdout=json.dumps(
+                {
+                    "Results": [
+                        {
+                            "Target": "package.json",
+                            "Type": "nodejs",
+                            "Class": "secret",
+                            "Vulnerabilities": [vulnerability] * 100,
+                            "Secrets": [{**finding, "RuleID": "rule-id"}] * 100,
+                            "Licenses": [finding] * 101,
+                        }
+                    ]
+                }
+            ),
+            stderr="",
+        )
+
+        batches = list(IacProvider().run_scan("/test/directory", ["vuln"], []))
+
+        assert [len(batch) for batch in batches] == [100, 100, 100, 1]
+
+    @pytest.mark.parametrize(
+        "terminal", [True, pytest.param(OSError("no terminal"), id="isatty-raises")]
+    )
+    @mock.patch("prowler.providers.iac.iac_provider.alive_bar")
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_repository_with_a_terminal_or_without_one_to_ask(
+        self, _mock_mkdtemp, mock_clone, mock_bar, terminal
+    ):
+        provider = IacProvider()
+        url = "https://github.com/user/repo.git"
+        isatty = MagicMock(
+            side_effect=terminal if isinstance(terminal, Exception) else None,
+            return_value=terminal,
+        )
+        with (
+            patch("prowler.providers.iac.iac_provider.sys.stdout.isatty", isatty),
+            patch(
+                "prowler.lib.network.ssrf.socket.getaddrinfo",
+                return_value=[(None, None, None, None, ("140.82.121.4", 0))],
+            ),
+            mock.patch.object(provider, "_detect_branch_name", return_value="main"),
+        ):
+            temp_dir, branch_name = provider._clone_repository(url)
+
+        mock_clone.assert_called_once_with(
+            url, "/tmp/fake-dir", depth=1, config=mock.ANY, pool_manager=mock.ANY
+        )
+        assert mock_bar.called is (terminal is True)
+        assert (temp_dir, branch_name) == ("/tmp/fake-dir", "main")
+
+    @mock.patch("prowler.providers.iac.iac_provider.alive_bar")
+    @mock.patch(
+        "prowler.providers.iac.iac_provider.porcelain.clone",
+        side_effect=RuntimeError("clone crashed"),
+    )
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_repository_reports_a_failure_under_the_progress_bar(
+        self, _mock_mkdtemp, _mock_clone, mock_bar
+    ):
+        with (
+            patch(
+                "prowler.providers.iac.iac_provider.sys.stdout.isatty",
+                return_value=True,
+            ),
+            patch(
+                "prowler.lib.network.ssrf.socket.getaddrinfo",
+                return_value=[(None, None, None, None, ("140.82.121.4", 0))],
+            ),
+            pytest.raises(IacRepositoryCloneError),
+        ):
+            IacProvider()._clone_repository("https://github.com/user/repo.git")
+
+        assert (
+            mock_bar.return_value.__enter__.return_value.title == "-> Cloning failed!"
+        )
+
+    def test_provider_properties(self):
+        provider = IacProvider(
+            config_content={"key": "value"},
+            fixer_config={"fixer": 1},
+            provider_uid="https://github.com/user/repo",
+        )
+
+        assert provider.session is None
+        assert provider.provider_uid == "https://github.com/user/repo"
+        assert provider.audit_config == {"key": "value"}
+        assert provider.fixer_config == {"fixer": 1}
+
+    def test_cleanup_reports_a_directory_it_cannot_remove(self):
+        provider = IacProvider()
+        provider._temp_clone_dir = "/tmp/fake-dir"
+        with (
+            patch(
+                "prowler.providers.iac.iac_provider.shutil.rmtree",
+                side_effect=OSError("busy"),
+            ),
+            patch("prowler.providers.iac.iac_provider.logger") as mock_logger,
+        ):
+            provider.cleanup()
+        provider._temp_clone_dir = None
+
+        mock_logger.warning.assert_any_call(
+            "Failed to remove temporary directory: busy"
+        )
+
+    def test_test_connection_reads_the_provider_id_and_access_token(self):
+        expected = f"https://oauth2:token@{GIT_HOST}/group/repo.git"
+        with (
+            patch("prowler.providers.iac.iac_provider.validate_outbound_url"),
+            patch("prowler.providers.iac.iac_provider.ls_remote") as mock_ls_remote,
+        ):
+            connection = IacProvider.test_connection(
+                provider_id=f"https://{GIT_HOST}/group/repo.git", access_token="token"
+            )
+
+        assert connection.is_connected is True
+        mock_ls_remote.assert_called_once_with(expected)
+
+    def test_test_connection_needs_a_repository_url(self):
+        connection = IacProvider.test_connection()
+
+        assert connection.is_connected is False
+        assert connection.error == "Repository URL is required"
+
+    @pytest.mark.parametrize(
+        "raw_error, expected",
+        [
+            ("HTTP 401", "Authentication failed. Please check your access token."),
+            ("HTTP 404", "Repository not found or not accessible."),
+        ],
+    )
+    def test_test_connection_names_authentication_and_missing_repository(
+        self, raw_error, expected
+    ):
+        with (
+            patch("prowler.providers.iac.iac_provider.validate_outbound_url"),
+            patch(
+                "prowler.providers.iac.iac_provider.ls_remote",
+                side_effect=Exception(raw_error),
+            ),
+        ):
+            connection = IacProvider.test_connection(
+                scan_repository_url="https://github.com/user/repo.git"
+            )
+
+        assert (connection.is_connected, connection.error) == (False, expected)
+
+    def test_test_connection_unexpected_error(self):
+        url = "https://github.com/user/repo.git"
+        with patch(
+            "prowler.providers.iac.iac_provider.validate_outbound_url",
+            side_effect=RuntimeError("unexpected"),
+        ):
+            with pytest.raises(RuntimeError):
+                IacProvider.test_connection(scan_repository_url=url)
+            connection = IacProvider.test_connection(
+                scan_repository_url=url, raise_on_exception=False
+            )
+
+        assert connection.error == "Unexpected error testing connection."
