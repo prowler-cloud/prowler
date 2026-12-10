@@ -1259,6 +1259,51 @@ class TestIacProvider:
                 (None, None, None),
                 True,
             ),
+            # the environment token cannot be used (a rule matches its user name):
+            # it must not displace the explicit pair, which the mirror accepts
+            (
+                "https://github.com/user/repo.git",
+                {
+                    "https://mirror.example.com/": "https://github.com/",
+                    "https://elsewhere.example.com/": "https://oauth2:",
+                },
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {"github_username": "user", "personal_access_token": "explicit"},
+                (None, "user", "explicit"),
+                True,
+            ),
+            # a mirror over plain HTTP takes no credentials at all
+            (
+                "https://github.com/user/repo.git",
+                {"http://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                (None, None, None),
+                True,
+            ),
+            # no rule at all: a URL with its own user name takes no credentials,
+            # which is not the Git configuration's doing, so nothing is reported
+            (
+                "https://bot@github.com/user/repo.git",
+                {},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                ("github-only", None, None),
+                False,
+            ),
+            # a plain-HTTP github.com URL that a rule sends to an HTTPS mirror: the
+            # explicit pair authenticates there, the environment token is left out
+            (
+                "http://github.com/user/repo.git",
+                {
+                    "https://mirror.example.com/": "http://github.com/",
+                    "https://elsewhere.example.com/": "https://oauth2:",
+                },
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {"github_username": "user", "personal_access_token": "explicit"},
+                (None, "user", "explicit"),
+                True,
+            ),
             # an explicit OAuth token is the one used: nothing was left out
             (
                 "https://github.com/user/repo.git",

@@ -10,6 +10,7 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from alive_progress import alive_bar
 from colorama import Fore, Style
 from dulwich import porcelain
+from dulwich.config import ConfigDict
 
 from prowler.config.config import (
     default_config_file_path,
@@ -412,13 +413,24 @@ class IacProvider(Provider):
             )
         except ValueError:
             return given
-        if destination and urlsplit(destination).hostname != "github.com":
-            if selected != IacProvider._selected_credentials(*given):
-                logger.warning(
-                    "The GITHUB_* environment credentials are not used: the Git configuration routes this github.com URL to another host, and only credentials passed explicitly are used there."
-                )
-            return given
-        return completed
+        if destination and urlsplit(destination).hostname == "github.com":
+            return completed
+        if (
+            not destination
+            and effective_url(config, repository_url) == repository_url
+            and not IacProvider._credentialed_url(
+                ConfigDict(), repository_url, *selected
+            )
+        ):
+            # no rule is involved: the URL as given takes no credentials
+            return completed
+        # another host, or a destination these credentials cannot go to: an
+        # environment value must not displace the explicit ones either
+        if selected != IacProvider._selected_credentials(*given):
+            logger.warning(
+                "The GITHUB_* environment credentials are not used: the Git configuration routes this github.com URL, as given or once it carries them, to another host or to a destination that cannot take them. Only credentials passed explicitly are used."
+            )
+        return given
 
     @staticmethod
     def _selected_credentials(
