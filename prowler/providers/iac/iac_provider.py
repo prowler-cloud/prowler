@@ -105,6 +105,9 @@ class IacProvider(Provider):
         self._temp_clone_dir = None  # Track temporary directory for cleanup
 
         if scan_repository_url:
+            # read once: the credentials are chosen and the clone is routed with the
+            # same Git configuration, even if its files change in between
+            config = git_config()
             # The GITHUB_* variables only ever reach github.com: the GitHub provider
             # reads them too, and another Git host must not receive that token
             (
@@ -112,6 +115,7 @@ class IacProvider(Provider):
                 github_username,
                 personal_access_token,
             ) = self._with_github_environment(
+                config,
                 scan_repository_url,
                 oauth_app_token,
                 github_username,
@@ -147,6 +151,7 @@ class IacProvider(Provider):
                 self.github_username,
                 self.personal_access_token,
                 self.oauth_app_token,
+                config,
             )
             # Update scan_path to point to the cloned repository
             self.scan_path = self._temp_clone_dir
@@ -377,6 +382,7 @@ class IacProvider(Provider):
 
     @staticmethod
     def _with_github_environment(
+        config,
         repository_url: str,
         oauth_app_token: str = None,
         github_username: str = None,
@@ -402,7 +408,7 @@ class IacProvider(Provider):
             return completed
         try:
             destination = IacProvider._credentialed_url(
-                git_config(), repository_url, *selected
+                config, repository_url, *selected
             )
         except ValueError:
             return given
@@ -487,6 +493,7 @@ class IacProvider(Provider):
         github_username: str = None,
         personal_access_token: str = None,
         oauth_app_token: str = None,
+        config=None,
     ) -> tuple[str, str]:
         """
         Clone a git repository to a temporary directory, authenticating over HTTPS when credentials are given.
@@ -496,7 +503,8 @@ class IacProvider(Provider):
         """
         # one config for both: git rewrites the URL again inside porcelain, and the
         # guard must judge the same destination dulwich will connect to
-        config = git_config()
+        if config is None:
+            config = git_config()
         original_url = repository_url
         try:
             if github_username and personal_access_token:

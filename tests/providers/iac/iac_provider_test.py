@@ -344,7 +344,7 @@ class TestIacProvider:
 
                 # Verify clone was called during initialization
                 mock_clone.assert_called_once_with(
-                    scan_repository_url, None, None, None
+                    scan_repository_url, None, None, None, mock.ANY
                 )
 
                 # Verify region was updated with branch name
@@ -1140,7 +1140,7 @@ class TestIacProvider:
             IacProvider, "_clone_repository", return_value=("/tmp/fake-dir", "main")
         ) as mock_clone:
             IacProvider(scan_repository_url=url)
-        mock_clone.assert_called_once_with(url, None, None, expected_token)
+        mock_clone.assert_called_once_with(url, None, None, expected_token, mock.ANY)
 
     @pytest.mark.parametrize(
         "rules, environment, explicit, expected",
@@ -1220,7 +1220,7 @@ class TestIacProvider:
                 if name not in environment:
                     os.environ.pop(name, None)
             IacProvider(scan_repository_url=url, **explicit)
-        mock_clone.assert_called_once_with(url, *expected)
+        mock_clone.assert_called_once_with(url, *expected, config)
 
     @pytest.mark.parametrize(
         "url, rules, environment, explicit, expected, warns",
@@ -1305,9 +1305,6 @@ class TestIacProvider:
             config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
         with (
             mock.patch.dict(os.environ, environment),
-            mock.patch(
-                "prowler.providers.iac.iac_provider.git_config", return_value=config
-            ),
             mock.patch("prowler.providers.iac.iac_provider.logger") as mock_logger,
         ):
             for name in (
@@ -1317,13 +1314,46 @@ class TestIacProvider:
             ):
                 if name not in environment:
                     os.environ.pop(name, None)
-            credentials = IacProvider._with_github_environment(url, **explicit)
+            credentials = IacProvider._with_github_environment(config, url, **explicit)
         assert credentials == expected
         assert mock_logger.warning.called is warns
         if warns:
             message = mock_logger.warning.call_args[0][0]
             assert "GITHUB_*" in message
             assert "github-only" not in message
+
+    @mock.patch.dict(os.environ, {"GITHUB_OAUTH_APP_TOKEN": "github-only"})
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_github_env_token_and_clone_use_one_git_configuration(
+        self, _mock_mkdtemp, mock_clone
+    ):
+        """A mirror rule that appears after the credentials are chosen must not route them."""
+        mirror = ConfigDict()
+        mirror.set(
+            (b"url", b"https://mirror.example.com/"),
+            b"insteadOf",
+            b"https://github.com/",
+        )
+        with (
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config",
+                side_effect=[ConfigDict(), mirror],
+            ) as mock_git_config,
+            patch(
+                "prowler.lib.network.ssrf.socket.getaddrinfo",
+                return_value=[(None, None, None, None, ("140.82.121.4", 0))],
+            ),
+            mock.patch.object(IacProvider, "_detect_branch_name", return_value="main"),
+        ):
+            provider = IacProvider(scan_repository_url="https://github.com/user/repo")
+        provider._temp_clone_dir = None
+
+        mock_git_config.assert_called_once()
+        assert mock_clone.call_args.args[0] == (
+            "https://oauth2:github-only@github.com/user/repo"
+        )
+        assert list(mock_clone.call_args.kwargs["config"].sections()) == []
 
     @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
     @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
