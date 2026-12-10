@@ -420,8 +420,9 @@ class IacProvider(Provider):
 
         Git rewrites URLs through ``url.*.insteadOf``, so the credentials go on the rewritten
         URL: a rule that sends the repository to a mirror keeps working. A rule whose
-        destination cannot take them (plain HTTP, the ``git://`` protocol, a mirror with its
-        own credentials) gets none and still routes the clone, so no URL is returned.
+        destination cannot take them (for example plain HTTP, the ``git://`` protocol, an
+        IPv6 literal, a local path or a mirror with its own credentials) gets none and still
+        routes the clone, so no URL is returned.
         A rule that turns HTTPS into SSH is the exception: the credentials go on the supplied
         URL, which then stays on HTTPS.
         A URL that Git would rewrite again once it carries credentials is never used.
@@ -445,7 +446,7 @@ class IacProvider(Provider):
         if "://" in url:
             return urlsplit(url).scheme in ("ssh", "git+ssh")
         host, separator, _ = url.split("/", 1)[0].rpartition(":")
-        # a single letter before the colon is a Windows drive, not a host
+        # a single character before the colon is taken as a Windows drive, not a host
         return bool(separator) and len(host) > 1
 
     @staticmethod

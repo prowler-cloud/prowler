@@ -987,6 +987,11 @@ class TestIacProvider:
                 {"https://[::1]/": "https://gitlab.example.com/"},
                 "https://gitlab.example.com/group/repo.git",
             ),
+            # a Windows drive path is not an SSH destination
+            (
+                {"C:/git/": "https://gitlab.example.com/"},
+                "https://gitlab.example.com/group/repo.git",
+            ),
             # the SSH exception also covers ssh:// URLs
             (
                 {"ssh://git@gitlab.example.com/": "https://gitlab.example.com/"},
