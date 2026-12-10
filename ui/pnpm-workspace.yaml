@@ -145,6 +145,13 @@ overrides:
   # @ai-sdk/provider-utils: GHSA-866g-f22w-33x8.
   "@ai-sdk/provider-utils": "4.0.33"
 
+  # Advisory flagged critical by `pnpm audit` on 2026-12-10.
+  # cross-spawn (via eslint, @modelcontextprotocol/sdk and others): GHSA-ghv9-86vm-4v8m,
+  # command injection when spawning batch files on Windows, fixed in 7.1.0. 7.1.1 closes
+  # the incomplete-fix follow-up GHSA-w3gc-668g-rf8f and 7.1.2 restores `%~dp0` for
+  # batch files found in PATH. 7.1.2 (2026-11-29) clears the 7-day cooldown gate.
+  "cross-spawn@>=7 <8": "7.1.2"
+
 # --- Level 1: Minimum Release Age ---
 # Packages must be published for at least 1 day before they can be installed.
 # Prevents installing compromised packages during the detection window.
