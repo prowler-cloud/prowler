@@ -105,21 +105,18 @@ class AWSMutelist(Mutelist):
             )
             dynamodb_items = response["Items"]
             # Paginate through all results
-            while "LastEvaluatedKey" in dynamodb_items:
+            while "LastEvaluatedKey" in response:
                 response = dynamo_table.scan(
                     ExclusiveStartKey=response["LastEvaluatedKey"],
                     FilterExpression=Attr("Accounts").is_in([aws_account, "*"]),
                 )
-                dynamodb_items.update(response["Items"])
+                dynamodb_items.extend(response["Items"])
             for item in dynamodb_items:
                 # Create mutelist for every item
-                mutelist["Accounts"][item["Accounts"]] = {
-                    "Checks": {
-                        item["Checks"]: {
-                            "Regions": item["Regions"],
-                            "Resources": item["Resources"],
-                        }
-                    }
+                mutelist["Accounts"].setdefault(item["Accounts"], {"Checks": {}})
+                mutelist["Accounts"][item["Accounts"]]["Checks"][item["Checks"]] = {
+                    "Regions": item["Regions"],
+                    "Resources": item["Resources"],
                 }
                 if "Tags" in item:
                     mutelist["Accounts"][item["Accounts"]]["Checks"][item["Checks"]][
@@ -129,7 +126,7 @@ class AWSMutelist(Mutelist):
                     mutelist["Accounts"][item["Accounts"]]["Checks"][item["Checks"]][
                         "Exceptions"
                     ] = item["Exceptions"]
-                return mutelist
+            return mutelist
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__} -- {error}[{error.__traceback__.tb_lineno}]"
