@@ -43,7 +43,9 @@ class OutboundURLNotAllowedError(Exception):
     """A supplied URL points at a destination the worker must not reach."""
 
 
-def _parse_allowed_networks(raw: str | None) -> tuple:
+def _parse_allowed_networks(
+    raw: str | None, env: str = ALLOWED_PRIVATE_NETWORKS_ENV
+) -> tuple:
     if not raw or not raw.strip():
         return ()
     networks = []
@@ -55,7 +57,7 @@ def _parse_allowed_networks(raw: str | None) -> tuple:
             networks.append(ipaddress.ip_network(entry, strict=False))
         except ValueError as error:
             raise OutboundURLNotAllowedError(
-                f"Malformed entry {entry!r} in {ALLOWED_PRIVATE_NETWORKS_ENV}: {error}"
+                f"Malformed entry {entry!r} in {env}: {error}"
             )
     return tuple(networks)
 
