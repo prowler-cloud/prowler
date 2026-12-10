@@ -7898,6 +7898,38 @@ class TestResourceViewSet:
         assert response.status_code == status.HTTP_200_OK
         assert len(response.json()["data"]) == expected_count
 
+    @pytest.mark.parametrize(
+        "search_value",
+        ["1.2.3", "alice@example.com", "api.example.com", "10.0.0.1"],
+    )
+    def test_resource_search_matches_single_lexeme_tag_values(
+        self, authenticated_client, resources_fixture, search_value
+    ):
+        # Postgres stores these as one lexeme each, so prefix terms split on
+        # punctuation can't match them; the whole-token query still must.
+        resource1, *_ = resources_fixture
+        resource1.upsert_or_delete_tags(
+            [
+                ResourceTag.objects.create(
+                    tenant_id=resource1.tenant_id, key=key, value=value
+                )
+                for key, value in [
+                    ("version", "1.2.3"),
+                    ("owner", "alice@example.com"),
+                    ("endpoint", "api.example.com"),
+                    ("ip", "10.0.0.1"),
+                ]
+            ]
+        )
+
+        response = authenticated_client.get(
+            reverse("resource-list"),
+            {"filter[search]": search_value, "filter[updated_at]": TODAY},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert [item["id"] for item in response.json()["data"]] == [str(resource1.id)]
+
     def test_resource_filter_provider_groups(
         self,
         authenticated_client,

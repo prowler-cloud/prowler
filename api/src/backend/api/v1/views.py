@@ -3541,7 +3541,14 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
 
         search_value = (self.request.query_params.get("filter[search]") or "").strip()
         if search_value:
-            search_filter = Q(pk__in=[])
+            # Whole-token match, as before: keeps values Postgres stores as one
+            # lexeme (versions, emails, hostnames, IPs) searchable, mainly in tags.
+            plain_query = SearchQuery(
+                search_value, config="simple", search_type="plain"
+            )
+            search_filter = Q(text_search=plain_query) | Q(
+                tags__text_search=plain_query
+            )
             # Substring match on uid and name, backed by the res_uid_trgm_idx and
             # res_name_trgm_idx trigram indexes. Trigram indexes can't serve
             # patterns shorter than three characters, so skip those.
