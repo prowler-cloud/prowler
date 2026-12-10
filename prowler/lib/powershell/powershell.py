@@ -13,9 +13,12 @@ from prowler.lib.logger import logger
 class _StreamRequest:
     """Tracks a single command's read marker, timeout state, and result queue."""
 
-    def __init__(self, marker: str, timed_out: threading.Event) -> None:
+    def __init__(
+        self, marker: str, timed_out: threading.Event, *, inline_marker: bool
+    ) -> None:
         self.marker = marker
         self.timed_out = timed_out
+        self.inline_marker = inline_marker
         self.result_queue: queue.Queue = queue.Queue(maxsize=1)
 
 
@@ -33,9 +36,15 @@ class _StreamReader:
         self._requests: deque[_StreamRequest] = deque()
         self._thread: Optional[threading.Thread] = None
 
-    def enqueue(self, marker: str, timed_out: threading.Event) -> queue.Queue:
+    def enqueue(
+        self, marker: str, timed_out: threading.Event, *, inline_marker: bool = False
+    ) -> queue.Queue:
         """Queue a read request and ensure a single reader thread is active."""
-        request = _StreamRequest(marker=marker, timed_out=timed_out)
+        request = _StreamRequest(
+            marker=self._remove_ansi(marker.strip()),
+            timed_out=timed_out,
+            inline_marker=inline_marker,
+        )
         with self._lock:
             self._requests.append(request)
             if self._thread is None or not self._thread.is_alive():
@@ -63,14 +72,14 @@ class _StreamReader:
         if not request.timed_out.is_set():
             cls._put_if_empty(request.result_queue, value)
 
-    def _drain_remaining(self) -> None:
+    def _retire(self) -> None:
         with self._lock:
             while self._requests:
                 pending = self._requests.popleft()
                 self._deliver(pending, "")
+            self._thread = None
 
     def _run(self) -> None:
-        current_thread = threading.current_thread()
         request: Optional[_StreamRequest] = None
         try:
             while True:
@@ -90,11 +99,16 @@ class _StreamReader:
                 while True:
                     raw_line = stream.readline()
                     if not raw_line:
+                        self._retire()
                         self._deliver(request, "\n".join(lines))
-                        self._drain_remaining()
                         return
                     line = self._remove_ansi(raw_line.strip())
-                    if line == request.marker:
+                    if line == request.marker or (
+                        request.inline_marker and line.endswith(request.marker)
+                    ):
+                        prefix = line.removesuffix(request.marker).rstrip()
+                        if prefix and not request.timed_out.is_set():
+                            lines.append(prefix)
                         break
                     # Drop output once timed out so late lines never buffer or leak.
                     if not request.timed_out.is_set():
@@ -103,13 +117,9 @@ class _StreamReader:
                 self._deliver(request, "\n".join(lines))
                 request = None
         except Exception as error:
+            self._retire()
             if request is not None:
                 self._deliver(request, str(error))
-            self._drain_remaining()
-        finally:
-            with self._lock:
-                if self._thread is current_thread:
-                    self._thread = None
 
 
 class PowerShellSession:
@@ -215,13 +225,15 @@ class PowerShellSession:
         return f"{self.END}:{uuid.uuid4().hex}"
 
     def _enqueue_read(
-        self, end_marker: str
+        self, end_marker: str, *, inline_marker: bool = False
     ) -> tuple[threading.Event, queue.Queue, queue.Queue]:
         """Register synchronized stdout and stderr read requests for one marker."""
         timed_out = threading.Event()
-        result_queue = self._stdout_reader.enqueue(end_marker, timed_out)
+        result_queue = self._stdout_reader.enqueue(
+            end_marker, timed_out, inline_marker=inline_marker
+        )
         error_queue = self._stderr_reader.enqueue(
-            f"Write-Error: {end_marker}", timed_out
+            f"Write-Error: {end_marker}", timed_out, inline_marker=inline_marker
         )
         return timed_out, result_queue, error_queue
 
@@ -278,7 +290,7 @@ class PowerShellSession:
             self.process.stdin.write(f"{command}\n")
             self.process.stdin.write(f"Write-Output '{end_marker}'\n")
             self.process.stdin.write(f"Write-Error '{end_marker}'\n")
-            pending = self._enqueue_read(end_marker)
+            pending = self._enqueue_read(end_marker, inline_marker=True)
 
         output = self._await_output(pending, timeout=timeout, default="")
         return self.json_parse_output(output) if json_parse else output

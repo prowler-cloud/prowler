@@ -2,6 +2,7 @@ import queue
 import threading
 from unittest.mock import MagicMock, patch
 
+from prowler.lib.powershell.powershell import _StreamReader
 from prowler.providers.m365.lib.powershell.m365_powershell import PowerShellSession
 
 
@@ -444,6 +445,39 @@ class TestPowerShellSession:
         session.close()
 
     @patch("subprocess.Popen")
+    def test_execute_handles_a_marker_after_unterminated_output(self, mock_popen):
+        def handler(cmd, marker, stdout_q, stderr_q):
+            stdout_q.put(f"{cmd}{marker}\n")
+            stderr_q.put(f"Write-Error: {marker}\n")
+
+        mock_popen.return_value, _ = self._make_piped_process(handler)
+        session = PowerShellSession()
+        try:
+            assert session.execute("first", timeout=1) == "first"
+            assert session.execute("second", timeout=1) == "second"
+        finally:
+            session.close()
+
+    @patch("subprocess.Popen")
+    def test_read_output_normalizes_a_custom_marker_and_matches_the_whole_line(
+        self, mock_popen
+    ):
+        mock_popen.return_value.stdout.readline.side_effect = [
+            "NOT DONE\n",
+            "output\n",
+            "DONE \n",
+            AssertionError("read past the marker"),
+        ]
+        mock_popen.return_value.stderr.readline.return_value = "Write-Error: DONE \n"
+        session = PowerShellSession()
+        try:
+            assert session.read_output(timeout=1, end_marker="DONE ") == (
+                "NOT DONE\noutput"
+            )
+        finally:
+            session.close()
+
+    @patch("subprocess.Popen")
     def test_read_output_handles_eof(self, mock_popen):
         mock_process = MagicMock()
         mock_popen.return_value = mock_process
@@ -455,3 +489,20 @@ class TestPowerShellSession:
             assert session.read_output(timeout=1) == "partial"
 
         session.close()
+
+    def test_reader_restarts_when_a_command_is_queued_after_a_read_error(self):
+        stream = MagicMock()
+        stream.readline.side_effect = [OSError("read failed"), "next output\n", "NEXT\n"]
+        reader = _StreamReader(lambda: stream, lambda line: line)
+        deliver = reader._deliver
+        next_results = []
+
+        def queue_next_command(request, value):
+            if value == "read failed":
+                next_results.append(reader.enqueue("NEXT", threading.Event()))
+            deliver(request, value)
+
+        with patch.object(reader, "_deliver", side_effect=queue_next_command):
+            first_result = reader.enqueue("FIRST", threading.Event())
+            assert first_result.get(timeout=1) == "read failed"
+            assert next_results[0].get(timeout=1) == "next output"
