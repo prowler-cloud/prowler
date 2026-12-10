@@ -47,7 +47,6 @@ def empty_git_config():
 
 # Kept out of credential-shaped literals: the secret scanner connects to the host of any it finds
 MIRROR_HOST = "mirror.example.com"
-GITLAB_HOST = "gitlab.example.com"
 GIT_HOST = "git.example.com"
 
 
@@ -911,9 +910,9 @@ class TestIacProvider:
         "url, credentials, expected_url",
         [
             (
-                "https://gitlab.example.com/group/repo.git",
+                "https://git.example.com/group/repo.git",
                 {"oauth_app_token": "oauth456"},
-                f"https://oauth2:oauth456@{GITLAB_HOST}/group/repo.git",
+                f"https://oauth2:oauth456@{GIT_HOST}/group/repo.git",
             ),
             (
                 "https://git.example.com:8443/group/repo.git",
@@ -921,14 +920,14 @@ class TestIacProvider:
                 f"https://user:t%2Fk%40n@{GIT_HOST}:8443/group/repo.git",
             ),
             (
-                "http://gitlab.example.com/group/repo.git",
+                "http://git.example.com/group/repo.git",
                 {"oauth_app_token": "oauth456"},
-                "http://gitlab.example.com/group/repo.git",
+                "http://git.example.com/group/repo.git",
             ),
             (
-                f"https://deploy:own-token@{GITLAB_HOST}/group/repo.git",
+                f"https://deploy:own-token@{GIT_HOST}/group/repo.git",
                 {"oauth_app_token": "oauth456"},
-                f"https://deploy:own-token@{GITLAB_HOST}/group/repo.git",
+                f"https://deploy:own-token@{GIT_HOST}/group/repo.git",
             ),
             (
                 "https://[2001:db8::1]:8443/group/repo.git",
@@ -961,54 +960,54 @@ class TestIacProvider:
         [
             # a mirror rule keeps routing the clone, and the mirror gets the credentials
             (
-                {"https://mirror.example.com/": "https://gitlab.example.com/"},
+                {"https://mirror.example.com/": "https://git.example.com/"},
                 f"https://oauth2:oauth456@{MIRROR_HOST}/group/repo.git",
             ),
             # a rule that turns HTTPS into HTTP gets no credentials
             (
                 {"http://": "https://"},
-                "https://gitlab.example.com/group/repo.git",
+                "https://git.example.com/group/repo.git",
             ),
             # nor does one written for this host only, and it still routes the clone
             (
-                {"http://mirror.example.com/": "https://gitlab.example.com/"},
-                "https://gitlab.example.com/group/repo.git",
+                {"http://mirror.example.com/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
             ),
             # nor does any other destination that cannot take them
             (
-                {"git://mirror.example.com/": "https://gitlab.example.com/"},
-                "https://gitlab.example.com/group/repo.git",
+                {"git://mirror.example.com/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
             ),
             (
-                {f"https://user:own@{MIRROR_HOST}/": "https://gitlab.example.com/"},
-                "https://gitlab.example.com/group/repo.git",
+                {f"https://user:own@{MIRROR_HOST}/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
             ),
             (
-                {"https://[::1]/": "https://gitlab.example.com/"},
-                "https://gitlab.example.com/group/repo.git",
+                {"https://[::1]/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
             ),
             # a Windows drive path is not an SSH destination
             (
-                {"C:/git/": "https://gitlab.example.com/"},
-                "https://gitlab.example.com/group/repo.git",
+                {"C:/git/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
             ),
             # the SSH exception also covers ssh:// URLs
             (
-                {"ssh://git@gitlab.example.com/": "https://gitlab.example.com/"},
-                f"https://oauth2:oauth456@{GITLAB_HOST}/group/repo.git",
+                {"ssh://git@git.example.com/": "https://git.example.com/"},
+                f"https://oauth2:oauth456@{GIT_HOST}/group/repo.git",
             ),
             # an HTTPS-to-SSH rule cannot carry them: the supplied URL does, over HTTPS
             (
-                {"git@gitlab.example.com:": "https://gitlab.example.com/"},
-                f"https://oauth2:oauth456@{GITLAB_HOST}/group/repo.git",
+                {"git@git.example.com:": "https://git.example.com/"},
+                f"https://oauth2:oauth456@{GIT_HOST}/group/repo.git",
             ),
             # nor does a second rule that would rewrite the authenticated URL
             (
                 {
-                    "https://mirror.example.com/": "https://gitlab.example.com/",
+                    "https://mirror.example.com/": "https://git.example.com/",
                     "http://": "https://oauth2",
                 },
-                "https://gitlab.example.com/group/repo.git",
+                "https://git.example.com/group/repo.git",
             ),
         ],
     )
@@ -1019,7 +1018,7 @@ class TestIacProvider:
         assert (
             IacProvider._authenticated_url(
                 config,
-                "https://gitlab.example.com/group/repo.git",
+                "https://git.example.com/group/repo.git",
                 "oauth2",
                 "oauth456",
             )
@@ -1033,8 +1032,8 @@ class TestIacProvider:
                 "https://mirror.example.com/",
                 f"https://oauth2:oauth456@{MIRROR_HOST}/group/repo.git",
             ),
-            ("http://mirror.example.com/", "https://gitlab.example.com/group/repo.git"),
-            ("http://", "https://gitlab.example.com/group/repo.git"),
+            ("http://mirror.example.com/", "https://git.example.com/group/repo.git"),
+            ("http://", "https://git.example.com/group/repo.git"),
         ],
     )
     @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
@@ -1042,11 +1041,9 @@ class TestIacProvider:
     def test_clone_and_connection_follow_the_git_configuration(
         self, _mock_mkdtemp, mock_clone, replacement, expected_url
     ):
-        url = "https://gitlab.example.com/group/repo.git"
+        url = "https://git.example.com/group/repo.git"
         config = ConfigDict()
-        prefix = (
-            "https://" if replacement == "http://" else "https://gitlab.example.com/"
-        )
+        prefix = "https://" if replacement == "http://" else "https://git.example.com/"
         config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
         provider = IacProvider()
         with (
@@ -1071,12 +1068,12 @@ class TestIacProvider:
     def test_clone_repository_validates_the_destination_it_clones(
         self, _mock_mkdtemp, _mock_clone
     ):
-        url = "https://gitlab.example.com/group/repo.git"
+        url = "https://git.example.com/group/repo.git"
         config = ConfigDict()
         config.set(
             (b"url", b"git@other.example.com:"),
             b"insteadOf",
-            b"https://gitlab.example.com/",
+            b"https://git.example.com/",
         )
         provider = IacProvider()
         with (
@@ -1098,9 +1095,9 @@ class TestIacProvider:
     @pytest.mark.parametrize(
         "url, replacement",
         [
-            ("https://gitlab.example.com:abc/group/repo.git", None),
+            ("https://git.example.com:abc/group/repo.git", None),
             # a rule that rewrites to a URL that cannot be read
-            ("https://gitlab.example.com/group/repo.git", "http://[mirror/"),
+            ("https://git.example.com/group/repo.git", "http://[mirror/"),
         ],
     )
     def test_clone_repository_rejects_a_url_it_cannot_read(self, url, replacement):
@@ -1109,7 +1106,7 @@ class TestIacProvider:
             config.set(
                 (b"url", replacement.encode()),
                 b"insteadOf",
-                b"https://gitlab.example.com/",
+                b"https://git.example.com/",
             )
         provider = IacProvider()
         with (
@@ -1124,7 +1121,7 @@ class TestIacProvider:
         "url, expected_token",
         [
             ("https://github.com/user/repo.git", "github-only"),
-            ("https://gitlab.example.com/group/repo.git", None),
+            ("https://git.example.com/group/repo.git", None),
         ],
     )
     @mock.patch.dict(os.environ, {"GITHUB_OAUTH_APP_TOKEN": "github-only"})
@@ -1376,12 +1373,12 @@ class TestIacProvider:
         "repository_url, expected_url",
         [
             (
-                "https://gitlab.example.com/group/repo.git",
-                f"https://oauth2:t%2Fk%40n@{GITLAB_HOST}/group/repo.git",
+                "https://git.example.com/group/repo.git",
+                f"https://oauth2:t%2Fk%40n@{GIT_HOST}/group/repo.git",
             ),
             (
-                "http://gitlab.example.com/group/repo.git",
-                "http://gitlab.example.com/group/repo.git",
+                "http://git.example.com/group/repo.git",
+                "http://git.example.com/group/repo.git",
             ),
         ],
     )
