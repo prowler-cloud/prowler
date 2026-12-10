@@ -397,21 +397,35 @@ class IacProvider(Provider):
             github_username or environ.get("GITHUB_USERNAME"),
             personal_access_token or environ.get("GITHUB_PERSONAL_ACCESS_TOKEN"),
         )
-        if completed[0]:
-            username, secret = "oauth2", completed[0]
-        elif completed[1] and completed[2]:
-            username, secret = completed[1], completed[2]
-        else:
+        selected = IacProvider._selected_credentials(*completed)
+        if not selected:
             return completed
         try:
             destination = IacProvider._credentialed_url(
-                git_config(), repository_url, username, secret
+                git_config(), repository_url, *selected
             )
         except ValueError:
             return given
         if destination and urlsplit(destination).hostname != "github.com":
+            if selected != IacProvider._selected_credentials(*given):
+                logger.warning(
+                    "The GITHUB_* environment credentials are not used: the Git configuration routes this github.com URL to another host, and only credentials passed explicitly are used there."
+                )
             return given
         return completed
+
+    @staticmethod
+    def _selected_credentials(
+        oauth_app_token: str = None,
+        github_username: str = None,
+        personal_access_token: str = None,
+    ):
+        """Return the user name and secret as ``__init__`` selects them, or None: the OAuth app token comes first."""
+        if oauth_app_token:
+            return "oauth2", oauth_app_token
+        if github_username and personal_access_token:
+            return github_username, personal_access_token
+        return None
 
     @staticmethod
     def _credentialed_url(config, repository_url: str, username: str, secret: str):
@@ -446,8 +460,9 @@ class IacProvider(Provider):
         if "://" in url:
             return urlsplit(url).scheme in ("ssh", "git+ssh")
         host, separator, _ = url.split("/", 1)[0].rpartition(":")
-        # a single character before the colon is taken as a Windows drive, not a host
-        return bool(separator) and len(host) > 1
+        # "C:/git/" and "C:\git\" are Windows drive paths, not the SSH host "C"
+        drive = len(host) == 1 and host.isalpha() and url[2:3] in ("/", "\\")
+        return bool(separator and host) and not drive
 
     @staticmethod
     def _authenticated_url(

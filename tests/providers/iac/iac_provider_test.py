@@ -992,6 +992,15 @@ class TestIacProvider:
                 {"C:/git/": "https://gitlab.example.com/"},
                 "https://gitlab.example.com/group/repo.git",
             ),
+            (
+                {"C:\\git\\": "https://gitlab.example.com/"},
+                "https://gitlab.example.com/group/repo.git",
+            ),
+            # an SSH host with a one-character name is still an SSH destination
+            (
+                {"g:group/": "https://gitlab.example.com/"},
+                f"https://oauth2:oauth456@{GITLAB_HOST}/group/repo.git",
+            ),
             # the SSH exception also covers ssh:// URLs
             (
                 {"ssh://git@gitlab.example.com/": "https://gitlab.example.com/"},
@@ -1214,6 +1223,109 @@ class TestIacProvider:
                     os.environ.pop(name, None)
             IacProvider(scan_repository_url=url, **explicit)
         mock_clone.assert_called_once_with(url, *expected)
+
+    @pytest.mark.parametrize(
+        "url, rules, environment, explicit, expected, warns",
+        [
+            # the environment token would have been the one used
+            (
+                "https://github.com/user/repo.git",
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                (None, None, None),
+                True,
+            ),
+            # so would it next to an explicit user name and token: the OAuth token comes first
+            (
+                "https://github.com/user/repo.git",
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {"github_username": "user", "personal_access_token": "explicit"},
+                (None, "user", "explicit"),
+                True,
+            ),
+            # all three in the environment, and a second rule keyed on the user name
+            (
+                "https://github.com/user/repo.git",
+                {
+                    "https://mirror.example.com/": "https://github.com/",
+                    "https://elsewhere.example.com/": "https://env-user:",
+                },
+                {
+                    "GITHUB_OAUTH_APP_TOKEN": "github-only",
+                    "GITHUB_USERNAME": "env-user",
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "github-pat",
+                },
+                {},
+                (None, None, None),
+                True,
+            ),
+            # an explicit OAuth token is the one used: nothing was left out
+            (
+                "https://github.com/user/repo.git",
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_USERNAME": "env-user", "GITHUB_PERSONAL_ACCESS_TOKEN": "pat"},
+                {"oauth_app_token": "explicit"},
+                ("explicit", None, None),
+                False,
+            ),
+            # an explicit user name does not pair up with a token from the environment
+            (
+                "https://github.com/user/repo.git",
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_PERSONAL_ACCESS_TOKEN": "github-pat"},
+                {"github_username": "user"},
+                (None, "user", None),
+                True,
+            ),
+            # the rule stays on github.com
+            (
+                "https://github.com/user/repo.git",
+                {"https://github.com/mirrors/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                ("github-only", None, None),
+                False,
+            ),
+            # not a github.com repository
+            (
+                "https://gitlab.example.com/group/repo.git",
+                {"https://mirror.example.com/": "https://gitlab.example.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                (None, None, None),
+                False,
+            ),
+        ],
+    )
+    def test_github_env_credentials_left_out_are_reported(
+        self, url, rules, environment, explicit, expected, warns
+    ):
+        config = ConfigDict()
+        for replacement, prefix in rules.items():
+            config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
+        with (
+            mock.patch.dict(os.environ, environment),
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config", return_value=config
+            ),
+            mock.patch("prowler.providers.iac.iac_provider.logger") as mock_logger,
+        ):
+            for name in (
+                "GITHUB_OAUTH_APP_TOKEN",
+                "GITHUB_USERNAME",
+                "GITHUB_PERSONAL_ACCESS_TOKEN",
+            ):
+                if name not in environment:
+                    os.environ.pop(name, None)
+            credentials = IacProvider._with_github_environment(url, **explicit)
+        assert credentials == expected
+        assert mock_logger.warning.called is warns
+        if warns:
+            message = mock_logger.warning.call_args[0][0]
+            assert "GITHUB_*" in message
+            assert "github-only" not in message
 
     @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
     @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
