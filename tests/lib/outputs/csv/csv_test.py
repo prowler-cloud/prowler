@@ -1,6 +1,7 @@
 import tempfile
 from csv import DictReader
 from datetime import datetime
+from functools import partial
 from io import StringIO, TextIOWrapper
 from typing import List
 from unittest.mock import MagicMock
@@ -154,6 +155,25 @@ class TestCSV:
         assert cells["RESOURCE_NAME"] == '\'=HYPERLINK("http://attacker.example")'
         assert cells["RESOURCE_DETAILS"] == "-1"
         assert cells["RESOURCE_TAGS"] == "'=cmd=x | env=prod"
+
+    def test_csv_write_to_file_line_endings(self, tmp_path, monkeypatch):
+        # csv ends every row with "\r\n". Unless the file is opened with newline="",
+        # text mode on Windows turns that "\n" into "\r\n" again. Mimic that default
+        # so the test also fails on a POSIX runner.
+        monkeypatch.setattr(
+            "prowler.lib.utils.utils.open",
+            partial(open, newline="\r\n"),
+            raising=False,
+        )
+        file_path = tmp_path / "output.csv"
+
+        CSV(
+            [generate_finding_output()], file_path=str(file_path)
+        ).batch_write_data_to_file()
+
+        content = file_path.read_bytes()
+        assert content.count(b"\r\n") == 2
+        assert b"\r\r\n" not in content
 
     def test_batch_write_data_to_file_without_findings(self):
         assert not CSV([])._file_descriptor
