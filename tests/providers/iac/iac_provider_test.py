@@ -969,6 +969,29 @@ class TestIacProvider:
                 {"http://": "https://"},
                 "https://gitlab.example.com/group/repo.git",
             ),
+            # nor does one written for this host only, and it still routes the clone
+            (
+                {"http://mirror.example.com/": "https://gitlab.example.com/"},
+                "https://gitlab.example.com/group/repo.git",
+            ),
+            # nor does any other destination that cannot take them
+            (
+                {"git://mirror.example.com/": "https://gitlab.example.com/"},
+                "https://gitlab.example.com/group/repo.git",
+            ),
+            (
+                {f"https://user:own@{MIRROR_HOST}/": "https://gitlab.example.com/"},
+                "https://gitlab.example.com/group/repo.git",
+            ),
+            (
+                {"https://[::1]/": "https://gitlab.example.com/"},
+                "https://gitlab.example.com/group/repo.git",
+            ),
+            # the SSH exception also covers ssh:// URLs
+            (
+                {"ssh://git@gitlab.example.com/": "https://gitlab.example.com/"},
+                f"https://oauth2:oauth456@{GITLAB_HOST}/group/repo.git",
+            ),
             # an HTTPS-to-SSH rule cannot carry them: the supplied URL does, over HTTPS
             (
                 {"git@gitlab.example.com:": "https://gitlab.example.com/"},
@@ -1005,10 +1028,7 @@ class TestIacProvider:
                 "https://mirror.example.com/",
                 f"https://oauth2:oauth456@{MIRROR_HOST}/group/repo.git",
             ),
-            (
-                "http://gitlab.example.com/",
-                f"https://oauth2:oauth456@{GITLAB_HOST}/group/repo.git",
-            ),
+            ("http://mirror.example.com/", "https://gitlab.example.com/group/repo.git"),
             ("http://", "https://gitlab.example.com/group/repo.git"),
         ],
     )
@@ -1070,13 +1090,30 @@ class TestIacProvider:
         assert mock_validate.call_args[0][0] == url
         assert mock_pool_manager.call_args[0][1] == url
 
-    def test_clone_repository_rejects_a_url_it_cannot_read(self):
-        provider = IacProvider()
-        with pytest.raises(OutboundURLNotAllowedError):
-            provider._clone_repository(
-                "https://gitlab.example.com:abc/group/repo.git",
-                oauth_app_token="oauth456",
+    @pytest.mark.parametrize(
+        "url, replacement",
+        [
+            ("https://gitlab.example.com:abc/group/repo.git", None),
+            # a rule that rewrites to a URL that cannot be read
+            ("https://gitlab.example.com/group/repo.git", "http://[mirror/"),
+        ],
+    )
+    def test_clone_repository_rejects_a_url_it_cannot_read(self, url, replacement):
+        config = ConfigDict()
+        if replacement:
+            config.set(
+                (b"url", replacement.encode()),
+                b"insteadOf",
+                b"https://gitlab.example.com/",
             )
+        provider = IacProvider()
+        with (
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config", return_value=config
+            ),
+            pytest.raises(OutboundURLNotAllowedError),
+        ):
+            provider._clone_repository(url, oauth_app_token="oauth456")
 
     @pytest.mark.parametrize(
         "url, expected_token",

@@ -419,21 +419,34 @@ class IacProvider(Provider):
         Return the URL carrying the credentials that the Git client would connect to, or None when no URL can take them.
 
         Git rewrites URLs through ``url.*.insteadOf``, so the credentials go on the rewritten
-        URL: a rule that sends the repository to a mirror keeps working, and a rule that turns
-        HTTPS into HTTP gets no credentials. When the rewritten URL cannot take them (a rule
-        that turns HTTPS into SSH), they go on the supplied URL, which then stays on HTTPS.
+        URL: a rule that sends the repository to a mirror keeps working. A rule whose
+        destination cannot take them (plain HTTP, the ``git://`` protocol, a mirror with its
+        own credentials) gets none and still routes the clone, so no URL is returned.
+        A rule that turns HTTPS into SSH is the exception: the credentials go on the supplied
+        URL, which then stays on HTTPS.
         A URL that Git would rewrite again once it carries credentials is never used.
         """
-        for candidate in dict.fromkeys(
-            (effective_url(config, repository_url), repository_url)
+        effective = effective_url(config, repository_url)
+        authenticated = IacProvider._with_credentials(effective, username, secret)
+        if authenticated == effective and IacProvider._is_ssh(effective):
+            authenticated = IacProvider._with_credentials(
+                repository_url, username, secret
+            )
+        if (
+            authenticated in (effective, repository_url)
+            or effective_url(config, authenticated) != authenticated
         ):
-            authenticated = IacProvider._with_credentials(candidate, username, secret)
-            if (
-                authenticated != candidate
-                and effective_url(config, authenticated) == authenticated
-            ):
-                return authenticated
-        return None
+            return None
+        return authenticated
+
+    @staticmethod
+    def _is_ssh(url: str) -> bool:
+        """Whether Git reaches the URL over SSH: ``ssh://``, ``git+ssh://`` or the ``[user@]host:path`` form."""
+        if "://" in url:
+            return urlsplit(url).scheme in ("ssh", "git+ssh")
+        host, separator, _ = url.split("/", 1)[0].rpartition(":")
+        # a single letter before the colon is a Windows drive, not a host
+        return bool(separator) and len(host) > 1
 
     @staticmethod
     def _authenticated_url(
@@ -448,7 +461,7 @@ class IacProvider(Provider):
         if authenticated:
             return authenticated
         logger.warning(
-            "Credentials are only added to HTTPS URLs with a host name or IPv4 address that the Git configuration does not rewrite; cloning without them."
+            "Credentials not added: they only go on an HTTPS URL with a host name or IPv4 address, and the Git configuration must not route it to a destination that cannot take them (plain HTTP, for example). Continuing without them."
         )
         return repository_url
 
@@ -469,15 +482,15 @@ class IacProvider(Provider):
         # guard must judge the same destination dulwich will connect to
         config = git_config()
         original_url = repository_url
-        if github_username and personal_access_token:
-            repository_url = self._authenticated_url(
-                config, repository_url, github_username, personal_access_token
-            )
-        elif oauth_app_token:
-            repository_url = self._authenticated_url(
-                config, repository_url, "oauth2", oauth_app_token
-            )
         try:
+            if github_username and personal_access_token:
+                repository_url = self._authenticated_url(
+                    config, repository_url, github_username, personal_access_token
+                )
+            elif oauth_app_token:
+                repository_url = self._authenticated_url(
+                    config, repository_url, "oauth2", oauth_app_token
+                )
             target = proxy_base_url(effective_url(config, repository_url))
         except ValueError as error:
             raise OutboundURLNotAllowedError(
