@@ -80,9 +80,23 @@ Deleting a provider in Prowler Cloud does not touch the Microsoft Entra tenant. 
 
 Copy the command from the dialog and run it in Azure Cloud Shell. The `ProwlerRole` definition stays, since other identities may use it. Running the command needs, for Azure, Owner or User Access Administrator on the subscription or the tenant root Management Group, and for every provider, ownership of the app or the Cloud Application Administrator role in Microsoft Entra ID.
 
-The command stops without changing anything if the app holds something the setup did not add, such as another credential, a redirect URI, an extra permission, a group membership or, for Azure providers, any other Azure role assignment, on the subscription or Management Group, below it or anywhere else the signed-in account can read: the app may serve another workload. In that case, remove what Prowler needs by hand, as described in [Removing What the Script Created](/user-guide/providers/azure/create-prowler-service-principal#removing-what-the-script-created).
+The command stops without changing anything if the app holds something the setup did not add, such as another credential, a redirect URI, an extra permission, a group membership or, for Azure providers, any other Azure role assignment, on the subscription or Management Group, below it or anywhere else the signed-in account can read: the app may serve another workload. In that case, keep the app and remove by hand only what the setup added:
 
-The deleted app registration stays in "Deleted applications" in Microsoft Entra ID for 30 days, where it can be restored or deleted permanently.
+- **Azure providers:** the app's `Reader` assignment (unless the app had it before the setup) and, if added, its `ProwlerRole` assignment. Name the role, so the app's other role assignments stay. The scope is `/subscriptions/<subscription-id>` for a subscription, or `/providers/Microsoft.Management/managementGroups/<tenant-id>` for an organization:
+
+    ```console
+    az role assignment delete --assignee <client-id> --role Reader --scope <scope>
+    az role assignment delete --assignee <client-id> --role ProwlerRole --scope <scope>
+    ```
+
+- **Microsoft Entra ID**, in the Microsoft Entra admin center:
+    - "App registrations" > the app > "API permissions": for each permission the setup added, select "..." > "Revoke admin consent", then "Remove permission". For Azure these are Microsoft Graph `AuditLog.Read.All`, `Directory.Read.All` and `Policy.Read.All`; for Microsoft 365, the permissions in [Microsoft 365 Authentication](/user-guide/providers/microsoft365/authentication#application-permissions-for-app-only-authentication) and `Exchange.ManageAsApp`. Keep any permission the other workload also uses.
+    - "App registrations" > the app > "Certificates & secrets": delete the client secret with the description `prowler-scan`.
+    - Microsoft 365 only: "Roles & admins" > "Global Reader": remove the app's assignment.
+
+Do not delete the app registration or the `ProwlerRole` definition.
+
+When the command does remove the app, the deleted app registration stays in "Deleted applications" in Microsoft Entra ID for 30 days, where it can be restored or deleted permanently.
 
 ### Subscriptions in an Organization
 
