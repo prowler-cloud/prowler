@@ -55,6 +55,12 @@ class TestAzureExcludedResources:
     def test_parent_of_tagged_resource_is_not_excluded(self):
         assert not self.excluded.is_excluded(finding(RG))
 
+    def test_collected_tag_key_is_case_insensitive(self):
+        tagged = SimpleNamespace(resource_id="", resource_tags=[{"Env": "sandbox"}])
+        assert AzureExcludedResources(
+            [ExcludedTag("env", "sandbox")], set()
+        ).is_excluded(tagged)
+
     def test_empty_id(self):
         assert not self.excluded.is_excluded(finding(""))
         assert not self.excluded.is_excluded(finding(None))
@@ -65,7 +71,7 @@ class TestBuildFilter:
         provider = SimpleNamespace(
             session=mock.sentinel.credential,
             identity=SimpleNamespace(
-                subscriptions={"sub-a": SUBSCRIPTION_ID, "sub-b": "other"}
+                subscriptions={SUBSCRIPTION_ID: "sub-a", "other": "sub-b"}
             ),
             region_config=SimpleNamespace(
                 base_url="https://management.azure.com",
@@ -104,6 +110,10 @@ class TestBuildFilter:
             )
 
         assert client.call_count == 2
+        assert [call.kwargs["subscription_id"] for call in client.call_args_list] == [
+            SUBSCRIPTION_ID,
+            "other",
+        ]
         assert excluded.resource_count == 2
         assert excluded.is_excluded(finding(STORAGE_ACCOUNT_ID))
         assert excluded.is_excluded(finding(VM_ID))
@@ -111,7 +121,7 @@ class TestBuildFilter:
     def test_api_error_is_logged_not_raised(self):
         provider = SimpleNamespace(
             session=None,
-            identity=SimpleNamespace(subscriptions={"sub-a": SUBSCRIPTION_ID}),
+            identity=SimpleNamespace(subscriptions={SUBSCRIPTION_ID: "sub-a"}),
             region_config=SimpleNamespace(base_url="", credential_scopes=[]),
         )
         failing_client = mock.MagicMock()

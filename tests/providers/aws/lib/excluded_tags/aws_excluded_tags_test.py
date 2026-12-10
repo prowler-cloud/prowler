@@ -88,7 +88,38 @@ class TestBuildFilter:
 
         assert excluded.resource_count == 0
 
-    def test_access_denied_stops_lookup(self):
+    def test_access_denied_in_one_region_continues_with_the_others(self):
+        denied = ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+            "GetResources",
+        )
+        denied_client = mock.MagicMock(region=AWS_REGION_US_EAST_1)
+        denied_client.get_paginator.return_value.paginate.side_effect = denied
+        allowed_client = mock.MagicMock(region=AWS_REGION_EU_WEST_1)
+        allowed_client.get_paginator.return_value.paginate.return_value = [
+            {"ResourceTagMappingList": [{"ResourceARN": "arn:aws:s3:::sandbox"}]}
+        ]
+        provider = mock.MagicMock()
+        provider.generate_regional_clients.return_value = {
+            AWS_REGION_US_EAST_1: denied_client,
+            AWS_REGION_EU_WEST_1: allowed_client,
+        }
+
+        with mock.patch(
+            "prowler.providers.aws.lib.excluded_tags.excluded_tags.logger"
+        ) as logger:
+            excluded = build_filter(
+                provider, [ExcludedTag("env", "sandbox"), ExcludedTag("team")]
+            )
+
+        assert excluded.resource_arns == {"arn:aws:s3:::sandbox"}
+        # The denied region is not retried for the second tag
+        assert denied_client.get_paginator.call_count == 1
+        assert allowed_client.get_paginator.call_count == 2
+        logger.warning.assert_called_once()
+        assert AWS_REGION_US_EAST_1 in logger.warning.call_args.args[0]
+
+    def test_access_denied_everywhere(self):
         denied = ClientError(
             {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
             "GetResources",
@@ -105,7 +136,7 @@ class TestBuildFilter:
 
         assert excluded.resource_count == 0
         calls = [c.get_paginator.call_count for c in regional_clients.values()]
-        assert calls == [1, 0]
+        assert calls == [1, 1]
         # Findings are still excluded by their own tags
         assert excluded.is_excluded(
             SimpleNamespace(

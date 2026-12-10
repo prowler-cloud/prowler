@@ -19,13 +19,32 @@ class ExcludedTag(NamedTuple):
     value: Optional[str] = None
 
     def __str__(self) -> str:
+        """Return the tag as given on the command line: Key=Value or Key."""
         return self.key if self.value is None else f"{self.key}={self.value}"
 
-    def matches(self, tags: dict) -> bool:
-        """Return True if the given {key: value} tags contain this tag."""
-        if not tags or self.key not in tags:
+    def matches(self, tags: dict, ignore_key_case: bool = False) -> bool:
+        """Return True if the given {key: value} tags contain this tag.
+
+        Args:
+            tags: The resource tags or labels as a {key: value} dict.
+            ignore_key_case: Compare keys without regard to case (Azure tag
+                names are case-insensitive). Values are always compared exactly.
+
+        Returns:
+            True if a key matches and, when a value was given, its value too.
+        """
+        if not tags:
             return False
-        return self.value is None or tags[self.key] == self.value
+        if ignore_key_case:
+            key = self.key.lower()
+            values = [value for name, value in tags.items() if str(name).lower() == key]
+        elif self.key in tags:
+            values = [tags[self.key]]
+        else:
+            values = []
+        if not values:
+            return False
+        return self.value is None or self.value in values
 
 
 def parse_excluded_tag(tag: str) -> ExcludedTag:
@@ -34,8 +53,8 @@ def parse_excluded_tag(tag: str) -> ExcludedTag:
     Only the first "=" separates key and value, so values may contain "=".
     """
     key, separator, value = tag.partition("=")
-    key = key.strip()
-    if not key:
+    # Keep the key as given: tag keys may legitimately contain spaces
+    if not key.strip():
         raise ArgumentTypeError(
             f"Invalid tag '{tag}': expected Key=Value or Key (e.g. Environment=sandbox)"
         )
@@ -43,7 +62,12 @@ def parse_excluded_tag(tag: str) -> ExcludedTag:
 
 
 def add_excluded_tags_argument(parser: Any, tag_name: str = "tags") -> None:
-    """Add the --excluded-tags argument to a provider parser."""
+    """Add the --excluded-tags argument to a provider parser.
+
+    Args:
+        parser: The provider's argparse subparser.
+        tag_name: How the provider calls tags in the help text, e.g. "GCP labels".
+    """
     group = parser.add_argument_group("Excluded Tags")
     group.add_argument(
         "--excluded-tag",
@@ -67,9 +91,20 @@ class ExcludedResourcesFilter:
     A finding is excluded when the tags Prowler collected for its resource match,
     or when the provider lookup found its resource. The first needs no extra
     permission; the second covers services whose checks do not collect tags.
+
+    Attributes:
+        tags: The excluded tags given with --excluded-tags.
+        ignore_key_case: Whether tag keys are compared without regard to case.
     """
 
+    ignore_key_case = False
+
     def __init__(self, tags: list[ExcludedTag]):
+        """Initialize the filter.
+
+        Args:
+            tags: The excluded tags given with --excluded-tags.
+        """
         self.tags = tags
 
     @property
@@ -78,6 +113,14 @@ class ExcludedResourcesFilter:
         raise NotImplementedError
 
     def is_excluded(self, finding: Any) -> bool:
+        """Return True if the finding's resource carries an excluded tag.
+
+        Args:
+            finding: A check finding (Check_Report subclass).
+
+        Returns:
+            True if the finding must be left out of the results.
+        """
         return self.has_excluded_tag(finding) or self.is_excluded_resource(finding)
 
     def has_excluded_tag(self, finding: Any) -> bool:
@@ -86,7 +129,10 @@ class ExcludedResourcesFilter:
             resource_tags = unroll_tags(getattr(finding, "resource_tags", None))
         except Exception:
             return False
-        return any(tag.matches(resource_tags) for tag in self.tags)
+        return any(
+            tag.matches(resource_tags, ignore_key_case=self.ignore_key_case)
+            for tag in self.tags
+        )
 
     def is_excluded_resource(self, finding: Any) -> bool:
         """Return True if the provider lookup found the finding's resource."""

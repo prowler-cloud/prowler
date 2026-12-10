@@ -49,6 +49,11 @@ class TestParseExcludedTag:
     def test_value_with_spaces(self):
         assert parse_excluded_tag("Owner=John Doe") == ExcludedTag("Owner", "John Doe")
 
+    def test_key_whitespace_is_kept(self):
+        assert parse_excluded_tag("Environment =sandbox") == ExcludedTag(
+            "Environment ", "sandbox"
+        )
+
     @pytest.mark.parametrize("tag", ["", "=value", "  =value"])
     def test_missing_key_is_rejected(self, tag):
         with pytest.raises(ArgumentTypeError):
@@ -78,6 +83,15 @@ class TestExcludedTagMatches:
     def test_no_tags(self):
         assert not ExcludedTag("env").matches({})
         assert not ExcludedTag("env").matches(None)
+
+    def test_key_is_case_sensitive_by_default(self):
+        assert not ExcludedTag("env").matches({"Env": "dev"})
+
+    def test_ignore_key_case(self):
+        assert ExcludedTag("env", "dev").matches({"Env": "dev"}, ignore_key_case=True)
+        assert not ExcludedTag("env", "dev").matches(
+            {"Env": "Dev"}, ignore_key_case=True
+        )
 
 
 class TestApplyExcludedResourcesFilter:
