@@ -145,8 +145,10 @@ from api.rbac.permissions import (
 from api.renderers import APIJSONRenderer, PlainTextRenderer
 from api.rls import Tenant
 from api.utils import (
+    MIN_SUBSTRING_SEARCH_LENGTH,
     CustomOAuth2Client,
     accept_invitation_for_user,
+    build_prefix_search_query,
     get_findings_categories,
     get_findings_metadata_no_aggregations,
     initialize_prowler_integration,
@@ -3537,14 +3539,22 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
                 tenant_id=self.request.tenant_id, provider__in=get_providers(user_roles)
             )
 
-        search_value = self.request.query_params.get("filter[search]", None)
+        search_value = (self.request.query_params.get("filter[search]") or "").strip()
         if search_value:
-            search_query = SearchQuery(
-                search_value, config="simple", search_type="plain"
-            )
-            queryset = queryset.filter(
-                Q(text_search=search_query) | Q(tags__text_search=search_query)
-            ).distinct()
+            search_filter = Q(pk__in=[])
+            # Substring match on uid and name, backed by the res_uid_trgm_idx and
+            # res_name_trgm_idx trigram indexes. Trigram indexes can't serve
+            # patterns shorter than three characters, so skip those.
+            if len(search_value) >= MIN_SUBSTRING_SEARCH_LENGTH:
+                search_filter |= Q(uid__icontains=search_value) | Q(
+                    name__icontains=search_value
+                )
+            prefix_query = build_prefix_search_query(search_value)
+            if prefix_query is not None:
+                search_filter |= Q(text_search=prefix_query) | Q(
+                    tags__text_search=prefix_query
+                )
+            queryset = queryset.filter(search_filter).distinct()
 
         return queryset
 

@@ -7860,8 +7860,15 @@ class TestResourceViewSet:
                 ("tags", "multi word", 1),
                 # full text search on resource
                 ("search", "arn", 3),
-                # To improve search efficiency, full text search is not fully applicable
-                # ("search", "def1", 1),
+                # prefix matching on full text search tokens
+                ("search", "Inst", 2),
+                ("search", "My Buck", 1),
+                ("search", "eu-we", 1),
+                # substring matching on uid and name
+                ("search", "def1", 1),
+                ("search", "instance/i-1234", 2),
+                ("search", "nstance 2", 1),
+                ("search", "nonexistent", 0),
                 # full text search on resource tags
                 ("search", "multi word", 1),
                 ("search", "key2", 2),
