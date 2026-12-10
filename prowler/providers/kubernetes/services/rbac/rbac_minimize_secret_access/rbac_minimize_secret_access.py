@@ -5,7 +5,7 @@ from prowler.providers.kubernetes.services.rbac.lib.role_permissions import (
 from prowler.providers.kubernetes.services.rbac.rbac_client import rbac_client
 
 verbs = ["get", "list", "watch"]
-resources = ["secret"]
+resources = ["secrets"]
 
 
 class rbac_minimize_secret_access(Check):
@@ -37,7 +37,7 @@ class rbac_minimize_secret_access(Check):
                 f"Role {role.metadata.name} does not have secret access."
             )
 
-            if is_rule_allowing_permissions(cr.rules, resources, verbs):
+            if is_rule_allowing_permissions(role.rules, resources, verbs):
                 report.status = "FAIL"
                 report.status_extended = f"Role {role.metadata.name} has secret access."
             findings.append(report)
