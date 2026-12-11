@@ -282,6 +282,7 @@
               "user-guide/cli/tutorials/configuration_file",
               "user-guide/cli/tutorials/logging",
               "user-guide/cli/tutorials/mutelist",
+              "user-guide/cli/tutorials/excluded-tags",
               {
                 "group": "Integrations",
                 "pages": [
