@@ -31,7 +31,12 @@ class teams_external_users_cannot_start_conversations(Check):
             report.status = "FAIL"
             report.status_extended = "External Teams users can initiate conversations."
 
-            if user_settings and not user_settings.allow_teams_consumer_inbound:
+            if not user_settings.allow_teams_consumer:
+                # AllowTeamsConsumerInbound is ignored while communication with
+                # unmanaged accounts is off, so its value does not matter here.
+                report.status = "PASS"
+                report.status_extended = "External Teams users cannot initiate conversations: communication with unmanaged Teams accounts is disabled."
+            elif not user_settings.allow_teams_consumer_inbound:
                 report.status = "PASS"
                 report.status_extended = (
                     "External Teams users cannot initiate conversations."

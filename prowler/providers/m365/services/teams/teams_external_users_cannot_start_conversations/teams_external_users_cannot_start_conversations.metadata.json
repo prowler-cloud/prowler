@@ -9,7 +9,7 @@
   "Severity": "critical",
   "ResourceType": "NotDefined",
   "ResourceGroup": "collaboration",
-  "Description": "**Microsoft 365 Teams** external access blocks conversation initiation from **unmanaged Teams accounts** when `AllowTeamsConsumerInbound=false`.",
+  "Description": "**Microsoft 365 Teams** external access blocks conversation initiation from **unmanaged Teams accounts** when `AllowTeamsConsumerInbound=false`, or when communication with unmanaged accounts is disabled altogether (`AllowTeamsConsumer=false`).",
   "Risk": "Permitting unmanaged externals to start chats enables **phishing**, **malware delivery**, and **social engineering**, leading to credential theft and data exfiltration. It also allows **user enumeration** and presence probing, aiding **account takeover** and lateral movement, impacting confidentiality and integrity.",
   "RelatedUrl": "",
   "AdditionalURLs": [
