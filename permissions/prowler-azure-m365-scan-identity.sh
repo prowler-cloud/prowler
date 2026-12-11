@@ -28,6 +28,8 @@ DIRECTORY_ROLE="Global Reader"
 # Azure RBAC roles. The custom role matches permissions/prowler-azure-custom-role.json.
 BUILTIN_ROLE="Reader"
 CUSTOM_ROLE="ProwlerRole"
+# The built-in Reader role has the same ID in every tenant and cloud.
+READER_ROLE_ID="acdd72a7-3385-48ef-bd42-f606fba81ae7"
 CUSTOM_ROLE_DESCRIPTION="Role used for checks that require read-only access to Azure resources and are not covered by the Reader role."
 CUSTOM_ROLE_ACTIONS=(Microsoft.Web/sites/host/listkeys/action Microsoft.Web/sites/config/list/Action)
 
@@ -42,6 +44,7 @@ GRAPH_ONLY=0
 SKIP_CUSTOM_ROLE=0
 CLIENT_SECRET=0
 USE_EXISTING_APP=0
+UNINSTALL=0
 CERTIFICATE=""
 CERTIFICATE_END_DATE=""
 APP_NAME="Prowler Scan"
@@ -64,6 +67,7 @@ NEEDS=""
 usage() {
   cat <<'EOF'
 Usage: prowler-azure-m365-scan-identity.sh [--azure] [--m365] [options] [--apply]
+       prowler-azure-m365-scan-identity.sh --uninstall [--azure --subscription ID... | --azure --management-group ID] [--app-name NAME] [--apply]
 
 Creates the app registration Prowler scans with, in the tenant and cloud your
 Azure CLI is signed in to. Every role and permission it gets is read-only.
@@ -100,6 +104,26 @@ Identity:
   --client-secret          Create a client secret, valid for 180 days, and print
                            it ONCE on the terminal.
 
+  --uninstall              Remove what the script created instead: the Azure role
+                           assignments on the scope given with --azure, then the
+                           app registration with its service principal, credentials,
+                           permissions and Global Reader assignment. Stops if the app
+                           has anything this script did not add: permissions, consent,
+                           credentials (including federated and service principal
+                           ones), sign-in settings (audience, redirect or identifier
+                           URIs), an exposed API, app roles, directory roles other
+                           than Global Reader, group or administrative unit
+                           memberships, an Azure role other than Reader and
+                           ProwlerRole on the scope, or any Azure role assignment
+                           (Reader too) below the scope or anywhere else the
+                           signed-in account can read. Without --azure, Azure role
+                           assignments are neither checked nor removed.
+                           It cannot tell who added the roles it accepts: after
+                           --use-existing-app on an app that other workloads use,
+                           remove what the script added by hand instead.
+                           Takes no --m365: the app is removed either way.
+                           Leaves the ProwlerRole definition, which others may use.
+
   --apply                  Run the commands. Without it this is a dry run.
   -h, --help               Show this help.
 
@@ -121,6 +145,43 @@ warn() {
 
 # True when the list $1 (one item per line) contains the line $2, ignoring case.
 has() { printf '%s\n' "$1" | grep -qixF -- "$2"; }
+
+# One action per line, lower case, sorted: to compare two lists of actions.
+normalize() { tr -s '[:space:]' '\n' | tr '[:upper:]' '[:lower:]' | grep . | sort; }
+
+# True when a role definition grants exactly the custom role's actions and excludes none.
+# $1: line 1 every action it grants, line 2 every action it excludes.
+custom_role_ok() {
+  [ "$(printf '%s\n' "$1" | sed -n 1p | normalize)" = "$(printf '%s\n' "${CUSTOM_ROLE_ACTIONS[@]}" | normalize)" ] &&
+    [ -z "$(printf '%s\n' "$1" | sed -n 2p | tr -d '[:space:]')" ]
+}
+
+# Prints one line per item of a Microsoft Graph collection, following every @odata.nextLink:
+# a page may hold only part of the results. $2 is the JMESPath of each line, applied to the item.
+graph_list() {
+  local url="$1" page
+  while [ -n "$url" ]; do
+    page=$(az rest --method get --url "$url" --query "[\"@odata.nextLink\" || '', value[].$2] | []" -o tsv) || return 1
+    printf '%s\n' "$page" | sed 1d
+    url=$(printf '%s\n' "$page" | sed -n 1p)
+  done
+}
+
+# Prints the ID of every Azure role assignment of the principal $1 that the signed-in
+# account can read, at any scope, following every Azure Resource Graph page (sorted, so pages
+# neither repeat nor skip a row). Resource Graph lags: a new assignment can take a minute or more to show.
+role_assignments_anywhere() {
+  local token="" options page
+  while :; do
+    options="\"\$top\":1000${token:+,\"\$skipToken\":\"$token\"}"
+    page=$(az rest --method post --url "$ARM_URL/providers/Microsoft.ResourceGraph/resources?api-version=2021-03-01" \
+      --body "{\"query\":\"authorizationresources | where type =~ 'microsoft.authorization/roleassignments' and tostring(properties.principalId) =~ '$1' | project id | order by id asc\",\"options\":{$options}}" \
+      --query "[\"\$skipToken\" || '', data[].id] | []" -o tsv) || return 1
+    printf '%s\n' "$page" | sed 1d
+    token=$(printf '%s\n' "$page" | sed -n 1p)
+    [ -n "$token" ] || return 0
+  done
+}
 
 # Prints a command, then runs it only with --apply. Output is kept in $OUT.
 # This is the only place where the script changes anything.
@@ -150,6 +211,7 @@ while [ "$#" -gt 0 ]; do
     --skip-custom-role) SKIP_CUSTOM_ROLE=1 ;;
     --client-secret) CLIENT_SECRET=1 ;;
     --use-existing-app) USE_EXISTING_APP=1 ;;
+    --uninstall) UNINSTALL=1 ;;
     --apply) APPLY=1 ;;
     --subscription)
       need_value "$@"
@@ -165,7 +227,13 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-[ "$DO_AZURE" -eq 1 ] || [ "$DO_M365" -eq 1 ] || die "Choose --azure, --m365 or both. See --help."
+if [ "$UNINSTALL" -eq 1 ]; then
+  [ "$CLIENT_SECRET" -eq 0 ] && [ -z "$CERTIFICATE" ] && [ "$GRAPH_ONLY" -eq 0 ] &&
+    [ "$SKIP_CUSTOM_ROLE" -eq 0 ] && [ "$USE_EXISTING_APP" -eq 0 ] && [ "$DO_M365" -eq 0 ] ||
+    die "--uninstall only takes --azure with its scope, --app-name and --apply."
+else
+  [ "$DO_AZURE" -eq 1 ] || [ "$DO_M365" -eq 1 ] || die "Choose --azure, --m365 or both. See --help."
+fi
 case "$APP_NAME" in
   *[!A-Za-z0-9\ ._-]*) die "--app-name may only contain letters, digits, spaces, dots, dashes and underscores." ;;
   *[A-Za-z0-9]*) ;;
@@ -211,12 +279,14 @@ fi
 command -v az >/dev/null 2>&1 || die "The Azure CLI (az) is not installed or not in PATH."
 account=$(az account show --query "[tenantId, user.name]" -o tsv) ||
   die "The Azure CLI could not read the signed-in account (its own error is above). Run 'az login', or 'az login --allow-no-subscriptions' for a tenant without Azure subscriptions. For a cloud other than Azure commercial, run 'az cloud set' first."
-cloud=$(az cloud show --query "[name, endpoints.microsoftGraphResourceId]" -o tsv)
+cloud=$(az cloud show --query "[name, endpoints.microsoftGraphResourceId, endpoints.resourceManager]" -o tsv)
 TENANT_ID=$(printf '%s\n' "$account" | sed -n 1p)
 SIGNED_IN_AS=$(printf '%s\n' "$account" | sed -n 2p)
 CLOUD=$(printf '%s\n' "$cloud" | sed -n 1p)
 GRAPH_URL=$(printf '%s\n' "$cloud" | sed -n 2p)
 GRAPH_URL="${GRAPH_URL%/}"
+ARM_URL=$(printf '%s\n' "$cloud" | sed -n 3p)
+ARM_URL="${ARM_URL%/}"
 case "$GRAPH_URL" in
   https://*) ;;
   *) die "The cloud '$CLOUD' has no Microsoft Graph endpoint registered in the Azure CLI (see 'az cloud show')." ;;
@@ -243,6 +313,162 @@ elif [ "$DO_AZURE" -eq 1 ]; then
       die "Subscription $sub was not found for the signed-in account (the Azure CLI error is above)."
     [ "$sub_tenant" = "$TENANT_ID" ] || die "Subscription $sub belongs to tenant $sub_tenant, not to the signed-in tenant $TENANT_ID."
   done
+fi
+
+# ---------------------------------------------------------------- uninstall
+if [ "$UNINSTALL" -eq 1 ]; then
+  say ""
+  say "== Remove app registration \"$APP_NAME\""
+  found=$(az ad app list --filter "displayName eq '$APP_NAME'" --query "[].appId" -o tsv)
+  case "$(printf '%s' "$found" | grep -c . || true)" in
+    0)
+      say "  Nothing to remove: no app registration is named \"$APP_NAME\" in this tenant."
+      # Azure keeps role assignments after their principal is deleted, and they can no longer be
+      # found by app name, so --azure cannot remove them now.
+      say "Warning: if this app was deleted earlier, its Azure role assignments were not removed with it. They show as \"Identity not found\" on the scope: remove them in the portal."
+      exit 0
+      ;;
+    1) APP_ID="$found" ;;
+    *) die "More than one app registration is named \"$APP_NAME\". Remove the right one by hand (see the Prowler docs)." ;;
+  esac
+  say "  App registration $APP_ID"
+  # Only an app that looks like one this script created: no permission, consent or credential
+  # beyond the script's own. Anything else may serve another workload, so it is left alone.
+  refuse() { die "The app registration \"$APP_NAME\" $1 this script did not add. It may serve another workload: remove what Prowler needs by hand (see the Prowler docs)."; }
+  # "resourceAppId permissionId" lines for every application permission the script grants.
+  allowed=""
+  for api in "$GRAPH_APP_ID" "$EXCHANGE_APP_ID"; do
+    api_sp=$(az ad sp list --filter "appId eq '$api'" --query "[0].id" -o tsv)
+    [ -n "$api_sp" ] || continue
+    roles=$(az ad sp show --id "$api_sp" --query "appRoles[?contains(allowedMemberTypes,'Application')].[value,id]" -o tsv)
+    for name in "${M365_GRAPH_PERMISSIONS[@]}" "$EXCHANGE_PERMISSION"; do
+      id=$(printf '%s\n' "$roles" | awk -v name="$name" '$1 == name { print $2 }')
+      [ -z "$id" ] || allowed="$allowed$api $id
+$api_sp $id
+"
+    done
+  done
+  declared=$(az ad app show --id "$APP_ID" --query "requiredResourceAccess[].[resourceAppId, join(',', resourceAccess[].join(':', [id, type]))]" -o tsv)
+  while IFS=$'\t' read -r api entries <&3; do
+    [ -n "$api" ] || continue
+    for entry in $(printf '%s' "$entries" | tr ',' ' '); do
+      if [ "${entry#*:}" != "Role" ] || ! has "$allowed" "$api ${entry%%:*}"; then
+        refuse "has permissions"
+      fi
+    done
+  done 3<<<"$declared"
+  # Setup adds at most one credential, named $CREDENTIAL_NAME.
+  credentials=$(az ad app show --id "$APP_ID" --query "[length([passwordCredentials, keyCredentials][] | [?displayName!='$CREDENTIAL_NAME']), length([passwordCredentials, keyCredentials][] | [?displayName=='$CREDENTIAL_NAME'])]" -o tsv | tr '\n\t' '  ')
+  [ "$credentials" = "0 0 " ] || [ "$credentials" = "0 1 " ] || refuse "has credentials"
+  # The shape setup creates: single tenant, no sign-in or API surface of its own.
+  surface=$(az ad app show --id "$APP_ID" --query "[signInAudience, length(web.redirectUris || \`[]\`), length(spa.redirectUris || \`[]\`), length(publicClient.redirectUris || \`[]\`), length(identifierUris || \`[]\`), length(appRoles || \`[]\`), length(api.oauth2PermissionScopes || \`[]\`)]" -o tsv | tr '\n\t' '  ' | tr -s ' ')
+  [ "$surface" = "AzureADMyOrg 0 0 0 0 0 0 " ] || refuse "has a sign-in audience, redirect URIs, an exposed API or app roles"
+  federated=$(az ad app federated-credential list --id "$APP_ID" --query "length(@)" -o tsv)
+  [ "$federated" -eq 0 ] || refuse "has $federated federated credential(s)"
+
+  SP_ID=$(az ad sp list --filter "appId eq '$APP_ID'" --query "[0].id" -o tsv)
+  if [ -n "$SP_ID" ]; then
+    sp_credentials=$(az ad sp show --id "$SP_ID" --query "length([passwordCredentials, keyCredentials][])" -o tsv)
+    [ "$sp_credentials" -eq 0 ] || refuse "has $sp_credentials service principal credential(s)"
+    granted=$(graph_list "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/appRoleAssignments?\$top=999" "join(' ', [resourceId, appRoleId])") || exit 1
+    while read -r grant <&3; do
+      [ -z "$grant" ] || has "$allowed" "$grant" || refuse "holds consented permissions"
+    done 3<<<"$granted"
+    delegated=$(graph_list "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/oauth2PermissionGrants" "id") || exit 1
+    delegated=$(printf '%s' "$delegated" | grep -c . || true)
+    [ "$delegated" -eq 0 ] || refuse "holds $delegated delegated permission grant(s)"
+    reader_id=$(az rest --method get --url "$GRAPH_URL/v1.0/roleManagement/directory/roleDefinitions?\$filter=displayName eq '$DIRECTORY_ROLE'" --query "value[?isBuiltIn].id | [0]" -o tsv)
+    directory=$(graph_list "$GRAPH_URL/v1.0/roleManagement/directory/roleAssignments?\$filter=principalId eq '$SP_ID'" "roleDefinitionId") || exit 1
+    directory=$(printf '%s\n' "$directory" | grep -v -x -F -e "$reader_id" -e "" | grep -c . || true)
+    [ "$directory" -eq 0 ] || refuse "holds $directory directory role(s)"
+    # Setup adds the service principal to no group or administrative unit; deleting it would
+    # silently end any such membership. Directory roles are checked above.
+    memberships=$(graph_list "$GRAPH_URL/v1.0/servicePrincipals/$SP_ID/memberOf" "\"@odata.type\"") || exit 1
+    memberships=$(printf '%s\n' "$memberships" | grep -v -x -F -e "#microsoft.graph.directoryRole" -e "" | grep -c . || true)
+    [ "$memberships" -eq 0 ] || refuse "is a member of $memberships group(s) or administrative unit(s)"
+  fi
+  # Setup assigns only the built-in Reader (matched by its fixed ID) and the custom role. Every
+  # scope is checked before anything is removed, so a refusal leaves everything in place.
+  removals=""
+  if [ "$DO_AZURE" -eq 1 ] && [ -n "$SP_ID" ]; then
+    for scope in "${SCOPES[@]}"; do
+      assignments=$(az role assignment list --assignee-object-id "$SP_ID" --scope "$scope" --query "[].[id, roleDefinitionId, roleDefinitionName]" -o tsv)
+      while IFS=$'\t' read -r assignment_id role_id role_name <&3; do
+        [ -n "$assignment_id" ] || continue
+        case "$role_id" in
+          */"$READER_ROLE_ID") ;;
+          *)
+            [ "$role_name" = "$CUSTOM_ROLE" ] || refuse "holds the Azure role $role_name on $scope, which"
+            # A role with this name that was later given more actions is not the one setup assigned.
+            definition=$(az role definition list --name "${role_id##*/}" --scope "$scope" \
+              --query "[0].[join(' ', permissions[].[actions, dataActions][][]), join(' ', permissions[].[notActions, notDataActions][][])]" -o tsv)
+            custom_role_ok "$definition" || refuse "holds a $CUSTOM_ROLE on $scope with permissions"
+            ;;
+        esac
+        removals="$removals$assignment_id	$role_name	$scope
+"
+      done 3<<<"$assignments"
+    done
+    # The list above leaves out assignments below each scope (a child subscription, resource
+    # group or resource). Azure Resource Graph returns the service principal's assignments that
+    # the signed-in account can read, wherever they are; any of them that is not removed above,
+    # whatever its role, stops the uninstall. It lags behind: one it still returns
+    # after a deletion (a retry after a partial uninstall) is skipped once Azure says it is gone.
+    elsewhere=$(role_assignments_anywhere "$SP_ID") || exit 1
+    while read -r assignment_id <&3; do
+      # An assignment's ID is its scope followed by /providers/Microsoft.Authorization/roleAssignments/<ID>.
+      scope=$(printf '%s' "$assignment_id" | sed 's|/providers/Microsoft.Authorization/roleAssignments/[^/]*$||I')
+      [ -n "$scope" ] || scope="/"
+      [ -z "$assignment_id" ] || has "$(printf '%s' "$removals" | cut -f1)" "$assignment_id" && continue
+      if ! error=$(az rest --method get --url "$ARM_URL$assignment_id?api-version=2022-04-01" -o none 2>&1); then
+        case "$error" in *RoleAssignmentNotFound*|*NotFound*) continue ;; esac
+        die "Could not read the Azure role assignment $assignment_id: $error"
+      fi
+      # A run with --subscription may have left out another subscription setup used.
+      reason="The app"
+      if [ -z "$MANAGEMENT_GROUP" ]; then
+        case "$(printf '%s' "$scope" | tr '[:upper:]' '[:lower:]')" in
+          /subscriptions/*/*) ;;
+          /subscriptions/*) reason="If setup used that subscription, pass it too with --subscription. Otherwise the app" ;;
+        esac
+      fi
+      die "The app registration \"$APP_NAME\" holds an Azure role on $scope. $reason may serve another workload: remove what Prowler needs by hand (see the Prowler docs)."
+    done 3<<<"$elsewhere"
+  fi
+  if [ "$DO_AZURE" -eq 1 ] && [ -z "$SP_ID" ]; then
+    warn "The app has no service principal, so its Azure role assignments cannot be looked up. Any left from an earlier one show as \"Identity not found\" on the scope: remove them in the portal."
+  elif [ "$DO_AZURE" -eq 1 ]; then
+    say ""
+    say "== Azure role assignments"
+    NEEDS="Removing role assignments needs Owner or User Access Administrator on the scope."
+    [ -n "$removals" ] || say "  [none]   on ${SCOPES[*]}"
+    while IFS=$'\t' read -r assignment_id role_name scope <&3; do
+      [ -n "$assignment_id" ] || continue
+      say "  [remove] $role_name on $scope"
+      run az role assignment delete --ids "$assignment_id"
+    done 3<<<"$removals"
+  else
+    warn "Azure role assignments were not looked up: pass --azure with the --subscription or --management-group used at setup to remove them with the app. Once the app is deleted they can no longer be looked up and show as \"Identity not found\" on the scope: remove them in the portal."
+  fi
+
+  say ""
+  say "== App registration"
+  NEEDS="Deleting an app registration needs ownership of it or the Cloud Application Administrator role."
+  say "  [delete] App registration $APP_ID, with its service principal, credentials, permissions and directory roles."
+  run az ad app delete --id "$APP_ID"
+  say "  It stays in \"Deleted applications\" in Microsoft Entra ID for 30 days, where it can be restored or deleted permanently."
+  say "  The custom role $CUSTOM_ROLE is kept: other identities may use it. Remove it with 'az role definition delete --name $CUSTOM_ROLE --scope <scope>' when nothing does."
+
+  say ""
+  for warning in ${WARNINGS[@]+"${WARNINGS[@]}"}; do
+    say "Warning: $warning"
+  done
+  if [ "$APPLY" -eq 0 ]; then
+    say "Dry run: nothing was changed. --apply would run the $COMMANDS command(s) marked with \$ above."
+  else
+    say "Done: $COMMANDS command(s) were run."
+  fi
+  exit 0
 fi
 
 # ---------------------------------------------------------------- app registration
@@ -393,9 +619,6 @@ assign_role() {
   fi
 }
 
-# One action per line, lower case, sorted: to compare two lists of actions.
-normalize() { tr -s '[:space:]' '\n' | tr '[:upper:]' '[:lower:]' | grep . | sort; }
-
 if [ "$DO_AZURE" -eq 1 ]; then
   say ""
   say "== Azure roles"
@@ -403,7 +626,6 @@ if [ "$DO_AZURE" -eq 1 ]; then
 
   custom_role_id=""
   if [ "$SKIP_CUSTOM_ROLE" -eq 0 ]; then
-    expected=$(printf '%s\n' "${CUSTOM_ROLE_ACTIONS[@]}" | normalize)
     missing=""
     for scope in "${SCOPES[@]}"; do
       # Line 1: the role's ID. Line 2: every action it grants. Line 3: every action it excludes.
@@ -415,8 +637,7 @@ if [ "$DO_AZURE" -eq 1 ]; then
       fi
       custom_role_id=$(printf '%s\n' "$role" | sed -n 1p)
       # Never assign a role called ProwlerRole that grants something else.
-      [ "$(printf '%s\n' "$role" | sed -n 2p | normalize)" = "$expected" ] &&
-        [ -z "$(printf '%s\n' "$role" | sed -n 3p | tr -d '[:space:]')" ] ||
+      custom_role_ok "$(printf '%s\n' "$role" | sed 1d)" ||
         die "A custom role named $CUSTOM_ROLE exists on $scope but its permissions are not the ones in permissions/prowler-azure-custom-role.json. Review it before continuing."
       say "  [exists] Custom role $CUSTOM_ROLE, assignable on $scope"
     done

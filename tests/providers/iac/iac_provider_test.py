@@ -5,12 +5,14 @@ from unittest import mock
 from unittest.mock import MagicMock, patch
 
 import pytest
+from dulwich.config import ConfigDict
 
 from prowler.lib.check.models import CheckReportIAC
 from prowler.lib.network.ssrf import OutboundURLNotAllowedError
 from prowler.providers.iac.exceptions.exceptions import (
     IacRepositoryCloneError,
     IacScanError,
+    IacTrivyNotFoundError,
 )
 from prowler.providers.iac.iac_provider import IacProvider
 from tests.providers.iac.iac_fixtures import (
@@ -33,6 +35,20 @@ from tests.providers.iac.iac_fixtures import (
     get_invalid_trivy_output,
     get_sample_trivy_json_output,
 )
+
+
+@pytest.fixture(autouse=True)
+def empty_git_config():
+    """The clone URL depends on the Git configuration: keep the developer's own out of the tests."""
+    with mock.patch(
+        "prowler.providers.iac.iac_provider.git_config", return_value=ConfigDict()
+    ):
+        yield
+
+
+# Kept out of credential-shaped literals: the secret scanner connects to the host of any it finds
+MIRROR_HOST = "mirror.example.com"
+GIT_HOST = "git.example.com"
 
 
 class TestIacProvider:
@@ -328,7 +344,7 @@ class TestIacProvider:
 
                 # Verify clone was called during initialization
                 mock_clone.assert_called_once_with(
-                    scan_repository_url, None, None, None
+                    scan_repository_url, None, None, None, mock.ANY
                 )
 
                 # Verify region was updated with branch name
@@ -891,6 +907,499 @@ class TestIacProvider:
         assert temp_dir == "/tmp/fake-dir"
         assert branch_name == "master"
 
+    @pytest.mark.parametrize(
+        "url, credentials, expected_url",
+        [
+            (
+                "https://git.example.com/group/repo.git",
+                {"oauth_app_token": "oauth456"},
+                f"https://oauth2:oauth456@{GIT_HOST}/group/repo.git",
+            ),
+            (
+                "https://git.example.com:8443/group/repo.git",
+                {"github_username": "user", "personal_access_token": "t/k@n"},
+                f"https://user:t%2Fk%40n@{GIT_HOST}:8443/group/repo.git",
+            ),
+            (
+                "http://git.example.com/group/repo.git",
+                {"oauth_app_token": "oauth456"},
+                "http://git.example.com/group/repo.git",
+            ),
+            (
+                f"https://deploy:own-token@{GIT_HOST}/group/repo.git",
+                {"oauth_app_token": "oauth456"},
+                f"https://deploy:own-token@{GIT_HOST}/group/repo.git",
+            ),
+            (
+                "https://[2001:db8::1]:8443/group/repo.git",
+                {"oauth_app_token": "oauth456"},
+                "https://[2001:db8::1]:8443/group/repo.git",
+            ),
+        ],
+    )
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_repository_credentials_on_any_https_host(
+        self, _mock_mkdtemp, mock_clone, url, credentials, expected_url
+    ):
+        provider = IacProvider()
+        with (
+            mock.patch.object(provider, "_detect_branch_name", return_value="main"),
+            mock.patch("prowler.providers.iac.iac_provider.validate_outbound_url"),
+        ):
+            provider._clone_repository(url, **credentials)
+        mock_clone.assert_called_with(
+            expected_url,
+            "/tmp/fake-dir",
+            depth=1,
+            config=mock.ANY,
+            pool_manager=mock.ANY,
+        )
+
+    @pytest.mark.parametrize(
+        "rules, expected_url",
+        [
+            # a mirror rule keeps routing the clone, and the mirror gets the credentials
+            (
+                {"https://mirror.example.com/": "https://git.example.com/"},
+                f"https://oauth2:oauth456@{MIRROR_HOST}/group/repo.git",
+            ),
+            # a rule that turns HTTPS into HTTP gets no credentials
+            (
+                {"http://": "https://"},
+                "https://git.example.com/group/repo.git",
+            ),
+            # nor does one written for this host only, and it still routes the clone
+            (
+                {"http://mirror.example.com/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
+            ),
+            # nor does any other destination that cannot take them
+            (
+                {"git://mirror.example.com/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
+            ),
+            (
+                {f"https://user:own@{MIRROR_HOST}/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
+            ),
+            (
+                {"https://[::1]/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
+            ),
+            # a Windows drive path is not an SSH destination
+            (
+                {"C:/git/": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
+            ),
+            (
+                {"C:\\git\\": "https://git.example.com/"},
+                "https://git.example.com/group/repo.git",
+            ),
+            # an SSH host with a one-character name is still an SSH destination
+            (
+                {"g:group/": "https://git.example.com/"},
+                f"https://oauth2:oauth456@{GIT_HOST}/group/repo.git",
+            ),
+            # the SSH exception also covers ssh:// URLs
+            (
+                {"ssh://git@git.example.com/": "https://git.example.com/"},
+                f"https://oauth2:oauth456@{GIT_HOST}/group/repo.git",
+            ),
+            # an HTTPS-to-SSH rule cannot carry them: the supplied URL does, over HTTPS
+            (
+                {"git@git.example.com:": "https://git.example.com/"},
+                f"https://oauth2:oauth456@{GIT_HOST}/group/repo.git",
+            ),
+            # nor does a second rule that would rewrite the authenticated URL
+            (
+                {
+                    "https://mirror.example.com/": "https://git.example.com/",
+                    "http://": "https://oauth2",
+                },
+                "https://git.example.com/group/repo.git",
+            ),
+        ],
+    )
+    def test_authenticated_url_follows_the_git_configuration(self, rules, expected_url):
+        config = ConfigDict()
+        for replacement, prefix in rules.items():
+            config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
+        assert (
+            IacProvider._authenticated_url(
+                config,
+                "https://git.example.com/group/repo.git",
+                "oauth2",
+                "oauth456",
+            )
+            == expected_url
+        )
+
+    @pytest.mark.parametrize(
+        "replacement, expected_url",
+        [
+            (
+                "https://mirror.example.com/",
+                f"https://oauth2:oauth456@{MIRROR_HOST}/group/repo.git",
+            ),
+            ("http://mirror.example.com/", "https://git.example.com/group/repo.git"),
+            ("http://", "https://git.example.com/group/repo.git"),
+        ],
+    )
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_and_connection_follow_the_git_configuration(
+        self, _mock_mkdtemp, mock_clone, replacement, expected_url
+    ):
+        url = "https://git.example.com/group/repo.git"
+        config = ConfigDict()
+        prefix = "https://" if replacement == "http://" else "https://git.example.com/"
+        config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
+        provider = IacProvider()
+        with (
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config", return_value=config
+            ),
+            mock.patch("prowler.providers.iac.iac_provider.validate_outbound_url"),
+            mock.patch(
+                "prowler.providers.iac.iac_provider.ls_remote"
+            ) as mock_ls_remote,
+            mock.patch.object(provider, "_detect_branch_name", return_value="main"),
+        ):
+            provider._clone_repository(url, oauth_app_token="oauth456")
+            IacProvider.test_connection(
+                scan_repository_url=url, oauth_app_token="oauth456"
+            )
+        assert mock_clone.call_args[0][0] == expected_url
+        mock_ls_remote.assert_called_once_with(expected_url)
+
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_repository_validates_the_destination_it_clones(
+        self, _mock_mkdtemp, _mock_clone
+    ):
+        url = "https://git.example.com/group/repo.git"
+        config = ConfigDict()
+        config.set(
+            (b"url", b"git@other.example.com:"),
+            b"insteadOf",
+            b"https://git.example.com/",
+        )
+        provider = IacProvider()
+        with (
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config", return_value=config
+            ),
+            mock.patch(
+                "prowler.providers.iac.iac_provider.validate_outbound_url"
+            ) as mock_validate,
+            mock.patch(
+                "prowler.providers.iac.iac_provider.guarded_pool_manager"
+            ) as mock_pool_manager,
+            mock.patch.object(provider, "_detect_branch_name", return_value="main"),
+        ):
+            provider._clone_repository(url, oauth_app_token="oauth456")
+        assert mock_validate.call_args[0][0] == url
+        assert mock_pool_manager.call_args[0][1] == url
+
+    @pytest.mark.parametrize(
+        "url, replacement",
+        [
+            ("https://git.example.com:abc/group/repo.git", None),
+            # a rule that rewrites to a URL that cannot be read
+            ("https://git.example.com/group/repo.git", "http://[mirror/"),
+        ],
+    )
+    def test_clone_repository_rejects_a_url_it_cannot_read(self, url, replacement):
+        config = ConfigDict()
+        if replacement:
+            config.set(
+                (b"url", replacement.encode()),
+                b"insteadOf",
+                b"https://git.example.com/",
+            )
+        provider = IacProvider()
+        with (
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config", return_value=config
+            ),
+            pytest.raises(OutboundURLNotAllowedError),
+        ):
+            provider._clone_repository(url, oauth_app_token="oauth456")
+
+    @pytest.mark.parametrize(
+        "url, expected_token",
+        [
+            ("https://github.com/user/repo.git", "github-only"),
+            ("https://git.example.com/group/repo.git", None),
+        ],
+    )
+    @mock.patch.dict(os.environ, {"GITHUB_OAUTH_APP_TOKEN": "github-only"})
+    def test_github_env_token_only_reaches_github(self, url, expected_token):
+        with mock.patch.object(
+            IacProvider, "_clone_repository", return_value=("/tmp/fake-dir", "main")
+        ) as mock_clone:
+            IacProvider(scan_repository_url=url)
+        mock_clone.assert_called_once_with(url, None, None, expected_token, mock.ANY)
+
+    @pytest.mark.parametrize(
+        "rules, environment, explicit, expected",
+        [
+            # environment credentials do not follow a rule to another host
+            (
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {},
+                (None, None, None),
+            ),
+            (
+                {"https://mirror.example.com/": "https://github.com/"},
+                {
+                    "GITHUB_USERNAME": "env-user",
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "env-pat",
+                },
+                {},
+                (None, None, None),
+            ),
+            # not even when a second rule is written around the credentials
+            (
+                {
+                    "https://mirror.example.com/": "https://github.com/",
+                    "https://other.example.com/": "https://git:",
+                },
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {},
+                (None, None, None),
+            ),
+            # nor when the rule cannot be read
+            (
+                {"https://[mirror/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {},
+                (None, None, None),
+            ),
+            # explicit credentials do
+            (
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {"oauth_app_token": "explicit"},
+                (None, None, "explicit"),
+            ),
+            # a rule that keeps the URL on github.com changes nothing
+            (
+                {"https://github.com/org/": "https://github.com/user/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "env-token"},
+                {},
+                (None, None, "env-token"),
+            ),
+        ],
+    )
+    def test_github_env_credentials_stay_on_github_when_git_rewrites_the_url(
+        self, rules, environment, explicit, expected
+    ):
+        url = "https://github.com/user/repo.git"
+        config = ConfigDict()
+        for replacement, prefix in rules.items():
+            config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
+        with (
+            mock.patch.dict(os.environ, environment),
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config", return_value=config
+            ),
+            mock.patch.object(
+                IacProvider,
+                "_clone_repository",
+                return_value=("/tmp/fake-dir", "main"),
+            ) as mock_clone,
+        ):
+            for name in (
+                "GITHUB_OAUTH_APP_TOKEN",
+                "GITHUB_USERNAME",
+                "GITHUB_PERSONAL_ACCESS_TOKEN",
+            ):
+                if name not in environment:
+                    os.environ.pop(name, None)
+            IacProvider(scan_repository_url=url, **explicit)
+        mock_clone.assert_called_once_with(url, *expected, config)
+
+    @pytest.mark.parametrize(
+        "url, rules, environment, explicit, expected, warns",
+        [
+            # the environment token would have been the one used
+            (
+                "https://github.com/user/repo.git",
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                (None, None, None),
+                True,
+            ),
+            # so would it next to an explicit user name and token: the OAuth token comes first
+            (
+                "https://github.com/user/repo.git",
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {"github_username": "user", "personal_access_token": "explicit"},
+                (None, "user", "explicit"),
+                True,
+            ),
+            # all three in the environment, and a second rule keyed on the user name
+            (
+                "https://github.com/user/repo.git",
+                {
+                    "https://mirror.example.com/": "https://github.com/",
+                    "https://elsewhere.example.com/": "https://env-user:",
+                },
+                {
+                    "GITHUB_OAUTH_APP_TOKEN": "github-only",
+                    "GITHUB_USERNAME": "env-user",
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "github-pat",
+                },
+                {},
+                (None, None, None),
+                True,
+            ),
+            # the environment token cannot be used (a rule matches its user name):
+            # it must not displace the explicit pair, which the mirror accepts
+            (
+                "https://github.com/user/repo.git",
+                {
+                    "https://mirror.example.com/": "https://github.com/",
+                    "https://elsewhere.example.com/": "https://oauth2:",
+                },
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {"github_username": "user", "personal_access_token": "explicit"},
+                (None, "user", "explicit"),
+                True,
+            ),
+            # a mirror over plain HTTP takes no credentials at all
+            (
+                "https://github.com/user/repo.git",
+                {"http://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                (None, None, None),
+                True,
+            ),
+            # no rule at all: a URL with its own user name takes no credentials,
+            # which is not the Git configuration's doing, so nothing is reported
+            (
+                "https://bot@github.com/user/repo.git",
+                {},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                ("github-only", None, None),
+                False,
+            ),
+            # a plain-HTTP github.com URL that a rule sends to an HTTPS mirror: the
+            # explicit pair authenticates there, the environment token is left out
+            (
+                "http://github.com/user/repo.git",
+                {
+                    "https://mirror.example.com/": "http://github.com/",
+                    "https://elsewhere.example.com/": "https://oauth2:",
+                },
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {"github_username": "user", "personal_access_token": "explicit"},
+                (None, "user", "explicit"),
+                True,
+            ),
+            # an explicit OAuth token is the one used: nothing was left out
+            (
+                "https://github.com/user/repo.git",
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_USERNAME": "env-user", "GITHUB_PERSONAL_ACCESS_TOKEN": "pat"},
+                {"oauth_app_token": "explicit"},
+                ("explicit", None, None),
+                False,
+            ),
+            # an explicit user name does not pair up with a token from the environment
+            (
+                "https://github.com/user/repo.git",
+                {"https://mirror.example.com/": "https://github.com/"},
+                {"GITHUB_PERSONAL_ACCESS_TOKEN": "github-pat"},
+                {"github_username": "user"},
+                (None, "user", None),
+                True,
+            ),
+            # the rule stays on github.com
+            (
+                "https://github.com/user/repo.git",
+                {"https://github.com/mirrors/": "https://github.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                ("github-only", None, None),
+                False,
+            ),
+            # not a github.com repository
+            (
+                "https://git.example.com/group/repo.git",
+                {"https://mirror.example.com/": "https://git.example.com/"},
+                {"GITHUB_OAUTH_APP_TOKEN": "github-only"},
+                {},
+                (None, None, None),
+                False,
+            ),
+        ],
+    )
+    def test_github_env_credentials_left_out_are_reported(
+        self, url, rules, environment, explicit, expected, warns
+    ):
+        config = ConfigDict()
+        for replacement, prefix in rules.items():
+            config.set((b"url", replacement.encode()), b"insteadOf", prefix.encode())
+        with (
+            mock.patch.dict(os.environ, environment),
+            mock.patch("prowler.providers.iac.iac_provider.logger") as mock_logger,
+        ):
+            for name in (
+                "GITHUB_OAUTH_APP_TOKEN",
+                "GITHUB_USERNAME",
+                "GITHUB_PERSONAL_ACCESS_TOKEN",
+            ):
+                if name not in environment:
+                    os.environ.pop(name, None)
+            credentials = IacProvider._with_github_environment(config, url, **explicit)
+        assert credentials == expected
+        assert mock_logger.warning.called is warns
+        if warns:
+            message = mock_logger.warning.call_args[0][0]
+            assert "GITHUB_*" in message
+            assert "github-only" not in message
+
+    @mock.patch.dict(os.environ, {"GITHUB_OAUTH_APP_TOKEN": "github-only"})
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_github_env_token_and_clone_use_one_git_configuration(
+        self, _mock_mkdtemp, mock_clone
+    ):
+        """A mirror rule that appears after the credentials are chosen must not route them."""
+        mirror = ConfigDict()
+        mirror.set(
+            (b"url", b"https://mirror.example.com/"),
+            b"insteadOf",
+            b"https://github.com/",
+        )
+        with (
+            mock.patch(
+                "prowler.providers.iac.iac_provider.git_config",
+                side_effect=[ConfigDict(), mirror],
+            ) as mock_git_config,
+            patch(
+                "prowler.lib.network.ssrf.socket.getaddrinfo",
+                return_value=[(None, None, None, None, ("140.82.121.4", 0))],
+            ),
+            mock.patch.object(IacProvider, "_detect_branch_name", return_value="main"),
+        ):
+            provider = IacProvider(scan_repository_url="https://github.com/user/repo")
+        provider._temp_clone_dir = None
+
+        mock_git_config.assert_called_once()
+        assert mock_clone.call_args.args[0] == (
+            "https://oauth2:github-only@github.com/user/repo"
+        )
+        assert list(mock_clone.call_args.kwargs["config"].sections()) == []
+
     @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
     @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
     def test_clone_repository_validates_redirect_destinations(
@@ -1048,6 +1557,35 @@ class TestIacProvider:
         mock_getaddrinfo.assert_called_once_with("github.com", None)
         mock_ls_remote.assert_called_once_with("https://github.com/user/repo.git")
 
+    @pytest.mark.parametrize(
+        "repository_url, expected_url",
+        [
+            (
+                "https://git.example.com/group/repo.git",
+                f"https://oauth2:t%2Fk%40n@{GIT_HOST}/group/repo.git",
+            ),
+            (
+                "http://git.example.com/group/repo.git",
+                "http://git.example.com/group/repo.git",
+            ),
+        ],
+    )
+    def test_test_connection_token_only_on_https(self, repository_url, expected_url):
+        with (
+            patch(
+                "prowler.lib.network.ssrf.socket.getaddrinfo",
+                return_value=[(None, None, None, None, ("140.82.121.4", 0))],
+            ),
+            patch("prowler.providers.iac.iac_provider.ls_remote") as mock_ls_remote,
+        ):
+            connection = IacProvider.test_connection(
+                scan_repository_url=repository_url,
+                oauth_app_token="t/k@n",
+            )
+
+        assert connection.is_connected is True
+        mock_ls_remote.assert_called_once_with(expected_url)
+
     def test_test_connection_does_not_echo_raw_error(self):
         with (
             patch(
@@ -1069,3 +1607,248 @@ class TestIacProvider:
         assert connection.is_connected is False
         assert connection.error == "Failed to connect to repository."
         assert "SENTINEL_TOKEN" not in connection.error
+
+    @pytest.mark.parametrize(
+        "terminal",
+        [True, False, pytest.param(OSError("no terminal"), id="isatty-raises")],
+    )
+    @patch("prowler.providers.iac.iac_provider.alive_bar")
+    @patch("prowler.providers.iac.iac_provider.logger")
+    @patch("subprocess.run")
+    def test_run_scan_logs_trivy_stderr_with_or_without_a_terminal(
+        self, mock_subprocess, mock_logger, mock_bar, terminal
+    ):
+        mock_subprocess.return_value = MagicMock(
+            stdout=get_sample_trivy_json_output(),
+            stderr=(
+                "2026-01-01T00:00:00Z ERROR scan broke\n"
+                "2026-01-01T00:00:00Z WARN scan slow\n"
+                "2026-01-01T00:00:00Z INFO scan started\n"
+                "2026-01-01T00:00:00Z DEBUG scan detail\n"
+                "2026-01-01T00:00:00Z FATAL scan other\n"
+                "\n"
+                "unparsed"
+            ),
+        )
+        isatty = MagicMock(
+            side_effect=terminal if isinstance(terminal, Exception) else None,
+            return_value=terminal,
+        )
+        with patch("prowler.providers.iac.iac_provider.sys.stdout.isatty", isatty):
+            reports = [
+                report
+                for batch in IacProvider().run_scan(
+                    "/test/directory", ["misconfig"], []
+                )
+                for report in batch
+            ]
+
+        assert len(reports) == 3
+        mock_subprocess.assert_called_once()
+        assert mock_bar.called is (terminal is True)
+        mock_logger.error.assert_called_once_with("scan broke")
+        # another provider being garbage collected may log a warning of its own
+        mock_logger.warning.assert_any_call("scan slow")
+        mock_logger.debug.assert_called_once_with("scan detail")
+        for message in ("scan started", "scan other", "unparsed"):
+            mock_logger.info.assert_any_call(message)
+
+    @patch("prowler.providers.iac.iac_provider.alive_bar")
+    @patch("subprocess.run", side_effect=RuntimeError("scan crashed"))
+    def test_run_scan_reports_a_failure_under_the_progress_bar(
+        self, _mock_subprocess, mock_bar
+    ):
+        with (
+            patch(
+                "prowler.providers.iac.iac_provider.sys.stdout.isatty",
+                return_value=True,
+            ),
+            pytest.raises(IacScanError),
+        ):
+            list(IacProvider().run_scan("/test/directory", ["misconfig"], []))
+
+        assert mock_bar.return_value.__enter__.return_value.title == "-> Scan failed!"
+
+    @patch(
+        "subprocess.run",
+        side_effect=FileNotFoundError("No such file or directory: 'trivy'"),
+    )
+    def test_run_scan_reports_a_missing_trivy_binary(self, _mock_subprocess):
+        with pytest.raises(IacTrivyNotFoundError):
+            list(IacProvider().run_scan("/test/directory", ["misconfig"], []))
+
+    @patch("subprocess.run")
+    def test_run_scan_yields_every_finding_type_in_batches_of_100(
+        self, mock_subprocess
+    ):
+        finding = {
+            "ID": "finding-id",
+            "Title": "Example finding",
+            "Description": "Example finding",
+            "Status": "FAIL",
+            "Severity": "low",
+        }
+        vulnerability = {**finding, "VulnerabilityID": "CVE-2023-1234"}
+        mock_subprocess.return_value = MagicMock(
+            stdout=json.dumps(
+                {
+                    "Results": [
+                        {
+                            "Target": "package.json",
+                            "Type": "nodejs",
+                            "Class": "secret",
+                            "Vulnerabilities": [vulnerability] * 100,
+                            "Secrets": [{**finding, "RuleID": "rule-id"}] * 100,
+                            "Licenses": [finding] * 101,
+                        }
+                    ]
+                }
+            ),
+            stderr="",
+        )
+
+        batches = list(IacProvider().run_scan("/test/directory", ["vuln"], []))
+
+        assert [len(batch) for batch in batches] == [100, 100, 100, 1]
+
+    @pytest.mark.parametrize(
+        "terminal", [True, pytest.param(OSError("no terminal"), id="isatty-raises")]
+    )
+    @mock.patch("prowler.providers.iac.iac_provider.alive_bar")
+    @mock.patch("prowler.providers.iac.iac_provider.porcelain.clone")
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_repository_with_a_terminal_or_without_one_to_ask(
+        self, _mock_mkdtemp, mock_clone, mock_bar, terminal
+    ):
+        provider = IacProvider()
+        url = "https://github.com/user/repo.git"
+        isatty = MagicMock(
+            side_effect=terminal if isinstance(terminal, Exception) else None,
+            return_value=terminal,
+        )
+        with (
+            patch("prowler.providers.iac.iac_provider.sys.stdout.isatty", isatty),
+            patch(
+                "prowler.lib.network.ssrf.socket.getaddrinfo",
+                return_value=[(None, None, None, None, ("140.82.121.4", 0))],
+            ),
+            mock.patch.object(provider, "_detect_branch_name", return_value="main"),
+        ):
+            temp_dir, branch_name = provider._clone_repository(url)
+
+        mock_clone.assert_called_once_with(
+            url, "/tmp/fake-dir", depth=1, config=mock.ANY, pool_manager=mock.ANY
+        )
+        assert mock_bar.called is (terminal is True)
+        assert (temp_dir, branch_name) == ("/tmp/fake-dir", "main")
+
+    @mock.patch("prowler.providers.iac.iac_provider.alive_bar")
+    @mock.patch(
+        "prowler.providers.iac.iac_provider.porcelain.clone",
+        side_effect=RuntimeError("clone crashed"),
+    )
+    @mock.patch("tempfile.mkdtemp", return_value="/tmp/fake-dir")
+    def test_clone_repository_reports_a_failure_under_the_progress_bar(
+        self, _mock_mkdtemp, _mock_clone, mock_bar
+    ):
+        with (
+            patch(
+                "prowler.providers.iac.iac_provider.sys.stdout.isatty",
+                return_value=True,
+            ),
+            patch(
+                "prowler.lib.network.ssrf.socket.getaddrinfo",
+                return_value=[(None, None, None, None, ("140.82.121.4", 0))],
+            ),
+            pytest.raises(IacRepositoryCloneError),
+        ):
+            IacProvider()._clone_repository("https://github.com/user/repo.git")
+
+        assert (
+            mock_bar.return_value.__enter__.return_value.title == "-> Cloning failed!"
+        )
+
+    def test_provider_properties(self):
+        provider = IacProvider(
+            config_content={"key": "value"},
+            fixer_config={"fixer": 1},
+            provider_uid="https://github.com/user/repo",
+        )
+
+        assert provider.session is None
+        assert provider.provider_uid == "https://github.com/user/repo"
+        assert provider.audit_config == {"key": "value"}
+        assert provider.fixer_config == {"fixer": 1}
+
+    def test_cleanup_reports_a_directory_it_cannot_remove(self):
+        provider = IacProvider()
+        provider._temp_clone_dir = "/tmp/fake-dir"
+        with (
+            patch(
+                "prowler.providers.iac.iac_provider.shutil.rmtree",
+                side_effect=OSError("busy"),
+            ),
+            patch("prowler.providers.iac.iac_provider.logger") as mock_logger,
+        ):
+            provider.cleanup()
+        provider._temp_clone_dir = None
+
+        mock_logger.warning.assert_any_call(
+            "Failed to remove temporary directory: busy"
+        )
+
+    def test_test_connection_reads_the_provider_id_and_access_token(self):
+        expected = f"https://oauth2:token@{GIT_HOST}/group/repo.git"
+        with (
+            patch("prowler.providers.iac.iac_provider.validate_outbound_url"),
+            patch("prowler.providers.iac.iac_provider.ls_remote") as mock_ls_remote,
+        ):
+            connection = IacProvider.test_connection(
+                provider_id=f"https://{GIT_HOST}/group/repo.git", access_token="token"
+            )
+
+        assert connection.is_connected is True
+        mock_ls_remote.assert_called_once_with(expected)
+
+    def test_test_connection_needs_a_repository_url(self):
+        connection = IacProvider.test_connection()
+
+        assert connection.is_connected is False
+        assert connection.error == "Repository URL is required"
+
+    @pytest.mark.parametrize(
+        "raw_error, expected",
+        [
+            ("HTTP 401", "Authentication failed. Please check your access token."),
+            ("HTTP 404", "Repository not found or not accessible."),
+        ],
+    )
+    def test_test_connection_names_authentication_and_missing_repository(
+        self, raw_error, expected
+    ):
+        with (
+            patch("prowler.providers.iac.iac_provider.validate_outbound_url"),
+            patch(
+                "prowler.providers.iac.iac_provider.ls_remote",
+                side_effect=Exception(raw_error),
+            ),
+        ):
+            connection = IacProvider.test_connection(
+                scan_repository_url="https://github.com/user/repo.git"
+            )
+
+        assert (connection.is_connected, connection.error) == (False, expected)
+
+    def test_test_connection_unexpected_error(self):
+        url = "https://github.com/user/repo.git"
+        with patch(
+            "prowler.providers.iac.iac_provider.validate_outbound_url",
+            side_effect=RuntimeError("unexpected"),
+        ):
+            with pytest.raises(RuntimeError):
+                IacProvider.test_connection(scan_repository_url=url)
+            connection = IacProvider.test_connection(
+                scan_repository_url=url, raise_on_exception=False
+            )
+
+        assert connection.error == "Unexpected error testing connection."
