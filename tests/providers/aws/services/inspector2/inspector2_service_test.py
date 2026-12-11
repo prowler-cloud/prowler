@@ -176,11 +176,11 @@ def recording_list_findings(calls):
 
 
 def list_findings_call(calls, kind):
-    """The ListFindings requests of one lookup: exists, oldest, kev or threat."""
+    """The ListFindings requests of one lookup: exists, oldest, window, kev or threat."""
 
     def kind_of(call):
         if "sortCriteria" in call:
-            return "oldest"
+            return "window" if "severity" in call["filterCriteria"] else "oldest"
         if call.get("maxResults") == 1:
             return "exists"
         if "resourceType" in call["filterCriteria"]:
@@ -299,6 +299,49 @@ class Test_Inspector2_Service:
             "findingStatus": [{"comparison": "EQUALS", "value": "ACTIVE"}],
         }
 
+    def test_list_oldest_remediation_window_finding(self):
+        calls = []
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=recording_list_findings(calls),
+        ):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            inspector2 = Inspector2(aws_provider)
+        window_findings = inspector2.inspectors[0].oldest_remediation_window_findings
+        assert len(window_findings) == 1
+        assert window_findings[0].arn == FINDING_ARN
+        assert window_findings[0].first_observed_at == FIRST_OBSERVED_AT
+        [call] = list_findings_call(calls, "window")
+        assert call["sortCriteria"] == {
+            "field": "FIRST_OBSERVED_AT",
+            "sortOrder": "ASC",
+        }
+        assert call["maxResults"] == 1
+        assert call["filterCriteria"] == {
+            "awsAccountId": [{"comparison": "EQUALS", "value": AWS_ACCOUNT_NUMBER}],
+            "findingStatus": [{"comparison": "EQUALS", "value": "ACTIVE"}],
+            "severity": [
+                {"comparison": "EQUALS", "value": "CRITICAL"},
+                {"comparison": "EQUALS", "value": "HIGH"},
+            ],
+        }
+
+    def test_list_oldest_remediation_window_finding_custom_severities(self):
+        calls = []
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=recording_list_findings(calls),
+        ):
+            aws_provider = set_mocked_aws_provider(
+                [AWS_REGION_EU_WEST_1],
+                audit_config={"inspector2_remediation_window_severities": ["CRITICAL"]},
+            )
+            Inspector2(aws_provider)
+        [call] = list_findings_call(calls, "window")
+        assert call["filterCriteria"]["severity"] == [
+            {"comparison": "EQUALS", "value": "CRITICAL"}
+        ]
+
     def test_list_kev_candidates_only_reads_findings_with_an_exploit(self):
         calls = []
         with patch(
@@ -409,7 +452,13 @@ class Test_Inspector2_Service:
         aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
         with with_signature_cves(VULNERABILITY_ID):
             inspector = Inspector2(aws_provider).inspectors[0]
-        lookups = ("oldest_findings", "kev_candidates", "threat_findings", "coverage")
+        lookups = (
+            "oldest_findings",
+            "oldest_remediation_window_findings",
+            "kev_candidates",
+            "threat_findings",
+            "coverage",
+        )
         for lookup in lookups:
             assert getattr(inspector, lookup)
         # Check_Report stores `resource.dict()` as the finding's resource metadata
@@ -484,6 +533,7 @@ class Test_Inspector2_Service:
             aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
             inspector2 = Inspector2(aws_provider)
         assert inspector2.inspectors[0].oldest_findings is None
+        assert inspector2.inspectors[0].oldest_remediation_window_findings is None
         assert inspector2.inspectors[0].kev_candidates is None
         assert inspector2.inspectors[0].threat_findings is None
         assert inspector2.inspectors[0].coverage is None
