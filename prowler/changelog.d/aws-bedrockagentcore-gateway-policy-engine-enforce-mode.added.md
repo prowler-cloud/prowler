@@ -1,0 +1,1 @@
+Add `bedrockagentcore_gateway_policy_engine_enforce_mode_enabled` check for AWS Bedrock AgentCore gateways
