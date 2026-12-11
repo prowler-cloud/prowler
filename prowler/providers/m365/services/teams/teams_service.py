@@ -1,8 +1,57 @@
+from typing import List
+
 from pydantic.v1 import BaseModel
 
 from prowler.lib.logger import logger
 from prowler.providers.m365.lib.service.service import M365Service
 from prowler.providers.m365.m365_provider import M365Provider
+
+
+def _parse_allowed_domains(allowed_domains) -> List[str]:
+    """Extract the allowed federation domains from the Teams settings output.
+
+    ``Get-CsTenantFederationConfiguration`` renders ``AllowedDomains`` as a
+    .NET union type: either the ``AllowAllKnownDomains`` marker (no domain
+    restriction) or an allow list whose entries expose a ``Domain`` property.
+    Depending on the MicrosoftTeams module version it is serialized as a
+    string (``AllowAllKnownDomains`` or ``Domain=contoso.com, Domain=...``),
+    as an object (``{"AllowedDomain": [{"Domain": "contoso.com"}]}``) or as a
+    list of those entries. Only concrete domain names are returned: the
+    ``AllowAllKnownDomains`` marker yields an empty list so unrestricted
+    federation is never mistaken for an allow list.
+
+    Args:
+        allowed_domains: The ``AllowedDomains`` value from the settings.
+
+    Returns:
+        List[str]: The configured domain names, empty if none are configured.
+    """
+    if allowed_domains is None:
+        return []
+    if isinstance(allowed_domains, str):
+        domains = []
+        for token in allowed_domains.split(","):
+            token = token.strip()
+            if token.lower() in ("allowallknowndomains", "*"):
+                continue
+            if token.lower().startswith("domain="):
+                token = token[len("domain=") :].strip()
+            if token:
+                domains.append(token)
+        return domains
+    if isinstance(allowed_domains, dict):
+        if any(str(key).lower() == "allowallknowndomains" for key in allowed_domains):
+            return []
+        for key in ("AllowedDomain", "Domain"):
+            if key in allowed_domains:
+                return _parse_allowed_domains(allowed_domains[key])
+        return []
+    if isinstance(allowed_domains, (list, tuple)):
+        domains = []
+        for item in allowed_domains:
+            domains.extend(_parse_allowed_domains(item))
+        return domains
+    return []
 
 
 class Teams(M365Service):
@@ -115,6 +164,9 @@ class Teams(M365Service):
             if settings:
                 user_settings = UserSettings(
                     allow_external_access=settings.get("AllowFederatedUsers", True),
+                    allowed_domains=_parse_allowed_domains(
+                        settings.get("AllowedDomains")
+                    ),
                     allow_teams_consumer=settings.get("AllowTeamsConsumer", True),
                     allow_teams_consumer_inbound=settings.get(
                         "AllowTeamsConsumerInbound", True
@@ -161,6 +213,7 @@ class GlobalMessagingPolicy(BaseModel):
 
 class UserSettings(BaseModel):
     allow_external_access: bool = True
+    allowed_domains: List[str] = []
     allow_teams_consumer: bool = True
     allow_teams_consumer_inbound: bool = True
     # Microsoft's service default for ExternalAccessWithTrialTenants is Blocked,
