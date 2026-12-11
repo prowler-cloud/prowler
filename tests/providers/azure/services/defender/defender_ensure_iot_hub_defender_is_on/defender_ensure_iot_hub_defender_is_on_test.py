@@ -37,7 +37,7 @@ class Test_defender_ensure_iot_hub_defender_is_on:
             result = check.execute()
             assert len(result) == 0
 
-    def test_defender_no_iot_hub_solutions(self):
+    def test_defender_no_iot_hub_solutions_requires_manual_verification(self):
         defender_client = mock.MagicMock
         defender_client.resource_groups = {}
         defender_client.iot_security_solutions = {AZURE_SUBSCRIPTION_ID: {}}
@@ -60,10 +60,10 @@ class Test_defender_ensure_iot_hub_defender_is_on:
             check = defender_ensure_iot_hub_defender_is_on()
             result = check.execute()
             assert len(result) == 1
-            assert result[0].status == "FAIL"
+            assert result[0].status == "MANUAL"
             assert (
                 result[0].status_extended
-                == f"No IoT Security Solutions found in the subscription {AZURE_SUBSCRIPTION_DISPLAY}."
+                == f"No IoT Security Solutions found in the subscription {AZURE_SUBSCRIPTION_DISPLAY}. Manually verify whether it contains IoT Hubs; subscriptions without IoT Hubs are not applicable."
             )
             assert result[0].resource_name == AZURE_SUBSCRIPTION_ID
             assert result[0].resource_id == f"/subscriptions/{AZURE_SUBSCRIPTION_ID}"
