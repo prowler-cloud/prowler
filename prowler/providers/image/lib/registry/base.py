@@ -18,9 +18,9 @@ from prowler.lib.logger import logger
 from prowler.lib.network.ssrf import (
     ALLOWED_PRIVATE_NETWORKS_ENV,
     OutboundURLNotAllowedError,
-    _ip_is_allowlisted,
-    _parse_allowed_networks,
     allowed_private_networks,
+    ip_is_allowlisted,
+    parse_allowed_networks,
 )
 from prowler.providers.image.exceptions.exceptions import (
     ImageInvalidAllowedNetworksError,
@@ -91,7 +91,7 @@ def image_allowed_private_networks() -> tuple:
     """The shared allowlist plus the deprecated image-only one; malformed entries fail loudly."""
     try:
         networks = allowed_private_networks()
-        deprecated = _parse_allowed_networks(
+        deprecated = parse_allowed_networks(
             os.environ.get(DEPRECATED_ALLOWED_PRIVATE_NETWORKS_ENV),
             DEPRECATED_ALLOWED_PRIVATE_NETWORKS_ENV,
         )
@@ -235,7 +235,7 @@ class RegistryAdapter(ABC):
 
     def _ip_is_allowed(self, ip_str: str) -> bool:
         """Whether ip_str falls inside an operator-allowlisted private network."""
-        return _ip_is_allowlisted(ip_str, self._allowed_private_networks)
+        return ip_is_allowlisted(ip_str, self._allowed_private_networks)
 
     def _host_in_allowed_networks(self, host: str) -> bool:
         """Whether host is a literal allowlisted IP or resolves only to allowlisted IPs."""
