@@ -1,1 +1,0 @@
-M365 `exchange_user_mailbox_auditing_enabled`, `exchange_shared_mailbox_sign_in_disabled` and `exchange_mailbox_primary_smtp_uses_custom_domain` checks no longer return no findings when their Exchange Online mailbox query takes longer than 10 seconds: it now waits up to 300 seconds

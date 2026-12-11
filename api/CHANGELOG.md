@@ -4,6 +4,20 @@ All notable changes to the **Prowler API** are documented in this file.
 
 <!-- changelog: release notes start -->
 
+## [1.56.0] (Prowler v5.55.0)
+
+### 🐞 Fixed
+
+- `named cursor isn't valid anymore` warning logged by the worker after every full-scope scan, caused by the ephemeral resource reset leaving its scan cursor open past its transaction [(#13653)](https://github.com/prowler-cloud/prowler/pull/13653)
+- `GET /api/v1/resources` search now matches partial names and identifiers, by term prefix and by substring on `uid` and `name` [(#13768)](https://github.com/prowler-cloud/prowler/pull/13768)
+
+### 🔐 Security
+
+- OpenSSL to 3.5.10-1~deb13u1 in the API container image, patching CVE-2026-107494 and CVE-2026-124709 [(#13674)](https://github.com/prowler-cloud/prowler/pull/13674)
+- PowerShell from 7.6.10 to 7.6.11 (.NET runtime 10.0.16) and Trivy from 0.76.2 to 0.77.0 in the API container image, patching CVE-2026-128145, CVE-2026-133285 and CVE-2026-116591 [(#13771)](https://github.com/prowler-cloud/prowler/pull/13771)
+
+---
+
 ## [1.55.0] (Prowler v5.54.0)
 
 ### 🔄 Changed
