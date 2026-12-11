@@ -129,7 +129,7 @@ Every AWS provider scan will enqueue an Attack Paths ingestion job automatically
 | AWS | 662 | 86 | 50 | 19 | Official | UI, API, CLI |
 | Azure | 191 | 22 | 25 | 16 | Official | UI, API, CLI |
 | GCP | 110 | 20 | 22 | 12 | Official | UI, API, CLI |
-| Kubernetes | 92 | 7 | 11 | 11 | Official | UI, API, CLI |
+| Kubernetes | 93 | 7 | 11 | 11 | Official | UI, API, CLI |
 | GitHub | 24 | 3 | 2 | 5 | Official | UI, API, CLI |
 | M365 | 144 | 10 | 12 | 10 | Official | UI, API, CLI |
 | OCI | 52 | 14 | 5 | 10 | Official | UI, API, CLI |
