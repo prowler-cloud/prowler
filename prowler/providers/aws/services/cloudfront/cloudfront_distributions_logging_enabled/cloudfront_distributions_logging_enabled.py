@@ -26,6 +26,13 @@ class cloudfront_distributions_logging_enabled(Check):
                     methods.append("v2/CloudWatch")
                 report.status = "PASS"
                 report.status_extended = f"CloudFront Distribution {distribution.id} has logging enabled via {', '.join(methods)}."
+            elif distribution.distribution_config_read_failed:
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"CloudFront Distribution {distribution.id} logging could not be "
+                    "verified because the distribution configuration could not be "
+                    "read; verify the cloudfront:GetDistributionConfig permission."
+                )
             else:
                 report.status = "FAIL"
                 report.status_extended = (
