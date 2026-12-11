@@ -15,6 +15,13 @@ import tldextract
 
 from prowler.config.config import prowler_version
 from prowler.lib.logger import logger
+from prowler.lib.network.ssrf import (
+    ALLOWED_PRIVATE_NETWORKS_ENV,
+    OutboundURLNotAllowedError,
+    allowed_private_networks,
+    ip_is_allowlisted,
+    parse_allowed_networks,
+)
 from prowler.providers.image.exceptions.exceptions import (
     ImageInvalidAllowedNetworksError,
     ImageRegistryAuthError,
@@ -31,7 +38,7 @@ _USER_AGENT = f"Prowler/{prowler_version} (registry-adapter)"
 
 _ALLOWLIST_HINT = (
     "To scan a registry on a private network, list the trusted ranges in "
-    "PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS."
+    f"{ALLOWED_PRIVATE_NETWORKS_ENV}."
 )
 
 # Same variable the shared guard reads; `prowler/__main__.py` sets it so the CLI,
@@ -74,28 +81,30 @@ def _registrable_domain(host: str) -> str | None:
     return f"{ext.domain}.{ext.suffix}"
 
 
-ALLOWED_PRIVATE_NETWORKS_ENV = "PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS"
+# Deprecated alias of the shared variable, read only by the image provider
+DEPRECATED_ALLOWED_PRIVATE_NETWORKS_ENV = (
+    "PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS"
+)
 
 
-def _parse_allowed_private_networks(
-    raw: str | None,
-) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
-    """Parse the comma-separated IP/CIDR allowlist; malformed entries fail loudly."""
-    if raw is None or not raw.strip():
-        return ()
-    networks = []
-    for entry in raw.split(","):
-        entry = entry.strip()
-        if not entry:
-            continue
-        try:
-            networks.append(ipaddress.ip_network(entry, strict=False))
-        except ValueError as exc:
-            raise ImageInvalidAllowedNetworksError(
-                file=__file__,
-                message=f"Malformed entry {entry!r} in {ALLOWED_PRIVATE_NETWORKS_ENV}: {exc}",
-            )
-    return tuple(networks)
+def image_allowed_private_networks() -> tuple:
+    """The shared allowlist plus the deprecated image-only one; malformed entries fail loudly."""
+    try:
+        networks = allowed_private_networks()
+        deprecated = parse_allowed_networks(
+            os.environ.get(DEPRECATED_ALLOWED_PRIVATE_NETWORKS_ENV),
+            DEPRECATED_ALLOWED_PRIVATE_NETWORKS_ENV,
+        )
+    except OutboundURLNotAllowedError as error:
+        raise ImageInvalidAllowedNetworksError(file=__file__, message=str(error))
+    if deprecated:
+        logger.warning(
+            f"{DEPRECATED_ALLOWED_PRIVATE_NETWORKS_ENV} is deprecated, use "
+            f"{ALLOWED_PRIVATE_NETWORKS_ENV} instead — SSRF protection relaxed for private networks: "
+            + ", ".join(str(network) for network in deprecated)
+        )
+    # the union, so an install that still sets the old variable never loses a range
+    return networks + deprecated
 
 
 # 307 and 308 are the two that must replay the request unchanged
@@ -171,14 +180,7 @@ class RegistryAdapter(ABC):
         self._password = password
         self._token = token
         self.verify_ssl = verify_ssl
-        self._allowed_private_networks = _parse_allowed_private_networks(
-            os.environ.get(ALLOWED_PRIVATE_NETWORKS_ENV)
-        )
-        if self._allowed_private_networks:
-            logger.warning(
-                f"{ALLOWED_PRIVATE_NETWORKS_ENV} is set — SSRF protection relaxed for private networks: "
-                + ", ".join(str(net) for net in self._allowed_private_networks)
-            )
+        self._allowed_private_networks = image_allowed_private_networks()
 
     @property
     def password(self) -> str | None:
@@ -233,14 +235,7 @@ class RegistryAdapter(ABC):
 
     def _ip_is_allowed(self, ip_str: str) -> bool:
         """Whether ip_str falls inside an operator-allowlisted private network."""
-        try:
-            addr = ipaddress.ip_address(ip_str)
-        except ValueError:
-            return False
-        return any(
-            addr.version == network.version and addr in network
-            for network in self._allowed_private_networks
-        )
+        return ip_is_allowlisted(ip_str, self._allowed_private_networks)
 
     def _host_in_allowed_networks(self, host: str) -> bool:
         """Whether host is a literal allowlisted IP or resolves only to allowlisted IPs."""
@@ -269,7 +264,7 @@ class RegistryAdapter(ABC):
           parse the same string the same way;
         - reject schemes other than http/https;
         - reject literal non-public IPs (private, loopback, link-local, ...)
-          unless inside PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS;
+          unless inside PROWLER_ALLOWED_PRIVATE_NETWORKS;
         - reject hostnames whose A/AAAA records resolve to non-public IPs,
           with the same allowlist exception;
         - when ``enforce_origin=True``, reject hosts that don't share the
