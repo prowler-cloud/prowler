@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 import requests
@@ -1431,3 +1431,93 @@ class Test_Repository_GraphQL_Pagination:
 
         assert repositories == ["owner/a"]
         mock_logger.error.assert_called_once()
+
+
+class Test_Repository_App_Installations:
+    """A GitHub App has one client per installation; each owner is read by its own."""
+
+    def _repo(self, owner, admin_view=True):
+        repo = MagicMock()
+        repo.id = 1
+        repo.name = "repo1"
+        repo.owner.login = owner
+        repo.full_name = f"{owner}/repo1"
+        repo.default_branch = "main"
+        repo.private = False
+        repo.archived = False
+        repo.pushed_at = datetime.now(timezone.utc)
+        repo.delete_branch_on_merge = True if admin_view else None
+        repo.security_and_analysis = None
+        repo.get_branch.side_effect = Exception("404 Not Found")
+        repo.get_dependabot_alerts.side_effect = Exception("404 Not Found")
+        return repo
+
+    def _service(self, clients, repositories=(), organizations=()):
+        provider = set_mocked_github_provider()
+        provider.repositories = list(repositories)
+        provider.organizations = list(organizations)
+        provider.identity = GithubAppIdentityInfo(
+            app_id="1", app_name="app", installations=["org-a", "org-b"]
+        )
+        self.client_a, self.client_b = MagicMock(), MagicMock()
+        with patch.object(Repository, "__init__", lambda *_: None):
+            repository_service = Repository(provider)
+        repository_service.clients = [
+            {"a": self.client_a, "b": self.client_b}[client] for client in clients
+        ]
+        repository_service.installation_clients = {
+            "org-a": self.client_a,
+            "org-b": self.client_b,
+        }
+        repository_service.provider = provider
+        return repository_service
+
+    @pytest.mark.parametrize("clients", ["ab", "ba"])
+    def test_repository_is_read_only_by_its_owner_installation(self, clients):
+        """The view of another installation must not replace the owner's record"""
+        repository_service = self._service(clients, repositories=["Org-A/repo1"])
+        self.client_a.get_repo.return_value = self._repo("org-a")
+        self.client_b.get_repo.return_value = self._repo("org-a", admin_view=False)
+
+        repos = repository_service._list_repositories()
+
+        assert repos[1].delete_branch_on_merge is True
+        self.client_a.get_repo.assert_called_once_with("Org-A/repo1")
+        self.client_b.get_repo.assert_not_called()
+
+    def test_organization_is_listed_only_by_its_own_installation(self):
+        repository_service = self._service("ab", organizations=["org-b"])
+
+        with patch.object(
+            Repository, "_get_repositories_from_owner", return_value=([], "none")
+        ) as mock_get_repositories:
+            repository_service._list_repositories()
+
+        mock_get_repositories.assert_called_once_with(self.client_b, "org-b")
+
+    def test_unscoped_app_lists_each_installation_once(self):
+        repository_service = self._service("ab")
+
+        with patch.object(
+            Repository, "_get_repositories_from_owner", return_value=([], "none")
+        ) as mock_get_repositories:
+            repository_service._list_repositories()
+
+        assert mock_get_repositories.call_args_list == [
+            call(self.client_a, "org-a"),
+            call(self.client_b, "org-b"),
+        ]
+
+    def test_repository_without_owner_installation_is_read_once(self):
+        repository_service = self._service("ab", repositories=["other-org/repo1"])
+        public_view = self._repo("other-org", admin_view=False)
+        self.client_a.get_repo.return_value = public_view
+        self.client_b.get_repo.return_value = public_view
+
+        with patch("prowler.providers.github.lib.service.service.logger") as logger:
+            repos = repository_service._list_repositories()
+
+        assert repos[1].full_name == "other-org/repo1"
+        self.client_a.get_repo.assert_called_once_with("other-org/repo1")
+        self.client_b.get_repo.assert_not_called()
+        assert "not installed on 'other-org'" in str(logger.warning.call_args)
