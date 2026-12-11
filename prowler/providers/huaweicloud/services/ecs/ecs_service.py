@@ -31,10 +31,11 @@ class ECS(HuaweiCloudService):
 
             request = ListServersDetailsRequest()
             request.limit = 50
-            offset = 1
+            # ListServersDetails takes `offset` as a page number, starting at 1.
+            page = 1
 
             while True:
-                request.offset = offset
+                request.offset = page
                 response = self._call_with_retries(
                     regional_client.list_servers_details, request
                 )
@@ -86,9 +87,9 @@ class ECS(HuaweiCloudService):
                                 security_groups=security_groups,
                             )
 
-                    if len(response.servers) < 50:
+                    if len(response.servers) < request.limit:
                         break
-                    offset += 50
+                    page += 1
                 else:
                     break
 
