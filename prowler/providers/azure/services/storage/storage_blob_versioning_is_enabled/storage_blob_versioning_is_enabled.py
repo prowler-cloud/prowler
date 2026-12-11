@@ -10,6 +10,10 @@ class storage_blob_versioning_is_enabled(Check):
                 subscription, subscription
             )
             for storage_account in storage_accounts:
+                # Blob versioning is not supported on accounts with hierarchical
+                # namespace (Data Lake Storage), so they cannot be remediated.
+                if storage_account.is_hns_enabled:
+                    continue
                 if storage_account.blob_properties:
                     report = Check_Report_Azure(
                         metadata=self.metadata(), resource=storage_account
