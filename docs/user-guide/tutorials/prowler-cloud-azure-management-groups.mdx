@@ -44,6 +44,10 @@ Onboarding runs in four stages:
 
 ## Before You Start
 
+<Tip>
+The "Authentication Details" step shows a "Set up with Azure Cloud Shell" panel. Its command creates the service principal with the Microsoft Graph permissions and `Reader` (plus `ProwlerRole`, if selected) on the tenant root Management Group in one run, replacing the first three sections below. See [Connecting Azure and Microsoft 365 With Azure Cloud Shell](/user-guide/tutorials/prowler-cloud-azure-m365-cloud-shell).
+</Tip>
+
 ### Create a Service Principal
 
 Prowler Cloud authenticates against Azure with a service principal application. To create one, follow [Creating a Prowler Service Principal Application](/user-guide/providers/azure/create-prowler-service-principal). Keep the **client ID** and the **client secret** — the wizard asks for both.

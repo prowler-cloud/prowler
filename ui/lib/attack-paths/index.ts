@@ -25,6 +25,7 @@ export {
   resolveHiddenFindingIds,
 } from "@/lib/attack-paths/graph-utils";
 export { layoutWithDagre } from "@/lib/attack-paths/layout";
+export { getResourceSearchHref } from "@/lib/attack-paths/resource-link";
 export {
   isProwlerFindingLabel,
   isProwlerFindingNode,
