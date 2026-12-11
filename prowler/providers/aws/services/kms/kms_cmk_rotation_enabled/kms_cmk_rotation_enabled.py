@@ -11,6 +11,7 @@ class kms_cmk_rotation_enabled(Check):
             if (
                 key.manager == "CUSTOMER"
                 and key.state == "Enabled"
+                and key.spec
                 and "SYMMETRIC" in key.spec
             ):
                 if key.rotation_enabled:

@@ -54,12 +54,18 @@ class KMS(AWSService):
                 regional_client = self.regional_clients[key.region]
                 try:
                     response = regional_client.describe_key(KeyId=key.id)
-                    key.state = response["KeyMetadata"]["KeyState"]
-                    key.origin = response["KeyMetadata"]["Origin"]
-                    key.manager = response["KeyMetadata"]["KeyManager"]
-                    key.spec = response["KeyMetadata"]["CustomerMasterKeySpec"]
-                    key.multi_region = response["KeyMetadata"]["MultiRegion"]
-                    key.description = response["KeyMetadata"].get("Description", "")
+                    metadata = response["KeyMetadata"]
+                    key.state = metadata["KeyState"]
+                    key.origin = metadata["Origin"]
+                    key.manager = metadata["KeyManager"]
+                    # KeySpec replaced CustomerMasterKeySpec. Older responses
+                    # only include the deprecated field.
+                    key.spec = metadata.get("KeySpec") or metadata.get(
+                        "CustomerMasterKeySpec"
+                    )
+                    key.key_usage = metadata.get("KeyUsage")
+                    key.multi_region = metadata["MultiRegion"]
+                    key.description = metadata.get("Description", "")
                 except Exception as error:
                     logger.error(
                         f"{regional_client.region} -- {error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
@@ -174,6 +180,10 @@ class Key(BaseModel):
     # should emit MANUAL when this is set, not silently skip the key.
     policy_fetch_error: Optional[str] = None
     spec: Optional[str]
+    # Cryptographic operations the key supports (SIGN_VERIFY, ENCRYPT_DECRYPT,
+    # KEY_AGREEMENT, GENERATE_VERIFY_MAC, ENCAPSULATE_DECAPSULATE). None when
+    # DescribeKey did not return KeyUsage.
+    key_usage: Optional[str] = None
     region: str
     multi_region: Optional[bool]
     description: Optional[str] = ""
