@@ -9,7 +9,9 @@ from moto import mock_aws
 from prowler.providers.aws.services.s3.s3_service import S3, S3Control
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
+    AWS_REGION_EU_WEST_1,
     AWS_REGION_US_EAST_1,
+    mocked_api_response,
     set_mocked_aws_provider,
 )
 
@@ -39,6 +41,32 @@ def mock_make_api_call(self, operation_name, kwarg):
                 }
             ]
         }
+    return orig(self, operation_name, kwarg)
+
+
+def mock_make_api_call_access_point_denied_in_eu_west_1(self, operation_name, kwarg):
+    """Mock with one access point in eu-west-1, a region other than the default one of the service, whose GetAccessPoint is denied."""
+    if self.meta.region_name == AWS_REGION_EU_WEST_1:
+        if operation_name == "ListAccessPoints":
+            return mocked_api_response(
+                "s3control",
+                operation_name,
+                {
+                    "AccessPointList": [
+                        {
+                            "Name": "denied-access-point",
+                            "NetworkOrigin": "Internet",
+                            "Bucket": "test-bucket",
+                            "AccessPointArn": f"arn:aws:s3:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:accesspoint/denied-access-point",
+                        }
+                    ]
+                },
+            )
+        if operation_name == "GetAccessPoint":
+            raise botocore.exceptions.ClientError(
+                {"Error": {"Code": "AccessDenied", "Message": "Access Denied"}},
+                operation_name,
+            )
     return orig(self, operation_name, kwarg)
 
 
@@ -642,6 +670,31 @@ class Test_S3_Service:
         assert s3control.access_points[arn].public_access_block.ignore_public_acls
         assert s3control.access_points[arn].public_access_block.block_public_policy
         assert s3control.access_points[arn].public_access_block.restrict_public_buckets
+
+    # Test that a failed GetAccessPoint names the region of the access point, not the default region of the service
+    @patch(
+        "botocore.client.BaseClient._make_api_call",
+        new=mock_make_api_call_access_point_denied_in_eu_west_1,
+    )
+    @mock_aws
+    def test_get_access_point_error_names_access_point_region(self, caplog):
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_US_EAST_1, AWS_REGION_EU_WEST_1],
+            profile_region=AWS_REGION_US_EAST_1,
+        )
+
+        s3control = S3Control(aws_provider)
+
+        assert s3control.region == AWS_REGION_US_EAST_1
+        errors = [
+            record.getMessage()
+            for record in caplog.records
+            if record.levelname == "ERROR" and "GetAccessPoint" in record.getMessage()
+        ]
+        assert errors
+        assert all(
+            message.startswith(f"{AWS_REGION_EU_WEST_1} -- ") for message in errors
+        )
 
     # Test S3 object ACL sampling is skipped unless the check is enabled
     @mock_aws
