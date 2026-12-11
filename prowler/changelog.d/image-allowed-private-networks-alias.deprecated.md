@@ -1,1 +1,0 @@
-`PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS`, which the Image provider still reads and adds to `PROWLER_ALLOWED_PRIVATE_NETWORKS`
