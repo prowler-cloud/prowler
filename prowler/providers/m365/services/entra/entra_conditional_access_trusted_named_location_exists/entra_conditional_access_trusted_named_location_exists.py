@@ -21,26 +21,35 @@ class entra_conditional_access_trusted_named_location_exists(Check):
         """
         findings = []
         for location in entra_client.named_locations:
-            location_name = location.display_name or location.id
+            if not (
+                location.is_ip_location
+                and location.is_trusted
+                and location.ip_ranges_count >= 1
+            ):
+                continue
             report = CheckReportM365(
                 metadata=self.metadata(),
                 resource=location,
                 resource_name=location.display_name or "Named Location",
                 resource_id=location.id,
             )
+            report.status = "PASS"
+            report.status_extended = (
+                f"Trusted IP-range named location '{location.display_name or location.id}' "
+                f"is defined with {location.ip_ranges_count} IP range(s)."
+            )
+            findings.append(report)
+
+        # One qualifying location meets the requirement, so the other named
+        # locations are not findings. With none, the tenant fails once.
+        if not findings:
+            report = CheckReportM365(
+                metadata=self.metadata(),
+                resource={},
+                resource_name="Named Locations",
+                resource_id="namedLocations",
+            )
             report.status = "FAIL"
-            report.status_extended = f"Named location '{location_name}' is not a trusted IP-range location with at least one IP range."
-
-            if (
-                location.is_ip_location
-                and location.is_trusted
-                and location.ip_ranges_count >= 1
-            ):
-                report.status = "PASS"
-                report.status_extended = (
-                    f"Trusted IP-range named location '{location_name}' "
-                    f"is defined with {location.ip_ranges_count} IP range(s)."
-                )
-
+            report.status_extended = "No trusted IP-range named location with at least one IP range is defined."
             findings.append(report)
         return findings
