@@ -152,6 +152,7 @@ class DirectoryService(AWSService):
             )
 
     def _list_certificates(self, regional_client):
+        """List LDAPS certificates for each supported directory."""
         logger.info("DirectoryService - Listing Certificates...")
         try:
             for directory in self.directories.values():
@@ -195,6 +196,11 @@ class DirectoryService(AWSService):
                                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                             )
                         continue
+
+                    except Exception as error:
+                        logger.error(
+                            f"{directory.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                        )
 
         except Exception as error:
             logger.error(
@@ -246,18 +252,19 @@ class DirectoryService(AWSService):
             )
 
     def _list_tags_for_resource(self):
+        """Collect tags independently for each directory."""
         logger.info("Directory Service - List Tags...")
-        try:
-            for directory in self.directories.values():
+        for directory in self.directories.values():
+            try:
                 regional_client = self.regional_clients[directory.region]
                 response = regional_client.list_tags_for_resource(
                     ResourceId=directory.id
                 )["Tags"]
                 directory.tags = response
-        except Exception as error:
-            logger.error(
-                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            except Exception as error:
+                logger.error(
+                    f"{directory.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
 
 class SnapshotLimit(BaseModel):
