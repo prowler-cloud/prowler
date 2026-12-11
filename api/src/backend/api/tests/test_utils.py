@@ -7,6 +7,7 @@ from api.exceptions import InvitationTokenExpiredException
 from api.models import Integration, Invitation, Provider, ProviderSecret
 from api.utils import (
     STORED_SECRET_NOT_SUPPORTED_ERROR,
+    build_prefix_search_query,
     get_prowler_provider_kwargs,
     initialize_prowler_provider,
     merge_dicts,
@@ -1462,3 +1463,28 @@ class TestProwlerIntegrationConnectionTest:
 
         # Verify integration.save() was called
         integration.save.assert_called_once()
+
+
+class TestBuildPrefixSearchQuery:
+    @pytest.mark.parametrize(
+        "value, expected",
+        [
+            ("AWSReserved", "AWSReserved:*"),
+            ("My Inst", "My:* & Inst:*"),
+            ("eu-west", "eu:* & west:*"),
+            ("AWSReservedSSO_Admin", "AWSReservedSSO:* & Admin:*"),
+            ("role/aws-reserved", "role:* & aws:* & reserved:*"),
+            ("x' | !y & (z", "x:* & y:* & z:*"),
+        ],
+    )
+    def test_builds_prefix_terms(self, value, expected):
+        query = build_prefix_search_query(value)
+
+        assert query is not None
+        assert query.source_expressions[-1].value == expected
+        assert query.function == "to_tsquery"
+        assert query.config.config.value == "simple"
+
+    @pytest.mark.parametrize("value", ["", "   ", "--", "_", "':*&|!()"])
+    def test_returns_none_without_terms(self, value):
+        assert build_prefix_search_query(value) is None
