@@ -105,6 +105,6 @@ Subscriptions onboarded through an Azure organization use the organization's app
 A subscription first connected on its own and later onboarded through its organization keeps its own app in the tenant. To remove that app, run this in Azure Cloud Shell:
 
 ```console
-curl -fsSL https://raw.githubusercontent.com/prowler-cloud/prowler/master/permissions/prowler-azure-m365-scan-identity.sh -o prowler-azure-m365-scan-identity.sh
+curl -fsSL https://raw.githubusercontent.com/prowler-cloud/prowler/d60b169a190f8b111bf66361c5e37f20f915be1a/permissions/prowler-azure-m365-scan-identity.sh -o prowler-azure-m365-scan-identity.sh
 bash prowler-azure-m365-scan-identity.sh --uninstall --azure --subscription <subscription-id> --app-name "Prowler <prowler-tenant-id> Azure <subscription-id>" --apply
 ```
