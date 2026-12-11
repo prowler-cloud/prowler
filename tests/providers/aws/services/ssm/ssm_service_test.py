@@ -139,6 +139,20 @@ class Test_SSM_Service:
         ssm = SSM(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
         assert ssm.regional_clients[AWS_REGION_US_EAST_1].__class__.__name__ == "SSM"
 
+    @mock_aws
+    def test_initialization_leaves_public_sharing_setting_to_the_check(self):
+        provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            autospec=True,
+            side_effect=mock_make_api_call,
+        ) as api_call:
+            SSM(provider)
+
+        assert "GetServiceSetting" not in [
+            call.args[1] for call in api_call.call_args_list
+        ]
+
     # Test SSM Session
     @mock_aws
     def test__get_session__(self):
