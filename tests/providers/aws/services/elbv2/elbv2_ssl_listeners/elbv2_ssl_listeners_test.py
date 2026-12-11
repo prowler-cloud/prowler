@@ -291,3 +291,139 @@ class Test_elbv2_ssl_listeners:
             )
             assert result[0].resource_id == "my-lb"
             assert result[0].resource_arn == lb["LoadBalancerArn"]
+
+    @mock_aws
+    def test_elbv2_with_HTTP_listener_before_HTTPS_redirection(self):
+        conn, lb, target_group_arn = self._create_load_balancer()
+        self._create_forward_listener(conn, lb, target_group_arn, port=8080)
+        self._create_redirect_listener(conn, lb, port=80)
+
+        result = self._execute_check()
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            result[0].status_extended == "ELBv2 ALB my-lb has non-encrypted listeners."
+        )
+        assert result[0].resource_id == "my-lb"
+        assert result[0].resource_arn == lb["LoadBalancerArn"]
+
+    @mock_aws
+    def test_elbv2_with_HTTP_listener_after_HTTPS_redirection(self):
+        conn, lb, target_group_arn = self._create_load_balancer()
+        self._create_redirect_listener(conn, lb, port=80)
+        self._create_forward_listener(conn, lb, target_group_arn, port=8080)
+
+        result = self._execute_check()
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            result[0].status_extended == "ELBv2 ALB my-lb has non-encrypted listeners."
+        )
+        assert result[0].resource_id == "my-lb"
+        assert result[0].resource_arn == lb["LoadBalancerArn"]
+
+    @mock_aws
+    def test_elbv2_with_several_HTTPS_redirections(self):
+        conn, lb, _ = self._create_load_balancer()
+        self._create_redirect_listener(conn, lb, port=80)
+        self._create_redirect_listener(conn, lb, port=8080)
+
+        result = self._execute_check()
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert (
+            result[0].status_extended
+            == "ELBv2 ALB my-lb has HTTP listener but it redirects to HTTPS."
+        )
+        assert result[0].resource_id == "my-lb"
+        assert result[0].resource_arn == lb["LoadBalancerArn"]
+
+    def _create_load_balancer(self):
+        conn = client("elbv2", region_name=AWS_REGION_EU_WEST_1)
+        ec2 = resource("ec2", region_name=AWS_REGION_EU_WEST_1)
+
+        security_group = ec2.create_security_group(
+            GroupName="a-security-group", Description="First One"
+        )
+        vpc = ec2.create_vpc(CidrBlock="172.28.7.0/24", InstanceTenancy="default")
+        subnet1 = ec2.create_subnet(
+            VpcId=vpc.id,
+            CidrBlock="172.28.7.192/26",
+            AvailabilityZone=AWS_REGION_EU_WEST_1_AZA,
+        )
+        subnet2 = ec2.create_subnet(
+            VpcId=vpc.id,
+            CidrBlock="172.28.7.0/26",
+            AvailabilityZone=AWS_REGION_EU_WEST_1_AZB,
+        )
+
+        lb = conn.create_load_balancer(
+            Name="my-lb",
+            Subnets=[subnet1.id, subnet2.id],
+            SecurityGroups=[security_group.id],
+            Scheme="internal",
+            Type="application",
+        )["LoadBalancers"][0]
+
+        target_group_arn = conn.create_target_group(
+            Name="a-target",
+            Protocol="HTTP",
+            Port=8080,
+            VpcId=vpc.id,
+        )["TargetGroups"][0]["TargetGroupArn"]
+
+        return conn, lb, target_group_arn
+
+    def _create_forward_listener(self, conn, lb, target_group_arn, port):
+        conn.create_listener(
+            LoadBalancerArn=lb["LoadBalancerArn"],
+            Protocol="HTTP",
+            Port=port,
+            DefaultActions=[{"Type": "forward", "TargetGroupArn": target_group_arn}],
+        )
+
+    def _create_redirect_listener(self, conn, lb, port):
+        conn.create_listener(
+            LoadBalancerArn=lb["LoadBalancerArn"],
+            Protocol="HTTP",
+            Port=port,
+            DefaultActions=[
+                {
+                    "Type": "redirect",
+                    "RedirectConfig": {
+                        "Protocol": "HTTPS",
+                        "Port": "443",
+                        "StatusCode": "HTTP_301",
+                    },
+                }
+            ],
+        )
+
+    def _execute_check(self):
+        from prowler.providers.aws.services.elbv2.elbv2_service import ELBv2
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_aws_provider(
+                    [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1]
+                ),
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.elbv2.elbv2_ssl_listeners.elbv2_ssl_listeners.elbv2_client",
+                new=ELBv2(
+                    set_mocked_aws_provider(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1],
+                        create_default_organization=False,
+                    )
+                ),
+            ),
+        ):
+            from prowler.providers.aws.services.elbv2.elbv2_ssl_listeners.elbv2_ssl_listeners import (
+                elbv2_ssl_listeners,
+            )
+
+            return elbv2_ssl_listeners().execute()
