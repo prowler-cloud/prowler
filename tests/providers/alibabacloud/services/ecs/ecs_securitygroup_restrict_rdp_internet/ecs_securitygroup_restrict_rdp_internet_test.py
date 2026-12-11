@@ -136,3 +136,166 @@ class TestEcsSecurityGroupRestrictRdpInternet:
 
             assert len(result) == 1
             assert result[0].status == "PASS"
+
+    def test_rdp_open_all_ports_ipv4_fails(self):
+        ecs_client = mock.MagicMock()
+        ecs_client.security_groups = {}
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_alibabacloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.alibabacloud.services.ecs.ecs_securitygroup_restrict_rdp_internet.ecs_securitygroup_restrict_rdp_internet.ecs_client",
+                new=ecs_client,
+            ),
+        ):
+            from prowler.providers.alibabacloud.services.ecs.ecs_securitygroup_restrict_rdp_internet.ecs_securitygroup_restrict_rdp_internet import (
+                ecs_securitygroup_restrict_rdp_internet,
+            )
+            from prowler.providers.alibabacloud.services.ecs.ecs_service import (
+                SecurityGroup,
+            )
+
+            sg = SecurityGroup(
+                id="sg-rdp-all-ports-v4",
+                name="sg-rdp-all-ports",
+                region="cn-hangzhou",
+                arn="arn:sg/sg-rdp-all-ports-v4",
+                ingress_rules=[
+                    {
+                        "ip_protocol": "tcp",
+                        "source_cidr_ip": "0.0.0.0/0",
+                        "port_range": "-1/-1",
+                        "policy": "Accept",
+                    }
+                ],
+            )
+            ecs_client.security_groups = {sg.arn: sg}
+
+            check = ecs_securitygroup_restrict_rdp_internet()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert (
+                result[0].status_extended
+                == "Security group sg-rdp-all-ports (sg-rdp-all-ports-v4) has Microsoft RDP port 3389 open to the internet (0.0.0.0/0)."
+            )
+            assert result[0].resource_id == "sg-rdp-all-ports-v4"
+            assert result[0].resource_arn == "arn:sg/sg-rdp-all-ports-v4"
+            assert result[0].region == "cn-hangzhou"
+
+    def test_rdp_open_all_ports_ipv6_fails(self):
+        ecs_client = mock.MagicMock()
+        ecs_client.security_groups = {}
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_alibabacloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.alibabacloud.services.ecs.ecs_securitygroup_restrict_rdp_internet.ecs_securitygroup_restrict_rdp_internet.ecs_client",
+                new=ecs_client,
+            ),
+        ):
+            from prowler.providers.alibabacloud.services.ecs.ecs_securitygroup_restrict_rdp_internet.ecs_securitygroup_restrict_rdp_internet import (
+                ecs_securitygroup_restrict_rdp_internet,
+            )
+            from prowler.providers.alibabacloud.services.ecs.ecs_service import (
+                SecurityGroup,
+            )
+
+            sg = SecurityGroup(
+                id="sg-rdp-all-ports-v6",
+                name="sg-rdp-all-ports-v6",
+                region="cn-hangzhou",
+                arn="arn:sg/sg-rdp-all-ports-v6",
+                ingress_rules=[
+                    {
+                        "ip_protocol": "TCP",
+                        "source_cidr_ip": "",
+                        "ipv6_source_cidr_ip": "::/0",
+                        "port_range": "-1/-1",
+                        "policy": "Accept",
+                    }
+                ],
+            )
+            ecs_client.security_groups = {sg.arn: sg}
+
+            check = ecs_securitygroup_restrict_rdp_internet()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert (
+                result[0].status_extended
+                == "Security group sg-rdp-all-ports-v6 (sg-rdp-all-ports-v6) has Microsoft RDP port 3389 open to the internet (::/0)."
+            )
+            assert result[0].resource_id == "sg-rdp-all-ports-v6"
+            assert result[0].resource_arn == "arn:sg/sg-rdp-all-ports-v6"
+            assert result[0].region == "cn-hangzhou"
+
+    def test_rdp_all_ports_restricted_or_dropped_passes(self):
+        ecs_client = mock.MagicMock()
+        ecs_client.security_groups = {}
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_alibabacloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.alibabacloud.services.ecs.ecs_securitygroup_restrict_rdp_internet.ecs_securitygroup_restrict_rdp_internet.ecs_client",
+                new=ecs_client,
+            ),
+        ):
+            from prowler.providers.alibabacloud.services.ecs.ecs_securitygroup_restrict_rdp_internet.ecs_securitygroup_restrict_rdp_internet import (
+                ecs_securitygroup_restrict_rdp_internet,
+            )
+            from prowler.providers.alibabacloud.services.ecs.ecs_service import (
+                SecurityGroup,
+            )
+
+            sg = SecurityGroup(
+                id="sg-rdp-all-ports-safe",
+                name="sg-rdp-all-ports-safe",
+                region="cn-hangzhou",
+                arn="arn:sg/sg-rdp-all-ports-safe",
+                ingress_rules=[
+                    {
+                        "ip_protocol": "TCP",
+                        "source_cidr_ip": "10.0.0.0/24",
+                        "port_range": "-1/-1",
+                        "policy": "Accept",
+                    },
+                    {
+                        "ip_protocol": "TCP",
+                        "source_cidr_ip": "0.0.0.0/0",
+                        "port_range": "-1/-1",
+                        "policy": "Drop",
+                    },
+                    {
+                        "ip_protocol": "UDP",
+                        "source_cidr_ip": "0.0.0.0/0",
+                        "port_range": "-1/-1",
+                        "policy": "Accept",
+                    },
+                ],
+            )
+            ecs_client.security_groups = {sg.arn: sg}
+
+            check = ecs_securitygroup_restrict_rdp_internet()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "PASS"
+            assert (
+                result[0].status_extended
+                == "Security group sg-rdp-all-ports-safe (sg-rdp-all-ports-safe) does not have Microsoft RDP port 3389 open to the internet."
+            )
+            assert result[0].resource_id == "sg-rdp-all-ports-safe"
+            assert result[0].resource_arn == "arn:sg/sg-rdp-all-ports-safe"
+            assert result[0].region == "cn-hangzhou"
