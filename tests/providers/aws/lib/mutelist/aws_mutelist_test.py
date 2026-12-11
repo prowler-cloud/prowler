@@ -3,11 +3,11 @@ from json import dumps
 from os import path
 
 import botocore
+import pytest
 import yaml
 from boto3 import client, resource
 from mock import MagicMock, patch
 from moto import mock_aws
-import pytest
 
 from prowler.config.config import encoding_format_utf_8
 from prowler.providers.aws.lib.mutelist.mutelist import AWSMutelist
@@ -196,6 +196,136 @@ class TestAWSMutelist:
         )
         assert mutelist.mutelist == mutelist_content
         assert mutelist.mutelist_file_path == table_arn
+
+    @mock_aws
+    def test_get_mutelist_file_from_dynamodb_multiple_items(self):
+        aws_provider = set_mocked_aws_provider()
+        # Create table and put items
+        dynamodb_resource = resource("dynamodb", region_name=AWS_REGION_US_EAST_1)
+        table_name = "test-mutelist"
+        table_arn = f"arn:aws:dynamodb:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:table/{table_name}"
+        params = {
+            "TableName": table_name,
+            "KeySchema": [
+                {"AttributeName": "Accounts", "KeyType": "HASH"},
+                {"AttributeName": "Checks", "KeyType": "RANGE"},
+            ],
+            "AttributeDefinitions": [
+                {"AttributeName": "Accounts", "AttributeType": "S"},
+                {"AttributeName": "Checks", "AttributeType": "S"},
+            ],
+            "ProvisionedThroughput": {
+                "ReadCapacityUnits": 10,
+                "WriteCapacityUnits": 10,
+            },
+        }
+        table = dynamodb_resource.create_table(**params)
+        # Two rows share the "*" account, so they must be merged, not overwritten
+        table.put_item(
+            Item={
+                "Accounts": "*",
+                "Checks": "iam_user_hardware_mfa_enabled",
+                "Regions": [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1],
+                "Resources": ["keyword"],
+            }
+        )
+        table.put_item(
+            Item={
+                "Accounts": "*",
+                "Checks": "s3_bucket_object_versioning",
+                "Regions": ["*"],
+                "Resources": ["ci-logs"],
+                "Tags": ["environment=dev"],
+            }
+        )
+        table.put_item(
+            Item={
+                "Accounts": AWS_ACCOUNT_NUMBER,
+                "Checks": "*",
+                "Regions": ["*"],
+                "Resources": ["test"],
+            }
+        )
+        mutelist_content = {
+            "Accounts": {
+                "*": {
+                    "Checks": {
+                        "iam_user_hardware_mfa_enabled": {
+                            "Regions": [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1],
+                            "Resources": ["keyword"],
+                        },
+                        "s3_bucket_object_versioning": {
+                            "Regions": ["*"],
+                            "Resources": ["ci-logs"],
+                            "Tags": ["environment=dev"],
+                        },
+                    }
+                },
+                AWS_ACCOUNT_NUMBER: {
+                    "Checks": {
+                        "*": {
+                            "Regions": ["*"],
+                            "Resources": ["test"],
+                        },
+                    }
+                },
+            }
+        }
+
+        mutelist = AWSMutelist(
+            mutelist_path=table_arn,
+            session=aws_provider.session.current_session,
+            aws_account_id=aws_provider.identity.account,
+        )
+        assert mutelist.mutelist == mutelist_content
+        assert mutelist.mutelist_file_path == table_arn
+
+    @mock_aws
+    def test_get_mutelist_file_from_dynamodb_paginated(self):
+        aws_provider = set_mocked_aws_provider()
+        # Create table and put items
+        dynamodb_resource = resource("dynamodb", region_name=AWS_REGION_US_EAST_1)
+        table_name = "test-mutelist"
+        table_arn = f"arn:aws:dynamodb:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:table/{table_name}"
+        params = {
+            "TableName": table_name,
+            "KeySchema": [
+                {"AttributeName": "Accounts", "KeyType": "HASH"},
+                {"AttributeName": "Checks", "KeyType": "RANGE"},
+            ],
+            "AttributeDefinitions": [
+                {"AttributeName": "Accounts", "AttributeType": "S"},
+                {"AttributeName": "Checks", "AttributeType": "S"},
+            ],
+            "ProvisionedThroughput": {
+                "ReadCapacityUnits": 10,
+                "WriteCapacityUnits": 10,
+            },
+        }
+        table = dynamodb_resource.create_table(**params)
+        checks = [
+            "ec2_instance_public_ip",
+            "iam_user_hardware_mfa_enabled",
+            "s3_bucket_object_versioning",
+        ]
+        # ~350 KB per item, so the items do not fit in a single 1 MB Scan page
+        for check in checks:
+            table.put_item(
+                Item={
+                    "Accounts": "*",
+                    "Checks": check,
+                    "Regions": ["*"],
+                    "Resources": ["r" * 350_000],
+                }
+            )
+        assert "LastEvaluatedKey" in table.scan()
+
+        mutelist = AWSMutelist(
+            mutelist_path=table_arn,
+            session=aws_provider.session.current_session,
+            aws_account_id=aws_provider.identity.account,
+        )
+        assert sorted(mutelist.mutelist["Accounts"]["*"]["Checks"]) == checks
 
     @mock_aws
     def test_get_mutelist_file_from_dynamodb_not_present(self):
