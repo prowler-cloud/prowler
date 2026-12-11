@@ -4,6 +4,49 @@ description: "New features and improvements in each Prowler release"
 rss: true
 ---
 
+<Update label="v5.55.0" description="December 11, 2026">
+  ### 📋 Compliance — HIPAA and SOC 2 for Microsoft 365
+
+  - **HIPAA** (`hipaa_m365`) covers the 36 requirements of the HIPAA Security Rule safeguards in 164.308, 164.310 and 164.312, the same set as the AWS, Azure and Google Cloud frameworks. 24 of them are evaluated by 92 existing Microsoft 365 checks across Microsoft Entra ID, Conditional Access, Defender for Office 365, Exchange Online, Purview, SharePoint, Teams, Intune and Defender XDR. The other 12, such as risk analysis, contingency planning and business associate contracts, have no check that verifies them and are left to manual review.
+  - **SOC 2** (`soc2_m365`) covers 28 Trust Services Criteria, the same set as the AWS, Azure and Google Cloud frameworks. 19 of them are evaluated by 103 existing Microsoft 365 checks, and the other 9 are left to manual review.
+
+  Microsoft 365 now has 12 compliance frameworks. Run them with `prowler m365 --compliance hipaa_m365` or `prowler m365 --compliance soc2_m365`, or open them in the Compliance view of Prowler Cloud. See the [Compliance](/user-guide/compliance/tutorials/compliance) guide and the full catalog at [Prowler Hub](https://hub.prowler.com/compliance).
+
+  ### 🧱 Prowler Cloud — Databricks Integration
+
+  Prowler Cloud ships the findings of every completed scan to a Delta table in your Databricks Unity Catalog. The integration writes the findings as OCSF JSON rows through a SQL warehouse, authenticates with OAuth machine-to-machine credentials or a personal access token, and works for every provider, including those installed from Prowler Registry. A retried shipment replaces the rows of that scan instead of duplicating them. Set it up from the Integrations page, or with the new `prowler_create_databricks_integration` tool of Prowler MCP. The Databricks integration is available on paid plans.
+
+  ### ☁️ Azure and Microsoft 365 — One-Command Setup with Azure Cloud Shell
+
+  The Prowler Cloud and Prowler Private Cloud connect forms for an Azure subscription, an Azure organization and a Microsoft 365 tenant show a "Set up with Azure Cloud Shell" panel. Its command creates a read-only app for Prowler in the Microsoft Entra tenant, grants its permissions and prints the Tenant ID, Client ID and client secret to enter in the form, instead of creating the app registration by hand across several portal pages. An optional checkbox also adds `ProwlerRole`, which the Function App checks need. Deleting the provider or the Azure organization shows the matching command that removes the app, its consent and its role assignments. See [Connecting Azure and Microsoft 365 With Azure Cloud Shell](/user-guide/tutorials/prowler-cloud-azure-m365-cloud-shell).
+
+  ### 🕸️ Attack Paths — From the Graph to the Resource
+
+  - The node details panel of an Attack Paths query has a **View Resource** link that opens the matching resource in Resources, searching by its ARN.
+  - Resource search matches partial names and identifiers: every term is matched as a prefix, and terms of three or more characters also match anywhere in the resource UID and name. Searching for `AWSReserved` now finds `AWSReservedSSO_AdministratorAccess_1a2b`, and a short term no longer buries the resource under every match of its provider. `GET /api/v1/resources` and `GET /api/v1/resources/latest` behave the same way.
+
+  See the [Attack Paths](/user-guide/tutorials/prowler-app-attack-paths) guide and the queries at [Prowler Hub](https://hub.prowler.com/attack-paths).
+
+  ### 🔐 IaC — Private Repositories on Any Git Host
+
+  IaC repository scans authenticate against any Git host over HTTPS, such as a self-hosted GitLab, Gitea or Bitbucket, instead of only `github.com`. Before, the username and personal access token or the OAuth app token were dropped for other hosts, so the clone ran anonymously and the scan of a private repository failed. The `GITHUB_USERNAME`, `GITHUB_PERSONAL_ACCESS_TOKEN` and `GITHUB_OAUTH_APP_TOKEN` environment variables are only sent to `github.com`, so a GitHub token is never sent to another host. See [IaC Authentication](/user-guide/providers/iac/authentication).
+
+  ### 🛠️ Improvements and Fixes
+
+  - The Microsoft 365 checks `exchange_user_mailbox_auditing_enabled`, `exchange_shared_mailbox_sign_in_disabled` and `exchange_mailbox_primary_smtp_uses_custom_domain` wait up to 300 seconds for their Exchange Online mailbox query instead of 10, so they no longer return no findings when that query is slow.
+  - SOC 2 requirement `cc_a_1_1` in the AWS, Azure and Google Cloud frameworks is named A1.1 instead of carrying the A1.2 text.
+  - The Image provider reads its private network allowlist from `PROWLER_ALLOWED_PRIVATE_NETWORKS`, the variable the IaC, Kubernetes and OpenStack providers already use. `PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS` is deprecated: it is still read and added to the allowlist.
+  - The scan worker no longer logs a `named cursor isn't valid anymore` warning after every full-scope scan.
+  - The container images patch CVE-2026-107494 and CVE-2026-124709 with OpenSSL 3.5.10 (API and SDK), CVE-2026-128145, CVE-2026-133285 and CVE-2026-116591 with PowerShell 7.6.11 (.NET runtime 10.0.16) and Trivy 0.77.0 (API and SDK), and CVE-2026-140044 and GHSA-ghv9-86vm-4v8m with Node.js 24.24.0, updated busybox packages and `cross-spawn` 7.1.2 (UI and MCP Server).
+  - **Prowler Cloud:** AWS accounts migrated from ProwlerPro connect and scan again through their existing `ProwlerProSaaSScanRole`, instead of failing every scan with `AccessDenied`.
+  - **Prowler Cloud:** cross-account compliance PDF reports generate again, instead of failing once any workspace had installed a Prowler Registry artifact.
+  - **Prowler Cloud:** the Registry page confirms an install, and the provider wizard offers its provider type, again for tenants with more than ten installed artifacts.
+  - **Prowler Cloud:** Prowler Registry artifacts with third-party dependencies install again on air-gapped Prowler Private Cloud.
+  - **Prowler Cloud:** Prowler Private Cloud billing through AWS Marketplace no longer bills the same accounts twice after a re-install, holds the units of a new installation for 48 hours while it cannot read its agreement so none are sent inside the free trial, and keeps the hourly subscription check running after a failure. Reading the units already on the AWS bill needs `ce:GetCostAndUsage` on the API task role.
+
+  See the [full release notes on GitHub](https://github.com/prowler-cloud/prowler/releases/tag/5.55.0) for the complete list of changes.
+</Update>
+
 <Update label="v5.54.0" description="December 4, 2026">
   ### 📋 Compliance — CIS Benchmark Updates
 
