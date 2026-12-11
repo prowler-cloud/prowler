@@ -42,6 +42,80 @@ def mock_make_api_call(self, operation_name, kwarg):
     return orig(self, operation_name, kwarg)
 
 
+# Mocked botocore _make_api_call function returning two pages for the
+# access point listing operations, linked by a NextToken.
+def mock_make_api_call_pagination(self, operation_name, kwarg):
+    if operation_name == "ListAccessPoints":
+        if kwarg.get("NextToken") == "token-page-2":
+            return {
+                "AccessPointList": [
+                    {
+                        "Name": "test-access-point-2",
+                        "Bucket": "test-bucket",
+                        "AccessPointArn": f"arn:aws:s3:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:accesspoint/test-access-point-2",
+                    }
+                ]
+            }
+        return {
+            "AccessPointList": [
+                {
+                    "Name": "test-access-point",
+                    "Bucket": "test-bucket",
+                    "AccessPointArn": f"arn:aws:s3:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:accesspoint/test-access-point",
+                }
+            ],
+            "NextToken": "token-page-2",
+        }
+    if operation_name == "ListMultiRegionAccessPoints":
+        if kwarg.get("NextToken") == "token-page-2":
+            return {
+                "AccessPoints": [
+                    {
+                        "Name": "test-mrap-2",
+                        "Regions": [{"Bucket": "test-bucket"}],
+                    }
+                ]
+            }
+        return {
+            "AccessPoints": [
+                {
+                    "Name": "test-mrap",
+                    "Regions": [{"Bucket": "test-bucket"}],
+                }
+            ],
+            "NextToken": "token-page-2",
+        }
+    return orig(self, operation_name, kwarg)
+
+
+# Mocked botocore _make_api_call function where the first
+# ListMultiRegionAccessPoints page succeeds and the second page raises.
+def mock_make_api_call_pagination_page_two_fails(self, operation_name, kwarg):
+    if operation_name == "ListAccessPoints":
+        return {"AccessPointList": []}
+    if operation_name == "ListMultiRegionAccessPoints":
+        if kwarg.get("NextToken") == "token-page-2":
+            raise botocore.exceptions.ClientError(
+                {
+                    "Error": {
+                        "Code": "InternalError",
+                        "Message": "page two failed",
+                    }
+                },
+                "ListMultiRegionAccessPoints",
+            )
+        return {
+            "AccessPoints": [
+                {
+                    "Name": "test-mrap",
+                    "Regions": [{"Bucket": "test-bucket"}],
+                }
+            ],
+            "NextToken": "token-page-2",
+        }
+    return orig(self, operation_name, kwarg)
+
+
 class Test_S3_Service:
     # Test S3 Service
     @mock_aws
@@ -587,6 +661,53 @@ class Test_S3_Service:
         assert s3control.access_points[arn].name == "test-access-point"
         assert s3control.access_points[arn].bucket == "test-bucket"
         assert s3control.access_points[arn].region == AWS_REGION_US_EAST_1
+
+    # Test S3Control List Access Points follows NextToken pagination
+    @patch(
+        "botocore.client.BaseClient._make_api_call",
+        new=mock_make_api_call_pagination,
+    )
+    @mock_aws
+    def test_list_access_points_pagination(self):
+        arn = f"arn:aws:s3:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:accesspoint/test-access-point"
+        arn_2 = f"arn:aws:s3:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:accesspoint/test-access-point-2"
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        s3control = S3Control(aws_provider)
+
+        assert len(s3control.access_points) == 2
+        assert s3control.access_points[arn].name == "test-access-point"
+        assert s3control.access_points[arn_2].name == "test-access-point-2"
+        assert s3control.access_points[arn_2].bucket == "test-bucket"
+        assert s3control.access_points[arn_2].region == AWS_REGION_US_EAST_1
+
+    # Test S3Control List Multi Region Access Points follows NextToken pagination
+    @patch(
+        "botocore.client.BaseClient._make_api_call",
+        new=mock_make_api_call_pagination,
+    )
+    @mock_aws
+    def test_list_multi_region_access_points_pagination(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        s3control = S3Control(aws_provider)
+
+        assert len(s3control.multi_region_access_points) == 2
+        names = {mrap.name for mrap in s3control.multi_region_access_points.values()}
+        assert names == {"test-mrap", "test-mrap-2"}
+
+    # Test S3Control keeps MRAPs from successful pages when a later page fails
+    @patch(
+        "botocore.client.BaseClient._make_api_call",
+        new=mock_make_api_call_pagination_page_two_fails,
+    )
+    @mock_aws
+    def test_list_multi_region_access_points_page_failure_keeps_first_page(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        s3control = S3Control(aws_provider)
+
+        assert len(s3control.multi_region_access_points) == 1
+        names = {mrap.name for mrap in s3control.multi_region_access_points.values()}
+        assert names == {"test-mrap"}
 
     # Test S3Control Get Access Point
     @patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call)
