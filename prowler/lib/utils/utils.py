@@ -132,7 +132,8 @@ def _finding_to_dict(entry: dict, fallback_filename: str) -> dict:
 def open_file(input_file: str, mode: str = "r") -> TextIOWrapper:
     """open_file returns a handler to the file using the specified mode."""
     try:
-        f = open(input_file, mode, encoding=encoding_format_utf_8)
+        # No newline translation (read or write): csv's "\r\n" must not become "\r\r\n"
+        f = open(input_file, mode, encoding=encoding_format_utf_8, newline="")
     except OSError as os_error:
         if os_error.strerror == "Too many open files":
             logger.critical(
