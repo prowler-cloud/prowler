@@ -1483,6 +1483,12 @@ class TestConnectionPrivateNetworkAllowlist:
     """PROWLER_ALLOWED_PRIVATE_NETWORKS applies to test_connection."""
 
     ENV = "PROWLER_ALLOWED_PRIVATE_NETWORKS"
+    DEPRECATED_ENV = "PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS"
+
+    @pytest.fixture(autouse=True)
+    def _no_allowlist(self, monkeypatch):
+        monkeypatch.delenv(self.ENV, raising=False)
+        monkeypatch.delenv(self.DEPRECATED_ENV, raising=False)
 
     @staticmethod
     def _private_dns(host_to_ip):
@@ -1540,11 +1546,13 @@ class TestConnectionPrivateNetworkAllowlist:
 
 class TestScanImageRegistryHostCheck:
     ALLOWLIST_ENV = "PROWLER_ALLOWED_PRIVATE_NETWORKS"
+    DEPRECATED_ALLOWLIST_ENV = "PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS"
     SKIP_ENV = "PROWLER_SKIP_OUTBOUND_HOST_CHECK"
 
     @pytest.fixture(autouse=True)
     def _check_enforced(self, monkeypatch):
         monkeypatch.delenv(self.ALLOWLIST_ENV, raising=False)
+        monkeypatch.delenv(self.DEPRECATED_ALLOWLIST_ENV, raising=False)
         monkeypatch.delenv(self.SKIP_ENV, raising=False)
 
     @staticmethod
