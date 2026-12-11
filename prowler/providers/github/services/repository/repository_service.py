@@ -816,6 +816,9 @@ class Repository(GithubService):
                 default_workflow_permissions=self._get_default_workflow_permissions(
                     repo
                 ),
+                private_vulnerability_reporting_enabled=self._get_repository_private_vulnerability_reporting_status(
+                    repo
+                ),
                 default_branch=Branch(
                     name=default_branch,
                     protected=branch_protection,
@@ -902,6 +905,76 @@ class Repository(GithubService):
                 return None
             self._handle_github_api_error(
                 error, "fetching immutable releases status", repo.full_name
+            )
+        except Exception as error:
+            logger.error(
+                f"{repo.full_name}: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+        return None
+
+    def _get_repository_private_vulnerability_reporting_status(
+        self, repo
+    ) -> Optional[bool]:
+        """Retrieve the private vulnerability reporting status for the provided repository.
+
+        GitHub only offers private vulnerability reporting on public repositories
+        that are not archived: the endpoint answers 404 for private repositories
+        and 422 for archived ones. Those repositories are not queried.
+
+        The API returns a response in the format:
+        {
+            "enabled": true
+        }
+
+        Args:
+            repo: The PyGithub repository instance to query.
+
+        Returns:
+            Optional[bool]: True when private vulnerability reporting is enabled, False when it is disabled, and None when the feature does not apply to the repository or the status cannot be determined.
+
+        Raises:
+            github.RateLimitExceededException: When API rate limits are exceeded
+        """
+        if repo.private or repo.archived:
+            return None
+        try:
+            _, response = repo._requester.requestJsonAndCheck(  # type: ignore[attr-defined]
+                "GET",
+                f"/repos/{repo.full_name}/private-vulnerability-reporting",
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+            )
+            if isinstance(response, dict) and isinstance(response.get("enabled"), bool):
+                return response["enabled"]
+            logger.warning(
+                f"{repo.full_name}: unexpected response from the private vulnerability reporting endpoint."
+            )
+            return None
+        except github.RateLimitExceededException as error:
+            self._handle_github_api_error(
+                error,
+                "fetching private vulnerability reporting status",
+                repo.full_name,
+                reraise_rate_limit=True,
+            )
+        except github.GithubException as error:
+            status_code = getattr(error, "status", None)
+            if status_code in (404, 422):
+                logger.info(
+                    f"{repo.full_name}: private vulnerability reporting is not available for this repository."
+                )
+                return None
+            if status_code == 403:
+                logger.warning(
+                    f"{repo.full_name}: insufficient permissions to query private vulnerability reporting."
+                )
+                return None
+            self._handle_github_api_error(
+                error,
+                "fetching private vulnerability reporting status",
+                repo.full_name,
             )
         except Exception as error:
             logger.error(
@@ -1010,6 +1083,7 @@ class Repo(BaseModel):
     full_name: str
     immutable_releases_enabled: Optional[bool] = None
     default_workflow_permissions: Optional[str] = None
+    private_vulnerability_reporting_enabled: Optional[bool] = None
     default_branch: Branch
     private: bool
     archived: bool
