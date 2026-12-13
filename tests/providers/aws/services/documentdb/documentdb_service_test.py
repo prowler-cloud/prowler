@@ -275,4 +275,6 @@ class Test_DocumentDB_Service:
             )
 
         assert docdb.db_cluster_snapshots[0].public is False
+        assert docdb.db_cluster_snapshots[0].attributes_error is True
         assert docdb.db_cluster_snapshots[1].public is True
+        assert docdb.db_cluster_snapshots[1].attributes_error is False

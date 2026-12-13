@@ -478,7 +478,9 @@ class Test_RDS_Service:
             )
 
         assert rds.db_cluster_snapshots[0].public is False
+        assert rds.db_cluster_snapshots[0].attributes_error is True
         assert rds.db_cluster_snapshots[1].public is True
+        assert rds.db_cluster_snapshots[1].attributes_error is False
 
     # Test RDS describe db event subscriptions
     @mock_aws

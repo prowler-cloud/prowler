@@ -332,4 +332,6 @@ class Test_Neptune_Service:
             )
 
         assert neptune.db_cluster_snapshots[0].public is False
+        assert neptune.db_cluster_snapshots[0].attributes_error is True
         assert neptune.db_cluster_snapshots[1].public is True
+        assert neptune.db_cluster_snapshots[1].attributes_error is False
