@@ -341,6 +341,57 @@ class Test_elbv2_ssl_listeners:
         assert result[0].resource_id == "my-lb"
         assert result[0].resource_arn == lb["LoadBalancerArn"]
 
+    @mock_aws
+    def test_elbv2_with_HTTPS_redirection_in_one_rule_only(self):
+        conn, lb, target_group_arn = self._create_load_balancer()
+        listener_arn = self._create_forward_listener(
+            conn, lb, target_group_arn, port=80
+        )
+        self._create_redirect_rule(conn, listener_arn, path="/login")
+
+        result = self._execute_check()
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            result[0].status_extended == "ELBv2 ALB my-lb has non-encrypted listeners."
+        )
+        assert result[0].resource_id == "my-lb"
+        assert result[0].resource_arn == lb["LoadBalancerArn"]
+
+    @mock_aws
+    def test_elbv2_with_HTTPS_redirection_and_a_forward_rule(self):
+        conn, lb, target_group_arn = self._create_load_balancer()
+        listener_arn = self._create_redirect_listener(conn, lb, port=80)
+        self._create_forward_rule(conn, listener_arn, target_group_arn, path="/api/*")
+
+        result = self._execute_check()
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            result[0].status_extended == "ELBv2 ALB my-lb has non-encrypted listeners."
+        )
+        assert result[0].resource_id == "my-lb"
+        assert result[0].resource_arn == lb["LoadBalancerArn"]
+
+    @mock_aws
+    def test_elbv2_with_HTTPS_redirection_in_every_rule(self):
+        conn, lb, _ = self._create_load_balancer()
+        listener_arn = self._create_redirect_listener(conn, lb, port=80)
+        self._create_redirect_rule(conn, listener_arn, path="/login")
+
+        result = self._execute_check()
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert (
+            result[0].status_extended
+            == "ELBv2 ALB my-lb has HTTP listener but it redirects to HTTPS."
+        )
+        assert result[0].resource_id == "my-lb"
+        assert result[0].resource_arn == lb["LoadBalancerArn"]
+
     def _create_load_balancer(self):
         conn = client("elbv2", region_name=AWS_REGION_EU_WEST_1)
         ec2 = resource("ec2", region_name=AWS_REGION_EU_WEST_1)
@@ -378,19 +429,44 @@ class Test_elbv2_ssl_listeners:
         return conn, lb, target_group_arn
 
     def _create_forward_listener(self, conn, lb, target_group_arn, port):
-        conn.create_listener(
+        return conn.create_listener(
             LoadBalancerArn=lb["LoadBalancerArn"],
             Protocol="HTTP",
             Port=port,
             DefaultActions=[{"Type": "forward", "TargetGroupArn": target_group_arn}],
-        )
+        )["Listeners"][0]["ListenerArn"]
 
     def _create_redirect_listener(self, conn, lb, port):
-        conn.create_listener(
+        return conn.create_listener(
             LoadBalancerArn=lb["LoadBalancerArn"],
             Protocol="HTTP",
             Port=port,
             DefaultActions=[
+                {
+                    "Type": "redirect",
+                    "RedirectConfig": {
+                        "Protocol": "HTTPS",
+                        "Port": "443",
+                        "StatusCode": "HTTP_301",
+                    },
+                }
+            ],
+        )["Listeners"][0]["ListenerArn"]
+
+    def _create_forward_rule(self, conn, listener_arn, target_group_arn, path):
+        conn.create_rule(
+            ListenerArn=listener_arn,
+            Priority=10,
+            Conditions=[{"Field": "path-pattern", "Values": [path]}],
+            Actions=[{"Type": "forward", "TargetGroupArn": target_group_arn}],
+        )
+
+    def _create_redirect_rule(self, conn, listener_arn, path):
+        conn.create_rule(
+            ListenerArn=listener_arn,
+            Priority=10,
+            Conditions=[{"Field": "path-pattern", "Values": [path]}],
+            Actions=[
                 {
                     "Type": "redirect",
                     "RedirectConfig": {

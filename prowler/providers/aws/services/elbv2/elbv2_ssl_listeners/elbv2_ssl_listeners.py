@@ -37,18 +37,22 @@ class elbv2_ssl_listeners(Check):
 
     @staticmethod
     def _redirects_to_https(listener) -> bool:
-        """Check whether an HTTP listener redirects to HTTPS.
+        """Check whether an HTTP listener redirects every request to HTTPS.
 
         Args:
             listener: The ELBv2 listener to evaluate.
 
         Returns:
-            True if any action of any of the listener rules is a redirect to
-            HTTPS, False otherwise.
+            True if every rule of the listener, the default one included, has
+            a redirect to HTTPS among its actions, False otherwise.
         """
-        return any(
-            action["Type"] == "redirect"
-            and action["RedirectConfig"]["Protocol"] == "HTTPS"
+        # A rule that forwards or returns a fixed response still answers over
+        # plain HTTP, whatever the other rules of the listener do
+        return bool(listener.rules) and all(
+            any(
+                action["Type"] == "redirect"
+                and action["RedirectConfig"]["Protocol"] == "HTTPS"
+                for action in rule.actions
+            )
             for rule in listener.rules
-            for action in rule.actions
         )
