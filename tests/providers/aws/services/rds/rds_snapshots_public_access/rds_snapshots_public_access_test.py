@@ -363,3 +363,68 @@ class Test_rds_snapshots_public_access:
                     == f"arn:aws:rds:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:cluster-snapshot:snapshot-1"
                 )
                 assert manual_snapshot_result.resource_tags == []
+
+    @mock_aws
+    @mock.patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call)
+    def test_rds_instance_snapshot_attributes_error(self):
+        conn = client("rds", region_name=AWS_REGION_US_EAST_1)
+        conn.create_db_instance(
+            DBInstanceIdentifier="db-primary-1",
+            AllocatedStorage=10,
+            Engine="postgres",
+            DBName="staging-postgres",
+            DBInstanceClass="db.m1.small",
+        )
+
+        conn.create_db_snapshot(
+            DBInstanceIdentifier="db-primary-1", DBSnapshotIdentifier="snapshot-1"
+        )
+
+        from prowler.providers.aws.services.rds.rds_service import RDS
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+
+        with mock.patch(
+            "prowler.providers.common.provider.Provider.get_global_provider",
+            return_value=aws_provider,
+        ):
+            with mock.patch(
+                "prowler.providers.aws.services.rds.rds_snapshots_public_access.rds_snapshots_public_access.rds_client",
+                new=RDS(aws_provider),
+            ) as service_client:
+                # Test Check
+                from prowler.providers.aws.services.rds.rds_snapshots_public_access.rds_snapshots_public_access import (
+                    rds_snapshots_public_access,
+                )
+
+                # The manual instance snapshot attributes could not be read,
+                # so its sharing state was never verified and it must not
+                # report PASS even though public stays False.
+                manual_snapshot = next(
+                    (s for s in service_client.db_snapshots if s.id == "snapshot-1"),
+                    None,
+                )
+                if manual_snapshot:
+                    manual_snapshot.attributes_error = True
+                check = rds_snapshots_public_access()
+                result = check.execute()
+
+                # Moto creates additional automatic snapshots
+                assert len(result) == 2
+                manual_snapshot_result = next(
+                    (r for r in result if r.resource_id == "snapshot-1"), None
+                )
+                assert manual_snapshot_result is not None
+                assert manual_snapshot_result.status == "MANUAL"
+                assert (
+                    manual_snapshot_result.status_extended
+                    == "RDS Instance Snapshot snapshot-1 attributes could not be "
+                    "read, so it could not be verified whether it is shared publicly."
+                )
+                assert manual_snapshot_result.resource_id == "snapshot-1"
+                assert manual_snapshot_result.region == AWS_REGION_US_EAST_1
+                assert (
+                    manual_snapshot_result.resource_arn
+                    == f"arn:aws:rds:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:snapshot:snapshot-1"
+                )
+                assert manual_snapshot_result.resource_tags == []

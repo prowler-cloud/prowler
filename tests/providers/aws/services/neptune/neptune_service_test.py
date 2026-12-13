@@ -335,3 +335,62 @@ class Test_Neptune_Service:
         assert neptune.db_cluster_snapshots[0].attributes_error is True
         assert neptune.db_cluster_snapshots[1].public is True
         assert neptune.db_cluster_snapshots[1].attributes_error is False
+
+    # NotFound and unexpected errors while reading cluster snapshot
+    # attributes must also flag the snapshot and not stop the loop.
+    def test_describe_db_cluster_snapshot_attributes_not_found_and_generic_error(
+        self,
+    ):
+        aws_provider = set_mocked_aws_provider()
+        neptune = Neptune(aws_provider)
+        neptune.db_cluster_snapshots = [
+            ClusterSnapshot(
+                id=snapshot_id,
+                arn=f"arn:aws:rds:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:cluster-snapshot:{snapshot_id}",
+                cluster_id=NEPTUNE_CLUSTER_NAME,
+                encrypted=True,
+                region=AWS_REGION_US_EAST_1,
+                tags=[{"Key": "snapshot", "Value": "test"}],
+            )
+            for snapshot_id in ("snapshot-a", "snapshot-b", "snapshot-c")
+        ]
+
+        def mock_make_api_call_attributes(self, operation_name, kwargs):
+            if operation_name == "DescribeDBClusterSnapshotAttributes":
+                snapshot_id = kwargs["DBClusterSnapshotIdentifier"]
+                if snapshot_id == "snapshot-a":
+                    raise botocore.exceptions.ClientError(
+                        error_response={
+                            "Error": {
+                                "Code": "DBClusterSnapshotNotFoundFault",
+                                "Message": "DBClusterSnapshot snapshot-a not found.",
+                            }
+                        },
+                        operation_name=operation_name,
+                    )
+                if snapshot_id == "snapshot-b":
+                    raise RuntimeError("unexpected failure")
+                return {
+                    "DBClusterSnapshotAttributesResult": {
+                        "DBClusterSnapshotIdentifier": "snapshot-c",
+                        "DBClusterSnapshotAttributes": [
+                            {"AttributeName": "restore", "AttributeValues": ["all"]}
+                        ],
+                    }
+                }
+            return mock_make_api_call(self, operation_name, kwargs)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_attributes,
+        ):
+            neptune._describe_db_cluster_snapshot_attributes(
+                neptune.regional_clients[AWS_REGION_US_EAST_1]
+            )
+
+        assert neptune.db_cluster_snapshots[0].public is False
+        assert neptune.db_cluster_snapshots[0].attributes_error is True
+        assert neptune.db_cluster_snapshots[1].public is False
+        assert neptune.db_cluster_snapshots[1].attributes_error is True
+        assert neptune.db_cluster_snapshots[2].public is True
+        assert neptune.db_cluster_snapshots[2].attributes_error is False

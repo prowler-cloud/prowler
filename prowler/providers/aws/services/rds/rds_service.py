@@ -231,11 +231,17 @@ class RDS(AWSService):
                     logger.warning(
                         f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
+                    snapshot.attributes_error = True
                     continue
+                logger.error(
+                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
+                snapshot.attributes_error = True
             except Exception as error:
                 logger.error(
                     f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
+                snapshot.attributes_error = True
 
     def _describe_db_clusters(self, regional_client):
         logger.info("RDS - Describe Clusters...")
@@ -596,6 +602,9 @@ class DBSnapshot(BaseModel):
     arn: str
     instance_id: str
     public: bool = False
+    # True when the snapshot attributes could not be read, so public was
+    # never verified and must not be reported as a confirmed private result
+    attributes_error: bool = False
     encrypted: bool
     region: str
     tags: Optional[list] = []

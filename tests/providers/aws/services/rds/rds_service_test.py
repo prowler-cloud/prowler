@@ -12,6 +12,7 @@ from prowler.providers.aws.services.rds.rds_service import (
     Certificate,
     ClusterSnapshot,
     DBInstance,
+    DBSnapshot,
 )
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
@@ -481,6 +482,138 @@ class Test_RDS_Service:
         assert rds.db_cluster_snapshots[0].attributes_error is True
         assert rds.db_cluster_snapshots[1].public is True
         assert rds.db_cluster_snapshots[1].attributes_error is False
+
+    # NotFound and unexpected errors while reading cluster snapshot
+    # attributes must also flag the snapshot and not stop the loop.
+    @mock_aws
+    def test_describe_db_cluster_snapshot_attributes_not_found_and_generic_error(
+        self,
+    ):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        rds = RDS(aws_provider)
+        rds.db_cluster_snapshots = [
+            ClusterSnapshot(
+                id=snapshot_id,
+                arn=f"arn:aws:rds:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:cluster-snapshot:{snapshot_id}",
+                cluster_id="db-primary-1",
+                encrypted=False,
+                region=AWS_REGION_US_EAST_1,
+            )
+            for snapshot_id in ("snapshot-a", "snapshot-b", "snapshot-c")
+        ]
+
+        def mock_make_api_call_attributes(self, operation_name, kwargs):
+            if operation_name == "DescribeDBClusterSnapshotAttributes":
+                snapshot_id = kwargs["DBClusterSnapshotIdentifier"]
+                if snapshot_id == "snapshot-a":
+                    raise botocore.exceptions.ClientError(
+                        error_response={
+                            "Error": {
+                                "Code": "DBClusterSnapshotNotFoundFault",
+                                "Message": "DBClusterSnapshot snapshot-a not found.",
+                            }
+                        },
+                        operation_name=operation_name,
+                    )
+                if snapshot_id == "snapshot-b":
+                    raise RuntimeError("unexpected failure")
+                return {
+                    "DBClusterSnapshotAttributesResult": {
+                        "DBClusterSnapshotIdentifier": "snapshot-c",
+                        "DBClusterSnapshotAttributes": [
+                            {"AttributeName": "restore", "AttributeValues": ["all"]}
+                        ],
+                    }
+                }
+            return make_api_call(self, operation_name, kwargs)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_attributes,
+        ):
+            rds._describe_db_cluster_snapshot_attributes(
+                rds.regional_clients[AWS_REGION_US_EAST_1]
+            )
+
+        assert rds.db_cluster_snapshots[0].public is False
+        assert rds.db_cluster_snapshots[0].attributes_error is True
+        assert rds.db_cluster_snapshots[1].public is False
+        assert rds.db_cluster_snapshots[1].attributes_error is True
+        assert rds.db_cluster_snapshots[2].public is True
+        assert rds.db_cluster_snapshots[2].attributes_error is False
+
+    # Instance snapshots get the same treatment: any attribute read
+    # failure (NotFound, other ClientError, unexpected error) flags the
+    # snapshot instead of leaving it to report PASS as not shared, and
+    # later snapshots are still read.
+    @mock_aws
+    def test_describe_db_snapshot_attributes_error_branches(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        rds = RDS(aws_provider)
+        rds.db_snapshots = [
+            DBSnapshot(
+                id=snapshot_id,
+                arn=f"arn:aws:rds:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:snapshot:{snapshot_id}",
+                instance_id="db-primary-1",
+                encrypted=False,
+                region=AWS_REGION_US_EAST_1,
+            )
+            for snapshot_id in (
+                "snapshot-a",
+                "snapshot-b",
+                "snapshot-c",
+                "snapshot-d",
+            )
+        ]
+
+        def mock_make_api_call_attributes(self, operation_name, kwargs):
+            if operation_name == "DescribeDBSnapshotAttributes":
+                snapshot_id = kwargs["DBSnapshotIdentifier"]
+                if snapshot_id == "snapshot-a":
+                    raise botocore.exceptions.ClientError(
+                        error_response={
+                            "Error": {
+                                "Code": "DBSnapshotNotFound",
+                                "Message": "DBSnapshot snapshot-a not found.",
+                            }
+                        },
+                        operation_name=operation_name,
+                    )
+                if snapshot_id == "snapshot-b":
+                    raise botocore.exceptions.ClientError(
+                        error_response={
+                            "Error": {
+                                "Code": "AccessDenied",
+                                "Message": "User is not authorized to perform: rds:DescribeDBSnapshotAttributes",
+                            }
+                        },
+                        operation_name=operation_name,
+                    )
+                if snapshot_id == "snapshot-c":
+                    raise RuntimeError("unexpected failure")
+                return {
+                    "DBSnapshotAttributesResult": {
+                        "DBSnapshotIdentifier": "snapshot-d",
+                        "DBSnapshotAttributes": [
+                            {"AttributeName": "restore", "AttributeValues": ["all"]}
+                        ],
+                    }
+                }
+            return make_api_call(self, operation_name, kwargs)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_attributes,
+        ):
+            rds._describe_db_snapshot_attributes(
+                rds.regional_clients[AWS_REGION_US_EAST_1]
+            )
+
+        for snapshot in rds.db_snapshots[:3]:
+            assert snapshot.public is False
+            assert snapshot.attributes_error is True
+        assert rds.db_snapshots[3].public is True
+        assert rds.db_snapshots[3].attributes_error is False
 
     # Test RDS describe db event subscriptions
     @mock_aws
