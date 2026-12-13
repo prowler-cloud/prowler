@@ -141,13 +141,13 @@ class S3(AWSService):
         logger.info("S3 - Get buckets encryption...")
         try:
             regional_client = self.regional_clients[bucket.region]
-            bucket.encryption = regional_client.get_bucket_encryption(
+            default_encryption = regional_client.get_bucket_encryption(
                 Bucket=bucket.name
             )["ServerSideEncryptionConfiguration"]["Rules"][0][
                 "ApplyServerSideEncryptionByDefault"
-            ][
-                "SSEAlgorithm"
             ]
+            bucket.encryption = default_encryption["SSEAlgorithm"]
+            bucket.kms_key_id = default_encryption.get("KMSMasterKeyID")
         except ClientError as error:
             if error.response["Error"]["Code"] == "NoSuchBucket":
                 logger.warning(
@@ -778,6 +778,7 @@ class Bucket(BaseModel):
     acl_grantees: List[ACL_Grantee] = Field(default_factory=list)
     policy: Optional[dict]
     encryption: Optional[str]
+    kms_key_id: Optional[str] = None
     region: str
     logging_target_bucket: Optional[str]
     ownership: Optional[str]
