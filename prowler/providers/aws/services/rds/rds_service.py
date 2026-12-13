@@ -394,8 +394,8 @@ class RDS(AWSService):
 
     def _describe_db_cluster_snapshot_attributes(self, regional_client):
         logger.info("RDS - Describe Cluster Snapshot Attributes...")
-        try:
-            for snapshot in self.db_cluster_snapshots:
+        for snapshot in self.db_cluster_snapshots:
+            try:
                 if snapshot.region == regional_client.region:
                     response = regional_client.describe_db_cluster_snapshot_attributes(
                         DBClusterSnapshotIdentifier=snapshot.id
@@ -403,19 +403,19 @@ class RDS(AWSService):
                     for att in response["DBClusterSnapshotAttributes"]:
                         if "all" in att["AttributeValues"]:
                             snapshot.public = True
-        except ClientError as error:
-            if error.response["Error"]["Code"] == "DBClusterSnapshotNotFoundFault":
-                logger.warning(
-                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-                )
-            else:
+            except ClientError as error:
+                if error.response["Error"]["Code"] == "DBClusterSnapshotNotFoundFault":
+                    logger.warning(
+                        f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
+                    continue
                 logger.error(
                     f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
-        except Exception as error:
-            logger.error(
-                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            except Exception as error:
+                logger.error(
+                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
     def _describe_db_engine_versions(self, regional_client):
         logger.info("RDS - Describe Engine Versions...")

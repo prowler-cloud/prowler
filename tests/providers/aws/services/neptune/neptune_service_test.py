@@ -278,3 +278,58 @@ class Test_Neptune_Service:
             neptune.regional_clients[AWS_REGION_US_EAST_1]
         )
         assert neptune.db_cluster_snapshots[0].public is True
+
+    def test_describe_db_cluster_snapshot_attributes_error_on_first_snapshot(self):
+        aws_provider = set_mocked_aws_provider()
+        neptune = Neptune(aws_provider)
+        neptune.db_cluster_snapshots = [
+            ClusterSnapshot(
+                id="snapshot-a",
+                arn=f"arn:aws:rds:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:cluster-snapshot:snapshot-a",
+                cluster_id=NEPTUNE_CLUSTER_NAME,
+                encrypted=True,
+                region=AWS_REGION_US_EAST_1,
+                tags=[{"Key": "snapshot", "Value": "test"}],
+            ),
+            ClusterSnapshot(
+                id="snapshot-b",
+                arn=f"arn:aws:rds:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:cluster-snapshot:snapshot-b",
+                cluster_id=NEPTUNE_CLUSTER_NAME,
+                encrypted=True,
+                region=AWS_REGION_US_EAST_1,
+                tags=[{"Key": "snapshot", "Value": "test"}],
+            ),
+        ]
+
+        def mock_make_api_call_attributes(self, operation_name, kwargs):
+            if operation_name == "DescribeDBClusterSnapshotAttributes":
+                if kwargs["DBClusterSnapshotIdentifier"] == "snapshot-a":
+                    raise botocore.exceptions.ClientError(
+                        error_response={
+                            "Error": {
+                                "Code": "AccessDenied",
+                                "Message": "User is not authorized to perform: rds:DescribeDBClusterSnapshotAttributes",
+                            }
+                        },
+                        operation_name=operation_name,
+                    )
+                return {
+                    "DBClusterSnapshotAttributesResult": {
+                        "DBClusterSnapshotIdentifier": "snapshot-b",
+                        "DBClusterSnapshotAttributes": [
+                            {"AttributeName": "restore", "AttributeValues": ["all"]}
+                        ],
+                    }
+                }
+            return mock_make_api_call(self, operation_name, kwargs)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_attributes,
+        ):
+            neptune._describe_db_cluster_snapshot_attributes(
+                neptune.regional_clients[AWS_REGION_US_EAST_1]
+            )
+
+        assert neptune.db_cluster_snapshots[0].public is False
+        assert neptune.db_cluster_snapshots[1].public is True
