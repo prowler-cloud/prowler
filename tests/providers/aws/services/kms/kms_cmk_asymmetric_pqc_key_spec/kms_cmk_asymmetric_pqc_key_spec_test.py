@@ -12,7 +12,6 @@ from tests.providers.aws.utils import (
 )
 
 KEY_ID = "1234abcd-12ab-34cd-56ef-1234567890ab"
-KEY_ARN = f"arn:aws:kms:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:key/{KEY_ID}"
 
 PASS_SPECS = [
     ("ML_DSA_44", "SIGN_VERIFY"),
@@ -88,37 +87,101 @@ def _execute(keys, audit_config=None):
         return kms_cmk_asymmetric_pqc_key_spec().execute()
 
 
+# Key specs moto can create. The rest are created as RSA_3072 keys and
+# reported with their real spec through a DescribeKey response override.
+MOTO_KEY_SPECS = {spec for spec, _ in FAIL_SPECS} - {"ECC_NIST_EDWARDS25519"}
+
+
+def _execute_with_moto(spec, key_usage, audit_config=None):
+    """Run the check through the KMS service against a moto key.
+
+    Must be called inside ``mock_aws``. Returns the findings and the key id.
+    """
+    kms = client("kms", region_name=AWS_REGION_US_EAST_1)
+    if spec in MOTO_KEY_SPECS:
+        metadata = kms.create_key(KeySpec=spec, KeyUsage=key_usage)["KeyMetadata"]
+    else:
+        metadata = kms.create_key(KeySpec="RSA_3072", KeyUsage="SIGN_VERIFY")[
+            "KeyMetadata"
+        ]
+
+    from prowler.providers.aws.services.kms.kms_service import KMS
+
+    aws_provider = set_mocked_aws_provider(
+        [AWS_REGION_US_EAST_1], audit_config=audit_config or {}
+    )
+    with mock.patch(
+        "prowler.providers.common.provider.Provider.get_global_provider",
+        return_value=aws_provider,
+    ):
+        kms_service = KMS(aws_provider)
+
+        if spec not in MOTO_KEY_SPECS:
+            regional_client = kms_service.regional_clients[AWS_REGION_US_EAST_1]
+            original_describe_key = regional_client.describe_key
+
+            def _describe_key(**kwargs):
+                response = original_describe_key(**kwargs)
+                key_metadata = dict(response["KeyMetadata"])
+                key_metadata["KeySpec"] = spec
+                key_metadata["CustomerMasterKeySpec"] = spec
+                key_metadata["KeyUsage"] = key_usage
+                response["KeyMetadata"] = key_metadata
+                return response
+
+            regional_client.describe_key = _describe_key
+            kms_service._describe_key()
+
+        with mock.patch(
+            "prowler.providers.aws.services.kms.kms_cmk_asymmetric_pqc_key_spec.kms_cmk_asymmetric_pqc_key_spec.kms_client",
+            new=kms_service,
+        ):
+            from prowler.providers.aws.services.kms.kms_cmk_asymmetric_pqc_key_spec.kms_cmk_asymmetric_pqc_key_spec import (
+                kms_cmk_asymmetric_pqc_key_spec,
+            )
+
+            return kms_cmk_asymmetric_pqc_key_spec().execute(), metadata["KeyId"]
+
+
 class Test_kms_cmk_asymmetric_pqc_key_spec:
     def test_no_keys(self):
         assert _execute([]) == []
 
+    @mock_aws
     @pytest.mark.parametrize(("spec", "key_usage"), PASS_SPECS)
     def test_post_quantum_key_spec_passes(self, spec, key_usage):
-        result = _execute([_key(spec, key_usage=key_usage)])
+        result, key_id = _execute_with_moto(spec, key_usage)
 
         assert len(result) == 1
         assert result[0].status == "PASS"
         assert (
             result[0].status_extended
-            == f"KMS CMK {KEY_ID} uses key spec {spec} for {key_usage}, which is in the allowed key specs."
+            == f"KMS CMK {key_id} uses key spec {spec} for {key_usage}, which is in the allowed key specs."
         )
-        assert result[0].resource_id == KEY_ID
-        assert result[0].resource_arn == KEY_ARN
+        assert result[0].resource_id == key_id
+        assert (
+            result[0].resource_arn
+            == f"arn:aws:kms:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:key/{key_id}"
+        )
         assert result[0].region == AWS_REGION_US_EAST_1
 
+    @mock_aws
     @pytest.mark.parametrize(("spec", "key_usage"), FAIL_SPECS)
     def test_classical_asymmetric_key_spec_fails(self, spec, key_usage):
-        result = _execute([_key(spec, key_usage=key_usage)])
+        result, key_id = _execute_with_moto(spec, key_usage)
 
         assert len(result) == 1
         assert result[0].status == "FAIL"
         assert (
             result[0].status_extended
-            == f"KMS CMK {KEY_ID} uses key spec {spec} for {key_usage}, "
+            == f"KMS CMK {key_id} uses key spec {spec} for {key_usage}, "
             "which is not in the allowed key specs."
         )
-        assert result[0].resource_id == KEY_ID
-        assert result[0].resource_arn == KEY_ARN
+        assert result[0].resource_id == key_id
+        assert (
+            result[0].resource_arn
+            == f"arn:aws:kms:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:key/{key_id}"
+        )
         assert result[0].region == AWS_REGION_US_EAST_1
 
     def test_missing_key_usage_is_reported(self):
