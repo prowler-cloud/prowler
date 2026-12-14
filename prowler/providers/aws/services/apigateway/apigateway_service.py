@@ -14,8 +14,10 @@ class APIGateway(AWSService):
         super().__init__(__class__.__name__, provider)
         self.rest_apis = []
         self.domain_names = []
+        self.usage_plans = []
         self.__threading_call__(self._get_rest_apis)
         self.__threading_call__(self._get_domain_names)
+        self.__threading_call__(self._get_usage_plans)
         self._get_authorizers()
         self._get_rest_api()
         self._get_stages()
@@ -44,6 +46,44 @@ class APIGateway(AWSService):
                                 arn=arn,
                                 region=regional_client.region,
                                 security_policy=item.get("securityPolicy", ""),
+                                tags=[item.get("tags", {})],
+                            )
+                        )
+        except Exception as error:
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+    def _get_usage_plans(self, regional_client: Any) -> None:
+        """Get API Gateway usage plans and their throttle limits for a region.
+
+        Args:
+            regional_client: Regional API Gateway boto3 client used to list
+                usage plans.
+        """
+        logger.info("APIGateway - Getting usage plans...")
+        try:
+            paginator = regional_client.get_paginator("get_usage_plans")
+            for page in paginator.paginate():
+                for item in page.get("items", []):
+                    arn = f"arn:{self.audited_partition}:apigateway:{regional_client.region}::/usageplans/{item['id']}"
+                    if not self.audit_resources or (
+                        is_resource_filtered(arn, self.audit_resources)
+                    ):
+                        throttle = item.get("throttle", {})
+                        self.usage_plans.append(
+                            UsagePlan(
+                                id=item["id"],
+                                name=item.get("name", ""),
+                                arn=arn,
+                                region=regional_client.region,
+                                throttle_rate_limit=throttle.get("rateLimit"),
+                                throttle_burst_limit=throttle.get("burstLimit"),
+                                api_stages=[
+                                    f"{api_stage['apiId']}/{api_stage['stage']}"
+                                    for api_stage in item.get("apiStages", [])
+                                    if "apiId" in api_stage and "stage" in api_stage
+                                ],
                                 tags=[item.get("tags", {})],
                             )
                         )
@@ -302,4 +342,30 @@ class DomainName(BaseModel):
     arn: str
     region: str
     security_policy: str = ""
+    tags: Optional[list] = []
+
+
+class UsagePlan(BaseModel):
+    """API Gateway usage plan with its plan-level throttle limits.
+
+    Attributes:
+        id: Usage plan identifier.
+        name: Usage plan name.
+        arn: Usage plan ARN.
+        region: AWS region where the usage plan exists.
+        throttle_rate_limit: Steady-state requests per second allowed by the
+            plan, or None when the plan sets no throttle.
+        throttle_burst_limit: Maximum request burst allowed by the plan, or
+            None when the plan sets no throttle.
+        api_stages: API stages the plan covers, as ``"<api_id>/<stage>"``.
+        tags: Usage plan tags.
+    """
+
+    id: str
+    name: str = ""
+    arn: str
+    region: str
+    throttle_rate_limit: Optional[float] = None
+    throttle_burst_limit: Optional[int] = None
+    api_stages: list[str] = []
     tags: Optional[list] = []
