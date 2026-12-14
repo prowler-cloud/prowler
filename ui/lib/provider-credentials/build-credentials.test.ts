@@ -35,6 +35,22 @@ describe("buildGCPSecret", () => {
     });
   });
 
+  it("trims spaces around the service account", () => {
+    const secret = buildGCPSecret(
+      gcpFormData({
+        ...GCP_STATIC_VALUES,
+        [ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT]:
+          "  prowler@my-project.iam.gserviceaccount.com ",
+      }),
+      false,
+    );
+
+    expect(secret).toEqual({
+      ...GCP_STATIC_VALUES,
+      impersonate_service_account: "prowler@my-project.iam.gserviceaccount.com",
+    });
+  });
+
   it("leaves the service account out when it is empty", () => {
     const secret = buildGCPSecret(
       gcpFormData({

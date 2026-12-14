@@ -1996,7 +1996,11 @@ class GCPProviderSecret(serializers.Serializer):
     client_id = serializers.CharField()
     client_secret = serializers.CharField()
     refresh_token = serializers.CharField()
-    impersonate_service_account = serializers.EmailField(required=False)
+    # the secret is stored as sent, so a padded address must fail here rather
+    # than be trimmed for validation and stored with its spaces
+    impersonate_service_account = serializers.EmailField(
+        required=False, trim_whitespace=False
+    )
 
     def validate_impersonate_service_account(self, value):
         # every Google Cloud service account email ends in gserviceaccount.com

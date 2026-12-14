@@ -4072,7 +4072,12 @@ current-context: test-context
 
     @pytest.mark.parametrize(
         "impersonate_service_account",
-        ["admin@example.com", "not-an-email", ""],
+        [
+            "admin@example.com",
+            "not-an-email",
+            "",
+            " prowler@my-project.iam.gserviceaccount.com ",
+        ],
     )
     def test_provider_secrets_invalid_create_gcp_impersonate_not_service_account(
         self,
