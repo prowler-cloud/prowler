@@ -551,9 +551,7 @@
           "Service": "m365"
         }
       ],
-      "Checks": [
-        "defenderxdr_endpoint_privileged_user_exposed_credentials"
-      ]
+      "Checks": []
     },
     {
       "Id": "ID.RA-02",
@@ -766,7 +764,8 @@
         "entra_device_registration_join_restricted",
         "entra_device_registration_max_devices_per_user_limited",
         "entra_policy_guest_invite_only_for_admin_roles",
-        "entra_policy_guest_invitations_restricted_to_allowed_domains"
+        "entra_policy_guest_invitations_restricted_to_allowed_domains",
+        "defenderxdr_endpoint_privileged_user_exposed_credentials"
       ]
     },
     {
@@ -808,7 +807,6 @@
         "entra_conditional_access_policy_device_registration_mfa_required",
         "entra_conditional_access_policy_compliant_device_hybrid_joined_device_mfa_required",
         "entra_legacy_authentication_blocked",
-        "entra_policy_msol_powershell_blocked",
         "entra_authentication_method_sms_voice_disabled",
         "entra_authentication_method_email_otp_disabled",
         "entra_authentication_method_authenticator_show_context",
@@ -861,7 +859,6 @@
       ],
       "Checks": [
         "admincenter_users_between_two_and_four_global_admins",
-        "admincenter_users_admins_reduced_license_footprint",
         "entra_access_review_guest_users_configured",
         "entra_access_review_privileged_roles_configured",
         "entra_pim_global_administrator_approval_required",
@@ -870,6 +867,7 @@
         "entra_app_registration_no_unused_privileged_permissions",
         "entra_service_principal_privileged_role_no_owners",
         "entra_conditional_access_policy_groups_management_restricted",
+        "entra_dynamic_group_member_of_rule_not_used",
         "entra_policy_default_user_cannot_create_security_groups",
         "entra_policy_default_user_cannot_create_m365_groups",
         "entra_policy_ensure_default_user_cannot_create_tenants",
@@ -880,7 +878,6 @@
         "entra_conditional_access_policy_all_apps_all_users",
         "entra_all_apps_conditional_access_coverage",
         "entra_conditional_access_policy_no_exclusion_gaps",
-        "entra_conditional_access_policy_explicitly_targets_azure_devops",
         "entra_conditional_access_policy_block_elevated_insider_risk",
         "entra_conditional_access_policy_block_o365_elevated_insider_risk",
         "exchange_application_access_policy_restricts_mailbox_apps",
@@ -1027,9 +1024,7 @@
       "Checks": [
         "defender_strict_preset_security_policy_enabled",
         "intune_device_compliance_policy_unassigned_devices_not_compliant_by_default",
-        "entra_conditional_access_policy_no_deleted_object_references",
-        "admincenter_shared_bookings_disabled",
-        "teams_email_sending_to_channel_disabled"
+        "entra_conditional_access_policy_no_deleted_object_references"
       ]
     },
     {
@@ -1134,6 +1129,7 @@
         "entra_conditional_access_policy_approved_client_app_required_for_mobile",
         "entra_cross_tenant_access_default_outbound_restricted",
         "exchange_organization_reject_direct_send_enabled",
+        "entra_policy_msol_powershell_blocked",
         "teams_external_domains_restricted",
         "teams_external_access_trial_tenants_blocked",
         "teams_unmanaged_communication_disabled",
