@@ -1,6 +1,8 @@
 import { auth } from "@/auth.config";
 import { apiBaseUrl } from "@/lib/helper";
 
+import { createReplayingStream } from "./replay-buffer";
+
 // Always stream live; never cache or statically optimize this route.
 export const dynamic = "force-dynamic";
 
@@ -62,9 +64,10 @@ export async function GET(
     );
   }
 
-  // Pipe the upstream SSE body straight through, disabling any buffering so
-  // tokens flush to the client as they arrive.
-  return new Response(upstream.body, {
+  // Pipe the upstream SSE body through the per-session replay buffer so a
+  // reconnecting client gets the buffered tail before the live events; live
+  // bytes still stream straight through.
+  return new Response(createReplayingStream(upstream.body, sessionId), {
     status: 200,
     headers: {
       "Content-Type": "text/event-stream",

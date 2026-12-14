@@ -4,10 +4,15 @@ import {
   getProviderCredentials,
   getTenantConfig,
 } from "@/actions/lighthouse-v1/lighthouse";
+import {
+  MAX_AGENT_ITERATIONS,
+  createLoopBudgetTracker,
+  trackLoopBudget,
+} from "@/lib/lighthouse-v1/agent-budget";
 import { isAllowedTool } from "@/lib/lighthouse-v1/allowed-tools";
 import { TOOLS_UNAVAILABLE_MESSAGE } from "@/lib/lighthouse-v1/constants";
 import type { ProviderType } from "@/lib/lighthouse-v1/llm-factory";
-import { createLLM } from "@/lib/lighthouse-v1/llm-factory";
+import { createLLMWithFallback } from "@/lib/lighthouse-v1/llm-factory";
 import {
   getMCPTools,
   initializeMCPClient,
@@ -117,8 +122,15 @@ export async function initLighthouseWorkflow(runtimeConfig?: RuntimeConfig) {
   // Get model params
   const modelParams = getModelParams({ model: modelId });
 
+  // Fall back to the tenant default model when the chat picked another model
+  // and that model fails to initialize.
+  const fallbackModel =
+    runtimeConfig?.model && runtimeConfig.model !== defaultModel
+      ? defaultModel
+      : undefined;
+
   // Initialize LLM
-  const llm = createLLM({
+  const llm = await createLLMWithFallback({
     provider: providerType,
     model: modelId,
     credentials,
@@ -126,6 +138,7 @@ export async function initLighthouseWorkflow(runtimeConfig?: RuntimeConfig) {
     streaming: true,
     tags: ["lighthouse-agent"],
     modelParams,
+    fallbackModel,
   });
 
   const agent = createAgent({
@@ -134,5 +147,25 @@ export async function initLighthouseWorkflow(runtimeConfig?: RuntimeConfig) {
     systemPrompt,
   });
 
-  return agent;
+  // The route consumes only streamEvents; wrap it so the loop is capped at
+  // MAX_AGENT_ITERATIONS rounds and an approximate token budget, aborting
+  // with a clean user-facing message. LangGraph's hard recursion stop sits
+  // beyond the cap as a backstop so the budget error always wins.
+  type StreamEventsFn = typeof agent.streamEvents;
+  const streamEvents: StreamEventsFn = (async (
+    input: Parameters<StreamEventsFn>[0],
+    config: Parameters<StreamEventsFn>[1],
+  ) =>
+    trackLoopBudget(
+      await agent.streamEvents(
+        input as never,
+        {
+          ...config,
+          recursionLimit: MAX_AGENT_ITERATIONS * 3,
+        } as never,
+      ),
+      createLoopBudgetTracker(),
+    )) as unknown as StreamEventsFn;
+
+  return { streamEvents };
 }

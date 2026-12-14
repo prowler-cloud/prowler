@@ -74,8 +74,65 @@ describe("GET /api/lighthouse/v2/sessions/[sessionId]/event-stream", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/event-stream");
     expect(response.headers.get("x-accel-buffering")).toBe("no");
-    // Body is piped through, not buffered.
-    expect(response.body).toBe(upstreamBody);
+    // Live bytes stream straight through unchanged on a first connection.
+    await expect(response.text()).resolves.toBe(
+      'event: message.delta\ndata: {"content":"hi"}\n\n',
+    );
+  });
+
+  it("replays the buffered tail to a reconnecting client before live events", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'event: message.delta\ndata: {"content":"hi"}\n\n',
+                ),
+              );
+              controller.close();
+            },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          },
+        ),
+      ),
+    );
+
+    // First connection drains the stream, which records its events.
+    await (await callRoute("session-replay")).text();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode("event: message.end\ndata: {}\n\n"),
+              );
+              controller.close();
+            },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          },
+        ),
+      ),
+    );
+
+    const reconnected = await callRoute("session-replay");
+    const text = await reconnected.text();
+
+    expect(text).toBe(
+      'event: message.delta\ndata: {"content":"hi"}\n\n' +
+        "event: message.end\ndata: {}\n\n",
+    );
   });
 
   it("forwards the upstream status when the stream cannot be opened", async () => {
