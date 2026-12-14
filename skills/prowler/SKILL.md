@@ -43,7 +43,7 @@ cd ui && pnpm run healthcheck   # typecheck + lint + format check
 cd mcp_server && uv run prowler-mcp
 
 # Quality (mirrors CI)
-make lint     # SDK: flake8 + black + pylint; API and MCP: ruff
+make lint     # SDK: ruff + black; API and MCP: ruff
 make format
 
 # Full stack

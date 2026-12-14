@@ -89,14 +89,14 @@ class {check_name}(Check):
 
 - Type hints required for all public functions
 - Docstrings required for classes and methods (Google style)
-- PEP 8 compliance enforced by black/flake8
+- PEP 8 compliance enforced by black/ruff
 - Import order: standard → third-party → local
 
 ---
 
 ## TECH STACK
 
-Python 3.10+ | uv | pytest | moto (AWS mocking) | Pre-commit hooks (black, flake8, pylint, bandit)
+Python 3.10+ | uv | pytest | moto (AWS mocking) | Pre-commit hooks (black, ruff, bandit)
 
 ---
 

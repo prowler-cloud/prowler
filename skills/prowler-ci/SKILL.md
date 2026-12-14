@@ -48,7 +48,7 @@ Workflow files are prefixed by area and the `name:` matches: `sdk-*` (`SDK: ...`
 
 | Workflow | Runs |
 |----------|------|
-| `sdk-code-quality.yml` | `uv lock --check`; `uv run flake8 . --ignore=E266,W503,E203,E501,W605,E128 --exclude .venv,contrib,ui,api,skills,mcp_server`; `uv run black --exclude "\.venv\|api\|ui\|skills\|mcp_server" --check .`; `uv run pylint --disable=W,C,R,E -j 0 -rn -sn prowler/` |
+| `sdk-code-quality.yml` | `uv lock --check`; `uv run ruff check prowler tests dashboard util scripts docs/scripts`; `uv run black --exclude "\.venv\|api\|ui\|skills\|mcp_server" --check .` |
 | `sdk-tests.yml` | `uv run pytest -n auto --cov=./prowler/providers/<provider> tests/providers/<provider>` per changed provider (AWS narrows to changed services) |
 | `sdk-security.yml` | `uv run bandit -q -lll -x '*_test.py,./.venv/,./contrib/,./api/,./ui' -r .`; `uv run vulture --exclude ".venv,contrib,api,ui" --min-confidence 100 .` |
 | `api-code-quality.yml` (in `api/`) | `uv lock --check`; `uv run ruff check . --exclude contrib`; `uv run ruff format --check . --exclude contrib`; `uv run pylint --disable=W,C,R,E -j 0 -rn -sn src/` |

@@ -50,8 +50,9 @@ coverage-html: ## Show Test Coverage
 
 ##@ Code Quality
 # `make` is the single entrypoint and mirrors CI exactly (uv run + same flags):
-#   SDK (prowler/, tests/) -> ruff check + black (rules live in the root
-#   pyproject.toml [tool.ruff]; black stays the formatter)
+#   SDK (prowler/, tests/, dashboard/, util/, scripts/) -> ruff check + black
+#   (rules live in the root pyproject.toml [tool.ruff]; black stays the
+#   formatter)
 #   API & MCP server       -> ruff (rules live in each project's pyproject.toml)
 # `format` applies fixes (incl. ruff's import/upgrade autofixes); `lint` only
 # verifies and is what CI gates on.
@@ -65,7 +66,7 @@ format-sdk: ## Format SDK code (black)
 	uv run black --exclude "\.venv|api|ui|skills|mcp_server" .
 
 lint-sdk: ## Lint SDK code (ruff check, black --check)
-	uv run ruff check prowler tests
+	uv run ruff check prowler tests dashboard util scripts docs/scripts
 	uv run black --exclude "\.venv|api|ui|skills|mcp_server" --check .
 
 format-api: ## Format & autofix API code (ruff)
