@@ -890,6 +890,7 @@
         "sharepoint_external_sharing_restricted",
         "sharepoint_external_sharing_managed",
         "sharepoint_guest_sharing_restricted",
+        "admincenter_external_calendar_sharing_disabled",
         "teams_meeting_anonymous_user_join_disabled",
         "teams_meeting_anonymous_user_start_disabled",
         "teams_meeting_external_lobby_bypass_disabled",
@@ -959,7 +960,6 @@
         }
       ],
       "Checks": [
-        "sharepoint_onedrive_sync_restricted_unmanaged_devices",
         "entra_policy_default_user_cannot_read_bitlocker_keys"
       ]
     },
@@ -1126,6 +1126,7 @@
         "entra_managed_device_required_for_authentication",
         "entra_conditional_access_policy_mdm_compliant_device_required",
         "entra_conditional_access_policy_app_enforced_restrictions",
+        "sharepoint_onedrive_sync_restricted_unmanaged_devices",
         "entra_conditional_access_policy_approved_client_app_required_for_mobile",
         "entra_cross_tenant_access_default_outbound_restricted",
         "exchange_organization_reject_direct_send_enabled",
