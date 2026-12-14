@@ -1,6 +1,5 @@
 "use client";
 
-import { useSession } from "next-auth/react";
 import { Dispatch, SetStateAction, useActionState, useEffect } from "react";
 
 import {
@@ -19,7 +18,6 @@ export const CreateTenantForm = ({
   setIsOpen: Dispatch<SetStateAction<boolean>>;
 }) => {
   const [state, formAction] = useActionState(createTenant, null);
-  const { update } = useSession();
   const { toast } = useToast();
   useEffect(() => {
     if (!state) return;
@@ -36,10 +34,6 @@ export const CreateTenantForm = ({
         if (cancelled) return;
 
         if ("success" in switchResult) {
-          await update({
-            accessToken: switchResult.accessToken,
-            refreshToken: switchResult.refreshToken,
-          });
           toast({
             title: "Organization created",
             description: "Switching to the new organization.",
