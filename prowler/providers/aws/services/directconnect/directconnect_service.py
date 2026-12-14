@@ -113,9 +113,11 @@ class DirectConnect(AWSService):
                             if vgw_arn in self.vgws:
                                 if vif_id not in self.vgws[vgw_arn].vifs:
                                     self.vgws[vgw_arn].vifs.append(vif_id)
-                                    self.vgws[vgw_arn].connections.append(
-                                        connection_id
-                                    )
+                                # Two VIFs can share one physical
+                                # connection: count it once, or the
+                                # redundancy check reads it as two.
+                                if connection_id not in self.vgws[vgw_arn].connections:
+                                    self.vgws[vgw_arn].connections.append(connection_id)
                             else:
                                 self.vgws[vgw_arn] = VirtualGateway(
                                     arn=vgw_arn,
@@ -130,6 +132,10 @@ class DirectConnect(AWSService):
                             if dxgw_arn in self.dxgws:
                                 if vif_id not in self.dxgws[dxgw_arn].vifs:
                                     self.dxgws[dxgw_arn].vifs.append(vif_id)
+                                if (
+                                    connection_id
+                                    not in self.dxgws[dxgw_arn].connections
+                                ):
                                     self.dxgws[dxgw_arn].connections.append(
                                         connection_id
                                     )

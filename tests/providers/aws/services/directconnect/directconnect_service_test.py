@@ -372,3 +372,41 @@ class Test_DirectConnect_Public_VIF:
         assert public_vif.dx_gateway_id is None
         vgw = next(iter(directconnect.vgws.values()))
         assert vgw.vifs == ["dxvif-2"]
+
+
+def mock_make_api_call_shared_connection(self, operation_name, kwargs):
+    # Two distinct VIFs on the same gateways share one physical
+    # connection, split across pages.
+    if operation_name == "DescribeConnections":
+        return {"connections": [_connection("dxcon-1", "Ashburn")]}
+    if operation_name == "DescribeVirtualInterfaces":
+        if kwargs.get("nextToken") == "page-2-token":
+            return {"virtualInterfaces": [_vif("dxvif-2", "dxcon-1", "Ashburn")]}
+        return {
+            "virtualInterfaces": [_vif("dxvif-1", "dxcon-1", "Ashburn")],
+            "nextToken": "page-2-token",
+        }
+    return make_api_call(self, operation_name, kwargs)
+
+
+@patch(
+    "prowler.providers.aws.aws_provider.AwsProvider.generate_regional_clients",
+    new=mock_generate_regional_clients,
+)
+@patch(
+    "botocore.client.BaseClient._make_api_call",
+    new=mock_make_api_call_shared_connection,
+)
+class Test_DirectConnect_Shared_Connection:
+    @mock_aws
+    def test_shared_connection_counted_once_per_gateway(self):
+        aws_provider = set_mocked_aws_provider(AWS_REGION_US_EAST_1)
+        directconnect = DirectConnect(aws_provider)
+        # Both VIFs are kept, but they depend on one physical
+        # connection, so neither gateway is redundant.
+        vgw = next(iter(directconnect.vgws.values()))
+        assert vgw.vifs == ["dxvif-1", "dxvif-2"]
+        assert vgw.connections == ["dxcon-1"]
+        dxgw = next(iter(directconnect.dxgws.values()))
+        assert dxgw.vifs == ["dxvif-1", "dxvif-2"]
+        assert dxgw.connections == ["dxcon-1"]
