@@ -1,5 +1,74 @@
 ---
-title: 'Integration Tests'
+title: 'Integration Tests for Prowler API, SDK, and MCP Server'
 ---
 
-Coming soon ...
+Integration tests exercise a component against its real collaborators without a browser, a cloud account, or a full deployment. Each Prowler component owns an integration-style suite: the Prowler SDK mocks cloud APIs with moto, the Prowler API runs against a real PostgreSQL database with row-level security (RLS), and the Prowler MCP Server is driven through an in-memory client. For pure unit tests of Prowler checks, see [Unit Tests for Prowler Checks](/developer-guide/unit-testing); for complete browser flows, see [End-2-End Tests for Prowler Local Server](/developer-guide/end2end-testing).
+
+## Test Approach by Component
+
+| Component | Test location | Integration approach |
+| --------- | ------------- | -------------------- |
+| Prowler SDK | `tests/` | Cloud APIs are mocked: AWS through moto, other providers through `MagicMock` service clients. Real service and check classes execute against the mocked API. |
+| Prowler API | `api/src/backend/` | Real PostgreSQL with RLS and Valkey. Requests travel through the Django test client, so routing, permissions, and tenant isolation are exercised. |
+| Prowler MCP Server | `mcp_server/tests/` | Tools run through an in-memory FastMCP `Client` against the mounted server; Prowler API HTTP responses are mocked at the transport level. |
+
+The detailed patterns for each suite live in the `prowler-test-sdk`, `prowler-test-api`, and `prowler-test-mcp` skills under `skills/`; this page summarizes when and how to run them.
+
+## Prowler SDK: AWS APIs with moto
+
+moto intercepts AWS API calls, so a test creates real resources with `boto3` clients inside a `@mock_aws` context and then instantiates the real service class. The check under test imports and executes inside a `mock.patch` context. For AWS APIs that moto does not cover, tests patch `botocore.client.BaseClient._make_api_call` instead, and non-AWS providers use `MagicMock` service clients — moto is never used for non-AWS providers.
+
+Run a single check, a provider, or one test by name:
+
+```bash
+uv run pytest -n auto tests/providers/{provider}/services/{service}/{check_name}/   # one check
+uv run pytest -n auto tests/providers/{provider}/                                   # one provider
+uv run pytest tests/path/file_test.py -k "test_name" -vv                            # one test
+```
+
+Provider fixtures such as `set_mocked_aws_provider` in `tests/providers/aws/utils.py` build the mocked provider and its constants.
+
+## Prowler API: pytest-django with Row-Level Security
+
+Prowler API tests run against a real PostgreSQL database where tenant tables carry RLS policies, plus Valkey for the cache layer. The pytest configuration lives in `api/src/backend`, and the suite needs PostgreSQL and Valkey reachable and a shell without the development `.env` loaded.
+
+```bash
+cd api/src/backend && uv run pytest -x --tb=short     # whole suite, stop at first failure
+cd api/src/backend && uv run pytest api/tests/test_rbac.py
+```
+
+Two behaviors matter when writing these tests:
+
+- Cross-tenant isolation returns 404, not 403: under RLS the resource is invisible to another tenant, so every new endpoint gets a cross-tenant test.
+- Celery tasks are tested with `task.apply()` for synchronous execution or by mocking `.delay()` and `Task.objects.get` in views; `task_always_eager` is avoided because it skips serialization and broker behavior.
+
+## Prowler MCP Server: In-Memory FastMCP Client
+
+Model Context Protocol (MCP) Server tests never open sockets. Each test drives tools through `async with Client(mcp_root_server)`, an in-memory FastMCP client, while the `mock_api_client` fixture replaces the `ProwlerAPIClient` singleton's HTTP transport with recorded routes. Tests assert both on `result.data` (the structured tool output) and on the recorded requests.
+
+```bash
+make test-mcp        # cd mcp_server && uv run pytest --cov=./prowler_mcp_server --cov-report=term-missing tests
+cd mcp_server && uv run pytest tests/prowler_app/models   # one area
+```
+
+## Local Integration Environment
+
+The `make dev*` targets wrap `scripts/development/dev-local.sh` to run the API stack with real PostgreSQL, Valkey, Celery workers, and the MCP Server:
+
+| Target | Effect |
+| ------ | ------ |
+| `make dev-setup` | Bootstrap local dependencies, migrations, and fixtures |
+| `make dev` | Start local API, worker, and database logs |
+| `make dev-launch` | Start the local stack on fixed ports and attach |
+| `make dev-status` | Show local development container status |
+| `make dev-stop` | Stop the local tmux session and containers |
+| `make dev-wipe` | Stop everything and delete local development data |
+
+`docker-compose-dev.yml` defines the same stack as services: `api-dev`, `postgres`, `valkey`, `worker-dev`, `worker-beat`, and `mcp-server` (plus `ui-dev` for the UI). To rebuild and start those services directly:
+
+```bash
+make build-and-run-api-dev   # docker compose build --no-cache, then compose up
+make run-api-dev             # start api-dev, postgres, valkey, workers, and mcp-server
+```
+
+Use this environment when a change must be verified against the real database — for example, RLS behavior, Celery task flow, or the API endpoints that the UI and the MCP Server consume — before relying on the browser-level coverage of the E2E suite.
