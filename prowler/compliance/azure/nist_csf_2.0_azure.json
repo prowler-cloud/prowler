@@ -858,7 +858,9 @@
         "app_function_identity_without_admin_privileges",
         "aks_cluster_rbac_enabled",
         "keyvault_rbac_enabled",
-        "vm_jit_access_enabled"
+        "vm_jit_access_enabled",
+        "storage_blob_public_access_level_is_disabled",
+        "monitor_storage_account_with_activity_logs_is_private"
       ]
     },
     {
@@ -927,8 +929,6 @@
         "vm_ensure_attached_disks_encrypted_with_cmk",
         "vm_ensure_unattached_disks_encrypted_with_cmk",
         "keyvault_recoverable",
-        "storage_blob_public_access_level_is_disabled",
-        "monitor_storage_account_with_activity_logs_is_private",
         "storage_ensure_soft_delete_is_enabled",
         "storage_ensure_file_shares_soft_delete_is_enabled",
         "storage_blob_versioning_is_enabled"
@@ -1230,7 +1230,6 @@
         }
       ],
       "Checks": [
-        "network_flow_log_captured_sent",
         "network_watcher_enabled",
         "defender_ensure_defender_for_dns_is_on"
       ]
@@ -1262,13 +1261,6 @@
         }
       ],
       "Checks": [
-        "monitor_diagnostic_setting_with_appropriate_categories",
-        "monitor_diagnostic_settings_exists",
-        "sqlserver_auditing_enabled",
-        "mysql_flexible_server_audit_log_connection_activated",
-        "mysql_flexible_server_audit_log_enabled",
-        "postgresql_flexible_server_log_connections_on",
-        "keyvault_logging_enabled",
         "defender_ensure_mcas_is_enabled",
         "monitor_alert_create_policy_assignment",
         "monitor_alert_delete_policy_assignment",
