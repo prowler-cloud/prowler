@@ -1072,7 +1072,6 @@
       "Checks": [
         "aiservices_account_diagnostic_logging_enabled",
         "app_http_logs_enabled",
-        "app_function_application_insights_enabled",
         "keyvault_logging_enabled",
         "monitor_diagnostic_setting_with_appropriate_categories",
         "monitor_diagnostic_settings_exists",
@@ -1141,7 +1140,6 @@
         "aks_clusters_public_access_disabled",
         "aks_network_policy_enabled",
         "app_function_not_publicly_accessible",
-        "app_function_vnet_integration_enabled",
         "containerregistry_not_publicly_accessible",
         "containerregistry_uses_private_link",
         "cosmosdb_account_firewall_use_selected_networks",
@@ -1154,7 +1152,6 @@
         "keyvault_access_only_through_private_endpoints",
         "keyvault_private_endpoints",
         "network_application_gateway_waf_enabled",
-        "network_bastion_host_exists",
         "network_http_internet_access_restricted",
         "network_rdp_internet_access_restricted",
         "network_ssh_internet_access_restricted",
@@ -1271,7 +1268,6 @@
         "mysql_flexible_server_audit_log_connection_activated",
         "mysql_flexible_server_audit_log_enabled",
         "postgresql_flexible_server_log_connections_on",
-        "postgresql_flexible_server_log_disconnections_on",
         "keyvault_logging_enabled",
         "defender_ensure_mcas_is_enabled",
         "monitor_alert_create_policy_assignment",
@@ -1330,7 +1326,6 @@
         "defender_ensure_wdatp_is_enabled",
         "defender_assessments_vm_endpoint_protection_installed",
         "aks_cluster_defender_enabled",
-        "aks_cluster_azure_monitor_enabled",
         "sqlserver_microsoft_defender_enabled"
       ]
     },
