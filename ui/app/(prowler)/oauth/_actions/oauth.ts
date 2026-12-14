@@ -107,7 +107,7 @@ export const revokeOAuthConnection = async (
   }
   try {
     const response = await fetch(
-      `${apiBaseUrl}/oauth-connections/${connectionId}`,
+      `${apiBaseUrl}/oauth-connections/${encodeURIComponent(connectionId)}`,
       { method: "DELETE", headers: await getAuthHeaders() },
     );
     if (!response.ok) return { error: "Could not revoke the connection." };
