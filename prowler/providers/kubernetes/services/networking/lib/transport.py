@@ -56,11 +56,14 @@ class _ListConnection:
         super().__init__(*args, **kwargs)
         self._remaining = remaining
 
-    def _bounded_headers(self):
+    @contextmanager
+    def _bounded_headers(self) -> Iterator[Callable[[int], None]]:
         # Capture the leased socket before http.client can detach it. For
         # TLS through an HTTPS proxy, SSLTransport wraps the proxy socket.
         sock = self.sock.socket if isinstance(self.sock, SSLTransport) else self.sock
-        return bounded_read(partial(sock.shutdown, socket.SHUT_RD), self._remaining())
+        shutdown = sock.shutdown
+        with bounded_read(partial(shutdown, socket.SHUT_RD), self._remaining()):
+            yield shutdown
 
     def _tunnel(self) -> None:
         with self._bounded_headers():
@@ -70,8 +73,14 @@ class _ListConnection:
 
     def getresponse(self) -> HTTPResponse:
         """Bound the status line and headers before urllib3 returns a response."""
-        with self._bounded_headers():
-            return super().getresponse()
+        with self._bounded_headers() as shutdown:
+            response = super().getresponse()
+            # urllib3 2.8 cannot capture shutdown from SSLTransport. Supply
+            # the missing callback so HTTPResponse.shutdown() keeps its
+            # normal guard against interrupting an already released connection.
+            if response._sock_shutdown is None:
+                response._sock_shutdown = shutdown
+            return response
 
     def putrequest(self, method, url, *args, **kwargs):
         """Keep the wire URL intact, including proxy targets and encoded cursors."""

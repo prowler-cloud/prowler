@@ -13,6 +13,7 @@ import pytest
 from kubernetes.config import kube_config
 from urllib3 import HTTPResponse, PoolManager
 from urllib3.connection import HTTPConnection
+from urllib3.util.ssltransport import SSLTransport
 
 from kubernetes import client, config
 from prowler.config.schema.kubernetes import NetworkPolicyCoverageConfig
@@ -251,34 +252,44 @@ def test_uses_token_already_refreshed_by_another_sdk_client(
     assert settings.api_key["authorization"] == "Bearer old"
 
 
-@pytest.mark.parametrize("proxy", [False, True], ids=["direct", "proxy-connect"])
-def test_slow_headers_are_interrupted_at_list_deadline(provider, monkeypatch, proxy):
-    """Each header arrives within the idle timeout, but the full set takes longer."""
-    if proxy:
+@pytest.mark.parametrize(
+    "phase", ["headers", "proxy-connect", "body", "tls-in-tls-body"]
+)
+def test_slow_reads_are_interrupted_at_list_deadline(provider, monkeypatch, phase):
+    """Each chunk arrives within the idle timeout, but the full response takes longer."""
+    if phase == "proxy-connect":
         settings = provider.session.api_client.configuration
         settings.host = "https://cluster.invalid"
         settings.proxy = "http://proxy.invalid"
         settings.no_proxy = None
     local, peer = socket.socketpair()
+    transport = local
+    if phase == "tls-in-tls-body":
+        # Mirror urllib3's encrypted proxy wrapper, which lacks shutdown().
+        transport = Mock(spec=SSLTransport, wraps=local)
+        transport.socket = local
+    body = phase in ("body", "tls-in-tls-body")
     stop = Event()
-    finished_headers = Event()
+    finished = Event()
 
-    def send_headers():
+    def send_response():
         try:
             peer.sendall(b"HTTP/1.1 200 OK\r\n")
+            if body:
+                peer.sendall(b"Content-Length: 51\r\nConnection: close\r\n\r\n")
             for _ in range(50):
                 if stop.wait(0.03):
                     return
-                peer.sendall(b"X-Test: slow\r\n")
-            finished_headers.set()
-            peer.sendall(b"Content-Length: 0\r\n\r\n")
+                peer.sendall(b"x" if body else b"X-Test: slow\r\n")
+            finished.set()
+            peer.sendall(b"x" if body else b"Content-Length: 0\r\n\r\n")
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    monkeypatch.setattr(HTTPConnection, "_new_conn", lambda _: local)
+    monkeypatch.setattr(HTTPConnection, "_new_conn", lambda _: transport)
     monkeypatch.setattr(networking_service, "_LIST_TIMEOUT", 0.2)
     with local, peer:
-        sender = Thread(target=send_headers)
+        sender = Thread(target=send_response)
         sender.start()
         try:
             result = _collect(provider)
@@ -286,9 +297,11 @@ def test_slow_headers_are_interrupted_at_list_deadline(provider, monkeypatch, pr
             stop.set()
             sender.join()
         peer.settimeout(1)
-        assert peer.recv(4096).startswith(b"CONNECT " if proxy else b"GET ")
+        assert peer.recv(4096).startswith(
+            b"CONNECT " if phase == "proxy-connect" else b"GET "
+        )
 
-    assert not finished_headers.is_set()
+    assert not finished.is_set()
     assert result.pods_state.error.code is ErrorCode.BUDGET_EXHAUSTED
     assert result.pods_state.requests == 1
     assert result.policies_state.status is CollectionStatus.NOT_REQUESTED
