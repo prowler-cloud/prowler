@@ -21,9 +21,9 @@
   "Remediation": {
     "Code": {
       "CLI": "aws s3api put-bucket-encryption --bucket <example_bucket_name> --server-side-encryption-configuration '{\"Rules\":[{\"ApplyServerSideEncryptionByDefault\":{\"SSEAlgorithm\":\"aws:kms\",\"KMSMasterKeyID\":\"<example_key_arn>\"}}]}'",
-      "NativeIaC": "```yaml\nResources:\n  RecordingBucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      BucketEncryption:\n        ServerSideEncryptionConfiguration:\n          - ServerSideEncryptionByDefault:\n              SSEAlgorithm: aws:kms\n              KMSMasterKeyID: <example_key_arn>\n```",
-      "Other": "Open the recording bucket in Amazon S3. Under Properties, edit Default encryption, select SSE-KMS or DSSE-KMS, choose the intended KMS key and save changes.",
-      "Terraform": "```hcl\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"recordings\" {\n  bucket = \"<example_bucket_name>\"\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm     = \"aws:kms\"\n      kms_master_key_id = \"<example_key_arn>\"\n    }\n  }\n}\n```"
+      "NativeIaC": "```yaml\nResources:\n  RecordingBucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      BucketEncryption:\n        ServerSideEncryptionConfiguration:\n          - ServerSideEncryptionByDefault:\n              SSEAlgorithm: aws:kms\n              KMSMasterKeyID: <example_key_arn>  # Explicit KMS key for recording encryption\n```",
+      "Other": "1. Open the recording bucket in Amazon S3.\n2. Under Properties, edit Default encryption.\n3. Select SSE-KMS or DSSE-KMS and choose the intended KMS key.\n4. Save changes.",
+      "Terraform": "```hcl\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"recordings\" {\n  bucket = \"<example_bucket_name>\"\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm     = \"aws:kms\"\n      kms_master_key_id = \"<example_key_arn>\"  # Explicit KMS key for recording encryption\n    }\n  }\n}\n```"
     },
     "Recommendation": {
       "Text": "Set the recording bucket default to **SSE-KMS** or **DSSE-KMS** with an explicit key in the bucket Region. Verify that the recording role can use that key. Review existing recordings separately because a new default applies only to new writes.",
