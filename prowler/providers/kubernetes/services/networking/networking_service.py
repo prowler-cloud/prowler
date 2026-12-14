@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from copy import copy
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from functools import partial
 from random import uniform
 from time import monotonic, sleep
 from typing import TypeVar, overload
@@ -90,24 +91,31 @@ class _PageCollectionError(Exception):
         self.requests = requests
 
 
+class _ListDeadline:
+    """Share the active LIST deadline with pooled connections without retaining the client."""
+
+    expires_at: float = 0.0
+
+    def remaining(self) -> float:
+        """Return the time left for the current operation."""
+        remaining = self.expires_at - monotonic()
+        if remaining <= 0:
+            raise _BudgetExpired
+        return remaining
+
+
 class _CollectionApiClient(ApiClient):
     """Use the SDK's connection pool and return raw GET responses at all statuses."""
 
     def __init__(self, configuration, cookie=None) -> None:
         """Keep credentials, logging and deadlines local to this client."""
-        self.deadline = 0.0
-        self._exec_refresh = collection_refresh(configuration)
+        self.deadline = _ListDeadline()
+        self._collection_token = collection_refresh(configuration)
         super().__init__(configuration, cookie=cookie)
         self.rest_client.pool_manager.pool_classes_by_scheme = {
-            "http": ListHTTPPool,
-            "https": ListHTTPSPool,
+            "http": partial(ListHTTPPool, remaining=self.deadline.remaining),
+            "https": partial(ListHTTPSPool, remaining=self.deadline.remaining),
         }
-
-    def _remaining(self) -> float:
-        remaining = self.deadline - monotonic()
-        if remaining <= 0:
-            raise _BudgetExpired
-        return remaining
 
     def update_params_for_auth(
         self,
@@ -115,10 +123,12 @@ class _CollectionApiClient(ApiClient):
         querys: list[tuple[str, object]],
         auth_settings: list[str] | None,
     ) -> None:
-        """Keep the SDK's refresh hook and classify failures before transport."""
+        """Check token expiry and classify refresh failures before transport."""
         try:
-            if self._exec_refresh is not None:
-                self._exec_refresh.refresh(self.configuration, self._remaining())
+            if self._collection_token is not None:
+                self._collection_token.refresh(
+                    self.configuration, self.deadline.remaining()
+                )
             super().update_params_for_auth(headers, querys, auth_settings)
         except _BudgetExpired:
             raise
@@ -146,7 +156,7 @@ class _CollectionApiClient(ApiClient):
             or body
         ):
             raise ValueError("The collection client requires a bounded raw GET request")
-        remaining = self._remaining()
+        remaining = self.deadline.remaining()
         connect, read = _request_timeout
         return self.rest_client.pool_manager.request(
             method,
@@ -508,7 +518,7 @@ class Networking(KubernetesService):
             return _not_requested(ErrorCode.BUDGET_EXHAUSTED.value), ()
         started_at = datetime.now(timezone.utc)
         deadline = min(scan_deadline, start + _LIST_TIMEOUT)
-        api.api_client.deadline = deadline
+        api.api_client.deadline.expires_at = deadline
         list_api = (
             api.list_namespaced_pod
             if resource is ResourceKind.PODS
@@ -645,7 +655,7 @@ class Networking(KubernetesService):
                 try:
                     status = response.status
                     if status == 200:
-                        with bounded_read(response, deadline - monotonic()):
+                        with bounded_read(response.shutdown, deadline - monotonic()):
                             return _read_page(response, deadline), attempts
                     code = _http_error(status)
                     if code in _RETRYABLE_HTTP:

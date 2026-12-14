@@ -30,7 +30,7 @@ from prowler.providers.kubernetes.exceptions.exceptions import (
     KubernetesSetUpSessionError,
     KubernetesTimeoutError,
 )
-from prowler.providers.kubernetes.lib.exec_auth import exec_token_loader
+from prowler.providers.kubernetes.lib.exec_auth import expiring_token_loader
 from prowler.providers.kubernetes.lib.mutelist.mutelist import KubernetesMutelist
 from prowler.providers.kubernetes.models import (
     KubernetesIdentityInfo,
@@ -681,14 +681,15 @@ class KubernetesProvider(Provider):
             ]
         else:
             # The optional role display runs before the NetworkPolicy collection
-            # deadline. Do not trigger an exec refresh just to render the banner.
+            # deadline. Avoid a credential refresh just to render the banner.
             coverage = self.audit_config.get("network_policy_coverage")
             if (
                 isinstance(coverage, dict)
                 and coverage.get("enabled") is True
-                and exec_token_loader(self.session.api_client.configuration) is not None
+                and expiring_token_loader(self.session.api_client.configuration)
+                is not None
             ):
-                roles_str = "Not queried (exec credentials)"
+                roles_str = "Not queried (expiring credentials)"
             else:
                 roles = self.get_context_user_roles()
                 roles_str = ", ".join(roles) if roles else "No associated Roles"

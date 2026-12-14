@@ -263,7 +263,11 @@ prowler kubernetes --kubeconfig-file kubeconfig.yaml --context audit-context \
   --namespace app-a app-b --config-file config.yaml --services networking
 ```
 
-With NetworkPolicy checks enabled and an expiring exec token, the CLI skips the optional role lookup in the credentials display. When the token expires during collection, Prowler refreshes it without prompting for input. If the plugin requires interaction, fails, or exceeds the remaining collection time, Prowler skips findings for the affected namespace. Complete any interactive sign-in before starting the scan.
+With NetworkPolicy checks enabled, Prowler CLI skips the optional role lookup for expiring kubeconfig tokens. Complete any interactive sign-in before starting the scan.
+
+For an `exec` token, Prowler runs the refresh plugin without prompting for input. If the plugin requires interaction, fails, or exceeds the remaining collection time, Prowler skips findings for the affected namespace.
+
+For a legacy Google Cloud `auth-provider` entry, Prowler uses the cached token during collection. If the Kubernetes client indicates that the token needs a refresh, Prowler skips findings for the affected namespace and logs `CLIENT_ERROR`. Renew the token and rerun the scan.
 
 Use log-only mode to skip the credentials display and set the log level to show collection summaries and warnings.
 

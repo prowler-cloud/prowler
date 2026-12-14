@@ -6,10 +6,11 @@ import socket
 import sys
 from copy import copy
 from io import BytesIO
-from threading import Event
+from threading import Event, Thread
 from unittest.mock import Mock
 
 import pytest
+from kubernetes.config import kube_config
 from urllib3 import HTTPResponse, PoolManager
 from urllib3.connection import HTTPConnection
 
@@ -99,6 +100,11 @@ print(json.dumps({
         "args": ["-I", "-S", str(plugin), str(marker), action],
         "interactiveMode": "Never",
     }
+    _load_user(provider, {"exec": plugin_config})
+    assert marker.exists()
+
+
+def _load_user(provider, user):
     config.load_kube_config_from_dict(
         {
             "current-context": "ctx",
@@ -108,11 +114,78 @@ print(json.dumps({
             "clusters": [
                 {"name": "local", "cluster": {"server": "http://cluster.invalid"}}
             ],
-            "users": [{"name": "test", "user": {"exec": plugin_config}}],
+            "users": [{"name": "test", "user": user}],
         },
         client_configuration=provider.session.api_client.configuration,
     )
-    assert marker.exists()
+
+
+def _gcp_user():
+    return {
+        "auth-provider": {
+            "name": "gcp",
+            "config": {
+                "access-token": "cached",
+                "expiry": "2099-01-01T00:00:00Z",
+                "cmd-path": "synthetic-helper",
+            },
+        }
+    }
+
+
+def test_gcp_expiry_between_pages_stops_before_refresh(provider, monkeypatch):
+    """A valid first page must not lead to an unbounded SDK command on page two."""
+    expired = Event()
+    monkeypatch.setattr(kube_config, "_is_expired", lambda _: expired.is_set())
+    helper = Mock(side_effect=AssertionError("Unexpected GCP helper"))
+    monkeypatch.setattr(kube_config.CommandTokenSource, "token", helper)
+    _load_user(provider, _gcp_user())
+    settings = provider.session.api_client.configuration
+    original_hook = settings.refresh_api_key_hook
+    headers = []
+
+    def request(_pool, _method, _url, **kwargs):
+        headers.append(kwargs["headers"]["authorization"])
+        expired.set()
+        return HTTPResponse(
+            status=200, body=BytesIO(_page("Pod", "more")), preload_content=False
+        )
+
+    monkeypatch.setattr(PoolManager, "request", request)
+    result = _collect(provider)
+
+    helper.assert_not_called()
+    assert headers == ["Bearer cached"]
+    assert result.pods_state.error.code is ErrorCode.CLIENT_ERROR
+    assert result.pods_state.error.page == 2
+    assert result.policies_state.status is CollectionStatus.NOT_REQUESTED
+    assert settings.refresh_api_key_hook is original_hook
+
+
+@pytest.mark.parametrize(
+    "user,token",
+    [({"token": "static"}, "static"), (_gcp_user(), "cached")],
+    ids=["static", "valid-gcp"],
+)
+def test_usable_kubeconfig_tokens_work_for_both_lists(
+    provider, monkeypatch, user, token
+):
+    _load_user(provider, user)
+    request = Mock(
+        side_effect=[
+            HTTPResponse(status=200, body=BytesIO(_page(kind)), preload_content=False)
+            for kind in ("Pod", "NetworkPolicy")
+        ]
+    )
+    monkeypatch.setattr(PoolManager, "request", request)
+
+    assert _collect(provider).status is CollectionStatus.COMPLETE
+    assert [
+        call.kwargs["headers"]["authorization"] for call in request.call_args_list
+    ] == [
+        f"Bearer {token}",
+        f"Bearer {token}",
+    ]
 
 
 @pytest.mark.parametrize("action", ["error", "delay", "expired"])
@@ -178,6 +251,49 @@ def test_uses_token_already_refreshed_by_another_sdk_client(
     assert settings.api_key["authorization"] == "Bearer old"
 
 
+@pytest.mark.parametrize("proxy", [False, True], ids=["direct", "proxy-connect"])
+def test_slow_headers_are_interrupted_at_list_deadline(provider, monkeypatch, proxy):
+    """Each header arrives within the idle timeout, but the full set takes longer."""
+    if proxy:
+        settings = provider.session.api_client.configuration
+        settings.host = "https://cluster.invalid"
+        settings.proxy = "http://proxy.invalid"
+        settings.no_proxy = None
+    local, peer = socket.socketpair()
+    stop = Event()
+    finished_headers = Event()
+
+    def send_headers():
+        try:
+            peer.sendall(b"HTTP/1.1 200 OK\r\n")
+            for _ in range(50):
+                if stop.wait(0.03):
+                    return
+                peer.sendall(b"X-Test: slow\r\n")
+            finished_headers.set()
+            peer.sendall(b"Content-Length: 0\r\n\r\n")
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    monkeypatch.setattr(HTTPConnection, "_new_conn", lambda _: local)
+    monkeypatch.setattr(networking_service, "_LIST_TIMEOUT", 0.2)
+    with local, peer:
+        sender = Thread(target=send_headers)
+        sender.start()
+        try:
+            result = _collect(provider)
+        finally:
+            stop.set()
+            sender.join()
+        peer.settimeout(1)
+        assert peer.recv(4096).startswith(b"CONNECT " if proxy else b"GET ")
+
+    assert not finished_headers.is_set()
+    assert result.pods_state.error.code is ErrorCode.BUDGET_EXHAUSTED
+    assert result.pods_state.requests == 1
+    assert result.policies_state.status is CollectionStatus.NOT_REQUESTED
+
+
 def test_blocked_read_is_interrupted_at_list_deadline(provider, monkeypatch):
     interrupted = Event()
     response = HTTPResponse(status=200, body=BytesIO(b""), preload_content=False)
@@ -237,15 +353,23 @@ def test_pagination_cursors_go_only_to_transport(provider, monkeypatch, caplog, 
 
 
 @pytest.mark.parametrize(
-    "enabled,exec_auth,expect_lookup",
-    [(True, True, False), (False, True, True), (True, False, True)],
+    "enabled,auth,expect_lookup",
+    [
+        (True, "exec", False),
+        (False, "exec", True),
+        (True, "static", True),
+        (True, "gcp", False),
+        (False, "gcp", True),
+    ],
 )
-def test_role_display_does_not_trigger_exec_refresh_for_network_policy(
-    provider, tmp_path, monkeypatch, enabled, exec_auth, expect_lookup
+def test_role_display_does_not_trigger_token_refresh_for_network_policy(
+    provider, tmp_path, monkeypatch, enabled, auth, expect_lookup
 ):
-    """Avoid starting an unbounded plugin to display optional roles before collection."""
-    if exec_auth:
+    """Avoid starting an unbounded helper to display optional roles before collection."""
+    if auth == "exec":
         _exec_config(provider, tmp_path, "error")
+    else:
+        _load_user(provider, _gcp_user() if auth == "gcp" else {"token": "static"})
     kube = object.__new__(KubernetesProvider)
     kube._session = provider.session
     kube._identity = provider.identity

@@ -1,9 +1,12 @@
 """Transport policies for the private NetworkPolicy collection client."""
 
 import json
+import socket
 import subprocess
+from collections.abc import Callable
 from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
+from functools import partial
 from threading import Timer
 from typing import Iterator
 
@@ -13,26 +16,27 @@ from kubernetes.config.dateutil import parse_rfc3339
 from kubernetes.config.exec_provider import ExecProvider
 from urllib3 import HTTPConnectionPool, HTTPResponse, HTTPSConnectionPool
 from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.util.ssltransport import SSLTransport
 
-from prowler.providers.kubernetes.lib.exec_auth import exec_token_loader
+from prowler.providers.kubernetes.lib.exec_auth import expiring_token_loader
 
 
 class BudgetExpired(Exception):
     """The active LIST exceeded its deadline."""
 
 
-def _stop_read(response: HTTPResponse) -> None:
+def _stop_read(shutdown: Callable[[], None]) -> None:
     # The response may already have reached EOF and released its connection.
     with suppress(OSError, RuntimeError, ValueError):
-        response.shutdown()
+        shutdown()
 
 
 @contextmanager
-def bounded_read(response: HTTPResponse, remaining: float) -> Iterator[None]:
+def bounded_read(shutdown: Callable[[], None], remaining: float) -> Iterator[None]:
     """Interrupt reads even when each socket receive beats the idle timeout."""
     if remaining <= 0:
         raise BudgetExpired
-    timer = Timer(remaining, _stop_read, (response,))
+    timer = Timer(remaining, _stop_read, (shutdown,))
     timer.start()
     try:
         yield
@@ -42,10 +46,32 @@ def bounded_read(response: HTTPResponse, remaining: float) -> Iterator[None]:
 
 
 class _ListConnection:
-    """Restore the original request target only when writing the request line."""
+    """Keep the wire target private and bound header reads on the leased socket."""
 
     target: str | None = None
     debuglevel = 0
+
+    def __init__(self, *args, remaining: Callable[[], float], **kwargs) -> None:
+        """Consult the current LIST deadline even when the pool reuses a connection."""
+        super().__init__(*args, **kwargs)
+        self._remaining = remaining
+
+    def _bounded_headers(self):
+        # Capture the leased socket before http.client can detach it. For
+        # TLS through an HTTPS proxy, SSLTransport wraps the proxy socket.
+        sock = self.sock.socket if isinstance(self.sock, SSLTransport) else self.sock
+        return bounded_read(partial(sock.shutdown, socket.SHUT_RD), self._remaining())
+
+    def _tunnel(self) -> None:
+        with self._bounded_headers():
+            super()._tunnel()
+        # http.client can accept EOF as the end of the proxy headers.
+        self._remaining()
+
+    def getresponse(self) -> HTTPResponse:
+        """Bound the status line and headers before urllib3 returns a response."""
+        with self._bounded_headers():
+            return super().getresponse()
 
     def putrequest(self, method, url, *args, **kwargs):
         """Keep the wire URL intact, including proxy targets and encoded cursors."""
@@ -87,12 +113,13 @@ class ListHTTPSPool(_ListPool, HTTPSConnectionPool):
     ConnectionCls = _HTTPSConnection
 
 
-class ExecTokenRefresh:
-    """Refresh the selected kubeconfig exec token within one collection."""
+class CollectionToken:
+    """Use a private kubeconfig token and refresh only bounded exec credentials."""
 
     def __init__(self, loader: kube_config.KubeConfigLoader) -> None:
         """Use the already selected context, without reopening the kubeconfig."""
-        self.plugin = loader._user["exec"]
+        user = loader._user
+        self.plugin = user["exec"] if "exec" in user else None
         self.cluster = loader._cluster
         self.cwd = loader._get_base_path(self.cluster.path)
         self.expiry = loader.expiry
@@ -101,6 +128,10 @@ class ExecTokenRefresh:
         """Capture only a successful, non-interactive ExecCredential response."""
         if self.expiry is None or not kube_config._is_expired(self.expiry):
             return
+        # Legacy GCP auth-provider refresh may run cmd-path or make network
+        # calls without a timeout. Never invoke that hook or send a stale token.
+        if self.plugin is None:
+            raise ValueError("Cannot refresh this credential within the LIST deadline")
         if self.plugin.safe_get("interactiveMode") == "Always":
             raise ValueError("Interactive credentials cannot refresh during a LIST")
         provider = ExecProvider(self.plugin, self.cwd, self.cluster)
@@ -146,16 +177,18 @@ class ExecTokenRefresh:
         configuration.api_key["authorization"] = f"Bearer {token}"
 
 
-def collection_refresh(configuration: Configuration) -> ExecTokenRefresh | None:
-    """Replace only the SDK's expiring exec token hook on the client copy."""
-    loader = exec_token_loader(configuration)
+def collection_refresh(configuration: Configuration) -> CollectionToken | None:
+    """Replace expiring kubeconfig hooks only on the collection client copy."""
+    loader = expiring_token_loader(configuration)
     if loader is None:
         return None
     user = loader._user
-    if "auth-provider" in user or "token" in user or "tokenFile" in user:
+    if "exec" in user and any(
+        key in user for key in ("auth-provider", "token", "tokenFile")
+    ):
         raise ValueError("Ambiguous kubeconfig credential source")
     # A previous request on a sibling configuration can refresh the shared
     # loader without updating this configuration's copy of the token.
     configuration.api_key["authorization"] = loader.token
     configuration.refresh_api_key_hook = None
-    return ExecTokenRefresh(loader)
+    return CollectionToken(loader)
