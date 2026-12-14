@@ -279,6 +279,8 @@ The following list includes all the Kubernetes checks with configurable variable
 
 ### NetworkPolicy Coverage
 
+<VersionBadge version="5.56.0" />
+
 The `kubernetes.network_policy_coverage` block configures the opt-in NetworkPolicy checks. Set `enabled: true`, list at least one namespace within the provider's scan scope, and activate at least one direction for each selected check.
 
 | Setting | Type | Default | Purpose |
@@ -293,7 +295,7 @@ The `kubernetes.network_policy_coverage` block configures the opt-in NetworkPoli
 | `page_size` | Integer | `200` | Limits each requested page to 1–500 items. |
 | `collection_timeout_seconds` | Integer | `300` | Sets a collection budget of 30–1,800 seconds per enabled check across all configured namespaces. |
 
-Prowler ignores the entire NetworkPolicy block if it contains an invalid field or an unknown key. The NetworkPolicy checks remain disabled and issue zero LIST requests. The warning identifies the affected setting and error type while other valid Kubernetes settings remain in effect. For examples and required permissions, see [Kubernetes NetworkPolicy Checks](/user-guide/providers/kubernetes/getting-started-k8s#kubernetes-networkpolicy-checks).
+Prowler ignores the entire NetworkPolicy block if it contains an invalid field or an unknown key. The NetworkPolicy checks remain disabled and issue zero LIST requests. The warning includes the error type and names the setting when the error applies to a known field. For an unknown key or a block-level error, the warning uses `configuration`. Other valid Kubernetes settings remain in effect. For examples and required permissions, see [Kubernetes NetworkPolicy Checks](/user-guide/providers/kubernetes/getting-started-k8s#kubernetes-networkpolicy-checks).
 
 ## M365
 

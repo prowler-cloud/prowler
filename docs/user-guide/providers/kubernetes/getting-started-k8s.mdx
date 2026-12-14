@@ -3,6 +3,7 @@ title: 'Getting Started with Kubernetes'
 ---
 
 import { AppliesTo } from "/snippets/applies-to.mdx"
+import { VersionBadge } from "/snippets/version-badge.mdx"
 
 ## Prowler Cloud
 
@@ -181,6 +182,8 @@ To set up a production-ready CronJob that runs Prowler on a schedule and sends f
 
 ## Kubernetes NetworkPolicy Checks
 
+<VersionBadge version="5.56.0" />
+
 Prowler CLI and Prowler SDK can audit Kubernetes NetworkPolicy declarations for Pods in selected namespaces. The checks are disabled by default and report separate findings for each eligible Pod.
 
 - **Coverage** (`networking_network_policy_coverage_required`) checks whether at least one NetworkPolicy in the same namespace selects the Pod for each required direction (ingress or egress). A missing policy in any required direction produces FAIL. Coverage measures which directions have a policy, regardless of how permissive its rules are.
@@ -259,6 +262,8 @@ Select the networking service.
 prowler kubernetes --kubeconfig-file kubeconfig.yaml --context audit-context \
   --namespace app-a app-b --config-file config.yaml --services networking
 ```
+
+With NetworkPolicy checks enabled and an expiring exec token, the CLI skips the optional role lookup in the credentials display. When the token expires during collection, Prowler refreshes it without prompting for input. If the plugin requires interaction, fails, or exceeds the remaining collection time, Prowler skips findings for the affected namespace. Complete any interactive sign-in before starting the scan.
 
 Use log-only mode to skip the credentials display and set the log level to show collection summaries and warnings.
 

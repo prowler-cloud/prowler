@@ -30,6 +30,7 @@ from prowler.providers.kubernetes.exceptions.exceptions import (
     KubernetesSetUpSessionError,
     KubernetesTimeoutError,
 )
+from prowler.providers.kubernetes.lib.exec_auth import exec_token_loader
 from prowler.providers.kubernetes.lib.mutelist.mutelist import KubernetesMutelist
 from prowler.providers.kubernetes.models import (
     KubernetesIdentityInfo,
@@ -679,8 +680,18 @@ class KubernetesProvider(Provider):
                 f"Namespace: {Fore.YELLOW}{self.get_pod_current_namespace()}{Style.RESET_ALL}",
             ]
         else:
-            roles = self.get_context_user_roles()
-            roles_str = ", ".join(roles) if roles else "No associated Roles"
+            # The optional role display runs before the NetworkPolicy collection
+            # deadline. Do not trigger an exec refresh just to render the banner.
+            coverage = self.audit_config.get("network_policy_coverage")
+            if (
+                isinstance(coverage, dict)
+                and coverage.get("enabled") is True
+                and exec_token_loader(self.session.api_client.configuration) is not None
+            ):
+                roles_str = "Not queried (exec credentials)"
+            else:
+                roles = self.get_context_user_roles()
+                roles_str = ", ".join(roles) if roles else "No associated Roles"
             report_lines = [
                 f"Kubernetes Cluster: {Fore.YELLOW}{self._identity.cluster}{Style.RESET_ALL}",
                 f"User: {Fore.YELLOW}{self._identity.user}{Style.RESET_ALL}",

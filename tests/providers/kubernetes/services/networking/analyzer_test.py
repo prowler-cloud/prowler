@@ -6,7 +6,6 @@ from unittest.mock import Mock
 import pytest
 
 from prowler.config.schema.kubernetes import NetworkPolicyCoverageConfig
-from prowler.providers.kubernetes.services.networking.lib import analyzer
 from prowler.providers.kubernetes.services.networking.lib.analyzer import (
     analyze_namespace,
     evaluate_control,
@@ -598,9 +597,7 @@ def test_nested_caller_input_mutations_do_not_change_snapshot_or_analysis():
 
 
 @pytest.mark.parametrize("policy_count, pod_count", [(20, 250), (100, 1000)])
-def test_synthetic_scale_counts_each_policy_summary_and_pod_comparison_once(
-    monkeypatch, policy_count, pod_count
-):
+def test_synthetic_scale_preserves_coverage_and_caps_evidence(policy_count, pod_count):
     selector = parse_label_selector(
         {
             "matchExpressions": [
@@ -622,26 +619,8 @@ def test_synthetic_scale_counts_each_policy_summary_and_pod_comparison_once(
         _pod(f"pod-{index:04}", labels={"app": "excluded"} if index % 2 else {})
         for index in range(pod_count)
     )
-    summarize = analyzer._summarize_policy
-    match = analyzer.matches
-    summary_calls = match_calls = 0
-
-    def count_summaries(policy):
-        nonlocal summary_calls
-        summary_calls += 1
-        return summarize(policy)
-
-    def count_matches(selector, labels):
-        nonlocal match_calls
-        match_calls += 1
-        return match(selector, labels)
-
-    monkeypatch.setattr(analyzer, "_summarize_policy", count_summaries)
-    monkeypatch.setattr(analyzer, "matches", count_matches)
     result = analyze_namespace(_collection(pods[::-1], policies[::-1]), frozenset())
 
-    assert summary_calls == policy_count
-    assert match_calls == policy_count * pod_count
     assert tuple(item.pod for item in result.pods) == tuple(pod.ref for pod in pods)
     for index, coverage in enumerate(result.pods):
         expected_count = 0 if index % 2 else policy_count

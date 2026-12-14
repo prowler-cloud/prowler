@@ -23,6 +23,15 @@ from prowler.providers.kubernetes.lib.service.service import KubernetesService
 from prowler.providers.kubernetes.services.networking.lib.selector import (
     parse_label_selector as _parse_selector,
 )
+from prowler.providers.kubernetes.services.networking.lib.transport import (
+    BudgetExpired as _BudgetExpired,
+)
+from prowler.providers.kubernetes.services.networking.lib.transport import (
+    ListHTTPPool,
+    ListHTTPSPool,
+    bounded_read,
+    collection_refresh,
+)
 from prowler.providers.kubernetes.services.networking.networking_models import (
     CollectionError,
     CollectionStatus,
@@ -63,10 +72,6 @@ _PORT_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 T = TypeVar("T", CoveragePod, NetworkPolicy)
 
 
-class _BudgetExpired(Exception):
-    """The list ran out of time while reading or normalizing a response."""
-
-
 class _InvalidResponse(ValueError):
     """An HTTP response could not be used as a valid list page."""
 
@@ -88,6 +93,22 @@ class _PageCollectionError(Exception):
 class _CollectionApiClient(ApiClient):
     """Use the SDK's connection pool and return raw GET responses at all statuses."""
 
+    def __init__(self, configuration, cookie=None) -> None:
+        """Keep credentials, logging and deadlines local to this client."""
+        self.deadline = 0.0
+        self._exec_refresh = collection_refresh(configuration)
+        super().__init__(configuration, cookie=cookie)
+        self.rest_client.pool_manager.pool_classes_by_scheme = {
+            "http": ListHTTPPool,
+            "https": ListHTTPSPool,
+        }
+
+    def _remaining(self) -> float:
+        remaining = self.deadline - monotonic()
+        if remaining <= 0:
+            raise _BudgetExpired
+        return remaining
+
     def update_params_for_auth(
         self,
         headers: dict[str, str],
@@ -96,7 +117,11 @@ class _CollectionApiClient(ApiClient):
     ) -> None:
         """Keep the SDK's refresh hook and classify failures before transport."""
         try:
+            if self._exec_refresh is not None:
+                self._exec_refresh.refresh(self.configuration, self._remaining())
             super().update_params_for_auth(headers, querys, auth_settings)
+        except _BudgetExpired:
+            raise
         except Exception:
             raise ApiException(status=0) from None
 
@@ -121,13 +146,14 @@ class _CollectionApiClient(ApiClient):
             or body
         ):
             raise ValueError("The collection client requires a bounded raw GET request")
+        remaining = self._remaining()
         connect, read = _request_timeout
         return self.rest_client.pool_manager.request(
             method,
             url,
             fields=query_params,
             headers=headers,
-            timeout=Timeout(connect=connect, read=read),
+            timeout=Timeout(connect=min(remaining, connect), read=min(remaining, read)),
             preload_content=False,
             redirect=False,
         )
@@ -370,7 +396,6 @@ class Networking(KubernetesService):
         self, config: NetworkPolicyCoverageConfig, *, analyze: None = None
     ) -> tuple[NamespaceCollection, ...]:
         """Return the collected resources for each Namespace."""
-        ...
 
     @overload
     def collect(
@@ -380,7 +405,6 @@ class Networking(KubernetesService):
         analyze: Callable[[NamespaceCollection], NamespaceAuditResult],
     ) -> tuple[NamespaceAuditResult, ...]:
         """Return the analysis while releasing each Namespace's input after use."""
-        ...
 
     def collect(
         self,
@@ -448,7 +472,7 @@ class Networking(KubernetesService):
         scan_deadline: float,
     ) -> NamespaceCollection:
         pods_state, pods = self._list_pages(
-            core_api.list_namespaced_pod,
+            core_api,
             namespace,
             ResourceKind.PODS,
             page_size,
@@ -459,7 +483,7 @@ class Networking(KubernetesService):
             policies_state = _not_requested(pods_state.reason or "pod_list_incomplete")
             return NamespaceCollection(namespace, pods_state, policies_state)
         policies_state, policies = self._list_pages(
-            networking_api.list_namespaced_network_policy,
+            networking_api,
             namespace,
             ResourceKind.NETWORK_POLICIES,
             page_size,
@@ -472,7 +496,7 @@ class Networking(KubernetesService):
 
     def _list_pages(
         self,
-        list_api: Callable[..., HTTPResponse],
+        api: CoreV1Api | NetworkingV1Api,
         namespace: str,
         resource: ResourceKind,
         page_size: int,
@@ -484,6 +508,12 @@ class Networking(KubernetesService):
             return _not_requested(ErrorCode.BUDGET_EXHAUSTED.value), ()
         started_at = datetime.now(timezone.utc)
         deadline = min(scan_deadline, start + _LIST_TIMEOUT)
+        api.api_client.deadline = deadline
+        list_api = (
+            api.list_namespaced_pod
+            if resource is ResourceKind.PODS
+            else api.list_namespaced_network_policy
+        )
         items: list[T] = []
         uids: set[str] = set()
         names: set[str] = set()
@@ -615,7 +645,8 @@ class Networking(KubernetesService):
                 try:
                     status = response.status
                     if status == 200:
-                        return _read_page(response, deadline), attempts
+                        with bounded_read(response, deadline - monotonic()):
+                            return _read_page(response, deadline), attempts
                     code = _http_error(status)
                     if code in _RETRYABLE_HTTP:
                         retry_after = response.headers.get("Retry-After")

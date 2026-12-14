@@ -1,0 +1,161 @@
+"""Transport policies for the private NetworkPolicy collection client."""
+
+import json
+import subprocess
+from contextlib import contextmanager, suppress
+from datetime import datetime, timezone
+from threading import Timer
+from typing import Iterator
+
+from kubernetes.client import Configuration
+from kubernetes.config import kube_config
+from kubernetes.config.dateutil import parse_rfc3339
+from kubernetes.config.exec_provider import ExecProvider
+from urllib3 import HTTPConnectionPool, HTTPResponse, HTTPSConnectionPool
+from urllib3.connection import HTTPConnection, HTTPSConnection
+
+from prowler.providers.kubernetes.lib.exec_auth import exec_token_loader
+
+
+class BudgetExpired(Exception):
+    """The active LIST exceeded its deadline."""
+
+
+def _stop_read(response: HTTPResponse) -> None:
+    # The response may already have reached EOF and released its connection.
+    with suppress(OSError, RuntimeError, ValueError):
+        response.shutdown()
+
+
+@contextmanager
+def bounded_read(response: HTTPResponse, remaining: float) -> Iterator[None]:
+    """Interrupt reads even when each socket receive beats the idle timeout."""
+    if remaining <= 0:
+        raise BudgetExpired
+    timer = Timer(remaining, _stop_read, (response,))
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+        timer.join()
+
+
+class _ListConnection:
+    """Restore the original request target only when writing the request line."""
+
+    target: str | None = None
+    debuglevel = 0
+
+    def putrequest(self, method, url, *args, **kwargs):
+        """Keep the wire URL intact, including proxy targets and encoded cursors."""
+        return super().putrequest(method, self.target or url, *args, **kwargs)
+
+
+class _HTTPConnection(_ListConnection, HTTPConnection):
+    """Collection-only HTTP connection."""
+
+
+class _HTTPSConnection(_ListConnection, HTTPSConnection):
+    """Collection-only HTTPS connection."""
+
+
+class _ListPool:
+    """Keep pagination cursors out of urllib3 logs without changing global loggers."""
+
+    def _make_request(self, conn, method, url, *args, **kwargs):
+        # urllib3 logs its complete target after sending a request. Expose only
+        # the path to that layer, keeping the actual target on the leased connection.
+        conn.target = url
+        try:
+            return super()._make_request(
+                conn, method, url.partition("?")[0], *args, **kwargs
+            )
+        finally:
+            conn.target = None
+
+
+class ListHTTPPool(_ListPool, HTTPConnectionPool):
+    """HTTP pool scoped to one collection."""
+
+    ConnectionCls = _HTTPConnection
+
+
+class ListHTTPSPool(_ListPool, HTTPSConnectionPool):
+    """HTTPS pool scoped to one collection."""
+
+    ConnectionCls = _HTTPSConnection
+
+
+class ExecTokenRefresh:
+    """Refresh the selected kubeconfig exec token within one collection."""
+
+    def __init__(self, loader: kube_config.KubeConfigLoader) -> None:
+        """Use the already selected context, without reopening the kubeconfig."""
+        self.plugin = loader._user["exec"]
+        self.cluster = loader._cluster
+        self.cwd = loader._get_base_path(self.cluster.path)
+        self.expiry = loader.expiry
+
+    def refresh(self, configuration: Configuration, remaining: float) -> None:
+        """Capture only a successful, non-interactive ExecCredential response."""
+        if self.expiry is None or not kube_config._is_expired(self.expiry):
+            return
+        if self.plugin.safe_get("interactiveMode") == "Always":
+            raise ValueError("Interactive credentials cannot refresh during a LIST")
+        provider = ExecProvider(self.plugin, self.cwd, self.cluster)
+        spec = {"interactive": False}
+        if provider.cluster:
+            spec["cluster"] = provider.cluster.value
+        provider.env["KUBERNETES_EXEC_INFO"] = json.dumps(
+            {"apiVersion": provider.api_version, "kind": "ExecCredential", "spec": spec}
+        )
+        # SDK 32.0.1 logs stderr inside the loader and keeps using the old
+        # token on failure. A timeout must also stop and reap the child.
+        try:
+            result = subprocess.run(
+                provider.args,
+                cwd=provider.cwd,
+                env=provider.env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=remaining,
+                check=True,
+            )
+        except subprocess.TimeoutExpired:
+            raise BudgetExpired from None
+        credential = json.loads(result.stdout)
+        status = credential["status"]
+        token = status["token"]
+        if (
+            credential["kind"] != "ExecCredential"
+            or credential["apiVersion"] != provider.api_version
+            or not isinstance(token, str)
+            or not token.strip()
+            or "\r" in token
+            or "\n" in token
+        ):
+            raise ValueError("Invalid ExecCredential")
+        expiry = status.get("expirationTimestamp")
+        if expiry is not None:
+            expiry = parse_rfc3339(expiry)
+            if expiry <= datetime.now(timezone.utc):
+                raise ValueError("Expired ExecCredential")
+        self.expiry = expiry
+        configuration.api_key["authorization"] = f"Bearer {token}"
+
+
+def collection_refresh(configuration: Configuration) -> ExecTokenRefresh | None:
+    """Replace only the SDK's expiring exec token hook on the client copy."""
+    loader = exec_token_loader(configuration)
+    if loader is None:
+        return None
+    user = loader._user
+    if "auth-provider" in user or "token" in user or "tokenFile" in user:
+        raise ValueError("Ambiguous kubeconfig credential source")
+    # A previous request on a sibling configuration can refresh the shared
+    # loader without updating this configuration's copy of the token.
+    configuration.api_key["authorization"] = loader.token
+    configuration.refresh_api_key_hook = None
+    return ExecTokenRefresh(loader)
