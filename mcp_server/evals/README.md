@@ -1,10 +1,16 @@
-# Tool-call eval harness
+# Eval harness
 
-Custom evals for the Prowler MCP Server — not public benchmarks. Each case in
-`data/golden_tool_calls.json` is a security question paired with the tool and
-arguments a good agent **should** invoke (e.g. *"Which CIS 4.0 AWS checks
-cover S3 buckets?"* → `prowler_hub_list_checks` with
-`{"providers": ["aws"], "compliances": ["cis_4.0_aws"], "services": ["s3"]}`).
+Custom evals for the Prowler MCP Server — not public benchmarks. Two of them,
+sharing one offline, deterministic suite:
+
+- **Tool-call eval** — each case in `data/golden_tool_calls.json` is a security
+  question paired with the tool and arguments a good agent **should** invoke
+  (e.g. *"Which CIS 4.0 AWS checks cover S3 buckets?"* →
+  `prowler_hub_list_checks` with
+  `{"providers": ["aws"], "compliances": ["cis_4.0_aws"], "services": ["s3"]}`).
+- **Retrieval eval** — each query in `data/golden_retrieval.json` is a Hub
+  search term paired with the checks/compliances a good ranking **should**
+  surface (see [Retrieval eval](#retrieval-eval)).
 
 Scoring is deterministic and blends, when one is wired in, with a model score:
 
@@ -20,8 +26,9 @@ Scoring is deterministic and blends, when one is wired in, with a model score:
 
 ```bash
 cd mcp_server
-uv run pytest evals           # CI-style: thresholds asserted per test
-uv run python -m evals        # human-readable report
+uv run pytest evals                    # CI-style: thresholds asserted per test
+uv run python -m evals                 # human-readable tool-call report
+uv run python -m evals --mode retrieval
 
 # from the repo root (same environment, same rootdir):
 uv run --project mcp_server pytest mcp_server/evals
@@ -60,20 +67,86 @@ class MyAgent:
 Then `uv run python -m evals --candidate my_agent`, or in tests:
 `run_eval(MyAgent(), load_dataset())`.
 
+## Retrieval eval
+
+Grades the hybrid Hub search itself (`prowler_mcp_server/prowler_hub/
+search_engine.py`): given a query, does the fused ranking surface the
+documents the catalog holds? `retrieval.py` reuses the engine's own
+tokenizer, BM25 scorer, keyword-channel cap and reciprocal rank fusion.
+
+Everything runs offline and deterministically:
+
+- the **keyword channel** is local anyway — BM25 over `data/hub_catalog.json`,
+  an offline stand-in for the Hub catalog (772 real doc IDs: compliances and
+  checks derived from the repo's `prowler/compliance/` frameworks and SDK
+  check metadata);
+- the **semantic channel** would call the Hub, so offline it is fed from the
+  dataset: a query may carry `semantic_ranking`, the pre-recorded ordered IDs
+  a Hub semantic search answered, which RRF then fuses with the local
+  ranking. Queries without one run BM25-only — the fallback for a semantic
+  channel that answered nothing, i.e. the exact-identifier case that
+  motivated the fusion.
+
+An `expected: []` query must be answered with *no results at all*;
+`empty_clean_rate` counts how many of those stayed clean (the adversarial
+`empty_check_encryption_junk` case is *allowed* to answer with plausible
+junk, which is exactly what it flags).
+
+| Metric | What it measures |
+|---|---|
+| `hit_at_1` / `hit_at_3` / `hit_at_5` | an expected document within the top k (over queries with expected docs) |
+| `mrr` | `1/rank` of the first expected document |
+| `ndcg_at_5` | graded quality of the top 5 against the expected set |
+| `context_precision_at_5` | share of the returned context that is relevant |
+| `empty_clean_rate` | expected-empty queries answered with an empty list |
+
+Sample output (`uv run python -m evals --mode retrieval`):
+
+```
+Retrieval eval - hybrid Hub search (offline corpus)
+------------------------------------------------------------------------------------
+case                                            chan          rank  ndcg@5
+------------------------------------------------------------------------------------
+exact_check_s3_bucket_level_public_access_block bm25             1   1.00
+typo_check_s3_public_access                     semantic+bm25    1   1.00
+semantic_check_public_s3                        semantic+bm25    1   1.00
+empty_check_gibberish                           none            --   clean
+empty_check_encryption_junk                     bm25            --   DIRTY
+...
+hit_at_1                 100.0%
+mrr                      100.0%
+ndcg_at_5                 98.9%
+context_precision_at_5    36.4%
+empty_clean_rate          80.0%
+```
+
+`context_precision_at_5` reads low by construction — a query with a single
+expected document caps at `1/5` when the search (by design) returns every
+match. The floor asserted in CI is correspondingly loose; the ranking floors
+(`hit`, `mrr`, `ndcg`) are the regression gate.
+
+To record real semantic answers: run the live search with `diagnostics=True`
+per query and paste each channel's semantic ranking into
+`semantic_ranking`. The suite stays offline; the recorded rankings only make
+the fusion measurable without a socket.
+
 ## Layout
 
 ```
 evals/
 ├── data/golden_tool_calls.json   # 20 security questions -> expected tool + args (+ output mocks)
+├── data/golden_retrieval.json    # 26 Hub search queries -> expected doc IDs (+ recorded semantic rankings)
+├── data/hub_catalog.json         # offline Hub-catalog stand-in (real doc IDs from the repo)
 ├── candidates/
 │   ├── base.py                   # ToolCall + Candidate protocol
 │   ├── heuristic.py              # offline keyword router (default candidate)
 │   └── llm_judge.py              # optional LLM candidate/judge — stub, T=0, key-gated
 ├── catalog.py                    # live tool catalog (names + input schemas) from the mounted server
 ├── dataset.py                    # dataset loading + structural validation
+├── retrieval.py                  # retrieval eval: metrics + offline hybrid run
 ├── scoring.py                    # deterministic metrics + judge blend
 ├── runner.py                     # run_eval(candidate, dataset) -> RunScore
-├── __main__.py                   # CLI report
+├── __main__.py                   # CLI report (--mode tool_call|retrieval)
 └── tests/                        # the pytest suite (thresholds + drift guards)
 ```
 

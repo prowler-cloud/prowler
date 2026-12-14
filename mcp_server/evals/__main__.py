@@ -1,11 +1,11 @@
-"""Command-line report for the tool-call eval harness.
+"""Command-line report for the eval harness.
 
     cd mcp_server
-    uv run python -m evals [--candidate heuristic|llm_judge]
+    uv run python -m evals [--mode tool_call|retrieval] [--candidate heuristic|llm_judge]
 
 Prints the per-case table and the aggregate metrics, and exits non-zero when
-the candidate cannot run at all (missing API key, unimplemented stub) so a
-broken wiring is loud, not silent.
+the dataset is structurally broken or the candidate cannot run at all
+(missing API key, unimplemented stub) so a broken wiring is loud, not silent.
 """
 
 import argparse
@@ -15,6 +15,8 @@ import sys
 from evals.candidates import CANDIDATE_REGISTRY
 from evals.candidates.llm_judge import LLMJudgeNotConfigured
 from evals.dataset import dataset_errors, load_dataset
+from evals.retrieval import dataset_errors as retrieval_dataset_errors
+from evals.retrieval import load_retrieval_dataset, run_retrieval_eval
 from evals.runner import run_eval
 from tests.helpers.tokens import FAKE_API_KEY
 
@@ -36,15 +38,32 @@ def _pin_environment() -> None:
 def main() -> int:
     _pin_environment()
     parser = argparse.ArgumentParser(
-        prog="evals", description="Run the MCP tool-call eval."
+        prog="evals", description="Run the MCP eval harness."
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("tool_call", "retrieval"),
+        default="tool_call",
+        help="Which eval to report (default: tool_call).",
     )
     parser.add_argument(
         "--candidate",
         choices=sorted(CANDIDATE_REGISTRY),
         default="heuristic",
-        help="Candidate to evaluate (default: heuristic).",
+        help="Candidate to evaluate in tool_call mode (default: heuristic).",
     )
     args = parser.parse_args()
+
+    if args.mode == "retrieval":
+        # The offline retrieval run makes no network calls: the keyword
+        # channel is local and the semantic one is fed from the dataset.
+        queries = load_retrieval_dataset()
+        if errors := retrieval_dataset_errors(queries):
+            for error in errors:
+                print(f"dataset error: {error}", file=sys.stderr)
+            return 2
+        print(run_retrieval_eval(queries).format_report())
+        return 0
 
     cases = load_dataset()
     if structural_errors := dataset_errors(cases):

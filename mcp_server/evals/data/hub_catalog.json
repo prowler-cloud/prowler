@@ -1,0 +1,4531 @@
+{
+  "name": "prowler-mcp-hub-catalog-offline",
+  "description": "Offline stand-in for the Prowler Hub catalog the search endpoints serve: compliances are every per-provider framework of the listed providers (id/name/provider), checks are those referenced by a curated subset of frameworks (id/provider/title/severity from the SDK check metadata). Regenerate from prowler/compliance/ and prowler/providers/ whenever the SDK metadata changes materially.",
+  "checks": [
+    {
+      "id": "ram_no_root_access_key",
+      "provider": "alibabacloud",
+      "title": "No root account access key exists",
+      "severity": "critical"
+    },
+    {
+      "id": "ram_user_mfa_enabled_console_access",
+      "provider": "alibabacloud",
+      "title": "Multi-factor authentication is enabled for all RAM users with console access",
+      "severity": "high"
+    },
+    {
+      "id": "ram_user_console_access_unused",
+      "provider": "alibabacloud",
+      "title": "RAM user not logged on for 90 days or longer has console logon disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "ram_rotate_access_key_90_days",
+      "provider": "alibabacloud",
+      "title": "Access keys are rotated every 90 days or less",
+      "severity": "medium"
+    },
+    {
+      "id": "ram_password_policy_uppercase",
+      "provider": "alibabacloud",
+      "title": "RAM password policy has uppercase letter requirement",
+      "severity": "medium"
+    },
+    {
+      "id": "ram_password_policy_lowercase",
+      "provider": "alibabacloud",
+      "title": "RAM password policy has lowercase letter requirement",
+      "severity": "medium"
+    },
+    {
+      "id": "ram_password_policy_symbol",
+      "provider": "alibabacloud",
+      "title": "RAM password policy requires at least one symbol",
+      "severity": "medium"
+    },
+    {
+      "id": "ram_password_policy_minimum_length",
+      "provider": "alibabacloud",
+      "title": "RAM password policy requires a minimum length of 14 or greater",
+      "severity": "medium"
+    },
+    {
+      "id": "ram_password_policy_password_reuse_prevention",
+      "provider": "alibabacloud",
+      "title": "RAM password policy prevents password reuse",
+      "severity": "medium"
+    },
+    {
+      "id": "ram_password_policy_max_password_age",
+      "provider": "alibabacloud",
+      "title": "RAM password policy expires passwords within 365 days or less",
+      "severity": "medium"
+    },
+    {
+      "id": "ram_password_policy_max_login_attempts",
+      "provider": "alibabacloud",
+      "title": "RAM password policy temporarily blocks logon after 5 incorrect attempts within an hour",
+      "severity": "medium"
+    },
+    {
+      "id": "ram_policy_no_administrative_privileges",
+      "provider": "alibabacloud",
+      "title": "RAM policies do not allow full administrative privileges",
+      "severity": "critical"
+    },
+    {
+      "id": "ram_policy_attached_only_to_group_or_roles",
+      "provider": "alibabacloud",
+      "title": "RAM policies are attached only to groups or roles",
+      "severity": "low"
+    },
+    {
+      "id": "actiontrail_multi_region_enabled",
+      "provider": "alibabacloud",
+      "title": "ActionTrail is configured to export copies of all log entries across all regions",
+      "severity": "critical"
+    },
+    {
+      "id": "actiontrail_oss_bucket_not_publicly_accessible",
+      "provider": "alibabacloud",
+      "title": "The OSS bucket used to store ActionTrail logs is not publicly accessible",
+      "severity": "critical"
+    },
+    {
+      "id": "sls_ram_role_changes_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "Log monitoring and alerts are set up for RAM Role changes",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_cloud_firewall_changes_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "Log monitoring and alerts are set up for Cloud Firewall changes",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_vpc_network_route_changes_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "A log monitoring and alert is set up for VPC network route changes",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_vpc_changes_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "Log monitoring and alerts are set up for VPC changes",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_oss_permission_changes_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "Log monitoring and alerts are set up for OSS permission changes",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_rds_instance_configuration_changes_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "Log monitoring and alerts are set up for RDS instance configuration changes",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_unauthorized_api_calls_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "A log monitoring and alert is set up for unauthorized API calls",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_management_console_signin_without_mfa_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "A log monitoring and alert is set up for Management Console sign-in without MFA",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_root_account_usage_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "A log monitoring and alert is set up for usage of root account",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_management_console_authentication_failures_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "A log monitoring and alert is set up for Management Console authentication failures",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_customer_created_cmk_changes_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "A log monitoring and alert is set up for disabling or deletion of customer created CMKs",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_oss_bucket_policy_changes_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "A log monitoring and alerts is set up for OSS bucket policy changes",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_security_group_changes_alert_enabled",
+      "provider": "alibabacloud",
+      "title": "A log monitoring and alert is set up for security group changes",
+      "severity": "medium"
+    },
+    {
+      "id": "sls_logstore_retention_period",
+      "provider": "alibabacloud",
+      "title": "Logstore data retention period is set to the recommended period (default 365 days)",
+      "severity": "medium"
+    },
+    {
+      "id": "ecs_instance_no_legacy_network",
+      "provider": "alibabacloud",
+      "title": "ECS instance does not use legacy network",
+      "severity": "medium"
+    },
+    {
+      "id": "ecs_securitygroup_restrict_ssh_internet",
+      "provider": "alibabacloud",
+      "title": "Security group restricts SSH access from the internet",
+      "severity": "high"
+    },
+    {
+      "id": "vpc_flow_logs_enabled",
+      "provider": "alibabacloud",
+      "title": "VPC flow logging is enabled for all VPCs",
+      "severity": "medium"
+    },
+    {
+      "id": "ecs_unattached_disk_encrypted",
+      "provider": "alibabacloud",
+      "title": "ECS unattached disk is encrypted",
+      "severity": "high"
+    },
+    {
+      "id": "ecs_attached_disk_encrypted",
+      "provider": "alibabacloud",
+      "title": "ECS attached disk is encrypted",
+      "severity": "high"
+    },
+    {
+      "id": "ecs_securitygroup_restrict_rdp_internet",
+      "provider": "alibabacloud",
+      "title": "Security group restricts RDP access from the internet",
+      "severity": "high"
+    },
+    {
+      "id": "ecs_instance_latest_os_patches_applied",
+      "provider": "alibabacloud",
+      "title": "ECS instance has latest OS patches applied",
+      "severity": "high"
+    },
+    {
+      "id": "ecs_instance_endpoint_protection_installed",
+      "provider": "alibabacloud",
+      "title": "ECS instance has endpoint protection installed",
+      "severity": "high"
+    },
+    {
+      "id": "oss_bucket_not_publicly_accessible",
+      "provider": "alibabacloud",
+      "title": "OSS bucket is not anonymously or publicly accessible",
+      "severity": "critical"
+    },
+    {
+      "id": "oss_bucket_logging_enabled",
+      "provider": "alibabacloud",
+      "title": "Logging is enabled for OSS buckets",
+      "severity": "medium"
+    },
+    {
+      "id": "oss_bucket_secure_transport_enabled",
+      "provider": "alibabacloud",
+      "title": "Secure transfer required is enabled for OSS buckets",
+      "severity": "high"
+    },
+    {
+      "id": "rds_instance_ssl_enabled",
+      "provider": "alibabacloud",
+      "title": "RDS instance has SSL encryption enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "rds_instance_no_public_access_whitelist",
+      "provider": "alibabacloud",
+      "title": "RDS instance does not allow public access in the IP whitelist",
+      "severity": "critical"
+    },
+    {
+      "id": "rds_instance_sql_audit_enabled",
+      "provider": "alibabacloud",
+      "title": "RDS instance has SQL auditing enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "rds_instance_sql_audit_retention",
+      "provider": "alibabacloud",
+      "title": "RDS instance SQL audit retention period meets the configured minimum",
+      "severity": "medium"
+    },
+    {
+      "id": "rds_instance_tde_enabled",
+      "provider": "alibabacloud",
+      "title": "RDS instance has Transparent Data Encryption enabled",
+      "severity": "high"
+    },
+    {
+      "id": "rds_instance_tde_key_custom",
+      "provider": "alibabacloud",
+      "title": "RDS instance TDE uses a customer-managed key (BYOK)",
+      "severity": "medium"
+    },
+    {
+      "id": "rds_instance_postgresql_log_connections_enabled",
+      "provider": "alibabacloud",
+      "title": "RDS PostgreSQL instance has log_connections parameter enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "rds_instance_postgresql_log_disconnections_enabled",
+      "provider": "alibabacloud",
+      "title": "RDS PostgreSQL instance has log_disconnections parameter enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "rds_instance_postgresql_log_duration_enabled",
+      "provider": "alibabacloud",
+      "title": "RDS PostgreSQL instance has log_duration parameter enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cs_kubernetes_log_service_enabled",
+      "provider": "alibabacloud",
+      "title": "Kubernetes cluster has Log Service enabled",
+      "severity": "high"
+    },
+    {
+      "id": "cs_kubernetes_cloudmonitor_enabled",
+      "provider": "alibabacloud",
+      "title": "Kubernetes cluster has CloudMonitor enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cs_kubernetes_rbac_enabled",
+      "provider": "alibabacloud",
+      "title": "Kubernetes cluster has RBAC authorization enabled",
+      "severity": "high"
+    },
+    {
+      "id": "cs_kubernetes_cluster_check_recent",
+      "provider": "alibabacloud",
+      "title": "Kubernetes cluster health check has been triggered within the configured period",
+      "severity": "medium"
+    },
+    {
+      "id": "cs_kubernetes_dashboard_disabled",
+      "provider": "alibabacloud",
+      "title": "Kubernetes web UI (Dashboard) is disabled on Kubernetes Engine clusters",
+      "severity": "high"
+    },
+    {
+      "id": "cs_kubernetes_network_policy_enabled",
+      "provider": "alibabacloud",
+      "title": "Kubernetes cluster has Network policy enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cs_kubernetes_eni_multiple_ip_enabled",
+      "provider": "alibabacloud",
+      "title": "Kubernetes cluster has ENI multiple IP mode enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cs_kubernetes_private_cluster_enabled",
+      "provider": "alibabacloud",
+      "title": "Kubernetes cluster is created with private cluster enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "securitycenter_advanced_or_enterprise_edition",
+      "provider": "alibabacloud",
+      "title": "Security Center is using Advanced or Enterprise Edition",
+      "severity": "medium"
+    },
+    {
+      "id": "securitycenter_all_assets_agent_installed",
+      "provider": "alibabacloud",
+      "title": "All assets have the Security Center agent installed",
+      "severity": "high"
+    },
+    {
+      "id": "securitycenter_notification_enabled_high_risk",
+      "provider": "alibabacloud",
+      "title": "Notifications are enabled for all high-risk items in Security Center",
+      "severity": "medium"
+    },
+    {
+      "id": "securitycenter_vulnerability_scan_enabled",
+      "provider": "alibabacloud",
+      "title": "Scheduled vulnerability scan is enabled on all servers",
+      "severity": "high"
+    },
+    {
+      "id": "account_maintain_current_contact_details",
+      "provider": "aws",
+      "title": "AWS account contact information is current",
+      "severity": "medium"
+    },
+    {
+      "id": "account_security_contact_information_is_registered",
+      "provider": "aws",
+      "title": "AWS account has security alternate contact registered",
+      "severity": "medium"
+    },
+    {
+      "id": "account_security_questions_are_registered_in_the_aws_account",
+      "provider": "aws",
+      "title": "[DEPRECATED] AWS root user has security challenge questions configured",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_no_root_access_key",
+      "provider": "aws",
+      "title": "Root account has no active access keys",
+      "severity": "critical"
+    },
+    {
+      "id": "iam_root_mfa_enabled",
+      "provider": "aws",
+      "title": "Root account has MFA enabled",
+      "severity": "critical"
+    },
+    {
+      "id": "iam_root_hardware_mfa_enabled",
+      "provider": "aws",
+      "title": "Root account has a hardware MFA device enabled",
+      "severity": "critical"
+    },
+    {
+      "id": "iam_avoid_root_usage",
+      "provider": "aws",
+      "title": "AWS account root user has not been used in the last day",
+      "severity": "high"
+    },
+    {
+      "id": "iam_password_policy_minimum_length_14",
+      "provider": "aws",
+      "title": "IAM password policy requires passwords to be at least 14 characters long",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_password_policy_reuse_24",
+      "provider": "aws",
+      "title": "IAM password policy prevents reuse of the last 24 passwords",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_user_mfa_enabled_console_access",
+      "provider": "aws",
+      "title": "IAM user has MFA enabled for console access or no console password is set",
+      "severity": "high"
+    },
+    {
+      "id": "iam_user_no_setup_initial_access_key",
+      "provider": "aws",
+      "title": "IAM user does not have active access keys that have never been used",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_user_accesskey_unused",
+      "provider": "aws",
+      "title": "IAM user does not have unused access keys older than 45 days",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_user_console_access_unused",
+      "provider": "aws",
+      "title": "IAM user console access is disabled, used within the configured inactivity period, or never used",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_user_two_active_access_key",
+      "provider": "aws",
+      "title": "IAM user has at most one active access key",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_rotate_access_key_90_days",
+      "provider": "aws",
+      "title": "IAM user does not have active access keys older than 90 days",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_policy_attached_only_to_group_or_roles",
+      "provider": "aws",
+      "title": "IAM user has no inline or attached policies",
+      "severity": "low"
+    },
+    {
+      "id": "iam_aws_attached_policy_no_administrative_privileges",
+      "provider": "aws",
+      "title": "Attached AWS-managed IAM policy does not allow '*:*' administrative privileges",
+      "severity": "critical"
+    },
+    {
+      "id": "iam_customer_attached_policy_no_administrative_privileges",
+      "provider": "aws",
+      "title": "Attached IAM customer-managed policy does not allow '*:*' administrative privileges",
+      "severity": "high"
+    },
+    {
+      "id": "iam_support_role_created",
+      "provider": "aws",
+      "title": "At least one IAM role has the AWSSupportAccess managed policy attached",
+      "severity": "low"
+    },
+    {
+      "id": "ec2_instance_profile_attached",
+      "provider": "aws",
+      "title": "EC2 instance is associated with an IAM instance profile role",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_no_expired_server_certificates_stored",
+      "provider": "aws",
+      "title": "IAM server certificate is not expired",
+      "severity": "high"
+    },
+    {
+      "id": "accessanalyzer_enabled",
+      "provider": "aws",
+      "title": "IAM Access Analyzer is enabled",
+      "severity": "low"
+    },
+    {
+      "id": "iam_check_saml_providers_sts",
+      "provider": "aws",
+      "title": "IAM SAML provider exists in the account",
+      "severity": "low"
+    },
+    {
+      "id": "iam_policy_cloudshell_admin_not_attached",
+      "provider": "aws",
+      "title": "No IAM users, groups, or roles have the AWSCloudShellFullAccess policy attached",
+      "severity": "medium"
+    },
+    {
+      "id": "s3_bucket_secure_transport_policy",
+      "provider": "aws",
+      "title": "S3 bucket policy denies requests over insecure transport",
+      "severity": "medium"
+    },
+    {
+      "id": "s3_bucket_no_mfa_delete",
+      "provider": "aws",
+      "title": "S3 bucket has MFA Delete enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "macie_is_enabled",
+      "provider": "aws",
+      "title": "Amazon Macie is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "s3_bucket_level_public_access_block",
+      "provider": "aws",
+      "title": "S3 bucket has Block Public Access with IgnorePublicAcls and RestrictPublicBuckets enabled at bucket or account level",
+      "severity": "high"
+    },
+    {
+      "id": "s3_account_level_public_access_blocks",
+      "provider": "aws",
+      "title": "S3 account-level Block Public Access ignores public ACLs and restricts public buckets",
+      "severity": "high"
+    },
+    {
+      "id": "rds_instance_storage_encrypted",
+      "provider": "aws",
+      "title": "RDS DB instance storage is encrypted at rest",
+      "severity": "high"
+    },
+    {
+      "id": "rds_instance_minor_version_upgrade_enabled",
+      "provider": "aws",
+      "title": "RDS instance has minor version upgrade enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "rds_instance_no_public_access",
+      "provider": "aws",
+      "title": "RDS instance is not publicly exposed to the Internet",
+      "severity": "critical"
+    },
+    {
+      "id": "rds_cluster_multi_az",
+      "provider": "aws",
+      "title": "RDS cluster has Multi-AZ enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "rds_instance_multi_az",
+      "provider": "aws",
+      "title": "RDS instance has Multi-AZ enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "efs_encryption_at_rest_enabled",
+      "provider": "aws",
+      "title": "EFS file system has encryption at rest enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudtrail_multi_region_enabled",
+      "provider": "aws",
+      "title": "Region has at least one CloudTrail trail logging",
+      "severity": "high"
+    },
+    {
+      "id": "cloudtrail_log_file_validation_enabled",
+      "provider": "aws",
+      "title": "CloudTrail trail has log file validation enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "config_recorder_all_regions_enabled",
+      "provider": "aws",
+      "title": "AWS Config recorder is enabled and not in failure state or disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudtrail_logs_s3_bucket_access_logging_enabled",
+      "provider": "aws",
+      "title": "CloudTrail trail destination S3 bucket has access logging enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudtrail_kms_encryption_enabled",
+      "provider": "aws",
+      "title": "CloudTrail trail logs are encrypted at rest with a KMS key",
+      "severity": "medium"
+    },
+    {
+      "id": "kms_cmk_rotation_enabled",
+      "provider": "aws",
+      "title": "KMS customer-managed symmetric CMK has automatic rotation enabled",
+      "severity": "high"
+    },
+    {
+      "id": "cloudtrail_s3_dataevents_write_enabled",
+      "provider": "aws",
+      "title": "CloudTrail trail records all S3 object-level API operations for all buckets",
+      "severity": "low"
+    },
+    {
+      "id": "cloudtrail_s3_dataevents_read_enabled",
+      "provider": "aws",
+      "title": "CloudTrail trail records S3 object-level read events for all S3 buckets",
+      "severity": "low"
+    },
+    {
+      "id": "cloudwatch_log_metric_filter_unauthorized_api_calls",
+      "provider": "aws",
+      "title": "CloudWatch Logs metric filter and alarm exist for unauthorized API calls",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_log_metric_filter_sign_in_without_mfa",
+      "provider": "aws",
+      "title": "CloudWatch log metric filter and alarm exist for Management Console sign-in without MFA",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_log_metric_filter_root_usage",
+      "provider": "aws",
+      "title": "Account has a CloudWatch Logs metric filter and alarm for root account usage",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_log_metric_filter_policy_changes",
+      "provider": "aws",
+      "title": "CloudWatch Logs metric filter and alarm exist for IAM policy changes",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_log_metric_filter_authentication_failures",
+      "provider": "aws",
+      "title": "Account has a CloudWatch Logs metric filter and alarm for AWS Management Console authentication failures",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_log_metric_filter_disable_or_scheduled_deletion_of_kms_cmk",
+      "provider": "aws",
+      "title": "Account has a CloudWatch log metric filter and alarm for disabling or scheduled deletion of customer-managed KMS keys",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_log_metric_filter_for_s3_bucket_policy_changes",
+      "provider": "aws",
+      "title": "CloudWatch log metric filter and alarm exist for S3 bucket policy changes",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_log_metric_filter_security_group_changes",
+      "provider": "aws",
+      "title": "CloudWatch Logs metric filter and alarm exist for security group changes",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_changes_to_network_acls_alarm_configured",
+      "provider": "aws",
+      "title": "CloudWatch log metric filter and alarm exist for Network ACL (NACL) change events",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_changes_to_network_gateways_alarm_configured",
+      "provider": "aws",
+      "title": "CloudWatch Logs metric filter and alarm exist for changes to network gateways",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_changes_to_network_route_tables_alarm_configured",
+      "provider": "aws",
+      "title": "Account monitors VPC route table changes with a CloudWatch Logs metric filter and alarm",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_changes_to_vpcs_alarm_configured",
+      "provider": "aws",
+      "title": "AWS account has a CloudWatch Logs metric filter and alarm for VPC changes",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudwatch_log_metric_filter_aws_organizations_changes",
+      "provider": "aws",
+      "title": "CloudWatch Logs metric filter and alarm exist for AWS Organizations changes",
+      "severity": "medium"
+    },
+    {
+      "id": "securityhub_enabled",
+      "provider": "aws",
+      "title": "Security Hub is enabled with standards or integrations configured",
+      "severity": "high"
+    },
+    {
+      "id": "ec2_networkacl_allow_ingress_any_port",
+      "provider": "aws",
+      "title": "Network ACL does not allow ingress from 0.0.0.0/0 to any port",
+      "severity": "high"
+    },
+    {
+      "id": "ec2_networkacl_allow_ingress_tcp_port_22",
+      "provider": "aws",
+      "title": "Network ACL does not allow ingress from the Internet to TCP port 22 (SSH)",
+      "severity": "medium"
+    },
+    {
+      "id": "ec2_networkacl_allow_ingress_tcp_port_3389",
+      "provider": "aws",
+      "title": "Network ACL does not allow ingress from the Internet to TCP port 3389 (RDP)",
+      "severity": "medium"
+    },
+    {
+      "id": "ec2_securitygroup_allow_ingress_from_internet_to_all_ports",
+      "provider": "aws",
+      "title": "Security group does not have all ports open to the Internet",
+      "severity": "critical"
+    },
+    {
+      "id": "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22",
+      "provider": "aws",
+      "title": "Security group does not allow ingress from 0.0.0.0/0 or ::/0 to TCP port 22 (SSH)",
+      "severity": "high"
+    },
+    {
+      "id": "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_3389",
+      "provider": "aws",
+      "title": "Security group does not allow ingress from the Internet to TCP port 3389 (RDP)",
+      "severity": "high"
+    },
+    {
+      "id": "ec2_securitygroup_default_restrict_traffic",
+      "provider": "aws",
+      "title": "VPC default security group has no inbound or outbound rules",
+      "severity": "high"
+    },
+    {
+      "id": "vpc_peering_routing_tables_with_least_privilege",
+      "provider": "aws",
+      "title": "VPC peering connection route tables do not include 0.0.0.0/0 or entire requester/accepter VPC CIDR routes",
+      "severity": "medium"
+    },
+    {
+      "id": "ec2_instance_imdsv2_enabled",
+      "provider": "aws",
+      "title": "EC2 instance requires IMDSv2 or has the instance metadata service disabled",
+      "severity": "high"
+    },
+    {
+      "id": "ec2_ebs_volume_encryption",
+      "provider": "aws",
+      "title": "EBS volume is encrypted",
+      "severity": "high"
+    },
+    {
+      "id": "ec2_instance_port_cifs_exposed_to_internet",
+      "provider": "aws",
+      "title": "EC2 instance does not allow Internet ingress to TCP ports 139 or 445 (CIFS)",
+      "severity": "critical"
+    },
+    {
+      "id": "entra_security_defaults_enabled",
+      "provider": "azure",
+      "title": "Microsoft Entra ID tenant has Security Defaults enabled",
+      "severity": "critical"
+    },
+    {
+      "id": "entra_privileged_user_has_mfa",
+      "provider": "azure",
+      "title": "Privileged user has multi-factor authentication enabled",
+      "severity": "high"
+    },
+    {
+      "id": "entra_non_privileged_user_has_mfa",
+      "provider": "azure",
+      "title": "Non-privileged user has multi-factor authentication enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "entra_trusted_named_locations_exists",
+      "provider": "azure",
+      "title": "Entra tenant has a trusted named location with IP ranges defined",
+      "severity": "low"
+    },
+    {
+      "id": "entra_policy_ensure_default_user_cannot_create_tenants",
+      "provider": "azure",
+      "title": "Authorization policy restricts non-admin users from creating tenants",
+      "severity": "medium"
+    },
+    {
+      "id": "entra_policy_restricts_user_consent_for_apps",
+      "provider": "azure",
+      "title": "Entra authorization policy disallows user consent for applications",
+      "severity": "high"
+    },
+    {
+      "id": "entra_policy_user_consent_for_verified_apps",
+      "provider": "azure",
+      "title": "Entra tenant does not allow users to consent to non-verified applications",
+      "severity": "high"
+    },
+    {
+      "id": "entra_policy_ensure_default_user_cannot_create_apps",
+      "provider": "azure",
+      "title": "Tenant does not allow non-admin users to register applications",
+      "severity": "high"
+    },
+    {
+      "id": "entra_policy_guest_users_access_restrictions",
+      "provider": "azure",
+      "title": "Authorization policy restricts guest user access to properties and memberships of their own directory objects",
+      "severity": "medium"
+    },
+    {
+      "id": "entra_policy_guest_invite_only_for_admin_roles",
+      "provider": "azure",
+      "title": "Tenant authorization policy restricts guest invitations to users with specific admin roles or disables guest invitations",
+      "severity": "high"
+    },
+    {
+      "id": "entra_policy_default_users_cannot_create_security_groups",
+      "provider": "azure",
+      "title": "Authorization policy disallows non-privileged users from creating security groups",
+      "severity": "medium"
+    },
+    {
+      "id": "entra_users_cannot_create_microsoft_365_groups",
+      "provider": "azure",
+      "title": "Microsoft 365 group creation by users is disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_subscription_roles_owner_custom_not_created",
+      "provider": "azure",
+      "title": "Custom role is not a subscription owner role",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_server_is_on",
+      "provider": "azure",
+      "title": "Defender for Servers is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_databases_is_on",
+      "provider": "azure",
+      "title": "Defender for Databases is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_azure_sql_databases_is_on",
+      "provider": "azure",
+      "title": "Defender for Azure SQL databases is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_sql_servers_is_on",
+      "provider": "azure",
+      "title": "Defender for SQL servers on machines is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_os_relational_databases_is_on",
+      "provider": "azure",
+      "title": "Defender for Open-Source Relational Databases is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_storage_is_on",
+      "provider": "azure",
+      "title": "Defender for Storage is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_containers_is_on",
+      "provider": "azure",
+      "title": "Defender for Containers is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_cosmosdb_is_on",
+      "provider": "azure",
+      "title": "Defender for Cosmos DB is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_keyvault_is_on",
+      "provider": "azure",
+      "title": "Defender for Key Vaults is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_dns_is_on",
+      "provider": "azure",
+      "title": "Defender for DNS is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_defender_for_arm_is_on",
+      "provider": "azure",
+      "title": "Defender for Azure Resource Manager is set to On (Standard pricing tier)",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_system_updates_are_applied",
+      "provider": "azure",
+      "title": "All virtual machines in the subscription have system updates applied",
+      "severity": "high"
+    },
+    {
+      "id": "policy_ensure_asc_enforcement_enabled",
+      "provider": "azure",
+      "title": "Security Center built-in policy assignment has enforcement mode set to Default",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_auto_provisioning_log_analytics_agent_vms_on",
+      "provider": "azure",
+      "title": "Defender auto-provisioning of Log Analytics agent for Azure VMs is enabled",
+      "severity": "high"
+    },
+    {
+      "id": "defender_auto_provisioning_vulnerabilty_assessments_machines_on",
+      "provider": "azure",
+      "title": "All virtual machines in the subscription have a vulnerability assessment solution installed",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_ensure_notify_emails_to_owners",
+      "provider": "azure",
+      "title": "Security contact notifications include the Owner role",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_additional_email_configured_with_a_security_contact",
+      "provider": "azure",
+      "title": "Security contact has additional email addresses configured",
+      "severity": "low"
+    },
+    {
+      "id": "defender_ensure_notify_alerts_severity_is_high",
+      "provider": "azure",
+      "title": "Security contact has alert notifications enabled with minimum severity High or lower",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_mcas_is_enabled",
+      "provider": "azure",
+      "title": "Defender for Cloud Apps is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_ensure_wdatp_is_enabled",
+      "provider": "azure",
+      "title": "Defender for Endpoint is enabled",
+      "severity": "high"
+    },
+    {
+      "id": "defender_ensure_iot_hub_defender_is_on",
+      "provider": "azure",
+      "title": "Defender for IoT Hub is set to On",
+      "severity": "high"
+    },
+    {
+      "id": "storage_secure_transfer_required_is_enabled",
+      "provider": "azure",
+      "title": "Storage account has secure transfer required enabled",
+      "severity": "high"
+    },
+    {
+      "id": "storage_infrastructure_encryption_is_enabled",
+      "provider": "azure",
+      "title": "Storage account has infrastructure encryption enabled",
+      "severity": "low"
+    },
+    {
+      "id": "storage_key_rotation_90_days",
+      "provider": "azure",
+      "title": "Storage account has access key expiration period set to 90 days or less",
+      "severity": "medium"
+    },
+    {
+      "id": "storage_blob_public_access_level_is_disabled",
+      "provider": "azure",
+      "title": "Storage account has 'Allow Blob Anonymous Access' disabled",
+      "severity": "high"
+    },
+    {
+      "id": "storage_default_network_access_rule_is_denied",
+      "provider": "azure",
+      "title": "Storage account default network access rule is set to Deny",
+      "severity": "high"
+    },
+    {
+      "id": "storage_ensure_azure_services_are_trusted_to_access_is_enabled",
+      "provider": "azure",
+      "title": "Storage account has 'Allow trusted Microsoft services to access this storage account' enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "storage_ensure_private_endpoints_in_storage_accounts",
+      "provider": "azure",
+      "title": "Storage account has private endpoint connections",
+      "severity": "medium"
+    },
+    {
+      "id": "storage_ensure_soft_delete_is_enabled",
+      "provider": "azure",
+      "title": "Storage account has soft delete for containers enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "storage_ensure_encryption_with_customer_managed_keys",
+      "provider": "azure",
+      "title": "Azure Storage account uses customer-managed keys (CMKs) for encryption",
+      "severity": "high"
+    },
+    {
+      "id": "storage_ensure_minimum_tls_version_12",
+      "provider": "azure",
+      "title": "Storage account minimum TLS version is 1.2",
+      "severity": "medium"
+    },
+    {
+      "id": "sqlserver_auditing_enabled",
+      "provider": "azure",
+      "title": "SQL Server has an auditing policy configured",
+      "severity": "high"
+    },
+    {
+      "id": "sqlserver_unrestricted_inbound_access",
+      "provider": "azure",
+      "title": "Azure SQL Server does not have firewall rules allowing 0.0.0.0-255.255.255.255",
+      "severity": "critical"
+    },
+    {
+      "id": "sqlserver_tde_encrypted_with_cmk",
+      "provider": "azure",
+      "title": "SQL server uses a customer-managed key for the TDE protector and all databases have TDE enabled",
+      "severity": "critical"
+    },
+    {
+      "id": "sqlserver_azuread_administrator_enabled",
+      "provider": "azure",
+      "title": "SQL Server has an Azure Active Directory administrator configured",
+      "severity": "medium"
+    },
+    {
+      "id": "sqlserver_tde_encryption_enabled",
+      "provider": "azure",
+      "title": "SQL database has Transparent Data Encryption (TDE) enabled",
+      "severity": "high"
+    },
+    {
+      "id": "sqlserver_auditing_retention_90_days",
+      "provider": "azure",
+      "title": "SQL server has auditing enabled with retention greater than 90 days",
+      "severity": "medium"
+    },
+    {
+      "id": "sqlserver_microsoft_defender_enabled",
+      "provider": "azure",
+      "title": "SQL Server has Microsoft Defender for SQL enabled",
+      "severity": "high"
+    },
+    {
+      "id": "sqlserver_vulnerability_assessment_enabled",
+      "provider": "azure",
+      "title": "SQL server has vulnerability assessment enabled with storage container configured",
+      "severity": "medium"
+    },
+    {
+      "id": "sqlserver_va_periodic_recurring_scans_enabled",
+      "provider": "azure",
+      "title": "SQL Server has Vulnerability Assessment periodic recurring scans enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "sqlserver_va_scan_reports_configured",
+      "provider": "azure",
+      "title": "SQL server has Vulnerability Assessment enabled and scan report recipients configured",
+      "severity": "medium"
+    },
+    {
+      "id": "sqlserver_va_emails_notifications_admins_enabled",
+      "provider": "azure",
+      "title": "SQL Server has Vulnerability Assessment enabled and email notifications to subscription admins configured",
+      "severity": "medium"
+    },
+    {
+      "id": "postgresql_flexible_server_enforce_ssl_enabled",
+      "provider": "azure",
+      "title": "PostgreSQL Flexible Server enforces SSL connections",
+      "severity": "high"
+    },
+    {
+      "id": "postgresql_flexible_server_log_checkpoints_on",
+      "provider": "azure",
+      "title": "PostgreSQL Flexible Server has checkpoint logging enabled",
+      "severity": "low"
+    },
+    {
+      "id": "postgresql_flexible_server_log_connections_on",
+      "provider": "azure",
+      "title": "PostgreSQL flexible server has log_connections enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "postgresql_flexible_server_log_disconnections_on",
+      "provider": "azure",
+      "title": "PostgreSQL Flexible Server has disconnection logging enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "postgresql_flexible_server_connection_throttling_on",
+      "provider": "azure",
+      "title": "Flexible PostgreSQL server has connection_throttling enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "postgresql_flexible_server_log_retention_days_greater_3",
+      "provider": "azure",
+      "title": "PostgreSQL flexible server log_retention_days is between 4 and 7 days",
+      "severity": "medium"
+    },
+    {
+      "id": "postgresql_flexible_server_allow_access_services_disabled",
+      "provider": "azure",
+      "title": "PostgreSQL flexible server has 'Allow public access from any Azure service' disabled",
+      "severity": "high"
+    },
+    {
+      "id": "mysql_flexible_server_ssl_connection_enabled",
+      "provider": "azure",
+      "title": "MySQL Flexible Server enforces SSL connections",
+      "severity": "high"
+    },
+    {
+      "id": "mysql_flexible_server_minimum_tls_version_12",
+      "provider": "azure",
+      "title": "MySQL flexible server enforces TLS 1.2 or higher",
+      "severity": "high"
+    },
+    {
+      "id": "mysql_flexible_server_audit_log_enabled",
+      "provider": "azure",
+      "title": "MySQL flexible server has audit_log_enabled set to ON",
+      "severity": "medium"
+    },
+    {
+      "id": "mysql_flexible_server_audit_log_connection_activated",
+      "provider": "azure",
+      "title": "MySQL flexible server has audit_log_events including CONNECTION",
+      "severity": "medium"
+    },
+    {
+      "id": "cosmosdb_account_firewall_use_selected_networks",
+      "provider": "azure",
+      "title": "Cosmos DB account firewall allows access only from selected networks",
+      "severity": "medium"
+    },
+    {
+      "id": "cosmosdb_account_use_private_endpoints",
+      "provider": "azure",
+      "title": "Cosmos DB account uses private endpoint connections",
+      "severity": "high"
+    },
+    {
+      "id": "cosmosdb_account_use_aad_and_rbac",
+      "provider": "azure",
+      "title": "Cosmos DB account has local authentication disabled and uses Azure AD authentication with Azure RBAC",
+      "severity": "high"
+    },
+    {
+      "id": "monitor_diagnostic_settings_exists",
+      "provider": "azure",
+      "title": "Subscription has an Activity Log diagnostic setting",
+      "severity": "high"
+    },
+    {
+      "id": "monitor_diagnostic_setting_with_appropriate_categories",
+      "provider": "azure",
+      "title": "Subscription has a diagnostic setting capturing Administrative, Security, Alert, and Policy categories",
+      "severity": "high"
+    },
+    {
+      "id": "monitor_storage_account_with_activity_logs_is_private",
+      "provider": "azure",
+      "title": "Storage account storing activity logs does not allow public blob access",
+      "severity": "high"
+    },
+    {
+      "id": "monitor_storage_account_with_activity_logs_cmk_encrypted",
+      "provider": "azure",
+      "title": "Storage account storing Activity Log data is encrypted with a customer-managed key",
+      "severity": "medium"
+    },
+    {
+      "id": "keyvault_logging_enabled",
+      "provider": "azure",
+      "title": "Key Vault has at least one diagnostic setting with audit logging enabled",
+      "severity": "high"
+    },
+    {
+      "id": "network_flow_log_captured_sent",
+      "provider": "azure",
+      "title": "Network Watcher has flow logs enabled and sent to a Log Analytics workspace",
+      "severity": "high"
+    },
+    {
+      "id": "app_http_logs_enabled",
+      "provider": "azure",
+      "title": "App Service web app has HTTP logs enabled in diagnostic settings",
+      "severity": "low"
+    },
+    {
+      "id": "monitor_alert_create_policy_assignment",
+      "provider": "azure",
+      "title": "Subscription has an Azure Monitor activity log alert for policy assignment creation",
+      "severity": "medium"
+    },
+    {
+      "id": "monitor_alert_delete_policy_assignment",
+      "provider": "azure",
+      "title": "Subscription has an Activity Log alert for policy assignment deletion",
+      "severity": "high"
+    },
+    {
+      "id": "monitor_alert_create_update_nsg",
+      "provider": "azure",
+      "title": "Subscription has an Activity Log alert for Network Security Group create or update operations",
+      "severity": "high"
+    },
+    {
+      "id": "monitor_alert_delete_nsg",
+      "provider": "azure",
+      "title": "Subscription has an Activity Log alert for Network Security Group delete operations",
+      "severity": "high"
+    },
+    {
+      "id": "monitor_alert_create_update_security_solution",
+      "provider": "azure",
+      "title": "Subscription has Activity Log alert for Security Solution create or update",
+      "severity": "medium"
+    },
+    {
+      "id": "monitor_alert_delete_security_solution",
+      "provider": "azure",
+      "title": "Subscription has an Azure Monitor Activity Log alert for Microsoft.Security/securitySolutions delete operations",
+      "severity": "medium"
+    },
+    {
+      "id": "monitor_alert_create_update_sqlserver_fr",
+      "provider": "azure",
+      "title": "Subscription has an Activity Log alert for SQL Server firewall rule create or update events",
+      "severity": "medium"
+    },
+    {
+      "id": "monitor_alert_delete_sqlserver_fr",
+      "provider": "azure",
+      "title": "Subscription has an Activity Log Alert for SQL Server firewall rule deletions",
+      "severity": "medium"
+    },
+    {
+      "id": "monitor_alert_create_update_public_ip_address_rule",
+      "provider": "azure",
+      "title": "Subscription has an Activity Log Alert for Public IP address create or update operations",
+      "severity": "medium"
+    },
+    {
+      "id": "monitor_alert_delete_public_ip_address_rule",
+      "provider": "azure",
+      "title": "Azure subscription has an Activity Log alert for public IP address deletion",
+      "severity": "medium"
+    },
+    {
+      "id": "appinsights_ensure_is_configured",
+      "provider": "azure",
+      "title": "Subscription has at least one Application Insights resource configured",
+      "severity": "low"
+    },
+    {
+      "id": "network_rdp_internet_access_restricted",
+      "provider": "azure",
+      "title": "Network security group does not allow inbound RDP (TCP 3389) from the Internet",
+      "severity": "high"
+    },
+    {
+      "id": "network_ssh_internet_access_restricted",
+      "provider": "azure",
+      "title": "Network security group does not allow inbound SSH (TCP port 22) from the Internet",
+      "severity": "high"
+    },
+    {
+      "id": "network_udp_internet_access_restricted",
+      "provider": "azure",
+      "title": "Network security group does not allow inbound UDP from the Internet",
+      "severity": "high"
+    },
+    {
+      "id": "network_http_internet_access_restricted",
+      "provider": "azure",
+      "title": "Network security group restricts inbound HTTP (port 80) access from the Internet",
+      "severity": "high"
+    },
+    {
+      "id": "network_flow_log_more_than_90_days",
+      "provider": "azure",
+      "title": "Network Watcher has all flow logs enabled with retention set to 0 or at least 90 days",
+      "severity": "medium"
+    },
+    {
+      "id": "network_watcher_enabled",
+      "provider": "azure",
+      "title": "Network Watcher is enabled for all locations in the subscription",
+      "severity": "high"
+    },
+    {
+      "id": "network_vnet_ddos_protection_enabled",
+      "provider": "azure",
+      "title": "Virtual network has Azure DDoS Network Protection enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "network_bastion_host_exists",
+      "provider": "azure",
+      "title": "Azure subscription has at least one Bastion Host",
+      "severity": "medium"
+    },
+    {
+      "id": "vm_ensure_using_managed_disks",
+      "provider": "azure",
+      "title": "Virtual Machine uses managed disks for OS and data disks",
+      "severity": "high"
+    },
+    {
+      "id": "vm_ensure_attached_disks_encrypted_with_cmk",
+      "provider": "azure",
+      "title": "Virtual Machine OS or data disk is encrypted with a customer-managed key (CMK)",
+      "severity": "medium"
+    },
+    {
+      "id": "vm_ensure_unattached_disks_encrypted_with_cmk",
+      "provider": "azure",
+      "title": "Unattached disk is encrypted with a customer-managed key (CMK)",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_assessments_vm_endpoint_protection_installed",
+      "provider": "azure",
+      "title": "All virtual machines in the subscription have endpoint protection installed",
+      "severity": "high"
+    },
+    {
+      "id": "keyvault_rbac_key_expiration_set",
+      "provider": "azure",
+      "title": "Key in RBAC-enabled Key Vault has expiration date set",
+      "severity": "medium"
+    },
+    {
+      "id": "keyvault_key_expiration_set_in_non_rbac",
+      "provider": "azure",
+      "title": "Key in non-RBAC Key Vault has expiration date set",
+      "severity": "high"
+    },
+    {
+      "id": "keyvault_rbac_secret_expiration_set",
+      "provider": "azure",
+      "title": "Secret in RBAC-enabled Key Vault has expiration date set",
+      "severity": "medium"
+    },
+    {
+      "id": "keyvault_non_rbac_secret_expiration_set",
+      "provider": "azure",
+      "title": "Secret in non-RBAC Key Vault has expiration date set",
+      "severity": "medium"
+    },
+    {
+      "id": "keyvault_recoverable",
+      "provider": "azure",
+      "title": "Key Vault has soft delete and purge protection enabled",
+      "severity": "high"
+    },
+    {
+      "id": "keyvault_rbac_enabled",
+      "provider": "azure",
+      "title": "Key Vault uses Azure RBAC for access control",
+      "severity": "high"
+    },
+    {
+      "id": "keyvault_private_endpoints",
+      "provider": "azure",
+      "title": "Key Vault uses private endpoints",
+      "severity": "high"
+    },
+    {
+      "id": "keyvault_key_rotation_enabled",
+      "provider": "azure",
+      "title": "Key Vault key has automatic rotation enabled",
+      "severity": "high"
+    },
+    {
+      "id": "app_ensure_auth_is_set_up",
+      "provider": "azure",
+      "title": "App Service app has App Service Authentication enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "app_ensure_http_is_redirected_to_https",
+      "provider": "azure",
+      "title": "App Service web app redirects HTTP to HTTPS",
+      "severity": "high"
+    },
+    {
+      "id": "app_minimum_tls_version_12",
+      "provider": "azure",
+      "title": "App Service web app has minimum TLS version set to 1.2 or 1.3",
+      "severity": "medium"
+    },
+    {
+      "id": "app_client_certificates_on",
+      "provider": "azure",
+      "title": "Web app requires incoming client certificates",
+      "severity": "medium"
+    },
+    {
+      "id": "app_register_with_identity",
+      "provider": "azure",
+      "title": "App Service web app has a managed identity configured",
+      "severity": "medium"
+    },
+    {
+      "id": "app_ensure_php_version_is_latest",
+      "provider": "azure",
+      "title": "App Service web app runs a supported PHP version (8.5 or newer by default)",
+      "severity": "low"
+    },
+    {
+      "id": "app_ensure_python_version_is_latest",
+      "provider": "azure",
+      "title": "App Service web app runs a supported Python version (3.12 or newer by default)",
+      "severity": "low"
+    },
+    {
+      "id": "app_ensure_java_version_is_latest",
+      "provider": "azure",
+      "title": "App Service web app runs a supported Java version (17 or newer by default)",
+      "severity": "low"
+    },
+    {
+      "id": "app_ensure_using_http20",
+      "provider": "azure",
+      "title": "App Service web app has HTTP/2.0 enabled",
+      "severity": "low"
+    },
+    {
+      "id": "app_ftp_deployment_disabled",
+      "provider": "azure",
+      "title": "App Service web app has FTP disabled or FTPS-only enforced",
+      "severity": "high"
+    },
+    {
+      "id": "apikeys_api_restrictions_configured",
+      "provider": "gcp",
+      "title": "API key is restricted to specific Google APIs",
+      "severity": "high"
+    },
+    {
+      "id": "apikeys_key_rotated_in_90_days",
+      "provider": "gcp",
+      "title": "API key was created within the last 90 days",
+      "severity": "medium"
+    },
+    {
+      "id": "apikeys_key_exists",
+      "provider": "gcp",
+      "title": "Project has no active API keys",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_organization_essential_contacts_configured",
+      "provider": "gcp",
+      "title": "Organization has Essential Contacts configured",
+      "severity": "medium"
+    },
+    {
+      "id": "kms_key_rotation_max_90_days",
+      "provider": "gcp",
+      "title": "KMS key is rotated every 90 days or less",
+      "severity": "low"
+    },
+    {
+      "id": "kms_key_not_publicly_accessible",
+      "provider": "gcp",
+      "title": "Cloud KMS key has no public IAM access",
+      "severity": "high"
+    },
+    {
+      "id": "dataproc_encrypted_with_cmks_disabled",
+      "provider": "gcp",
+      "title": "Dataproc cluster is encrypted with a customer-managed encryption key (CMEK)",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_no_service_roles_at_project_level",
+      "provider": "gcp",
+      "title": "Project has no IAM users assigned the Service Account User or Service Account Token Creator roles at project level",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_role_kms_enforce_separation_of_duties",
+      "provider": "gcp",
+      "title": "Project members are not assigned both Cloud KMS Admin and CryptoKey Encrypter/Decrypter roles",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_role_sa_enforce_separation_of_duties",
+      "provider": "gcp",
+      "title": "Project enforces separation of duties for Service Account Admin and Service Account User roles",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_sa_no_administrative_privileges",
+      "provider": "gcp",
+      "title": "Service account has no administrative privileges",
+      "severity": "high"
+    },
+    {
+      "id": "iam_sa_no_user_managed_keys",
+      "provider": "gcp",
+      "title": "Service account has no user-managed keys",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_sa_user_managed_key_rotate_90_days",
+      "provider": "gcp",
+      "title": "Service account user-managed key has been rotated within the last 90 days",
+      "severity": "low"
+    },
+    {
+      "id": "iam_account_access_approval_enabled",
+      "provider": "gcp",
+      "title": "Project has Access Approval enabled",
+      "severity": "high"
+    },
+    {
+      "id": "iam_cloud_asset_inventory_enabled",
+      "provider": "gcp",
+      "title": "Project has Cloud Asset Inventory API enabled",
+      "severity": "high"
+    },
+    {
+      "id": "logging_log_metric_filter_and_alert_for_project_ownership_changes_enabled",
+      "provider": "gcp",
+      "title": "Log metric filter for project ownership assignments/changes has an associated alert policy",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_loadbalancer_logging_enabled",
+      "provider": "gcp",
+      "title": "HTTP(S) load balancer has logging enabled",
+      "severity": "high"
+    },
+    {
+      "id": "iam_audit_logs_enabled",
+      "provider": "gcp",
+      "title": "GCP project has Cloud Audit Logs enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_network_dns_logging_enabled",
+      "provider": "gcp",
+      "title": "VPC network has Cloud DNS logging enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudstorage_bucket_log_retention_policy_lock",
+      "provider": "gcp",
+      "title": "Cloud Storage log sink bucket has a retention policy with Bucket Lock enabled",
+      "severity": "high"
+    },
+    {
+      "id": "logging_sink_created",
+      "provider": "gcp",
+      "title": "Project has at least one logging sink exporting copies of all log entries",
+      "severity": "medium"
+    },
+    {
+      "id": "logging_log_metric_filter_and_alert_for_audit_configuration_changes_enabled",
+      "provider": "gcp",
+      "title": "Log metric filter for audit configuration changes has an associated alert policy",
+      "severity": "medium"
+    },
+    {
+      "id": "logging_log_metric_filter_and_alert_for_bucket_permission_changes_enabled",
+      "provider": "gcp",
+      "title": "Log metric filter for Cloud Storage IAM permission changes has an associated alert policy",
+      "severity": "medium"
+    },
+    {
+      "id": "logging_log_metric_filter_and_alert_for_custom_role_changes_enabled",
+      "provider": "gcp",
+      "title": "Log metric filter for IAM custom role changes has an associated alert policy",
+      "severity": "medium"
+    },
+    {
+      "id": "logging_log_metric_filter_and_alert_for_sql_instance_configuration_changes_enabled",
+      "provider": "gcp",
+      "title": "Log metric filter for Cloud SQL instance configuration changes has an associated alert policy",
+      "severity": "medium"
+    },
+    {
+      "id": "logging_log_metric_filter_and_alert_for_vpc_network_changes_enabled",
+      "provider": "gcp",
+      "title": "Log metric filter for VPC network changes has an associated alert policy",
+      "severity": "medium"
+    },
+    {
+      "id": "logging_log_metric_filter_and_alert_for_vpc_firewall_rule_changes_enabled",
+      "provider": "gcp",
+      "title": "Log metric filter for VPC network firewall rule changes has an associated alert policy",
+      "severity": "medium"
+    },
+    {
+      "id": "logging_log_metric_filter_and_alert_for_vpc_network_route_changes_enabled",
+      "provider": "gcp",
+      "title": "Log metric filter for VPC network route changes has an associated alert policy",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_network_not_legacy",
+      "provider": "gcp",
+      "title": "VPC network is not legacy",
+      "severity": "medium"
+    },
+    {
+      "id": "dns_dnssec_disabled",
+      "provider": "gcp",
+      "title": "Cloud DNS managed zone has DNSSEC enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_firewall_rdp_access_from_the_internet_allowed",
+      "provider": "gcp",
+      "title": "Firewall rule does not allow ingress from 0.0.0.0/0 to TCP port 3389 (RDP)",
+      "severity": "critical"
+    },
+    {
+      "id": "dns_rsasha1_in_use_to_key_sign_in_dnssec",
+      "provider": "gcp",
+      "title": "Cloud DNS managed zone DNSSEC key-signing key does not use RSASHA1",
+      "severity": "medium"
+    },
+    {
+      "id": "dns_rsasha1_in_use_to_zone_sign_in_dnssec",
+      "provider": "gcp",
+      "title": "Cloud DNS managed zone does not use the RSASHA1 algorithm for the DNSSEC zone-signing key",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_firewall_ssh_access_from_the_internet_allowed",
+      "provider": "gcp",
+      "title": "Firewall does not expose TCP port 22 (SSH) to the Internet",
+      "severity": "critical"
+    },
+    {
+      "id": "compute_network_default_in_use",
+      "provider": "gcp",
+      "title": "Project does not have a default VPC network",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_subnet_flow_logs_enabled",
+      "provider": "gcp",
+      "title": "Subnet has VPC Flow Logs enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_instance_serial_ports_in_use",
+      "provider": "gcp",
+      "title": "VM instance has 'Enable Connecting to Serial Ports' disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_instance_block_project_wide_ssh_keys_disabled",
+      "provider": "gcp",
+      "title": "VM instance has Block project-wide SSH keys enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_instance_shielded_vm_enabled",
+      "provider": "gcp",
+      "title": "Compute instance has vTPM and Integrity Monitoring enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_project_os_login_enabled",
+      "provider": "gcp",
+      "title": "Project has OS Login enabled",
+      "severity": "low"
+    },
+    {
+      "id": "compute_instance_public_ip",
+      "provider": "gcp",
+      "title": "VM instance does not have a public IP address",
+      "severity": "high"
+    },
+    {
+      "id": "compute_instance_confidential_computing_enabled",
+      "provider": "gcp",
+      "title": "Compute instance has Confidential Computing enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_instance_default_service_account_in_use",
+      "provider": "gcp",
+      "title": "Compute Engine instance does not use the default service account",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_instance_default_service_account_in_use_with_full_api_access",
+      "provider": "gcp",
+      "title": "Compute Engine instance does not use the default service account with full access to all Cloud APIs",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_instance_ip_forwarding_is_enabled",
+      "provider": "gcp",
+      "title": "Compute Engine VM instance has IP forwarding disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_instance_encryption_with_csek_enabled",
+      "provider": "gcp",
+      "title": "VM instance has all disks encrypted with Customer-Supplied Encryption Keys (CSEK)",
+      "severity": "high"
+    },
+    {
+      "id": "cloudstorage_bucket_public_access",
+      "provider": "gcp",
+      "title": "Cloud Storage bucket is not publicly accessible",
+      "severity": "critical"
+    },
+    {
+      "id": "cloudstorage_bucket_uniform_bucket_level_access",
+      "provider": "gcp",
+      "title": "Cloud Storage bucket has uniform bucket-level access enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_automated_backups",
+      "provider": "gcp",
+      "title": "Cloud SQL database instance has automated backups configured",
+      "severity": "high"
+    },
+    {
+      "id": "cloudsql_instance_public_ip",
+      "provider": "gcp",
+      "title": "Cloud SQL database instance does not have a public IP address",
+      "severity": "high"
+    },
+    {
+      "id": "cloudsql_instance_public_access",
+      "provider": "gcp",
+      "title": "Cloud SQL instance does not allow 0.0.0.0/0 in authorized networks",
+      "severity": "critical"
+    },
+    {
+      "id": "cloudsql_instance_ssl_connections",
+      "provider": "gcp",
+      "title": "Cloud SQL database instance requires SSL for all incoming connections",
+      "severity": "high"
+    },
+    {
+      "id": "cloudsql_instance_mysql_skip_show_database_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL MySQL instance has skip_show_database flag set to on",
+      "severity": "low"
+    },
+    {
+      "id": "cloudsql_instance_mysql_local_infile_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL MySQL instance has the local_infile database flag set to off",
+      "severity": "high"
+    },
+    {
+      "id": "cloudsql_instance_postgres_log_error_verbosity_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL PostgreSQL instance has log_error_verbosity flag set to default",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_postgres_log_min_error_statement_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL for PostgreSQL instance has log_min_error_statement set to error",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_postgres_log_statement_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL PostgreSQL instance has 'log_statement' flag set to 'ddl'",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_private_ip_assignment",
+      "provider": "gcp",
+      "title": "Cloud SQL instance has no public IP addresses",
+      "severity": "high"
+    },
+    {
+      "id": "cloudsql_instance_postgres_enable_pgaudit_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL PostgreSQL instance has 'cloudsql.enable_pgaudit' flag set to 'on'",
+      "severity": "high"
+    },
+    {
+      "id": "cloudsql_instance_postgres_log_connections_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL PostgreSQL instance has log_connections flag set to on",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_postgres_log_disconnections_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL PostgreSQL instance has log_disconnections flag set to on",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_postgres_log_min_duration_statement_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL PostgreSQL instance has the log_min_duration_statement flag set to -1",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_postgres_log_min_messages_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL PostgreSQL instance has the log_min_messages flag set to WARNING or higher",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_sqlserver_trace_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL for SQL Server instance has trace flag 3625 set to 'on'",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_sqlserver_external_scripts_enabled_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL SQL Server instance has 'external scripts enabled' flag set to 'off'",
+      "severity": "high"
+    },
+    {
+      "id": "cloudsql_instance_sqlserver_remote_access_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL SQL Server instance has 'remote access' database flag set to 'off'",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_sqlserver_user_connections_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL SQL Server instance has the 'user connections' database flag set to 0",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_sqlserver_user_options_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL for SQL Server instance does not have the 'user options' flag configured",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_sqlserver_contained_database_authentication_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL for SQL Server instance has 'contained database authentication' flag set to off",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudsql_instance_sqlserver_cross_db_ownership_chaining_flag",
+      "provider": "gcp",
+      "title": "Cloud SQL SQL Server instance has 'cross db ownership chaining' flag set to off",
+      "severity": "high"
+    },
+    {
+      "id": "bigquery_dataset_cmk_encryption",
+      "provider": "gcp",
+      "title": "BigQuery dataset is encrypted with Customer-Managed Keys (CMKs)",
+      "severity": "high"
+    },
+    {
+      "id": "bigquery_table_cmk_encryption",
+      "provider": "gcp",
+      "title": "BigQuery table is encrypted with a Customer-Managed Key (CMK)",
+      "severity": "high"
+    },
+    {
+      "id": "bigquery_dataset_public_access",
+      "provider": "gcp",
+      "title": "BigQuery dataset is not publicly accessible",
+      "severity": "high"
+    },
+    {
+      "id": "repository_default_branch_requires_multiple_approvals",
+      "provider": "github",
+      "title": "Repository default branch requires at least 2 approvals for code changes",
+      "severity": "medium"
+    },
+    {
+      "id": "repository_default_branch_dismisses_stale_reviews",
+      "provider": "github",
+      "title": "Repository default branch dismisses stale pull request approvals",
+      "severity": "high"
+    },
+    {
+      "id": "repository_has_codeowners_file",
+      "provider": "github",
+      "title": "Repository has a CODEOWNERS file",
+      "severity": "medium"
+    },
+    {
+      "id": "repository_default_branch_requires_codeowners_review",
+      "provider": "github",
+      "title": "Repository default branch requires code owner approval for changes to owned code",
+      "severity": "high"
+    },
+    {
+      "id": "repository_inactive_not_archived",
+      "provider": "github",
+      "title": "Repository is archived or active within the configured inactivity threshold",
+      "severity": "medium"
+    },
+    {
+      "id": "repository_branch_delete_on_merge_enabled",
+      "provider": "github",
+      "title": "Repository deletes branches after pull request merge",
+      "severity": "low"
+    },
+    {
+      "id": "repository_default_branch_status_checks_required",
+      "provider": "github",
+      "title": "Repository default branch requires status checks",
+      "severity": "high"
+    },
+    {
+      "id": "repository_default_branch_requires_conversation_resolution",
+      "provider": "github",
+      "title": "Repository default branch requires conversation resolution before merging",
+      "severity": "medium"
+    },
+    {
+      "id": "repository_default_branch_requires_signed_commits",
+      "provider": "github",
+      "title": "Repository default branch requires signed commits",
+      "severity": "high"
+    },
+    {
+      "id": "repository_default_branch_requires_linear_history",
+      "provider": "github",
+      "title": "Repository default branch requires linear history",
+      "severity": "low"
+    },
+    {
+      "id": "repository_default_branch_protection_applies_to_admins",
+      "provider": "github",
+      "title": "Repository default branch protection applies to administrators",
+      "severity": "high"
+    },
+    {
+      "id": "repository_default_branch_disallows_force_push",
+      "provider": "github",
+      "title": "Repository default branch denies force pushes",
+      "severity": "high"
+    },
+    {
+      "id": "repository_default_branch_deletion_disabled",
+      "provider": "github",
+      "title": "Repository denies default branch deletion",
+      "severity": "medium"
+    },
+    {
+      "id": "repository_default_branch_protection_enabled",
+      "provider": "github",
+      "title": "Repository enforces branch protection on the default branch",
+      "severity": "high"
+    },
+    {
+      "id": "repository_public_has_securitymd_file",
+      "provider": "github",
+      "title": "Public repository has a SECURITY.md file",
+      "severity": "low"
+    },
+    {
+      "id": "organization_repository_creation_limited",
+      "provider": "github",
+      "title": "Organization repository creation is limited to trusted members",
+      "severity": "high"
+    },
+    {
+      "id": "organization_repository_deletion_limited",
+      "provider": "github",
+      "title": "Organization repository deletion and transfer is restricted to owners",
+      "severity": "high"
+    },
+    {
+      "id": "organization_members_mfa_required",
+      "provider": "github",
+      "title": "Organization requires members to have two-factor authentication enabled",
+      "severity": "critical"
+    },
+    {
+      "id": "organization_default_repository_permission_strict",
+      "provider": "github",
+      "title": "Organization base repository permission is read or none",
+      "severity": "high"
+    },
+    {
+      "id": "organization_verified_badge",
+      "provider": "github",
+      "title": "Organization has a verified badge",
+      "severity": "medium"
+    },
+    {
+      "id": "repository_secret_scanning_enabled",
+      "provider": "github",
+      "title": "Repository has secret scanning enabled to detect sensitive data",
+      "severity": "high"
+    },
+    {
+      "id": "repository_dependency_scanning_enabled",
+      "provider": "github",
+      "title": "Repository has package vulnerability scanning (Dependabot alerts) enabled",
+      "severity": "high"
+    },
+    {
+      "id": "directory_super_admin_count",
+      "provider": "googleworkspace",
+      "title": "Domain has 2-4 super administrators",
+      "severity": "high"
+    },
+    {
+      "id": "directory_super_admin_only_admin_roles",
+      "provider": "googleworkspace",
+      "title": "All super admin accounts are used only for super admin activities",
+      "severity": "high"
+    },
+    {
+      "id": "calendar_external_sharing_primary_calendar",
+      "provider": "googleworkspace",
+      "title": "External sharing for primary calendars is restricted to free/busy only",
+      "severity": "medium"
+    },
+    {
+      "id": "calendar_external_invitations_warning",
+      "provider": "googleworkspace",
+      "title": "External invitation warnings are enabled for Google Calendar",
+      "severity": "medium"
+    },
+    {
+      "id": "calendar_external_sharing_secondary_calendar",
+      "provider": "googleworkspace",
+      "title": "External sharing for secondary calendars is restricted to free/busy only",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_external_sharing_warn_users",
+      "provider": "googleworkspace",
+      "title": "Users are warned when sharing files outside the domain",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_publishing_files_disabled",
+      "provider": "googleworkspace",
+      "title": "Publishing Drive files to the web is disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_sharing_allowlisted_domains",
+      "provider": "googleworkspace",
+      "title": "Document sharing is restricted to allowlisted domains",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_warn_sharing_with_allowlisted_domains",
+      "provider": "googleworkspace",
+      "title": "Users are warned when sharing files with allowlisted domains",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_access_checker_recipients_only",
+      "provider": "googleworkspace",
+      "title": "Drive Access Checker is configured to recipients only",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_internal_users_distribute_content",
+      "provider": "googleworkspace",
+      "title": "Only internal users can distribute content outside the organization",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_shared_drive_creation_allowed",
+      "provider": "googleworkspace",
+      "title": "Users are allowed to create new shared drives",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_shared_drive_managers_cannot_override",
+      "provider": "googleworkspace",
+      "title": "Shared drive managers cannot override shared drive settings",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_shared_drive_members_only_access",
+      "provider": "googleworkspace",
+      "title": "Shared drive file access is restricted to members only",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_shared_drive_disable_download_print_copy",
+      "provider": "googleworkspace",
+      "title": "Viewers and commenters cannot download, print, or copy shared drive files",
+      "severity": "medium"
+    },
+    {
+      "id": "drive_desktop_access_disabled",
+      "provider": "googleworkspace",
+      "title": "Google Drive for desktop is disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_mail_delegation_disabled",
+      "provider": "googleworkspace",
+      "title": "Mail delegation is disabled for users",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_encrypted_attachment_protection_enabled",
+      "provider": "googleworkspace",
+      "title": "Protection against encrypted attachments from untrusted senders is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_script_attachment_protection_enabled",
+      "provider": "googleworkspace",
+      "title": "Protection against attachments with scripts from untrusted senders is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_anomalous_attachment_protection_enabled",
+      "provider": "googleworkspace",
+      "title": "Protection against anomalous attachment types in emails is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_shortener_scanning_enabled",
+      "provider": "googleworkspace",
+      "title": "Identification of links behind shortened URLs is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_external_image_scanning_enabled",
+      "provider": "googleworkspace",
+      "title": "Scanning of linked images for malicious content is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_untrusted_link_warnings_enabled",
+      "provider": "googleworkspace",
+      "title": "Warning prompt for clicks on untrusted domain links is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_domain_spoofing_protection_enabled",
+      "provider": "googleworkspace",
+      "title": "Protection against domain spoofing based on similar domain names is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_employee_name_spoofing_protection_enabled",
+      "provider": "googleworkspace",
+      "title": "Protection against spoofing of employee names is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_inbound_domain_spoofing_protection_enabled",
+      "provider": "googleworkspace",
+      "title": "Protection against inbound emails spoofing your domain is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_unauthenticated_email_protection_enabled",
+      "provider": "googleworkspace",
+      "title": "Protection against any unauthenticated emails is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_groups_spoofing_protection_enabled",
+      "provider": "googleworkspace",
+      "title": "Groups are protected from inbound emails spoofing your domain",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_pop_imap_access_disabled",
+      "provider": "googleworkspace",
+      "title": "POP and IMAP access is disabled for all users",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_auto_forwarding_disabled",
+      "provider": "googleworkspace",
+      "title": "Automatic forwarding options are disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_per_user_outbound_gateway_disabled",
+      "provider": "googleworkspace",
+      "title": "Per-user outbound gateways are disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_enhanced_pre_delivery_scanning_enabled",
+      "provider": "googleworkspace",
+      "title": "Enhanced pre-delivery message scanning is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "gmail_comprehensive_mail_storage_enabled",
+      "provider": "googleworkspace",
+      "title": "Comprehensive mail storage is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "chat_external_file_sharing_disabled",
+      "provider": "googleworkspace",
+      "title": "External file sharing in Chat is set to no files",
+      "severity": "medium"
+    },
+    {
+      "id": "chat_internal_file_sharing_disabled",
+      "provider": "googleworkspace",
+      "title": "Internal file sharing in Chat is set to no files",
+      "severity": "low"
+    },
+    {
+      "id": "chat_external_messaging_restricted",
+      "provider": "googleworkspace",
+      "title": "External Chat messaging is restricted to allowed domains",
+      "severity": "medium"
+    },
+    {
+      "id": "chat_external_spaces_restricted",
+      "provider": "googleworkspace",
+      "title": "External spaces in Chat are restricted to allowed domains",
+      "severity": "medium"
+    },
+    {
+      "id": "chat_apps_installation_disabled",
+      "provider": "googleworkspace",
+      "title": "Chat apps installation is disabled for users",
+      "severity": "medium"
+    },
+    {
+      "id": "chat_incoming_webhooks_disabled",
+      "provider": "googleworkspace",
+      "title": "Incoming webhooks in Chat are disabled for users",
+      "severity": "medium"
+    },
+    {
+      "id": "groups_external_access_restricted",
+      "provider": "googleworkspace",
+      "title": "Accessing groups from outside the organization is set to private",
+      "severity": "medium"
+    },
+    {
+      "id": "groups_creation_restricted",
+      "provider": "googleworkspace",
+      "title": "Group creation is restricted to admins with no external members or incoming email",
+      "severity": "medium"
+    },
+    {
+      "id": "groups_view_conversations_restricted",
+      "provider": "googleworkspace",
+      "title": "Default permission to view conversations is set to all group members",
+      "severity": "medium"
+    },
+    {
+      "id": "sites_service_disabled",
+      "provider": "googleworkspace",
+      "title": "Service status for Google Sites is set to off",
+      "severity": "medium"
+    },
+    {
+      "id": "additionalservices_external_groups_disabled",
+      "provider": "googleworkspace",
+      "title": "Access to external Google Groups is off for everyone",
+      "severity": "medium"
+    },
+    {
+      "id": "marketplace_apps_access_restricted",
+      "provider": "googleworkspace",
+      "title": "Users access to Google Workspace Marketplace apps is restricted",
+      "severity": "medium"
+    },
+    {
+      "id": "security_2sv_enforced",
+      "provider": "googleworkspace",
+      "title": "2-Step Verification is enforced for all users",
+      "severity": "high"
+    },
+    {
+      "id": "security_2sv_hardware_keys_admins",
+      "provider": "googleworkspace",
+      "title": "Hardware security keys are required for 2-Step Verification",
+      "severity": "high"
+    },
+    {
+      "id": "security_super_admin_recovery_disabled",
+      "provider": "googleworkspace",
+      "title": "Super Admin account recovery is disabled",
+      "severity": "high"
+    },
+    {
+      "id": "security_user_recovery_enabled",
+      "provider": "googleworkspace",
+      "title": "User account recovery is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "security_advanced_protection_configured",
+      "provider": "googleworkspace",
+      "title": "Advanced Protection Program is configured",
+      "severity": "high"
+    },
+    {
+      "id": "security_password_policy_strong",
+      "provider": "googleworkspace",
+      "title": "Password policy is configured for enhanced security",
+      "severity": "medium"
+    },
+    {
+      "id": "security_app_access_restricted",
+      "provider": "googleworkspace",
+      "title": "Application access to Google services is restricted",
+      "severity": "high"
+    },
+    {
+      "id": "security_internal_apps_trusted",
+      "provider": "googleworkspace",
+      "title": "Internal apps can access Google Workspace APIs",
+      "severity": "medium"
+    },
+    {
+      "id": "security_dlp_drive_rules_configured",
+      "provider": "googleworkspace",
+      "title": "DLP policies for Google Drive are configured",
+      "severity": "medium"
+    },
+    {
+      "id": "security_session_duration_limited",
+      "provider": "googleworkspace",
+      "title": "Google session control is configured to 12 hours or less",
+      "severity": "medium"
+    },
+    {
+      "id": "security_less_secure_apps_disabled",
+      "provider": "googleworkspace",
+      "title": "Less secure app access is disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "rules_password_changed_alert_configured",
+      "provider": "googleworkspace",
+      "title": "User's password changed alert rule is configured",
+      "severity": "medium"
+    },
+    {
+      "id": "rules_government_backed_attacks_alert_configured",
+      "provider": "googleworkspace",
+      "title": "Government-backed attacks alert rule is configured",
+      "severity": "high"
+    },
+    {
+      "id": "rules_suspicious_activity_suspension_alert_configured",
+      "provider": "googleworkspace",
+      "title": "User suspended due to suspicious activity alert rule is configured",
+      "severity": "high"
+    },
+    {
+      "id": "rules_admin_privilege_granted_alert_configured",
+      "provider": "googleworkspace",
+      "title": "User granted Admin privilege alert rule is configured",
+      "severity": "medium"
+    },
+    {
+      "id": "rules_suspicious_programmatic_login_alert_configured",
+      "provider": "googleworkspace",
+      "title": "Suspicious programmatic login alert rule is configured",
+      "severity": "low"
+    },
+    {
+      "id": "rules_suspicious_login_alert_configured",
+      "provider": "googleworkspace",
+      "title": "Suspicious login alert rule is configured",
+      "severity": "low"
+    },
+    {
+      "id": "rules_leaked_password_alert_configured",
+      "provider": "googleworkspace",
+      "title": "Leaked password alert rule is configured",
+      "severity": "medium"
+    },
+    {
+      "id": "rules_gmail_employee_spoofing_alert_configured",
+      "provider": "googleworkspace",
+      "title": "Gmail potential employee spoofing alert rule is configured",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_account_password_policy",
+      "provider": "huaweicloud",
+      "title": "IAM password policy requires a minimum length of 14 or greater",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_password_policy_expires_passwords",
+      "provider": "huaweicloud",
+      "title": "IAM password policy requires passwords to expire",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_password_policy_reuse_prevention",
+      "provider": "huaweicloud",
+      "title": "IAM password policy prevents reuse of at least 3 previous passwords",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_password_policy_char_combination",
+      "provider": "huaweicloud",
+      "title": "IAM password policy requires at least 3 character types",
+      "severity": "medium"
+    },
+    {
+      "id": "iam_password_policy_minimum_age",
+      "provider": "huaweicloud",
+      "title": "IAM password policy enforces a minimum password age",
+      "severity": "low"
+    },
+    {
+      "id": "iam_user_mfa_enabled",
+      "provider": "huaweicloud",
+      "title": "IAM users have MFA enabled",
+      "severity": "high"
+    },
+    {
+      "id": "iam_user_disabled",
+      "provider": "huaweicloud",
+      "title": "IAM disabled users are reviewed and removed if stale",
+      "severity": "low"
+    },
+    {
+      "id": "obs_bucket_public_access",
+      "provider": "huaweicloud",
+      "title": "OBS buckets are not publicly accessible",
+      "severity": "critical"
+    },
+    {
+      "id": "evs_volume_encryption",
+      "provider": "huaweicloud",
+      "title": "EVS volumes are encrypted",
+      "severity": "high"
+    },
+    {
+      "id": "vpc_default_security_group_restricts_all_traffic",
+      "provider": "huaweicloud",
+      "title": "Default security groups restrict all traffic",
+      "severity": "high"
+    },
+    {
+      "id": "vpc_security_group_open_ingress",
+      "provider": "huaweicloud",
+      "title": "VPC security groups do not allow open ingress on sensitive ports",
+      "severity": "high"
+    },
+    {
+      "id": "waf_enabled",
+      "provider": "huaweicloud",
+      "title": "WAF (Web Application Firewall) is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "ecs_instance_public_ip",
+      "provider": "huaweicloud",
+      "title": "ECS instances should not have public IP addresses",
+      "severity": "medium"
+    },
+    {
+      "id": "rds_backup_enabled",
+      "provider": "huaweicloud",
+      "title": "RDS instances have automated backup enabled",
+      "severity": "high"
+    },
+    {
+      "id": "rds_public_access",
+      "provider": "huaweicloud",
+      "title": "RDS instances are not publicly accessible",
+      "severity": "critical"
+    },
+    {
+      "id": "elb_public_exposure",
+      "provider": "huaweicloud",
+      "title": "ELB load balancers should not have public IP addresses",
+      "severity": "medium"
+    },
+    {
+      "id": "cts_enabled",
+      "provider": "huaweicloud",
+      "title": "CTS tracker is enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "kms_key_rotation_enabled",
+      "provider": "huaweicloud",
+      "title": "KMS keys have rotation enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "kms_key_not_pending_deletion",
+      "provider": "huaweicloud",
+      "title": "KMS keys are not in pending deletion state",
+      "severity": "medium"
+    },
+    {
+      "id": "apiserver_anonymous_requests",
+      "provider": "kubernetes",
+      "title": "API server pod has anonymous-auth disabled",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_no_token_auth_file",
+      "provider": "kubernetes",
+      "title": "API server pod does not have --token-auth-file enabled",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_deny_service_external_ips",
+      "provider": "kubernetes",
+      "title": "API server pod has DenyServiceExternalIPs admission controller enabled",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_kubelet_tls_auth",
+      "provider": "kubernetes",
+      "title": "API server pod has --kubelet-client-certificate and --kubelet-client-key arguments configured",
+      "severity": "critical"
+    },
+    {
+      "id": "apiserver_kubelet_cert_auth",
+      "provider": "kubernetes",
+      "title": "API server pod has --kubelet-certificate-authority configured",
+      "severity": "critical"
+    },
+    {
+      "id": "apiserver_auth_mode_not_always_allow",
+      "provider": "kubernetes",
+      "title": "API server pod does not use the AlwaysAllow authorization mode",
+      "severity": "critical"
+    },
+    {
+      "id": "apiserver_auth_mode_include_node",
+      "provider": "kubernetes",
+      "title": "API server pod has Node in --authorization-mode",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_auth_mode_include_rbac",
+      "provider": "kubernetes",
+      "title": "API server pod authorization mode includes RBAC",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_event_rate_limit",
+      "provider": "kubernetes",
+      "title": "API server pod has the EventRateLimit admission control plugin enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "apiserver_no_always_admit_plugin",
+      "provider": "kubernetes",
+      "title": "API server pod does not have the AlwaysAdmit admission control plugin enabled",
+      "severity": "critical"
+    },
+    {
+      "id": "apiserver_always_pull_images_plugin",
+      "provider": "kubernetes",
+      "title": "API server pod has AlwaysPullImages admission control plugin enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "apiserver_service_account_plugin",
+      "provider": "kubernetes",
+      "title": "API server pod has ServiceAccount admission control plugin enabled",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_namespace_lifecycle_plugin",
+      "provider": "kubernetes",
+      "title": "API server pod has NamespaceLifecycle admission control plugin enabled",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_node_restriction_plugin",
+      "provider": "kubernetes",
+      "title": "API server pod has NodeRestriction admission control plugin enabled",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_disable_profiling",
+      "provider": "kubernetes",
+      "title": "API server pod has profiling disabled (--profiling=false)",
+      "severity": "medium"
+    },
+    {
+      "id": "apiserver_audit_log_path_set",
+      "provider": "kubernetes",
+      "title": "API server pod has --audit-log-path set",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_audit_log_maxage_set",
+      "provider": "kubernetes",
+      "title": "API server pod has --audit-log-maxage set to 30 (or the cluster-configured value)",
+      "severity": "medium"
+    },
+    {
+      "id": "apiserver_audit_log_maxbackup_set",
+      "provider": "kubernetes",
+      "title": "API server pod has --audit-log-maxbackup set to 10 or the configured value",
+      "severity": "medium"
+    },
+    {
+      "id": "apiserver_audit_log_maxsize_set",
+      "provider": "kubernetes",
+      "title": "API server pod has --audit-log-maxsize set to 100 MB or the configured value",
+      "severity": "medium"
+    },
+    {
+      "id": "apiserver_request_timeout_set",
+      "provider": "kubernetes",
+      "title": "API server pod has --request-timeout configured",
+      "severity": "medium"
+    },
+    {
+      "id": "apiserver_service_account_lookup_true",
+      "provider": "kubernetes",
+      "title": "API server pod has --service-account-lookup set to true",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_service_account_key_file_set",
+      "provider": "kubernetes",
+      "title": "API server pod has --service-account-key-file configured",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_etcd_tls_config",
+      "provider": "kubernetes",
+      "title": "API server pod has --etcd-certfile and --etcd-keyfile configured for etcd TLS",
+      "severity": "critical"
+    },
+    {
+      "id": "apiserver_tls_config",
+      "provider": "kubernetes",
+      "title": "API server pod has --tls-cert-file and --tls-private-key-file configured",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_client_ca_file_set",
+      "provider": "kubernetes",
+      "title": "API server pod has the --client-ca-file argument set",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_etcd_cafile_set",
+      "provider": "kubernetes",
+      "title": "API server pod has the --etcd-cafile argument set",
+      "severity": "critical"
+    },
+    {
+      "id": "apiserver_encryption_provider_config_set",
+      "provider": "kubernetes",
+      "title": "API server pod has the --encryption-provider-config argument set",
+      "severity": "high"
+    },
+    {
+      "id": "apiserver_strong_ciphers_only",
+      "provider": "kubernetes",
+      "title": "API Server pod uses only strong cryptographic TLS cipher suites",
+      "severity": "medium"
+    },
+    {
+      "id": "controllermanager_garbage_collection",
+      "provider": "kubernetes",
+      "title": "Controller Manager pod does not use the default --terminated-pod-gc-threshold value",
+      "severity": "high"
+    },
+    {
+      "id": "controllermanager_disable_profiling",
+      "provider": "kubernetes",
+      "title": "Controller Manager pod has --profiling=false configured",
+      "severity": "medium"
+    },
+    {
+      "id": "controllermanager_service_account_credentials",
+      "provider": "kubernetes",
+      "title": "Controller Manager pod has --use-service-account-credentials=true",
+      "severity": "high"
+    },
+    {
+      "id": "controllermanager_service_account_private_key_file",
+      "provider": "kubernetes",
+      "title": "Controller Manager pod has the --service-account-private-key-file argument set",
+      "severity": "high"
+    },
+    {
+      "id": "controllermanager_root_ca_file_set",
+      "provider": "kubernetes",
+      "title": "Controller Manager pod has --root-ca-file argument set",
+      "severity": "critical"
+    },
+    {
+      "id": "controllermanager_rotate_kubelet_server_cert",
+      "provider": "kubernetes",
+      "title": "Controller Manager pod has RotateKubeletServerCertificate set to true",
+      "severity": "medium"
+    },
+    {
+      "id": "controllermanager_bind_address",
+      "provider": "kubernetes",
+      "title": "Controller Manager pod is bound to the loopback address 127.0.0.1",
+      "severity": "high"
+    },
+    {
+      "id": "scheduler_profiling",
+      "provider": "kubernetes",
+      "title": "Scheduler pod has profiling disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "scheduler_bind_address",
+      "provider": "kubernetes",
+      "title": "Scheduler pod has --bind-address set to 127.0.0.1",
+      "severity": "high"
+    },
+    {
+      "id": "etcd_tls_encryption",
+      "provider": "kubernetes",
+      "title": "Etcd pod has TLS encryption configured",
+      "severity": "high"
+    },
+    {
+      "id": "etcd_client_cert_auth",
+      "provider": "kubernetes",
+      "title": "Etcd pod has client certificate authentication enabled (--client-cert-auth=true)",
+      "severity": "high"
+    },
+    {
+      "id": "etcd_no_auto_tls",
+      "provider": "kubernetes",
+      "title": "Etcd pod has --auto-tls disabled",
+      "severity": "high"
+    },
+    {
+      "id": "etcd_peer_tls_config",
+      "provider": "kubernetes",
+      "title": "Etcd pod uses TLS for peer connections",
+      "severity": "high"
+    },
+    {
+      "id": "etcd_peer_client_cert_auth",
+      "provider": "kubernetes",
+      "title": "Etcd pod has peer client certificate authentication enabled",
+      "severity": "high"
+    },
+    {
+      "id": "etcd_no_peer_auto_tls",
+      "provider": "kubernetes",
+      "title": "Etcd pod does not use automatically generated self-signed certificates for peer TLS connections",
+      "severity": "high"
+    },
+    {
+      "id": "etcd_unique_ca",
+      "provider": "kubernetes",
+      "title": "Etcd pod uses a unique Certificate Authority distinct from the Kubernetes API server CA",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_service_file_permissions",
+      "provider": "kubernetes",
+      "title": "Node kubelet service file permissions are set to 600 or more restrictive",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_service_file_ownership_root",
+      "provider": "kubernetes",
+      "title": "Kubelet service file on the node is owned by root:root",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_conf_file_permissions",
+      "provider": "kubernetes",
+      "title": "Node kubelet.conf file permissions are set to 600 or more restrictive",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_conf_file_ownership",
+      "provider": "kubernetes",
+      "title": "Node kubelet.conf file ownership is set to root:root",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_config_yaml_permissions",
+      "provider": "kubernetes",
+      "title": "Kubelet config.yaml file permissions on the node are set to 600 or more restrictive",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_config_yaml_ownership",
+      "provider": "kubernetes",
+      "title": "Node kubelet config.yaml file ownership is root:root",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_disable_anonymous_auth",
+      "provider": "kubernetes",
+      "title": "Kubelet anonymous authentication is disabled",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_authorization_mode",
+      "provider": "kubernetes",
+      "title": "Kubelet --authorization-mode is not set to AlwaysAllow",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_client_ca_file_set",
+      "provider": "kubernetes",
+      "title": "Kubelet has a client CA file configured for authentication",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_disable_read_only_port",
+      "provider": "kubernetes",
+      "title": "Kubelet read-only port is disabled (set to 0)",
+      "severity": "medium"
+    },
+    {
+      "id": "kubelet_streaming_connection_timeout",
+      "provider": "kubernetes",
+      "title": "Kubelet streaming connection idle timeout is not set to 0",
+      "severity": "medium"
+    },
+    {
+      "id": "kubelet_manage_iptables",
+      "provider": "kubernetes",
+      "title": "Kubelet configuration has makeIPTablesUtilChains set to true",
+      "severity": "medium"
+    },
+    {
+      "id": "kubelet_event_record_qps",
+      "provider": "kubernetes",
+      "title": "Kubelet eventRecordQPS is set to a positive value",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_tls_cert_and_key",
+      "provider": "kubernetes",
+      "title": "Kubelet has TLS certificate and private key files configured",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_rotate_certificates",
+      "provider": "kubernetes",
+      "title": "Kubelet client certificate rotation is enabled",
+      "severity": "high"
+    },
+    {
+      "id": "kubelet_strong_ciphers_only",
+      "provider": "kubernetes",
+      "title": "Kubelet uses only strong TLS cipher suites",
+      "severity": "medium"
+    },
+    {
+      "id": "rbac_cluster_admin_usage",
+      "provider": "kubernetes",
+      "title": "Cluster role binding does not grant the cluster-admin role",
+      "severity": "critical"
+    },
+    {
+      "id": "rbac_minimize_secret_access",
+      "provider": "kubernetes",
+      "title": "Role or ClusterRole does not grant get, list, or watch access to Kubernetes Secrets",
+      "severity": "high"
+    },
+    {
+      "id": "rbac_minimize_wildcard_use_roles",
+      "provider": "kubernetes",
+      "title": "Role or ClusterRole does not use wildcard resources or verbs",
+      "severity": "high"
+    },
+    {
+      "id": "rbac_minimize_pod_creation_access",
+      "provider": "kubernetes",
+      "title": "Role or ClusterRole does not grant create permission on pods",
+      "severity": "high"
+    },
+    {
+      "id": "rbac_minimize_pv_creation_access",
+      "provider": "kubernetes",
+      "title": "User or group does not have permission to create PersistentVolumes",
+      "severity": "high"
+    },
+    {
+      "id": "rbac_minimize_node_proxy_subresource_access",
+      "provider": "kubernetes",
+      "title": "User or group has no get, list, or watch permissions on the nodes/proxy sub-resource",
+      "severity": "high"
+    },
+    {
+      "id": "rbac_minimize_csr_approval_access",
+      "provider": "kubernetes",
+      "title": "User or group lacks update and patch access to the certificatesigningrequests/approval sub-resource",
+      "severity": "high"
+    },
+    {
+      "id": "rbac_minimize_webhook_config_access",
+      "provider": "kubernetes",
+      "title": "User or group does not have create, update, or delete permissions on webhook configurations",
+      "severity": "high"
+    },
+    {
+      "id": "rbac_minimize_service_account_token_creation",
+      "provider": "kubernetes",
+      "title": "User or group does not have permission to create service account tokens",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_privileged_containers",
+      "provider": "kubernetes",
+      "title": "Pod does not contain a privileged container",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_hostPID_containers",
+      "provider": "kubernetes",
+      "title": "Pod does not use the host PID namespace",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_hostIPC_containers",
+      "provider": "kubernetes",
+      "title": "Pod does not use the host IPC namespace",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_hostNetwork_containers",
+      "provider": "kubernetes",
+      "title": "Pod does not use hostNetwork",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_allowPrivilegeEscalation_containers",
+      "provider": "kubernetes",
+      "title": "Pod sets allowPrivilegeEscalation to false for all containers",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_root_containers_admission",
+      "provider": "kubernetes",
+      "title": "Pod does not run any container as the root user",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_net_raw_capability_admission",
+      "provider": "kubernetes",
+      "title": "Pod containers do not have the NET_RAW capability",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_containers_added_capabilities",
+      "provider": "kubernetes",
+      "title": "Pod has no containers with added capabilities",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_containers_capabilities_assigned",
+      "provider": "kubernetes",
+      "title": "Pod containers have no added Linux capabilities and include capability drops when capabilities are defined",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_admission_windows_hostprocess_containers",
+      "provider": "kubernetes",
+      "title": "Pod does not allow Windows HostProcess containers",
+      "severity": "high"
+    },
+    {
+      "id": "core_minimize_admission_hostport_containers",
+      "provider": "kubernetes",
+      "title": "Pod does not use HostPorts",
+      "severity": "high"
+    },
+    {
+      "id": "core_no_secrets_envs",
+      "provider": "kubernetes",
+      "title": "Pod does not contain secret environment variables",
+      "severity": "high"
+    },
+    {
+      "id": "core_seccomp_profile_docker_default",
+      "provider": "kubernetes",
+      "title": "Pod has the docker/default (RuntimeDefault) seccomp profile at pod level or for all containers",
+      "severity": "high"
+    },
+    {
+      "id": "entra_admin_users_cloud_only",
+      "provider": "m365",
+      "title": "All users with administrative roles are cloud-only accounts",
+      "severity": "high"
+    },
+    {
+      "id": "entra_break_glass_account_fido2_security_key_registered",
+      "provider": "m365",
+      "title": "Break glass account has a FIDO2 security key registered for phishing-resistant authentication",
+      "severity": "critical"
+    },
+    {
+      "id": "entra_emergency_access_exclusion",
+      "provider": "m365",
+      "title": "Emergency access exclusions prevent lockout from Conditional Access policies",
+      "severity": "high"
+    },
+    {
+      "id": "admincenter_users_between_two_and_four_global_admins",
+      "provider": "m365",
+      "title": "Tenant has between two and four Global Administrators",
+      "severity": "medium"
+    },
+    {
+      "id": "admincenter_users_admins_reduced_license_footprint",
+      "provider": "m365",
+      "title": "Administrative user has no license or an allowed license (AAD_PREMIUM or AAD_PREMIUM_P2)",
+      "severity": "high"
+    },
+    {
+      "id": "admincenter_groups_not_public_visibility",
+      "provider": "m365",
+      "title": "Microsoft 365 group has Private visibility",
+      "severity": "high"
+    },
+    {
+      "id": "exchange_shared_mailbox_sign_in_disabled",
+      "provider": "m365",
+      "title": "Shared mailbox has sign-in blocked",
+      "severity": "medium"
+    },
+    {
+      "id": "admincenter_settings_password_never_expire",
+      "provider": "m365",
+      "title": "Tenant password policy is set to never expire",
+      "severity": "medium"
+    },
+    {
+      "id": "admincenter_external_calendar_sharing_disabled",
+      "provider": "m365",
+      "title": "External calendar sharing is disabled at the organization level",
+      "severity": "medium"
+    },
+    {
+      "id": "admincenter_organization_customer_lockbox_enabled",
+      "provider": "m365",
+      "title": "Customer Lockbox is enabled at the organization level",
+      "severity": "high"
+    },
+    {
+      "id": "defender_safelinks_policy_enabled",
+      "provider": "m365",
+      "title": "Safe Links policy is enabled and properly configured in Microsoft Defender for Office 365.",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_malware_policy_common_attachments_filter_enabled",
+      "provider": "m365",
+      "title": "Defender malware policy has Common Attachment Types Filter enabled",
+      "severity": "critical"
+    },
+    {
+      "id": "defender_malware_policy_notifications_internal_users_malware_enabled",
+      "provider": "m365",
+      "title": "Defender anti-malware policy has admin notifications enabled for internal users sending malware",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_safe_attachments_policy_enabled",
+      "provider": "m365",
+      "title": "Safe Attachments policy is enabled with secure configuration",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_atp_safe_attachments_and_docs_configured",
+      "provider": "m365",
+      "title": "ATP Safe Attachments policy has Safe Documents enabled and click-through blocked for SharePoint, OneDrive, and Microsoft Teams",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_antispam_outbound_policy_configured",
+      "provider": "m365",
+      "title": "Defender outbound spam policy is configured to notify recipients when senders are blocked or exceed sending limits",
+      "severity": "low"
+    },
+    {
+      "id": "defender_antiphishing_policy_configured",
+      "provider": "m365",
+      "title": "Defender anti-phishing policy active, quarantines spoofed senders and DMARC reject/quarantine failures, honors DMARC policy, safety tips enabled",
+      "severity": "low"
+    },
+    {
+      "id": "defender_domain_dkim_enabled",
+      "provider": "m365",
+      "title": "Exchange Online domain has DKIM enabled",
+      "severity": "high"
+    },
+    {
+      "id": "defender_domain_dmarc_records_published",
+      "provider": "m365",
+      "title": "Exchange Online domain has a DMARC record published with an enforcement policy",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_malware_policy_comprehensive_attachments_filter_applied",
+      "provider": "m365",
+      "title": "Defender anti-malware policy has Common Attachment Types Filter enabled and blocks all recommended file types",
+      "severity": "high"
+    },
+    {
+      "id": "defender_antispam_connection_filter_policy_empty_ip_allowlist",
+      "provider": "m365",
+      "title": "Defender Antispam Connection Filter Policy IP Allowlist is empty or undefined",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_antispam_connection_filter_policy_safe_list_off",
+      "provider": "m365",
+      "title": "Defender Antispam Connection Filter Policy has Safe List disabled",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_antispam_policy_inbound_no_allowed_domains",
+      "provider": "m365",
+      "title": "Inbound anti-spam policy does not contain allowed domains",
+      "severity": "low"
+    },
+    {
+      "id": "defender_zap_for_teams_enabled",
+      "provider": "m365",
+      "title": "Zero-hour auto purge (ZAP) protects Microsoft Teams from malware and phishing",
+      "severity": "medium"
+    },
+    {
+      "id": "purview_audit_log_search_enabled",
+      "provider": "m365",
+      "title": "Purview audit log search is enabled",
+      "severity": "critical"
+    },
+    {
+      "id": "entra_thirdparty_integrated_apps_not_allowed",
+      "provider": "m365",
+      "title": "Authorization policy disallows app creation by non-admin users",
+      "severity": "high"
+    },
+    {
+      "id": "entra_dynamic_group_for_guests_created",
+      "provider": "m365",
+      "title": "A dynamic membership group for guest users exists",
+      "severity": "low"
+    },
+    {
+      "id": "entra_app_registration_no_unused_privileged_permissions",
+      "provider": "m365",
+      "title": "App registration has no unused privileged API permissions",
+      "severity": "medium"
+    },
+    {
+      "id": "entra_admin_consent_workflow_enabled",
+      "provider": "m365",
+      "title": "Admin consent workflow is enabled",
+      "severity": "high"
+    },
+    {
+      "id": "entra_password_hash_sync_enabled",
+      "provider": "m365",
+      "title": "Organization has password hash synchronization enabled for hybrid deployments",
+      "severity": "medium"
+    },
+    {
+      "id": "entra_admin_users_mfa_enabled",
+      "provider": "m365",
+      "title": "Users in administrative roles require multifactor authentication via a Conditional Access policy for all applications",
+      "severity": "high"
+    },
+    {
+      "id": "entra_users_mfa_enabled",
+      "provider": "m365",
+      "title": "Multifactor authentication is enforced for all users",
+      "severity": "critical"
+    },
+    {
+      "id": "entra_legacy_authentication_blocked",
+      "provider": "m365",
+      "title": "At least one Conditional Access policy blocks legacy authentication",
+      "severity": "critical"
+    },
+    {
+      "id": "entra_admin_users_sign_in_frequency_enabled",
+      "provider": "m365",
+      "title": "Admin users have sign-in frequency enforced by Conditional Access at or below the recommended interval",
+      "severity": "high"
+    },
+    {
+      "id": "entra_admin_users_phishing_resistant_mfa_enabled",
+      "provider": "m365",
+      "title": "At least one Conditional Access policy requires phishing-resistant MFA strength for administrator roles",
+      "severity": "high"
+    },
+    {
+      "id": "entra_identity_protection_user_risk_enabled",
+      "provider": "m365",
+      "title": "At least one Conditional Access policy enforces Identity Protection user risk for high-risk users",
+      "severity": "high"
+    },
+    {
+      "id": "entra_identity_protection_sign_in_risk_enabled",
+      "provider": "m365",
+      "title": "At least one Conditional Access Identity Protection sign-in risk policy protects against high and medium risk sign-ins",
+      "severity": "high"
+    },
+    {
+      "id": "entra_admin_portals_access_restriction",
+      "provider": "m365",
+      "title": "Admin portals are accessible only to administrative roles",
+      "severity": "medium"
+    },
+    {
+      "id": "entra_managed_device_required_for_authentication",
+      "provider": "m365",
+      "title": "Conditional Access policies require authentication from a managed device for all users and applications",
+      "severity": "high"
+    },
+    {
+      "id": "entra_managed_device_required_for_mfa_registration",
+      "provider": "m365",
+      "title": "Tenant has a Conditional Access policy that requires a managed device for MFA registration for all users",
+      "severity": "high"
+    },
+    {
+      "id": "entra_users_mfa_capable",
+      "provider": "m365",
+      "title": "User is MFA capable",
+      "severity": "high"
+    },
+    {
+      "id": "exchange_organization_mailbox_auditing_enabled",
+      "provider": "m365",
+      "title": "Organization has mailbox auditing enabled",
+      "severity": "high"
+    },
+    {
+      "id": "exchange_user_mailbox_auditing_enabled",
+      "provider": "m365",
+      "title": "User mailbox auditing is enabled with required Admin, Delegate, and Owner actions and audit log age meets the minimum",
+      "severity": "high"
+    },
+    {
+      "id": "exchange_mailbox_audit_bypass_disabled",
+      "provider": "m365",
+      "title": "Mailbox has AuditBypassEnabled disabled",
+      "severity": "high"
+    },
+    {
+      "id": "defender_antispam_outbound_policy_forwarding_disabled",
+      "provider": "m365",
+      "title": "Defender Outbound Spam policy disables mail forwarding",
+      "severity": "high"
+    },
+    {
+      "id": "exchange_transport_rules_mail_forwarding_disabled",
+      "provider": "m365",
+      "title": "Transport rule does not allow forwarding mail to external domains",
+      "severity": "high"
+    },
+    {
+      "id": "exchange_transport_rules_whitelist_disabled",
+      "provider": "m365",
+      "title": "Transport rule does not whitelist any domains",
+      "severity": "high"
+    },
+    {
+      "id": "exchange_external_email_tagging_enabled",
+      "provider": "m365",
+      "title": "Identity has external sender tagging enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "exchange_roles_assignment_policy_addins_disabled",
+      "provider": "m365",
+      "title": "Role assignment policy does not allow Outlook add-ins",
+      "severity": "high"
+    },
+    {
+      "id": "exchange_organization_modern_authentication_enabled",
+      "provider": "m365",
+      "title": "Organization has Modern Authentication enabled",
+      "severity": "critical"
+    },
+    {
+      "id": "exchange_organization_mailtips_enabled",
+      "provider": "m365",
+      "title": "Organization has MailTips fully enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "exchange_mailbox_policy_additional_storage_restricted",
+      "provider": "m365",
+      "title": "Mailbox policy has additional storage providers disabled",
+      "severity": "high"
+    },
+    {
+      "id": "exchange_transport_config_smtp_auth_disabled",
+      "provider": "m365",
+      "title": "SMTP AUTH is disabled in the Exchange Online Transport Configuration",
+      "severity": "high"
+    },
+    {
+      "id": "sharepoint_modern_authentication_required",
+      "provider": "m365",
+      "title": "Requires modern authentication for applications",
+      "severity": "high"
+    },
+    {
+      "id": "sharepoint_external_sharing_restricted",
+      "provider": "m365",
+      "title": "Organization external sharing is set to Existing guests only, New and existing guests, or Disabled",
+      "severity": "high"
+    },
+    {
+      "id": "sharepoint_guest_sharing_restricted",
+      "provider": "m365",
+      "title": "Guest users cannot share items they do not own",
+      "severity": "high"
+    },
+    {
+      "id": "sharepoint_external_sharing_managed",
+      "provider": "m365",
+      "title": "External sharing is restricted using a non-empty domain allowlist or blocklist",
+      "severity": "high"
+    },
+    {
+      "id": "sharepoint_onedrive_sync_restricted_unmanaged_devices",
+      "provider": "m365",
+      "title": "OneDrive sync from unmanaged devices is blocked",
+      "severity": "high"
+    },
+    {
+      "id": "teams_external_file_sharing_restricted",
+      "provider": "m365",
+      "title": "External file sharing is restricted to only approved cloud storage services",
+      "severity": "high"
+    },
+    {
+      "id": "teams_email_sending_to_channel_disabled",
+      "provider": "m365",
+      "title": "Email to Teams channel addresses is disabled",
+      "severity": "high"
+    },
+    {
+      "id": "teams_external_domains_restricted",
+      "provider": "m365",
+      "title": "External domain access is disabled for Teams users",
+      "severity": "high"
+    },
+    {
+      "id": "teams_unmanaged_communication_disabled",
+      "provider": "m365",
+      "title": "Users cannot communicate with unmanaged users",
+      "severity": "high"
+    },
+    {
+      "id": "teams_external_users_cannot_start_conversations",
+      "provider": "m365",
+      "title": "Users cannot start conversations with unmanaged accounts",
+      "severity": "critical"
+    },
+    {
+      "id": "teams_meeting_anonymous_user_join_disabled",
+      "provider": "m365",
+      "title": "Anonymous users cannot join Teams meetings",
+      "severity": "critical"
+    },
+    {
+      "id": "teams_meeting_anonymous_user_start_disabled",
+      "provider": "m365",
+      "title": "Anonymous users cannot start Teams meetings",
+      "severity": "high"
+    },
+    {
+      "id": "teams_meeting_external_lobby_bypass_disabled",
+      "provider": "m365",
+      "title": "Meetings global policy allows only people in the organization to bypass the lobby",
+      "severity": "critical"
+    },
+    {
+      "id": "teams_meeting_dial_in_lobby_bypass_disabled",
+      "provider": "m365",
+      "title": "Meetings global policy does not allow dial-in users to bypass the lobby",
+      "severity": "high"
+    },
+    {
+      "id": "teams_meeting_chat_anonymous_users_disabled",
+      "provider": "m365",
+      "title": "Meetings global policy does not allow anonymous users in meeting chat",
+      "severity": "high"
+    },
+    {
+      "id": "teams_meeting_presenters_restricted",
+      "provider": "m365",
+      "title": "Meetings org-wide default policy allows only organizers and co-organizers to present",
+      "severity": "medium"
+    },
+    {
+      "id": "teams_meeting_external_control_disabled",
+      "provider": "m365",
+      "title": "Meetings global policy prevents external participants from giving or requesting control",
+      "severity": "high"
+    },
+    {
+      "id": "teams_meeting_external_chat_disabled",
+      "provider": "m365",
+      "title": "Meeting chat for untrusted organizations is disabled",
+      "severity": "high"
+    },
+    {
+      "id": "teams_meeting_recording_disabled",
+      "provider": "m365",
+      "title": "Meetings global (Org-wide default) policy has meeting recording disabled by default",
+      "severity": "medium"
+    },
+    {
+      "id": "teams_security_reporting_enabled",
+      "provider": "m365",
+      "title": "Messaging policy has security reporting enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "defender_chat_report_policy_configured",
+      "provider": "m365",
+      "title": "Defender report submission policy uses customized addresses for junk, not junk and phish, and chat reports are sent only to a customized address",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_instance_login_user",
+      "provider": "nhn",
+      "title": "Check for Administrative Login Users in NHN Compute Instances",
+      "severity": "high"
+    },
+    {
+      "id": "compute_instance_security_groups",
+      "provider": "nhn",
+      "title": "Check NHN Compute Security Group Configuration",
+      "severity": "medium"
+    },
+    {
+      "id": "network_vpc_subnet_enable_dhcp",
+      "provider": "nhn",
+      "title": "Check if DHCP is enabled for subnets in VPC",
+      "severity": "medium"
+    },
+    {
+      "id": "network_vpc_has_empty_routingtables",
+      "provider": "nhn",
+      "title": "Check if VPC has empty routing tables",
+      "severity": "medium"
+    },
+    {
+      "id": "network_vpc_subnet_has_external_router",
+      "provider": "nhn",
+      "title": "Check for External Router in NHN VPC Subnet",
+      "severity": "medium"
+    },
+    {
+      "id": "signon_global_session_idle_timeout_15min",
+      "provider": "okta",
+      "title": "Default Global Session Policy has a Priority 1 non-default rule enforcing 15-minute idle timeout",
+      "severity": "medium"
+    },
+    {
+      "id": "application_admin_console_session_idle_timeout_15min",
+      "provider": "okta",
+      "title": "Okta Admin Console app session idle timeout is 15 minutes or less",
+      "severity": "medium"
+    },
+    {
+      "id": "user_inactivity_automation_35d_enabled",
+      "provider": "okta",
+      "title": "Okta automation suspends or deactivates users after 35 days of inactivity",
+      "severity": "medium"
+    },
+    {
+      "id": "authenticator_password_lockout_threshold_3",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy locks accounts after 3 or fewer failed attempts",
+      "severity": "medium"
+    },
+    {
+      "id": "application_dashboard_phishing_resistant_authentication",
+      "provider": "okta",
+      "title": "Okta Dashboard authentication policy enforces phishing-resistant factors",
+      "severity": "medium"
+    },
+    {
+      "id": "application_admin_console_phishing_resistant_authentication",
+      "provider": "okta",
+      "title": "Okta Admin Console authentication policy enforces phishing-resistant factors",
+      "severity": "medium"
+    },
+    {
+      "id": "signon_dod_warning_banner_configured",
+      "provider": "okta",
+      "title": "Okta sign-in page displays the Standard Mandatory DOD Notice and Consent Banner",
+      "severity": "informational"
+    },
+    {
+      "id": "application_admin_console_mfa_required",
+      "provider": "okta",
+      "title": "Okta Admin Console authentication policy enforces multifactor authentication",
+      "severity": "high"
+    },
+    {
+      "id": "application_dashboard_mfa_required",
+      "provider": "okta",
+      "title": "Okta Dashboard authentication policy enforces multifactor authentication",
+      "severity": "high"
+    },
+    {
+      "id": "authenticator_password_minimum_length_15",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy enforces a minimum length of 15 characters",
+      "severity": "medium"
+    },
+    {
+      "id": "authenticator_password_complexity_uppercase",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy requires at least one uppercase character",
+      "severity": "low"
+    },
+    {
+      "id": "authenticator_password_complexity_lowercase",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy requires at least one lowercase character",
+      "severity": "low"
+    },
+    {
+      "id": "authenticator_password_complexity_number",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy requires at least one numeric character",
+      "severity": "low"
+    },
+    {
+      "id": "authenticator_password_complexity_symbol",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy requires at least one symbol character",
+      "severity": "low"
+    },
+    {
+      "id": "authenticator_password_minimum_age_24h",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy enforces a minimum password age of 24 hours",
+      "severity": "low"
+    },
+    {
+      "id": "authenticator_password_maximum_age_60d",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy enforces a maximum password age of 60 days or less",
+      "severity": "low"
+    },
+    {
+      "id": "systemlog_streaming_enabled",
+      "provider": "okta",
+      "title": "Okta off-loads audit records to a central log server via Log Streaming",
+      "severity": "high"
+    },
+    {
+      "id": "signon_global_session_lifetime_18h",
+      "provider": "okta",
+      "title": "Default Global Session Policy has a Priority 1 non-default rule limiting session lifetime to 18 hours",
+      "severity": "medium"
+    },
+    {
+      "id": "authenticator_smart_card_active",
+      "provider": "okta",
+      "title": "Okta Smart Card IdP authenticator is configured and active",
+      "severity": "medium"
+    },
+    {
+      "id": "authenticator_okta_verify_fips_compliant",
+      "provider": "okta",
+      "title": "Okta Verify authenticator is active and restricts enrollment to FIPS-compliant devices",
+      "severity": "medium"
+    },
+    {
+      "id": "signon_global_session_cookies_not_persistent",
+      "provider": "okta",
+      "title": "Default Global Session Policy has a Priority 1 non-default rule disabling persistent global session cookies",
+      "severity": "medium"
+    },
+    {
+      "id": "idp_smart_card_dod_approved_ca",
+      "provider": "okta",
+      "title": "Okta Smart Card (X509) Identity Provider uses a DOD-approved certificate authority",
+      "severity": "medium"
+    },
+    {
+      "id": "authenticator_password_common_password_check",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy rejects common passwords",
+      "severity": "medium"
+    },
+    {
+      "id": "authenticator_password_history_5",
+      "provider": "okta",
+      "title": "Every active Okta Password Policy remembers at least 5 previous passwords",
+      "severity": "low"
+    },
+    {
+      "id": "apitoken_restricted_to_network_zone",
+      "provider": "okta",
+      "title": "Okta API tokens are restricted to known Network Zones",
+      "severity": "medium"
+    },
+    {
+      "id": "apitoken_not_super_admin",
+      "provider": "okta",
+      "title": "Okta API tokens are not owned by Super Admin users",
+      "severity": "medium"
+    },
+    {
+      "id": "signon_global_session_policy_network_zone_enforced",
+      "provider": "okta",
+      "title": "Default Global Session Policy applies a Network Zone condition aligned with the Access Control Policy",
+      "severity": "medium"
+    },
+    {
+      "id": "network_zone_block_anonymized_proxies",
+      "provider": "okta",
+      "title": "Okta uses active Network Zone blocklists for anonymized proxy sources",
+      "severity": "medium"
+    },
+    {
+      "id": "application_authentication_policy_network_zone_enforced",
+      "provider": "okta",
+      "title": "Okta application authentication policies enforce Network Zones",
+      "severity": "medium"
+    },
+    {
+      "id": "identity_service_level_admins_exist",
+      "provider": "oraclecloud",
+      "title": "Identity policy does not grant broad 'manage all-resources' permissions",
+      "severity": "high"
+    },
+    {
+      "id": "identity_tenancy_admin_permissions_limited",
+      "provider": "oraclecloud",
+      "title": "OCI IAM policy does not grant 'manage all-resources in tenancy' unless it is the Tenant Admin Policy",
+      "severity": "critical"
+    },
+    {
+      "id": "identity_iam_admins_cannot_update_tenancy_admins",
+      "provider": "oraclecloud",
+      "title": "All IAM policies granting manage/use on groups or users in the tenancy restrict access to the Administrators group",
+      "severity": "critical"
+    },
+    {
+      "id": "identity_password_policy_minimum_length_14",
+      "provider": "oraclecloud",
+      "title": "IAM password policy requires passwords to be at least 14 characters long",
+      "severity": "high"
+    },
+    {
+      "id": "identity_password_policy_expires_within_365_days",
+      "provider": "oraclecloud",
+      "title": "Identity Domain password policy expires passwords within 365 days",
+      "severity": "medium"
+    },
+    {
+      "id": "identity_password_policy_prevents_reuse",
+      "provider": "oraclecloud",
+      "title": "Identity Domain password policy prevents password reuse by remembering at least 24 previous passwords",
+      "severity": "medium"
+    },
+    {
+      "id": "identity_user_mfa_enabled_console_access",
+      "provider": "oraclecloud",
+      "title": "User with console password has MFA enabled for console access",
+      "severity": "high"
+    },
+    {
+      "id": "identity_user_api_keys_rotated_90_days",
+      "provider": "oraclecloud",
+      "title": "User active API key is rotated within 90 days or less",
+      "severity": "medium"
+    },
+    {
+      "id": "identity_user_customer_secret_keys_rotated_90_days",
+      "provider": "oraclecloud",
+      "title": "User customer secret key is rotated within 90 days or less",
+      "severity": "medium"
+    },
+    {
+      "id": "identity_user_auth_tokens_rotated_90_days",
+      "provider": "oraclecloud",
+      "title": "User auth token age is 90 days or less",
+      "severity": "medium"
+    },
+    {
+      "id": "identity_user_db_passwords_rotated_90_days",
+      "provider": "oraclecloud",
+      "title": "User IAM database password was created within the last 90 days",
+      "severity": "medium"
+    },
+    {
+      "id": "identity_tenancy_admin_users_no_api_keys",
+      "provider": "oraclecloud",
+      "title": "Tenancy administrator user has no API keys",
+      "severity": "high"
+    },
+    {
+      "id": "identity_user_valid_email_address",
+      "provider": "oraclecloud",
+      "title": "IAM user has a valid email address",
+      "severity": "low"
+    },
+    {
+      "id": "identity_instance_principal_used",
+      "provider": "oraclecloud",
+      "title": "Instance principal authentication is configured for OCI instances, OCI Cloud Databases, and OCI Functions",
+      "severity": "medium"
+    },
+    {
+      "id": "network_security_list_ingress_from_internet_to_ssh_port",
+      "provider": "oraclecloud",
+      "title": "Security list restricts ingress from the internet to port 22 (SSH)",
+      "severity": "high"
+    },
+    {
+      "id": "network_security_list_ingress_from_internet_to_rdp_port",
+      "provider": "oraclecloud",
+      "title": "Security list restricts ingress from the internet to port 3389 (RDP)",
+      "severity": "high"
+    },
+    {
+      "id": "network_security_group_ingress_from_internet_to_ssh_port",
+      "provider": "oraclecloud",
+      "title": "Network security group restricts ingress from the internet to port 22 (SSH)",
+      "severity": "high"
+    },
+    {
+      "id": "network_security_group_ingress_from_internet_to_rdp_port",
+      "provider": "oraclecloud",
+      "title": "Network security group restricts ingress from the internet to port 3389 (RDP)",
+      "severity": "high"
+    },
+    {
+      "id": "network_default_security_list_restricts_traffic",
+      "provider": "oraclecloud",
+      "title": "Default security list restricts all traffic except ICMP within VCN",
+      "severity": "high"
+    },
+    {
+      "id": "integration_instance_access_restricted",
+      "provider": "oraclecloud",
+      "title": "Integration Cloud instance uses a private endpoint or a public endpoint with IP or VCN allowlists",
+      "severity": "high"
+    },
+    {
+      "id": "analytics_instance_access_restricted",
+      "provider": "oraclecloud",
+      "title": "Oracle Analytics Cloud instance is deployed within a Virtual Cloud Network or restricts public access to allowed sources",
+      "severity": "high"
+    },
+    {
+      "id": "database_autonomous_database_access_restricted",
+      "provider": "oraclecloud",
+      "title": "Autonomous Shared Database (ADB) is deployed within a VCN or restricts public access with whitelisted IPs excluding 0.0.0.0/0",
+      "severity": "high"
+    },
+    {
+      "id": "compute_instance_legacy_metadata_endpoint_disabled",
+      "provider": "oraclecloud",
+      "title": "Compute instance legacy metadata service endpoint is disabled",
+      "severity": "high"
+    },
+    {
+      "id": "compute_instance_secure_boot_enabled",
+      "provider": "oraclecloud",
+      "title": "Compute instance has Secure Boot enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "compute_instance_in_transit_encryption_enabled",
+      "provider": "oraclecloud",
+      "title": "Compute instance has in-transit encryption enabled",
+      "severity": "high"
+    },
+    {
+      "id": "events_notification_topic_and_subscription_exists",
+      "provider": "oraclecloud",
+      "title": "Tenancy has at least one notification topic with active subscriptions",
+      "severity": "high"
+    },
+    {
+      "id": "events_rule_identity_provider_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule for identity provider changes has notification actions configured",
+      "severity": "high"
+    },
+    {
+      "id": "events_rule_idp_group_mapping_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule for IdP group mapping changes has notification actions configured",
+      "severity": "high"
+    },
+    {
+      "id": "events_rule_iam_group_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule monitoring IAM group changes has notification actions configured",
+      "severity": "high"
+    },
+    {
+      "id": "events_rule_iam_policy_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule monitoring IAM policy changes has notification actions configured",
+      "severity": "high"
+    },
+    {
+      "id": "events_rule_user_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule monitoring user changes has notification actions configured",
+      "severity": "high"
+    },
+    {
+      "id": "events_rule_vcn_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule monitoring VCN changes has notification actions configured",
+      "severity": "medium"
+    },
+    {
+      "id": "events_rule_route_table_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule for route table changes has notification actions configured",
+      "severity": "high"
+    },
+    {
+      "id": "events_rule_security_list_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule monitoring security list changes has notification actions configured",
+      "severity": "high"
+    },
+    {
+      "id": "events_rule_network_security_group_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule monitoring network security group changes has notification actions configured",
+      "severity": "medium"
+    },
+    {
+      "id": "events_rule_network_gateway_changes",
+      "provider": "oraclecloud",
+      "title": "Event rule monitoring network gateway changes has notification actions configured",
+      "severity": "high"
+    },
+    {
+      "id": "network_vcn_subnet_flow_logs_enabled",
+      "provider": "oraclecloud",
+      "title": "Subnet has VCN flow logging enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "cloudguard_enabled",
+      "provider": "oraclecloud",
+      "title": "Cloud Guard is enabled in the root compartment of the tenancy",
+      "severity": "high"
+    },
+    {
+      "id": "events_rule_cloudguard_problems",
+      "provider": "oraclecloud",
+      "title": "Event rule monitoring Cloud Guard problems has notification actions configured",
+      "severity": "high"
+    },
+    {
+      "id": "objectstorage_bucket_logging_enabled",
+      "provider": "oraclecloud",
+      "title": "Object Storage bucket has write-level logging enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "events_rule_local_user_authentication",
+      "provider": "oraclecloud",
+      "title": "Event rule monitoring local OCI user authentication has notification actions configured",
+      "severity": "medium"
+    },
+    {
+      "id": "objectstorage_bucket_not_publicly_accessible",
+      "provider": "oraclecloud",
+      "title": "Object Storage bucket is not publicly accessible",
+      "severity": "critical"
+    },
+    {
+      "id": "objectstorage_bucket_encrypted_with_cmk",
+      "provider": "oraclecloud",
+      "title": "Object Storage bucket is encrypted with a Customer Managed Key (CMK)",
+      "severity": "medium"
+    },
+    {
+      "id": "objectstorage_bucket_versioning_enabled",
+      "provider": "oraclecloud",
+      "title": "Object Storage bucket has versioning enabled",
+      "severity": "medium"
+    },
+    {
+      "id": "blockstorage_block_volume_encrypted_with_cmk",
+      "provider": "oraclecloud",
+      "title": "Block volume is encrypted with a Customer Managed Key (CMK)",
+      "severity": "medium"
+    },
+    {
+      "id": "blockstorage_boot_volume_encrypted_with_cmk",
+      "provider": "oraclecloud",
+      "title": "Boot volume is encrypted with Customer Managed Key",
+      "severity": "medium"
+    },
+    {
+      "id": "filestorage_file_system_encrypted_with_cmk",
+      "provider": "oraclecloud",
+      "title": "File Storage file system is encrypted with a customer-managed KMS key",
+      "severity": "medium"
+    },
+    {
+      "id": "identity_non_root_compartment_exists",
+      "provider": "oraclecloud",
+      "title": "Tenancy has at least one active non-root compartment",
+      "severity": "high"
+    },
+    {
+      "id": "identity_no_resources_in_root_compartment",
+      "provider": "oraclecloud",
+      "title": "No resources exist in the root compartment",
+      "severity": "high"
+    }
+  ],
+  "compliances": [
+    {
+      "id": "cis_2.0_alibabacloud",
+      "provider": "alibabacloud",
+      "name": "CIS Alibaba Cloud Foundations Benchmark v2.0.0"
+    },
+    {
+      "id": "prowler_threatscore_alibabacloud",
+      "provider": "alibabacloud",
+      "name": "Prowler ThreatScore Compliance Framework for Alibaba Cloud"
+    },
+    {
+      "id": "secnumcloud_3.2_alibabacloud",
+      "provider": "alibabacloud",
+      "name": "SecNumCloud Referentiel d'Exigences v3.2"
+    },
+    {
+      "id": "asd_essential_eight_aws",
+      "provider": "aws",
+      "name": "ASD Essential Eight Maturity Model - Maturity Level One (AWS)"
+    },
+    {
+      "id": "aws_account_security_onboarding_aws",
+      "provider": "aws",
+      "name": "AWS Account Security Onboarding"
+    },
+    {
+      "id": "aws_ai_security_framework_aws",
+      "provider": "aws",
+      "name": "AWS AI Security Framework"
+    },
+    {
+      "id": "aws_audit_manager_control_tower_guardrails_aws",
+      "provider": "aws",
+      "name": "AWS Audit Manager Control Tower Guardrails"
+    },
+    {
+      "id": "aws_foundational_security_best_practices_aws",
+      "provider": "aws",
+      "name": "AWS Foundational Security Best Practices"
+    },
+    {
+      "id": "aws_foundational_technical_review_aws",
+      "provider": "aws",
+      "name": "AWS Foundational Technical Review"
+    },
+    {
+      "id": "aws_well_architected_framework_reliability_pillar_aws",
+      "provider": "aws",
+      "name": "AWS Well-Architected Framework Reliability Pillar"
+    },
+    {
+      "id": "aws_well_architected_framework_security_pillar_aws",
+      "provider": "aws",
+      "name": "AWS Well-Architected Framework Security Pillar"
+    },
+    {
+      "id": "c5_aws",
+      "provider": "aws",
+      "name": "Cloud Computing Compliance Criteria Catalogue C5"
+    },
+    {
+      "id": "ccc_aws",
+      "provider": "aws",
+      "name": "Common Cloud Controls Catalog (CCC)"
+    },
+    {
+      "id": "cis_1.4_aws",
+      "provider": "aws",
+      "name": "CIS Amazon Web Services Foundations Benchmark v1.4.0"
+    },
+    {
+      "id": "cis_1.5_aws",
+      "provider": "aws",
+      "name": "CIS Amazon Web Services Foundations Benchmark v1.5.0"
+    },
+    {
+      "id": "cis_2.0_aws",
+      "provider": "aws",
+      "name": "CIS Amazon Web Services Foundations Benchmark v2.0.0"
+    },
+    {
+      "id": "cis_3.0_aws",
+      "provider": "aws",
+      "name": "CIS Amazon Web Services Foundations Benchmark v3.0.0"
+    },
+    {
+      "id": "cis_4.0_aws",
+      "provider": "aws",
+      "name": "CIS Amazon Web Services Foundations Benchmark v4.0.1"
+    },
+    {
+      "id": "cis_5.0_aws",
+      "provider": "aws",
+      "name": "CIS Amazon Web Services Foundations Benchmark v5.0.0"
+    },
+    {
+      "id": "cis_6.0_aws",
+      "provider": "aws",
+      "name": "CIS Amazon Web Services Foundations Benchmark v6.0.0"
+    },
+    {
+      "id": "cis_7.0_aws",
+      "provider": "aws",
+      "name": "CIS Amazon Web Services Foundations Benchmark v7.1.0"
+    },
+    {
+      "id": "cisa_aws",
+      "provider": "aws",
+      "name": "CISA Cyber Essentials framework"
+    },
+    {
+      "id": "ens_rd2022_aws",
+      "provider": "aws",
+      "name": "ENS RD 311/2022 - Categor\u00eda Alta"
+    },
+    {
+      "id": "fedramp_low_revision_4_aws",
+      "provider": "aws",
+      "name": "FedRAMP Low Revision 4"
+    },
+    {
+      "id": "fedramp_moderate_revision_4_aws",
+      "provider": "aws",
+      "name": "FedRAMP Moderate Revision 4"
+    },
+    {
+      "id": "ffiec_aws",
+      "provider": "aws",
+      "name": "FFIEC Cybersecurity Assessment Tool framework"
+    },
+    {
+      "id": "gdpr_aws",
+      "provider": "aws",
+      "name": "GDPR compliance framework"
+    },
+    {
+      "id": "gxp_21_cfr_part_11_aws",
+      "provider": "aws",
+      "name": "GxP (Good Practices) 21 CFR Part 11"
+    },
+    {
+      "id": "gxp_eu_annex_11_aws",
+      "provider": "aws",
+      "name": "GxP (Good Practices) EU Annex 11"
+    },
+    {
+      "id": "hipaa_aws",
+      "provider": "aws",
+      "name": "HIPAA compliance framework"
+    },
+    {
+      "id": "iso27001_2013_aws",
+      "provider": "aws",
+      "name": "ISO/IEC 27001 Information Security Management Standard 2013"
+    },
+    {
+      "id": "iso27001_2022_aws",
+      "provider": "aws",
+      "name": "ISO/IEC 27001 Information Security Management Standard 2022"
+    },
+    {
+      "id": "kisa_isms_p_2023_aws",
+      "provider": "aws",
+      "name": "KISA ISMS compliance framework 2023"
+    },
+    {
+      "id": "kisa_isms_p_2023_korean_aws",
+      "provider": "aws",
+      "name": "KISA ISMS compliance framework 2023 (Korean)"
+    },
+    {
+      "id": "mitre_attack_aws",
+      "provider": "aws",
+      "name": "MITRE ATT&CK compliance framework"
+    },
+    {
+      "id": "nis2_aws",
+      "provider": "aws",
+      "name": "NIS2 - Network and Information Security Directive (Directive (EU) 2022/2555)"
+    },
+    {
+      "id": "nist_800_171_revision_2_aws",
+      "provider": "aws",
+      "name": "National Institute of Standards and Technology (NIST) 800-171 Revision 2"
+    },
+    {
+      "id": "nist_800_53_revision_4_aws",
+      "provider": "aws",
+      "name": "National Institute of Standards and Technology (NIST) 800-53 Revision 4"
+    },
+    {
+      "id": "nist_800_53_revision_5_aws",
+      "provider": "aws",
+      "name": "National Institute of Standards and Technology (NIST) 800-53 Revision 5"
+    },
+    {
+      "id": "nist_csf_1.1_aws",
+      "provider": "aws",
+      "name": "National Institute of Standards and Technology (NIST) Cybersecurity Framework (CSF) v1.1"
+    },
+    {
+      "id": "nist_csf_2.0_aws",
+      "provider": "aws",
+      "name": "National Institute of Standards and Technology (NIST) Cybersecurity Framework (CSF) v2.0"
+    },
+    {
+      "id": "pci_3.2.1_aws",
+      "provider": "aws",
+      "name": "Payment Card Industry Data Security Standard (PCI DSS) v3.2.1"
+    },
+    {
+      "id": "pci_4.0_aws",
+      "provider": "aws",
+      "name": "Payment Card Industry Data Security Standard (PCI DSS) v4.0"
+    },
+    {
+      "id": "prowler_threatscore_aws",
+      "provider": "aws",
+      "name": "Prowler ThreatScore Compliance Framework for AWS"
+    },
+    {
+      "id": "rbi_cyber_security_framework_aws",
+      "provider": "aws",
+      "name": "Reserve Bank of India (RBI) Cyber Security Framework"
+    },
+    {
+      "id": "secnumcloud_3.2_aws",
+      "provider": "aws",
+      "name": "SecNumCloud Referentiel d'Exigences v3.2"
+    },
+    {
+      "id": "soc2_aws",
+      "provider": "aws",
+      "name": "System and Organization Controls 2 (SOC2)"
+    },
+    {
+      "id": "c5_azure",
+      "provider": "azure",
+      "name": "Cloud Computing Compliance Criteria Catalogue C5"
+    },
+    {
+      "id": "ccc_azure",
+      "provider": "azure",
+      "name": "Common Cloud Controls Catalog (CCC)"
+    },
+    {
+      "id": "cis_2.0_azure",
+      "provider": "azure",
+      "name": "CIS Microsoft Azure Foundations Benchmark v2.0.0"
+    },
+    {
+      "id": "cis_2.1_azure",
+      "provider": "azure",
+      "name": "CIS Microsoft Azure Foundations Benchmark v2.1.0"
+    },
+    {
+      "id": "cis_3.0_azure",
+      "provider": "azure",
+      "name": "CIS Microsoft Azure Foundations Benchmark v3.0.0"
+    },
+    {
+      "id": "cis_4.0_azure",
+      "provider": "azure",
+      "name": "CIS Microsoft Azure Foundations Benchmark v4.0.0"
+    },
+    {
+      "id": "cis_5.0_azure",
+      "provider": "azure",
+      "name": "CIS Microsoft Azure Foundations Benchmark v5.0.0"
+    },
+    {
+      "id": "cis_6.0_azure",
+      "provider": "azure",
+      "name": "CIS Microsoft Azure Foundations Benchmark v6.0.0"
+    },
+    {
+      "id": "ens_rd2022_azure",
+      "provider": "azure",
+      "name": "ENS RD 311/2022 - Categor\u00eda Alta"
+    },
+    {
+      "id": "gdpr_azure",
+      "provider": "azure",
+      "name": "GDPR compliance framework"
+    },
+    {
+      "id": "hipaa_azure",
+      "provider": "azure",
+      "name": "HIPAA compliance framework for Azure"
+    },
+    {
+      "id": "iso27001_2022_azure",
+      "provider": "azure",
+      "name": "ISO/IEC 27001 Information Security Management Standard 2022"
+    },
+    {
+      "id": "mitre_attack_azure",
+      "provider": "azure",
+      "name": "MITRE ATT&CK compliance framework"
+    },
+    {
+      "id": "nis2_azure",
+      "provider": "azure",
+      "name": "NIS2 - Network and Information Security Directive (Directive (EU) 2022/2555)"
+    },
+    {
+      "id": "pci_4.0_azure",
+      "provider": "azure",
+      "name": "Payment Card Industry Data Security Standard (PCI DSS) v4.0"
+    },
+    {
+      "id": "prowler_threatscore_azure",
+      "provider": "azure",
+      "name": "Prowler ThreatScore Compliance Framework for Azure"
+    },
+    {
+      "id": "rbi_cyber_security_framework_azure",
+      "provider": "azure",
+      "name": "Reserve Bank of India (RBI) Cyber Security Framework"
+    },
+    {
+      "id": "secnumcloud_3.2_azure",
+      "provider": "azure",
+      "name": "SecNumCloud Referentiel d'Exigences v3.2"
+    },
+    {
+      "id": "soc2_azure",
+      "provider": "azure",
+      "name": "System and Organization Controls 2 (SOC2)"
+    },
+    {
+      "id": "c5_gcp",
+      "provider": "gcp",
+      "name": "Cloud Computing Compliance Criteria Catalogue C5"
+    },
+    {
+      "id": "ccc_gcp",
+      "provider": "gcp",
+      "name": "Common Cloud Controls Catalog (CCC)"
+    },
+    {
+      "id": "cis_2.0_gcp",
+      "provider": "gcp",
+      "name": "CIS Google Cloud Platform Foundation Benchmark v2.0.0"
+    },
+    {
+      "id": "cis_3.0_gcp",
+      "provider": "gcp",
+      "name": "CIS Google Cloud Platform Foundation Benchmark v3.0.0"
+    },
+    {
+      "id": "cis_4.0_gcp",
+      "provider": "gcp",
+      "name": "CIS Google Cloud Platform Foundation Benchmark v4.0.0"
+    },
+    {
+      "id": "cis_5.0_gcp",
+      "provider": "gcp",
+      "name": "CIS Google Cloud Platform Foundation Benchmark v5.0.1"
+    },
+    {
+      "id": "ens_rd2022_gcp",
+      "provider": "gcp",
+      "name": "ENS RD 311/2022 - Categor\u00eda Alta"
+    },
+    {
+      "id": "hipaa_gcp",
+      "provider": "gcp",
+      "name": "HIPAA compliance framework for GCP"
+    },
+    {
+      "id": "iso27001_2022_gcp",
+      "provider": "gcp",
+      "name": "ISO/IEC 27001 Information Security Management Standard 2022"
+    },
+    {
+      "id": "mitre_attack_gcp",
+      "provider": "gcp",
+      "name": "MITRE ATT&CK compliance framework"
+    },
+    {
+      "id": "nis2_gcp",
+      "provider": "gcp",
+      "name": "NIS2 - Network and Information Security Directive (Directive (EU) 2022/2555)"
+    },
+    {
+      "id": "pci_4.0_gcp",
+      "provider": "gcp",
+      "name": "Payment Card Industry Data Security Standard (PCI DSS) v4.0"
+    },
+    {
+      "id": "prowler_threatscore_gcp",
+      "provider": "gcp",
+      "name": "Prowler ThreatScore Compliance Framework for GCP"
+    },
+    {
+      "id": "rbi_cyber_security_framework_gcp",
+      "provider": "gcp",
+      "name": "Reserve Bank of India (RBI) Cyber Security Framework"
+    },
+    {
+      "id": "secnumcloud_3.2_gcp",
+      "provider": "gcp",
+      "name": "SecNumCloud Referentiel d'Exigences v3.2"
+    },
+    {
+      "id": "soc2_gcp",
+      "provider": "gcp",
+      "name": "System and Organization Controls 2 (SOC2)"
+    },
+    {
+      "id": "cis_1.0_github",
+      "provider": "github",
+      "name": "CIS GitHub Benchmark v1.0.0"
+    },
+    {
+      "id": "cis_1.2.0_github",
+      "provider": "github",
+      "name": "CIS GitHub Benchmark v1.2.0"
+    },
+    {
+      "id": "cis_1.3_googleworkspace",
+      "provider": "googleworkspace",
+      "name": "CIS Google Workspace Foundations Benchmark v1.3.0"
+    },
+    {
+      "id": "cis_1.4_googleworkspace",
+      "provider": "googleworkspace",
+      "name": "CIS Google Workspace Foundations Benchmark v1.4.0"
+    },
+    {
+      "id": "cisa_scuba_0.6_googleworkspace",
+      "provider": "googleworkspace",
+      "name": "CISA Secure Cloud Business Applications (SCuBA) Google Workspace Baselines"
+    },
+    {
+      "id": "cis_1.0_huaweicloud",
+      "provider": "huaweicloud",
+      "name": "CIS Huawei Cloud Foundations Benchmark v1.0.0"
+    },
+    {
+      "id": "cis_1.10_kubernetes",
+      "provider": "kubernetes",
+      "name": "CIS Kubernetes Benchmark v1.10.0"
+    },
+    {
+      "id": "cis_1.11_kubernetes",
+      "provider": "kubernetes",
+      "name": "CIS Kubernetes Benchmark v1.11.0"
+    },
+    {
+      "id": "cis_1.12_kubernetes",
+      "provider": "kubernetes",
+      "name": "CIS Kubernetes Benchmark v1.12.0"
+    },
+    {
+      "id": "cis_1.8_kubernetes",
+      "provider": "kubernetes",
+      "name": "CIS Kubernetes Benchmark v1.8.0"
+    },
+    {
+      "id": "cis_2.0.1_kubernetes",
+      "provider": "kubernetes",
+      "name": "CIS Kubernetes Benchmark v2.1.0"
+    },
+    {
+      "id": "iso27001_2022_kubernetes",
+      "provider": "kubernetes",
+      "name": "ISO/IEC 27001 Information Security Management Standard 2022"
+    },
+    {
+      "id": "pci_4.0_kubernetes",
+      "provider": "kubernetes",
+      "name": "Payment Card Industry Data Security Standard (PCI DSS) v4.0"
+    },
+    {
+      "id": "prowler_threatscore_kubernetes",
+      "provider": "kubernetes",
+      "name": "Prowler ThreatScore Compliance Framework for Kubernetes"
+    },
+    {
+      "id": "cis_4.0_m365",
+      "provider": "m365",
+      "name": "CIS Microsoft 365 Foundations Benchmark v4.0.0"
+    },
+    {
+      "id": "cis_6.0_m365",
+      "provider": "m365",
+      "name": "CIS Microsoft 365 Foundations Benchmark v6.0.0"
+    },
+    {
+      "id": "cis_7.0_m365",
+      "provider": "m365",
+      "name": "CIS Microsoft 365 Foundations Benchmark v7.0.0"
+    },
+    {
+      "id": "ens_rd2022_m365",
+      "provider": "m365",
+      "name": "ENS RD 311/2022 - Categor\u00eda Alta"
+    },
+    {
+      "id": "hipaa_m365",
+      "provider": "m365",
+      "name": "HIPAA compliance framework for Microsoft 365"
+    },
+    {
+      "id": "iso27001_2022_m365",
+      "provider": "m365",
+      "name": "ISO/IEC 27001 Information Security Management Standard 2022"
+    },
+    {
+      "id": "prowler_threatscore_m365",
+      "provider": "m365",
+      "name": "Prowler ThreatScore Compliance Framework for Microsoft 365"
+    },
+    {
+      "id": "soc2_m365",
+      "provider": "m365",
+      "name": "System and Organization Controls 2 (SOC2)"
+    },
+    {
+      "id": "iso27001_2022_nhn",
+      "provider": "nhn",
+      "name": "ISO/IEC 27001 Information Security Management Standard 2022"
+    },
+    {
+      "id": "okta_idaas_stig_v1r2_okta",
+      "provider": "okta",
+      "name": "DISA Okta Identity as a Service (IDaaS) STIG V1R2"
+    },
+    {
+      "id": "cis_3.0_oraclecloud",
+      "provider": "oraclecloud",
+      "name": "CIS Oracle Cloud Infrastructure Foundations Benchmark v3.0.0"
+    },
+    {
+      "id": "cis_3.1_oraclecloud",
+      "provider": "oraclecloud",
+      "name": "CIS Oracle Cloud Infrastructure Foundations Benchmark v3.1.2"
+    },
+    {
+      "id": "secnumcloud_3.2_oraclecloud",
+      "provider": "oraclecloud",
+      "name": "SecNumCloud Referentiel d'Exigences v3.2"
+    }
+  ]
+}

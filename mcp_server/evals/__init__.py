@@ -10,4 +10,4 @@ JSON validity of mocked tool outputs. Run it with::
     uv run python -m evals       # human-readable report
 """
 
-__all__ = ["catalog", "candidates", "dataset", "runner", "scoring"]
+__all__ = ["catalog", "candidates", "dataset", "retrieval", "runner", "scoring"]

@@ -1,0 +1,280 @@
+{
+  "name": "prowler-mcp-golden-retrieval",
+  "description": "Golden dataset of Hub search queries mapped to the checks/compliances a good ranking should surface. Expected IDs are real entries of the offline catalog (data/hub_catalog.json). A query may carry semantic_ranking: the pre-recorded Hub semantic answer (ordered IDs) the offline run fuses with the local BM25 channel; queries without one run BM25-only, the fallback for a semantic channel that answered nothing. An empty expected list marks a query whose correct answer is no results at all.",
+  "version": 1,
+  "queries": [
+    {
+      "id": "exact_check_s3_bucket_level_public_access_block",
+      "query": "s3_bucket_level_public_access_block",
+      "doc_type": "checks",
+      "expected": ["s3_bucket_level_public_access_block"],
+      "tags": ["exact-id"],
+      "notes": "Bare check IDs find no semantic match; the keyword channel must carry them. Recorded semantic answer: empty, per the engine's motivating case.",
+      "semantic_ranking": []
+    },
+    {
+      "id": "exact_check_iam_root_hardware_mfa",
+      "query": "iam_root_hardware_mfa_enabled",
+      "doc_type": "checks",
+      "expected": ["iam_root_hardware_mfa_enabled"],
+      "tags": ["exact-id"],
+      "semantic_ranking": []
+    },
+    {
+      "id": "exact_check_ec2_ebs_volume_encryption",
+      "query": "ec2_ebs_volume_encryption",
+      "doc_type": "checks",
+      "expected": ["ec2_ebs_volume_encryption"],
+      "tags": ["exact-id"],
+      "semantic_ranking": []
+    },
+    {
+      "id": "exact_check_cloudtrail_kms_encryption",
+      "query": "cloudtrail_kms_encryption_enabled",
+      "doc_type": "checks",
+      "expected": ["cloudtrail_kms_encryption_enabled"],
+      "tags": ["exact-id"],
+      "notes": "Rare slug token; every other CloudTrail check only shares its common parts.",
+      "semantic_ranking": []
+    },
+    {
+      "id": "typo_check_s3_public_access",
+      "query": "s3_bucket_publc_access_block",
+      "doc_type": "checks",
+      "expected": ["s3_bucket_level_public_access_block"],
+      "tags": ["typo"],
+      "notes": "Typo'd ID: the keyword channel matches only the surviving parts, so the (typo-tolerant) semantic ranking must carry the hit through the fusion.",
+      "semantic_ranking": ["s3_bucket_level_public_access_block", "s3_account_level_public_access_blocks"]
+    },
+    {
+      "id": "typo_check_ebs_encryption",
+      "query": "ebs volume encrytpion",
+      "doc_type": "checks",
+      "expected": ["ec2_ebs_volume_encryption"],
+      "tags": ["typo"],
+      "semantic_ranking": ["ec2_ebs_volume_encryption", "efs_encryption_at_rest_enabled"]
+    },
+    {
+      "id": "typo_check_root_mfa",
+      "query": "root account hardware mfa enbled",
+      "doc_type": "checks",
+      "expected": ["iam_root_hardware_mfa_enabled"],
+      "tags": ["typo"],
+      "semantic_ranking": ["iam_root_hardware_mfa_enabled", "iam_root_mfa_enabled", "iam_user_mfa_enabled_console_access"]
+    },
+    {
+      "id": "typo_check_s3_publick_no_semantic",
+      "query": "s3 buckets publick access",
+      "doc_type": "checks",
+      "expected": ["s3_bucket_level_public_access_block", "s3_account_level_public_access_blocks"],
+      "tags": ["typo", "fallback"],
+      "notes": "No semantic_ranking recorded: runs BM25-only, the fallback for a semantic channel that answered nothing. The keyword channel must still rank the S3 public-access pair from the surviving parts."
+    },
+    {
+      "id": "semantic_check_public_s3",
+      "query": "public s3 buckets",
+      "doc_type": "checks",
+      "expected": ["s3_bucket_level_public_access_block", "s3_account_level_public_access_blocks"],
+      "tags": ["semantic"],
+      "notes": "The topical query the fusion exists for: semantic carries the topic across providers, keyword confirms the S3 pair.",
+      "semantic_ranking": [
+        "s3_bucket_level_public_access_block",
+        "s3_account_level_public_access_blocks",
+        "cloudstorage_bucket_public_access",
+        "bigquery_dataset_public_access",
+        "storage_blob_public_access_level_is_disabled"
+      ]
+    },
+    {
+      "id": "semantic_check_root_access_keys",
+      "query": "detect root user access keys",
+      "doc_type": "checks",
+      "expected": ["iam_no_root_access_key"],
+      "tags": ["semantic"],
+      "semantic_ranking": [
+        "iam_no_root_access_key",
+        "iam_avoid_root_usage",
+        "iam_user_no_setup_initial_access_key",
+        "iam_user_accesskey_unused"
+      ]
+    },
+    {
+      "id": "semantic_check_ebs_encryption_at_rest",
+      "query": "encryption at rest for EBS volumes",
+      "doc_type": "checks",
+      "expected": ["ec2_ebs_volume_encryption"],
+      "tags": ["semantic"],
+      "semantic_ranking": [
+        "ec2_ebs_volume_encryption",
+        "efs_encryption_at_rest_enabled",
+        "cloudtrail_kms_encryption_enabled"
+      ]
+    },
+    {
+      "id": "semantic_check_s3_access_logging",
+      "query": "S3 bucket access logging",
+      "doc_type": "checks",
+      "expected": ["cloudtrail_logs_s3_bucket_access_logging_enabled"],
+      "tags": ["semantic"],
+      "semantic_ranking": [
+        "cloudtrail_logs_s3_bucket_access_logging_enabled",
+        "cloudtrail_s3_dataevents_write_enabled",
+        "cloudtrail_s3_dataevents_read_enabled"
+      ]
+    },
+    {
+      "id": "semantic_check_rds_ssl",
+      "query": "rds instances require ssl",
+      "doc_type": "checks",
+      "expected": ["rds_instance_ssl_enabled"],
+      "tags": ["semantic"],
+      "semantic_ranking": [
+        "rds_instance_ssl_enabled",
+        "rds_instance_storage_encrypted",
+        "rds_instance_postgresql_log_connections_enabled"
+      ]
+    },
+    {
+      "id": "multi_check_rds_public_and_ssl",
+      "query": "rds public access and ssl",
+      "doc_type": "checks",
+      "expected": [
+        "rds_instance_no_public_access",
+        "rds_instance_ssl_enabled",
+        "rds_instance_no_public_access_whitelist"
+      ],
+      "tags": ["multi-intent"],
+      "notes": "Two intents in one term: exposure and transport encryption. Both must land in the top ranks.",
+      "semantic_ranking": [
+        "rds_instance_no_public_access",
+        "rds_instance_ssl_enabled",
+        "rds_instance_no_public_access_whitelist"
+      ]
+    },
+    {
+      "id": "multi_check_root_hardening",
+      "query": "root mfa and root access keys",
+      "doc_type": "checks",
+      "expected": [
+        "iam_root_hardware_mfa_enabled",
+        "iam_root_mfa_enabled",
+        "iam_no_root_access_key"
+      ],
+      "tags": ["multi-intent"],
+      "semantic_ranking": [
+        "iam_root_hardware_mfa_enabled",
+        "iam_root_mfa_enabled",
+        "iam_no_root_access_key",
+        "iam_avoid_root_usage"
+      ]
+    },
+    {
+      "id": "empty_check_gibberish",
+      "query": "zzz_qqq_foo_bar",
+      "doc_type": "checks",
+      "expected": [],
+      "tags": ["expected-empty"],
+      "notes": "No document shares a token; the correct answer is an empty list."
+    },
+    {
+      "id": "empty_check_quantum_flux",
+      "query": "quantum flux capacitor",
+      "doc_type": "checks",
+      "expected": [],
+      "tags": ["expected-empty"]
+    },
+    {
+      "id": "empty_check_cat_photos",
+      "query": "photos of my cat",
+      "doc_type": "checks",
+      "expected": [],
+      "tags": ["expected-empty"]
+    },
+    {
+      "id": "empty_check_encryption_junk",
+      "query": "storage encryption best practices for cat photos",
+      "doc_type": "checks",
+      "expected": [],
+      "tags": ["expected-empty", "adversarial"],
+      "notes": "Adversarial: every token is catalog-plausible, so the keyword channel answers with storage-encryption checks that do not answer the question. The ranking metrics skip this case (no relevant docs exist); the empty_clean_rate counts the spurious answer as a miss."
+    },
+    {
+      "id": "exact_compliance_cis_7_0_aws",
+      "query": "cis_7.0_aws",
+      "doc_type": "compliances",
+      "expected": ["cis_7.0_aws"],
+      "tags": ["exact-id"],
+      "notes": "The engine's motivating case: a compliance ID finds no semantic match today.",
+      "semantic_ranking": []
+    },
+    {
+      "id": "exact_compliance_fedramp_moderate",
+      "query": "fedramp_moderate_revision_4_aws",
+      "doc_type": "compliances",
+      "expected": ["fedramp_moderate_revision_4_aws"],
+      "tags": ["exact-id"],
+      "semantic_ranking": []
+    },
+    {
+      "id": "exact_compliance_okta_stig",
+      "query": "okta_idaas_stig_v1r2_okta",
+      "doc_type": "compliances",
+      "expected": ["okta_idaas_stig_v1r2_okta"],
+      "tags": ["exact-id"],
+      "semantic_ranking": []
+    },
+    {
+      "id": "typo_compliance_cis_4_0_asw",
+      "query": "cis_4.0_asw",
+      "doc_type": "compliances",
+      "expected": ["cis_4.0_aws"],
+      "tags": ["typo"],
+      "notes": "Transposed provider letters; the keyword channel matches only the version parts, so the near-miss must come from the semantic ranking.",
+      "semantic_ranking": ["cis_4.0_aws"]
+    },
+    {
+      "id": "semantic_compliance_pci_dss",
+      "query": "payment card industry data security standard",
+      "doc_type": "compliances",
+      "expected": ["pci_4.0_aws", "pci_4.0_azure", "pci_4.0_gcp", "pci_4.0_kubernetes"],
+      "tags": ["semantic"],
+      "notes": "Full framework name; the Hub answers the PCI family across providers.",
+      "semantic_ranking": [
+        "pci_4.0_aws",
+        "pci_4.0_azure",
+        "pci_4.0_gcp",
+        "pci_4.0_kubernetes"
+      ]
+    },
+    {
+      "id": "semantic_compliance_soc2",
+      "query": "System and Organization Controls 2",
+      "doc_type": "compliances",
+      "expected": ["soc2_aws", "soc2_azure", "soc2_gcp", "soc2_m365"],
+      "tags": ["semantic"],
+      "semantic_ranking": ["soc2_aws", "soc2_azure", "soc2_gcp", "soc2_m365"]
+    },
+    {
+      "id": "semantic_compliance_cis_multi_provider",
+      "query": "CIS benchmarks for Azure and Kubernetes",
+      "doc_type": "compliances",
+      "expected": ["cis_2.0_azure", "cis_1.8_kubernetes", "cis_1.10_kubernetes"],
+      "tags": ["semantic", "multi-intent"],
+      "notes": "One framework family, two providers.",
+      "semantic_ranking": [
+        "cis_2.0_azure",
+        "cis_1.8_kubernetes",
+        "cis_1.10_kubernetes",
+        "cis_1.11_kubernetes",
+        "cis_1.12_kubernetes"
+      ]
+    },
+    {
+      "id": "empty_compliance_underwater",
+      "query": "underwater basket weaving",
+      "doc_type": "compliances",
+      "expected": [],
+      "tags": ["expected-empty"]
+    }
+  ]
+}
