@@ -748,9 +748,6 @@
         }
       ],
       "Checks": [
-        "admincenter_settings_password_never_expire",
-        "entra_password_protection_custom_banned_list_enforced",
-        "entra_password_protection_on_premises_enforced",
         "entra_password_hash_sync_enabled",
         "entra_policy_admin_self_service_password_reset_disabled",
         "entra_device_registration_laps_enabled",
@@ -781,7 +778,8 @@
         }
       ],
       "Checks": [
-        "entra_managed_device_required_for_mfa_registration"
+        "entra_managed_device_required_for_mfa_registration",
+        "exchange_shared_mailbox_sign_in_disabled"
       ]
     },
     {
@@ -820,6 +818,9 @@
         "entra_identity_protection_sign_in_risk_enabled",
         "entra_identity_protection_user_risk_enabled",
         "entra_conditional_access_policy_block_high_medium_sign_in_risk",
+        "admincenter_settings_password_never_expire",
+        "entra_password_protection_custom_banned_list_enforced",
+        "entra_password_protection_on_premises_enforced",
         "entra_password_protection_lockout_threshold_limited",
         "entra_password_protection_lockout_duration_configured",
         "exchange_organization_modern_authentication_enabled",
@@ -886,6 +887,9 @@
         "exchange_application_access_policy_restricts_mailbox_apps",
         "admincenter_organization_customer_lockbox_enabled",
         "admincenter_groups_not_public_visibility",
+        "sharepoint_external_sharing_restricted",
+        "sharepoint_external_sharing_managed",
+        "sharepoint_guest_sharing_restricted",
         "teams_meeting_anonymous_user_join_disabled",
         "teams_meeting_anonymous_user_start_disabled",
         "teams_meeting_external_lobby_bypass_disabled",
@@ -955,14 +959,8 @@
         }
       ],
       "Checks": [
-        "sharepoint_external_sharing_restricted",
-        "sharepoint_external_sharing_managed",
-        "sharepoint_guest_sharing_restricted",
         "sharepoint_onedrive_sync_restricted_unmanaged_devices",
-        "admincenter_organization_customer_lockbox_enabled",
-        "admincenter_groups_not_public_visibility",
-        "entra_policy_default_user_cannot_read_bitlocker_keys",
-        "admincenter_external_calendar_sharing_disabled"
+        "entra_policy_default_user_cannot_read_bitlocker_keys"
       ]
     },
     {
@@ -1227,10 +1225,6 @@
         }
       ],
       "Checks": [
-        "purview_audit_log_search_enabled",
-        "exchange_organization_mailbox_auditing_enabled",
-        "exchange_user_mailbox_auditing_enabled",
-        "exchange_mailbox_audit_bypass_disabled",
         "defenderidentity_health_issues_no_open"
       ]
     },
