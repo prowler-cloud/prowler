@@ -481,3 +481,29 @@ class Test_Organizations_Service:
         )
         paginator.paginate.assert_called_once_with(PolicyId="p-test")
         assert targets == first_page_targets + second_page_targets
+
+    def test_list_targets_for_policy_keeps_targets_when_later_page_fails(self):
+        """Confirmed attachments survive a failure on a later page.
+
+        If page one returns targets and page two raises, the targets
+        already collected are confirmed attachments. Returning an empty
+        list would report the policy as attached nowhere.
+        """
+        from unittest.mock import MagicMock
+
+        organizations = Organizations.__new__(Organizations)
+        organizations.region = AWS_REGION_EU_WEST_1
+        first_page_targets = [{"TargetId": "r-root", "Type": "ROOT"}]
+
+        def pages():
+            yield {"Targets": first_page_targets}
+            raise ConnectionResetError("Connection reset by peer")
+
+        paginator = MagicMock()
+        paginator.paginate.return_value = pages()
+        organizations.client = MagicMock()
+        organizations.client.get_paginator.return_value = paginator
+
+        targets = organizations._list_targets_for_policy("p-test")
+
+        assert targets == first_page_targets
