@@ -1996,6 +1996,15 @@ class GCPProviderSecret(serializers.Serializer):
     client_id = serializers.CharField()
     client_secret = serializers.CharField()
     refresh_token = serializers.CharField()
+    impersonate_service_account = serializers.EmailField(required=False)
+
+    def validate_impersonate_service_account(self, value):
+        # every Google Cloud service account email ends in gserviceaccount.com
+        if not value.lower().endswith(".gserviceaccount.com"):
+            raise ValidationError(
+                "Enter the email of a Google Cloud service account, ending in gserviceaccount.com."
+            )
+        return value
 
     class Meta:
         resource_name = "provider-secrets"

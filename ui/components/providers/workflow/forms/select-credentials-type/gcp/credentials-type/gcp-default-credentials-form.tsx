@@ -1,6 +1,7 @@
 import { Control } from "react-hook-form";
 
 import { WizardInputField } from "@/components/providers/workflow/forms/fields";
+import { ProviderCredentialFields } from "@/lib/provider-credentials/provider-credential-fields";
 import { GCPDefaultCredentials } from "@/types";
 
 export const GCPDefaultCredentialsForm = ({
@@ -48,6 +49,21 @@ export const GCPDefaultCredentialsForm = ({
         variant="bordered"
         isRequired
       />
+      <WizardInputField
+        control={control}
+        name={ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT}
+        type="email"
+        label="Service Account to Impersonate (optional)"
+        labelPlacement="inside"
+        placeholder="prowler@my-project.iam.gserviceaccount.com"
+        variant="bordered"
+        isRequired={false}
+      />
+      <div className="text-text-neutral-tertiary text-xs">
+        Leave empty to scan with these credentials directly. To impersonate a
+        service account, these credentials need the Service Account Token
+        Creator role on it.
+      </div>
     </>
   );
 };

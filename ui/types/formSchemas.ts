@@ -290,6 +290,16 @@ export const addCredentialsFormSchema = (
                 [ProviderCredentialFields.REFRESH_TOKEN]: z
                   .string()
                   .min(1, "Refresh Token is required"),
+                [ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT]: z
+                  .string()
+                  .trim()
+                  .refine(
+                    (value) =>
+                      value === "" ||
+                      /^[^\s@]+@[^\s@]+\.gserviceaccount\.com$/i.test(value),
+                    "Enter a service account email ending in gserviceaccount.com",
+                  )
+                  .optional(),
               }
             : providerType === "kubernetes"
               ? {

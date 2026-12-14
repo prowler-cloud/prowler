@@ -248,6 +248,7 @@ export type GCPDefaultCredentials = {
   client_id: string;
   client_secret: string;
   refresh_token: string;
+  [ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT]?: string;
   [ProviderCredentialFields.PROVIDER_ID]: string;
 };
 
