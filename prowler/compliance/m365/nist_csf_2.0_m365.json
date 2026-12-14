@@ -826,7 +826,9 @@
         "exchange_transport_config_smtp_auth_disabled",
         "sharepoint_modern_authentication_required",
         "entra_managed_device_required_for_authentication",
-        "entra_conditional_access_policy_mdm_compliant_device_required"
+        "entra_conditional_access_policy_mdm_compliant_device_required",
+        "entra_seamless_sso_disabled",
+        "entra_emergency_access_exclusion"
       ]
     },
     {
@@ -894,7 +896,8 @@
         "teams_meeting_presenters_restricted",
         "entra_conditional_access_policy_no_deleted_object_references",
         "entra_conditional_access_policy_explicitly_targets_azure_devops",
-        "admincenter_users_admins_reduced_license_footprint"
+        "admincenter_users_admins_reduced_license_footprint",
+        "entra_thirdparty_integrated_apps_not_allowed"
       ]
     },
     {
@@ -959,11 +962,6 @@
         "admincenter_organization_customer_lockbox_enabled",
         "admincenter_groups_not_public_visibility",
         "entra_policy_default_user_cannot_read_bitlocker_keys",
-        "exchange_transport_rules_mail_forwarding_disabled",
-        "defender_antispam_outbound_policy_forwarding_disabled",
-        "exchange_owa_mailbox_policy_personal_accounts_disabled",
-        "exchange_mailbox_policy_additional_storage_restricted",
-        "teams_external_file_sharing_restricted",
         "admincenter_external_calendar_sharing_disabled"
       ]
     },
@@ -981,7 +979,12 @@
       ],
       "Checks": [
         "defender_domain_dkim_enabled",
-        "defender_domain_dmarc_records_published"
+        "defender_domain_dmarc_records_published",
+        "exchange_transport_rules_mail_forwarding_disabled",
+        "defender_antispam_outbound_policy_forwarding_disabled",
+        "exchange_owa_mailbox_policy_personal_accounts_disabled",
+        "exchange_mailbox_policy_additional_storage_restricted",
+        "teams_external_file_sharing_restricted"
       ]
     },
     {
@@ -1090,8 +1093,7 @@
       "Checks": [
         "exchange_roles_assignment_policy_addins_disabled",
         "entra_policy_restricts_user_consent_for_apps",
-        "entra_admin_consent_workflow_enabled",
-        "entra_thirdparty_integrated_apps_not_allowed"
+        "entra_admin_consent_workflow_enabled"
       ]
     },
     {
@@ -1122,7 +1124,6 @@
       ],
       "Checks": [
         "entra_conditional_access_policy_untrusted_locations_blocked",
-        "entra_conditional_access_trusted_named_location_exists",
         "entra_conditional_access_policy_block_unknown_device_platforms",
         "entra_managed_device_required_for_authentication",
         "entra_conditional_access_policy_mdm_compliant_device_required",
