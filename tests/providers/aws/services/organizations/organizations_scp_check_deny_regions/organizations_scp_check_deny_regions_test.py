@@ -586,3 +586,50 @@ class Test_organizations_scp_check_deny_regions:
                     == f"AWS Organization {org_id} has SCP policy {policy_id} restricting all configured regions, but it is not attached to any target, so it does not restrict any account."
                 )
                 assert result[0].region == AWS_REGION_EU_WEST_1
+
+
+class Test_statement_region_restriction:
+    """Direct coverage of the statement classifier branches."""
+
+    def _classify(self, statement, regions=None):
+        from prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions import (
+            _statement_region_restriction,
+        )
+
+        return _statement_region_restriction(
+            statement, regions or [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
+        )
+
+    def test_malformed_statements_do_not_restrict(self):
+        assert self._classify("not-a-statement") is None
+        assert self._classify({"Effect": "Audit"}) is None
+        assert self._classify({"Effect": "Deny", "Condition": "nope"}) is None
+        assert (
+            self._classify({"Effect": "Deny", "Condition": {"StringNotEquals": "nope"}})
+            is None
+        )
+        assert (
+            self._classify(
+                {"Effect": "Allow", "Condition": {"StringEquals": {"aws:Tag": "x"}}}
+            )
+            is None
+        )
+
+    def test_scalar_region_value(self):
+        statement = {
+            "Effect": "Deny",
+            "Condition": {"StringNotEquals": {"aws:RequestedRegion": "eu-west-1"}},
+        }
+        assert self._classify(statement, [AWS_REGION_EU_WEST_1]) == "all"
+        assert self._classify(statement) == "some"
+
+    def test_list_region_value(self):
+        statement = {
+            "Effect": "Allow",
+            "Condition": {
+                "StringEquals": {"aws:RequestedRegion": ["eu-west-1", "eu-central-1"]}
+            },
+        }
+        assert self._classify(statement) == "all"
+        statement["Condition"]["StringEquals"]["aws:RequestedRegion"] = ["eu-west-1"]
+        assert self._classify(statement) == "some"
