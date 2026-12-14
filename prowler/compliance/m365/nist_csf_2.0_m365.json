@@ -824,7 +824,9 @@
         "entra_password_protection_lockout_duration_configured",
         "exchange_organization_modern_authentication_enabled",
         "exchange_transport_config_smtp_auth_disabled",
-        "sharepoint_modern_authentication_required"
+        "sharepoint_modern_authentication_required",
+        "entra_managed_device_required_for_authentication",
+        "entra_conditional_access_policy_mdm_compliant_device_required"
       ]
     },
     {
@@ -841,8 +843,7 @@
       ],
       "Checks": [
         "entra_conditional_access_policy_token_protection_enforced",
-        "entra_app_registration_redirect_uris_secure",
-        "entra_seamless_sso_disabled"
+        "entra_app_registration_redirect_uris_secure"
       ]
     },
     {
@@ -883,8 +884,6 @@
         "exchange_application_access_policy_restricts_mailbox_apps",
         "admincenter_organization_customer_lockbox_enabled",
         "admincenter_groups_not_public_visibility",
-        "admincenter_external_calendar_sharing_disabled",
-        "sharepoint_guest_sharing_restricted",
         "teams_meeting_anonymous_user_join_disabled",
         "teams_meeting_anonymous_user_start_disabled",
         "teams_meeting_external_lobby_bypass_disabled",
@@ -892,7 +891,10 @@
         "teams_meeting_chat_anonymous_users_disabled",
         "teams_meeting_external_chat_disabled",
         "teams_meeting_external_control_disabled",
-        "teams_meeting_presenters_restricted"
+        "teams_meeting_presenters_restricted",
+        "entra_conditional_access_policy_no_deleted_object_references",
+        "entra_conditional_access_policy_explicitly_targets_azure_devops",
+        "admincenter_users_admins_reduced_license_footprint"
       ]
     },
     {
@@ -956,7 +958,13 @@
         "sharepoint_onedrive_sync_restricted_unmanaged_devices",
         "admincenter_organization_customer_lockbox_enabled",
         "admincenter_groups_not_public_visibility",
-        "entra_policy_default_user_cannot_read_bitlocker_keys"
+        "entra_policy_default_user_cannot_read_bitlocker_keys",
+        "exchange_transport_rules_mail_forwarding_disabled",
+        "defender_antispam_outbound_policy_forwarding_disabled",
+        "exchange_owa_mailbox_policy_personal_accounts_disabled",
+        "exchange_mailbox_policy_additional_storage_restricted",
+        "teams_external_file_sharing_restricted",
+        "admincenter_external_calendar_sharing_disabled"
       ]
     },
     {
@@ -973,12 +981,7 @@
       ],
       "Checks": [
         "defender_domain_dkim_enabled",
-        "defender_domain_dmarc_records_published",
-        "exchange_transport_rules_mail_forwarding_disabled",
-        "defender_antispam_outbound_policy_forwarding_disabled",
-        "exchange_owa_mailbox_policy_personal_accounts_disabled",
-        "exchange_mailbox_policy_additional_storage_restricted",
-        "teams_external_file_sharing_restricted"
+        "defender_domain_dmarc_records_published"
       ]
     },
     {
@@ -1022,9 +1025,7 @@
         }
       ],
       "Checks": [
-        "defender_strict_preset_security_policy_enabled",
-        "intune_device_compliance_policy_unassigned_devices_not_compliant_by_default",
-        "entra_conditional_access_policy_no_deleted_object_references"
+        "defender_strict_preset_security_policy_enabled"
       ]
     },
     {
@@ -1133,7 +1134,10 @@
         "teams_external_domains_restricted",
         "teams_external_access_trial_tenants_blocked",
         "teams_unmanaged_communication_disabled",
-        "teams_external_users_cannot_start_conversations"
+        "teams_external_users_cannot_start_conversations",
+        "intune_device_compliance_policy_unassigned_devices_not_compliant_by_default",
+        "entra_conditional_access_policy_compliant_device_hybrid_joined_device_mfa_required",
+        "teams_email_sending_to_channel_disabled"
       ]
     },
     {
