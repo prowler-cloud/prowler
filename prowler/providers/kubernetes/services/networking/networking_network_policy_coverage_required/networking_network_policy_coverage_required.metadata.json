@@ -1,0 +1,37 @@
+{
+  "Provider": "kubernetes",
+  "CheckID": "networking_network_policy_coverage_required",
+  "CheckTitle": "Pod is selected by a NetworkPolicy in every required direction",
+  "CheckType": [],
+  "ServiceName": "networking",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "Pod",
+  "ResourceGroup": "container",
+  "Description": "Evaluates whether a standard NetworkPolicy selects the Pod in each direction that the audit requires.",
+  "Risk": "A missing policy in a required direction leaves the workload outside the declared segmentation baseline.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "",
+      "Other": "",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Add or correct a NetworkPolicy that selects the workload labels and declares the required directions. Review required application traffic before enabling restrictions.",
+      "Url": ""
+    }
+  },
+  "Categories": [
+    "container-security",
+    "trust-boundaries"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Evaluates standard NetworkPolicy declarations in configured namespaces."
+}

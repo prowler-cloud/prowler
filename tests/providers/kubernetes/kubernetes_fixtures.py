@@ -28,6 +28,17 @@ KUBERNETES_CONFIG = {
         "TLS_RSA_WITH_AES_256_GCM_SHA384",
         "TLS_RSA_WITH_AES_128_GCM_SHA256",
     ],
+    "network_policy_coverage": {
+        "enabled": False,
+        "namespaces": [],
+        "require_ingress": False,
+        "require_egress": False,
+        "disallow_unrestricted_ingress": False,
+        "disallow_unrestricted_egress": False,
+        "exclude_pods": {},
+        "page_size": 200,
+        "collection_timeout_seconds": 300,
+    },
 }
 
 

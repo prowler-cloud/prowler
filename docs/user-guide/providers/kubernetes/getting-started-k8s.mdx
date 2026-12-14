@@ -178,3 +178,198 @@ env:
 <Tip>
 To set up a production-ready CronJob that runs Prowler on a schedule and sends findings to Prowler Cloud, see the [Run Kubernetes In-Cluster and Send Findings to Prowler Cloud](/user-guide/cookbooks/kubernetes-in-cluster) cookbook.
 </Tip>
+
+## Kubernetes NetworkPolicy Checks
+
+Prowler CLI and Prowler SDK can audit Kubernetes NetworkPolicy declarations for Pods in selected namespaces. The checks are disabled by default and report separate findings for each eligible Pod.
+
+- **Coverage** (`networking_network_policy_coverage_required`) checks whether at least one NetworkPolicy in the same namespace selects the Pod for each required direction (ingress or egress). A missing policy in any required direction produces FAIL. Coverage measures which directions have a policy, regardless of how permissive its rules are.
+- **Unrestricted Rules** (`networking_network_policy_no_unrestricted_rules`) produces FAIL when any applicable policy has a rule in an audited direction with both the peer list (`from` for ingress or `to` for egress) and `ports` omitted or empty. A Pod without an applicable policy can pass this check and fail Coverage.
+
+Allow rules from multiple policies that apply to a Pod are additive. For a policy that applies to ingress, `ingress: [{}]` adds one rule that allows all ingress. An empty list (`ingress: []`) adds zero allow rules. A default-deny policy and an allow-all policy can both select the same Pod. If all required directions are covered and the allow-all rule is in an audited direction, Coverage passes and Unrestricted Rules fails. See [Kubernetes Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/).
+
+### Configure NetworkPolicy Checks
+
+Set `enabled: true` and list the namespaces to audit. Every configured namespace must be in the Kubernetes provider's scope. If any namespace is outside that scope, Prowler logs a warning and skips the NetworkPolicy audit. Set at least one of a selected check's criteria to `true` to run that check. When disabled, these checks make zero Pod and NetworkPolicy LIST requests.
+
+For Prowler CLI, place the settings under `kubernetes.network_policy_coverage` in `config.yaml`. This example audits both directions in `app-a` and `app-b` and excludes one Pod by name. See [Configuration File](/user-guide/cli/tutorials/configuration_file).
+
+```yaml
+kubernetes:
+  network_policy_coverage:
+    enabled: true
+    namespaces: [app-a, app-b]
+    require_ingress: true
+    require_egress: true
+    disallow_unrestricted_ingress: true
+    disallow_unrestricted_egress: true
+    exclude_pods:
+      app-a: [legacy-0]
+    page_size: 200
+    collection_timeout_seconds: 300
+```
+
+| Setting | Type | Default | Meaning and Accepted Values |
+| --- | --- | --- | --- |
+| `enabled` | Boolean | `false` | Enables the NetworkPolicy audit. |
+| `namespaces` | List of strings | `[]` | Unique namespace names. Use at least one when enabled. Each name must be a lowercase DNS label of up to 63 characters. |
+| `require_ingress` | Boolean | `false` | Requires an applicable ingress policy for Coverage. |
+| `require_egress` | Boolean | `false` | Requires an applicable egress policy for Coverage. |
+| `disallow_unrestricted_ingress` | Boolean | `false` | Audits ingress rules for explicit unrestricted access. |
+| `disallow_unrestricted_egress` | Boolean | `false` | Audits egress rules for explicit unrestricted access. |
+| `exclude_pods` | Map of strings to lists of strings | `{}` | Maps configured namespaces to exact Pod names. Each name must be a lowercase DNS subdomain of up to 253 characters and must be unique within its list. |
+| `page_size` | Integer | `200` | Maximum items requested per page for each list, from 1 to 500 inclusive. |
+| `collection_timeout_seconds` | Integer | `300` | Collection time budget per active check across all configured namespaces, from 30 to 1,800 seconds inclusive. |
+
+Use YAML booleans and integers for the corresponding fields. Quoted booleans, numeric strings, booleans in integer fields, and unknown keys invalidate the NetworkPolicy settings. Prowler logs a warning and skips the NetworkPolicy audit when validation fails.
+
+Each enabled check independently lists Pods and NetworkPolicies in each configured namespace. With one page per list and no retries, one check makes two LIST requests per namespace and both checks make four. Pagination and retries can increase these counts. If the cluster changes between checks, their findings can reflect different versions of a Pod or policy.
+
+### Run with Prowler CLI
+
+Use a kubeconfig and context for the target cluster. In these examples, `--namespace app-a app-b` matches the configured scope. Select checks with `--checks` or select the service with `--services`. These options are mutually exclusive.
+
+Run Coverage only.
+
+```bash
+prowler kubernetes --kubeconfig-file kubeconfig.yaml --context audit-context \
+  --namespace app-a app-b --config-file config.yaml \
+  --checks networking_network_policy_coverage_required
+```
+
+Run Unrestricted Rules only.
+
+```bash
+prowler kubernetes --kubeconfig-file kubeconfig.yaml --context audit-context \
+  --namespace app-a app-b --config-file config.yaml \
+  --checks networking_network_policy_no_unrestricted_rules
+```
+
+Run both checks together.
+
+```bash
+prowler kubernetes --kubeconfig-file kubeconfig.yaml --context audit-context \
+  --namespace app-a app-b --config-file config.yaml \
+  --checks networking_network_policy_coverage_required networking_network_policy_no_unrestricted_rules
+```
+
+Select the networking service.
+
+```bash
+prowler kubernetes --kubeconfig-file kubeconfig.yaml --context audit-context \
+  --namespace app-a app-b --config-file config.yaml --services networking
+```
+
+Use log-only mode to skip the credentials display and set the log level to show collection summaries and warnings.
+
+```bash
+prowler kubernetes --kubeconfig-file kubeconfig.yaml --context audit-context \
+  --namespace app-a app-b --config-file config.yaml --only-logs --log-level INFO \
+  --checks networking_network_policy_coverage_required networking_network_policy_no_unrestricted_rules
+```
+
+Save CSV, JSON-OCSF, and HTML reports.
+
+```bash
+prowler kubernetes --kubeconfig-file kubeconfig.yaml --context audit-context \
+  --namespace app-a app-b --config-file config.yaml --services networking \
+  --output-modes csv json-ocsf html
+```
+
+Exit code `3` can indicate a completed scan with an unmuted FAIL finding. Review the report to see which control produced the finding.
+
+### Run with Prowler SDK
+
+Use one live Kubernetes provider per process. When multiple Kubernetes providers are live, the NetworkPolicy checks log a warning and skip collection to avoid attributing findings to the wrong cluster. Run separate processes to audit multiple clusters.
+
+Create a new `Scan` for each run. Closing a scan stops it from scheduling further checks. Calling a check's `execute()` directly starts a separate read when that check is enabled.
+
+Pass `network_policy_coverage` directly in the provider's `config_content` mapping. Set `namespace` to the provider's scope. `Scan.scan()` yields progress and findings for each check.
+
+```python
+from prowler.lib.scan.scan import Scan
+from prowler.providers.kubernetes.kubernetes_provider import KubernetesProvider
+
+namespaces = ["app-a", "app-b"]
+provider = KubernetesProvider(
+    kubeconfig_file="kubeconfig.yaml",
+    context="audit-context",
+    namespace=namespaces,
+    config_content={
+        "network_policy_coverage": {
+            "enabled": True,
+            "namespaces": namespaces,
+            "require_ingress": True,
+            "require_egress": True,
+            "disallow_unrestricted_ingress": True,
+            "disallow_unrestricted_egress": True,
+        },
+    },
+)
+scan = Scan(
+    provider=provider,
+    checks=[
+        "networking_network_policy_coverage_required",
+        "networking_network_policy_no_unrestricted_rules",
+    ],
+)
+for progress, findings in scan.scan():
+    for finding in findings:
+        print(progress, finding.check_id, finding.status.value, finding.resource_uid)
+```
+
+### Grant Minimum Kubernetes Permissions
+
+NetworkPolicy collection requires the Kubernetes role-based access control (RBAC) verb `list` on core API `pods` and `networking.k8s.io` `networkpolicies` in each audited namespace. This example grants those permissions in `app-a` to an existing ServiceAccount named `prowler-sa` in `prowler-ns`. Create a Role and RoleBinding in each audited namespace, replacing `metadata.namespace` in both objects. Match the binding subject to the identity used by the kubeconfig, such as a ServiceAccount, User, or Group.
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: prowler-network-policy-coverage
+  namespace: app-a
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: prowler-network-policy-coverage
+  namespace: app-a
+subjects:
+  - kind: ServiceAccount
+    name: prowler-sa
+    namespace: prowler-ns
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: prowler-network-policy-coverage
+```
+
+The standard CLI credentials display can also query cluster role bindings and role bindings across namespaces. For a scan using the example permissions, specify the target namespaces explicitly to skip namespace discovery and use `--only-logs` to skip the credentials display. With Prowler SDK, set `namespace` explicitly and select the NetworkPolicy checks as shown above.
+
+### Interpret Findings
+
+These examples assume successful collection and that both checks audit both directions.
+
+| Pod Policy Configuration | Coverage | Unrestricted Rules |
+| --- | --- | --- |
+| Policies apply in both directions with restricted rules | PASS | PASS |
+| Policies apply in both directions and include an explicit allow-all rule | PASS | FAIL |
+| A required direction has no applicable policy | FAIL | Depends on the applicable rules |
+| No policy applies | FAIL | PASS |
+
+When both lists complete and a namespace contains zero Pods, it produces zero findings. If either list fails or collection is incomplete, Prowler omits findings for that namespace. Use `--log-level INFO` to check collection logs and distinguish an empty namespace from an incomplete collection, such as a LIST request denied with HTTP 403.
+
+Pods with `hostNetwork: true` and Pods named in `exclude_pods` are skipped. A new scan collects the current Pod list and reports the new resource UID if a Pod was recreated.
+
+### Understand the Scope of Analysis
+
+The checks read built-in Kubernetes NetworkPolicy declarations and evaluate explicit rules. Container Network Interface (CNI) enforcement and actual packet flow are outside this analysis. Collection uses read-only LIST requests. Policy creation, modification, and traffic blocking are outside the scope of the checks.
+
+Pod and NetworkPolicy lists are collected separately. Changes between the two reads can affect results, and results cover only namespaces where both lists complete.

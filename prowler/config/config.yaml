@@ -733,6 +733,17 @@ kubernetes:
       "TLS_RSA_WITH_AES_256_GCM_SHA384",
       "TLS_RSA_WITH_AES_128_GCM_SHA256",
     ]
+  # NetworkPolicy coverage requires opt-in, explicit namespaces and audit criteria.
+  network_policy_coverage:
+    enabled: false
+    namespaces: []
+    require_ingress: false
+    require_egress: false
+    disallow_unrestricted_ingress: false
+    disallow_unrestricted_egress: false
+    exclude_pods: {}
+    page_size: 200
+    collection_timeout_seconds: 300
 
 
 # M365 Configuration

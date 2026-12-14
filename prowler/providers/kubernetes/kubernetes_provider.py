@@ -1,5 +1,6 @@
 import os
 from typing import Union
+from weakref import WeakValueDictionary
 
 from colorama import Fore, Style
 from kubernetes.client import ApiClient, Configuration
@@ -59,6 +60,8 @@ class KubernetesProvider(Provider):
         print_credentials: Prints the Kubernetes credentials.
     """
 
+    # Track identity without keeping sessions or credentials alive.
+    _instances: WeakValueDictionary[int, "KubernetesProvider"] = WeakValueDictionary()
     _type: str = "kubernetes"
     sdk_only: bool = False
     _session: KubernetesSession
@@ -197,7 +200,30 @@ class KubernetesProvider(Provider):
                 mutelist_path=mutelist_path,
             )
 
+        self._initial_session = self._session_identity()
+        KubernetesProvider._instances[id(self)] = self
         Provider.set_global_provider(self)
+
+    def _session_identity(self) -> tuple[int, str | None, str, str]:
+        """Identify the Kubernetes endpoint without retaining the API client."""
+        api_client = self.session.api_client
+        config = getattr(api_client, "configuration", None)
+        return (
+            id(api_client),
+            config.host if config is not None else None,
+            self.identity.context,
+            self.identity.cluster,
+        )
+
+    def has_unique_session(self) -> bool:
+        """Check that the global provider still identifies one original session."""
+        instances = KubernetesProvider._instances
+        return (
+            Provider.get_global_provider() is self
+            and len(instances) == 1
+            and instances.get(id(self)) is self
+            and self._initial_session == self._session_identity()
+        )
 
     @property
     def type(self):
