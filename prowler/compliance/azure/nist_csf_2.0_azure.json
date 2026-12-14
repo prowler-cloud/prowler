@@ -556,8 +556,7 @@
         "sqlserver_vulnerability_assessment_enabled",
         "sqlserver_va_periodic_recurring_scans_enabled",
         "sqlserver_va_scan_reports_configured",
-        "sqlserver_va_emails_notifications_admins_enabled",
-        "vm_emerging_threat_image"
+        "sqlserver_va_emails_notifications_admins_enabled"
       ]
     },
     {
@@ -770,7 +769,10 @@
         "aiservices_account_local_auth_disabled",
         "storage_default_to_entra_authorization_enabled",
         "postgresql_flexible_server_entra_id_authentication_enabled",
-        "sqlserver_azuread_administrator_enabled"
+        "sqlserver_azuread_administrator_enabled",
+        "keyvault_key_expiration_set_in_non_rbac",
+        "keyvault_rbac_key_expiration_set",
+        "keyvault_key_rotation_enabled"
       ]
     },
     {
@@ -924,16 +926,12 @@
         "storage_infrastructure_encryption_is_enabled",
         "vm_ensure_attached_disks_encrypted_with_cmk",
         "vm_ensure_unattached_disks_encrypted_with_cmk",
-        "keyvault_key_expiration_set_in_non_rbac",
-        "keyvault_rbac_key_expiration_set",
-        "keyvault_key_rotation_enabled",
         "keyvault_recoverable",
         "storage_blob_public_access_level_is_disabled",
         "monitor_storage_account_with_activity_logs_is_private",
         "storage_ensure_soft_delete_is_enabled",
         "storage_ensure_file_shares_soft_delete_is_enabled",
-        "storage_blob_versioning_is_enabled",
-        "storage_cross_tenant_replication_disabled"
+        "storage_blob_versioning_is_enabled"
       ]
     },
     {
@@ -1017,7 +1015,6 @@
         "policy_ensure_asc_enforcement_enabled",
         "defender_ensure_defender_cspm_is_on",
         "vm_ensure_using_approved_images",
-        "vm_desired_sku_size",
         "app_remote_debugging_disabled",
         "app_function_remote_debugging_disabled"
       ]
@@ -1042,7 +1039,8 @@
         "app_ensure_python_version_is_latest",
         "app_function_latest_runtime_version",
         "defender_ensure_system_updates_are_applied",
-        "defender_container_images_resolved_vulnerabilities"
+        "defender_container_images_resolved_vulnerabilities",
+        "vm_emerging_threat_image"
       ]
     },
     {
@@ -1075,7 +1073,6 @@
         "aiservices_account_diagnostic_logging_enabled",
         "app_http_logs_enabled",
         "app_function_application_insights_enabled",
-        "appinsights_ensure_is_configured",
         "keyvault_logging_enabled",
         "monitor_diagnostic_setting_with_appropriate_categories",
         "monitor_diagnostic_settings_exists",
@@ -1219,7 +1216,9 @@
           "Service": "azure"
         }
       ],
-      "Checks": []
+      "Checks": [
+        "aks_cluster_azure_monitor_enabled"
+      ]
     },
     {
       "Id": "DE.CM-01",
@@ -1236,13 +1235,7 @@
       "Checks": [
         "network_flow_log_captured_sent",
         "network_watcher_enabled",
-        "defender_ensure_defender_for_dns_is_on",
-        "monitor_alert_create_update_nsg",
-        "monitor_alert_delete_nsg",
-        "monitor_alert_create_update_public_ip_address_rule",
-        "monitor_alert_delete_public_ip_address_rule",
-        "monitor_alert_create_update_sqlserver_fr",
-        "monitor_alert_delete_sqlserver_fr"
+        "defender_ensure_defender_for_dns_is_on"
       ]
     },
     {
@@ -1284,7 +1277,13 @@
         "monitor_alert_create_policy_assignment",
         "monitor_alert_delete_policy_assignment",
         "monitor_alert_create_update_security_solution",
-        "monitor_alert_delete_security_solution"
+        "monitor_alert_delete_security_solution",
+        "monitor_alert_create_update_nsg",
+        "monitor_alert_delete_nsg",
+        "monitor_alert_create_update_public_ip_address_rule",
+        "monitor_alert_delete_public_ip_address_rule",
+        "monitor_alert_create_update_sqlserver_fr",
+        "monitor_alert_delete_sqlserver_fr"
       ]
     },
     {
@@ -1347,9 +1346,7 @@
           "Service": "azure"
         }
       ],
-      "Checks": [
-        "apim_threat_detection_llm_jacking"
-      ]
+      "Checks": []
     },
     {
       "Id": "DE.AE-03",
@@ -1363,7 +1360,13 @@
           "Service": "azure"
         }
       ],
-      "Checks": []
+      "Checks": [
+        "network_flow_log_captured_sent",
+        "monitor_diagnostic_settings_exists",
+        "defender_auto_provisioning_log_analytics_agent_vms_on",
+        "defender_ensure_mcas_is_enabled",
+        "defender_ensure_wdatp_is_enabled"
+      ]
     },
     {
       "Id": "DE.AE-04",
