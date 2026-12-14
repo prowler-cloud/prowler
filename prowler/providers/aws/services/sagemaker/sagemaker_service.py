@@ -23,6 +23,7 @@ class SageMaker(AWSService):
         self.sagemaker_model_registries = []
         self.sagemaker_monitoring_schedules = []
         self.feature_groups = {}
+        self.compilation_jobs = {}
 
         # Retrieve resources concurrently
         self.__threading_call__(self._list_notebook_instances)
@@ -34,6 +35,7 @@ class SageMaker(AWSService):
         self.__threading_call__(self._list_model_package_groups)
         self.__threading_call__(self._list_monitoring_schedules)
         self.__threading_call__(self._list_feature_groups)
+        self.__threading_call__(self._list_compilation_jobs)
 
         # Describe resources concurrently
         self.__threading_call__(self._describe_model, self.sagemaker_models)
@@ -58,6 +60,9 @@ class SageMaker(AWSService):
         self.__threading_call__(
             self._describe_feature_group, list(self.feature_groups.values())
         )
+        self.__threading_call__(
+            self._describe_compilation_job, list(self.compilation_jobs.values())
+        )
 
         # List tags concurrently for each resource collection
         # This replaces the previous sequential sequential execution to improve performance
@@ -77,6 +82,9 @@ class SageMaker(AWSService):
         self.__threading_call__(self._list_tags_for_resource, self.sagemaker_domains)
         self.__threading_call__(
             self._list_tags_for_resource, list(self.feature_groups.values())
+        )
+        self.__threading_call__(
+            self._list_tags_for_resource, list(self.compilation_jobs.values())
         )
 
     def _list_notebook_instances(self, regional_client):
@@ -591,6 +599,60 @@ class SageMaker(AWSService):
                 f"{feature_group.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def _list_compilation_jobs(self, regional_client):
+        """List SageMaker Neo compilation jobs in a region.
+
+        Populates ``self.compilation_jobs`` keyed by job ARN.
+
+        Args:
+            regional_client: Regional SageMaker boto3 client.
+        """
+        logger.info("SageMaker - listing compilation jobs...")
+        try:
+            paginator = regional_client.get_paginator("list_compilation_jobs")
+            for page in paginator.paginate():
+                for compilation_job in page["CompilationJobSummaries"]:
+                    if not self.audit_resources or (
+                        is_resource_filtered(
+                            compilation_job["CompilationJobArn"], self.audit_resources
+                        )
+                    ):
+                        self.compilation_jobs[compilation_job["CompilationJobArn"]] = (
+                            CompilationJob(
+                                name=compilation_job["CompilationJobName"],
+                                region=regional_client.region,
+                                arn=compilation_job["CompilationJobArn"],
+                            )
+                        )
+        except Exception as error:
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+    def _describe_compilation_job(self, compilation_job):
+        """Read the output KMS key of a SageMaker compilation job.
+
+        Sets ``describe_succeeded`` only after DescribeCompilationJob answers,
+        so a job that could not be read is told apart from one without a key.
+
+        Args:
+            compilation_job: CompilationJob model to enrich in place.
+        """
+        logger.info("SageMaker - describing compilation jobs...")
+        try:
+            regional_client = self.regional_clients[compilation_job.region]
+            describe_compilation_job = regional_client.describe_compilation_job(
+                CompilationJobName=compilation_job.name
+            )
+            compilation_job.output_kms_key_id = describe_compilation_job.get(
+                "OutputConfig", {}
+            ).get("KmsKeyId")
+            compilation_job.describe_succeeded = True
+        except Exception as error:
+            logger.error(
+                f"{compilation_job.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
     def _list_monitoring_schedules(self, regional_client):
         logger.info("SageMaker - listing monitoring schedules...")
         name = "SageMaker Monitoring Schedules"
@@ -723,6 +785,27 @@ class FeatureGroup(BaseModel):
     describe_succeeded: bool = False
     offline_store_enabled: bool = False
     offline_store_kms_key_id: Optional[str] = None
+    tags: Optional[list] = []
+
+
+class CompilationJob(BaseModel):
+    """Represents a SageMaker Neo compilation job.
+
+    Attributes:
+        name: Compilation job name.
+        region: AWS region where the job lives.
+        arn: Compilation job ARN.
+        describe_succeeded: True once DescribeCompilationJob answered.
+        output_kms_key_id: ``OutputConfig.KmsKeyId`` used to encrypt the
+            compiled model artifacts in Amazon S3, if any.
+        tags: Resource tags, populated by `_list_tags_for_resource`.
+    """
+
+    name: str
+    region: str
+    arn: str
+    describe_succeeded: bool = False
+    output_kms_key_id: Optional[str] = None
     tags: Optional[list] = []
 
 
