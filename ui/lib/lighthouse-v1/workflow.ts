@@ -1,3 +1,4 @@
+import { addBreadcrumb } from "@sentry/nextjs";
 import { createAgent } from "langchain";
 
 import {
@@ -18,14 +19,16 @@ import {
   initializeMCPClient,
   isMCPAvailable,
 } from "@/lib/lighthouse-v1/mcp-client";
+import { compilePrompt } from "@/lib/lighthouse-v1/prompt-registry";
 import { getAllSkillMetadata } from "@/lib/lighthouse-v1/skills/index";
 import {
   generateSkillCatalog,
   generateUserDataSection,
-  LIGHTHOUSE_SYSTEM_PROMPT_TEMPLATE,
+  LIGHTHOUSE_SYSTEM_PROMPT,
 } from "@/lib/lighthouse-v1/system-prompt";
 import { loadSkill } from "@/lib/lighthouse-v1/tools/load-skill";
 import { describeTool, executeTool } from "@/lib/lighthouse-v1/tools/meta-tool";
+import { verifyFindings } from "@/lib/lighthouse-v1/tools/verify-findings";
 import { getModelParams } from "@/lib/lighthouse-v1/utils";
 
 export interface RuntimeConfig {
@@ -85,14 +88,17 @@ export async function initLighthouseWorkflow(runtimeConfig?: RuntimeConfig) {
 
   const toolListing = generateToolListing();
 
-  let systemPrompt = LIGHTHOUSE_SYSTEM_PROMPT_TEMPLATE.replace(
-    "{{TOOL_LISTING}}",
-    toolListing,
-  );
+  const systemPromptRecord = LIGHTHOUSE_SYSTEM_PROMPT;
+
+  let systemPrompt = compilePrompt(systemPromptRecord.template, {
+    TOOL_LISTING: toolListing,
+  });
 
   // Generate and inject skill catalog
   const skillCatalog = generateSkillCatalog(getAllSkillMetadata());
-  systemPrompt = systemPrompt.replace("{{SKILL_CATALOG}}", skillCatalog);
+  systemPrompt = compilePrompt(systemPrompt, {
+    SKILL_CATALOG: skillCatalog,
+  });
 
   // Add user-provided data section if available
   const userDataSection = generateUserDataSection(
@@ -122,6 +128,23 @@ export async function initLighthouseWorkflow(runtimeConfig?: RuntimeConfig) {
   // Get model params
   const modelParams = getModelParams({ model: modelId });
 
+  // Trace the exact (prompt, model, parameters) triple behind this run so
+  // behavior can always be attributed to a registered prompt version.
+  const promptMeta = {
+    promptId: systemPromptRecord.id,
+    promptVersion: systemPromptRecord.version,
+    promptChangelogNote: systemPromptRecord.changelogNote,
+    model: modelId,
+    modelParams,
+  };
+
+  addBreadcrumb({
+    category: "lighthouse-workflow",
+    message: "Lighthouse workflow initialized",
+    level: "info",
+    data: promptMeta,
+  });
+
   // Fall back to the tenant default model when the chat picked another model
   // and that model fails to initialize.
   const fallbackModel =
@@ -143,7 +166,7 @@ export async function initLighthouseWorkflow(runtimeConfig?: RuntimeConfig) {
 
   const agent = createAgent({
     model: llm,
-    tools: [describeTool, executeTool, loadSkill],
+    tools: [describeTool, executeTool, loadSkill, verifyFindings],
     systemPrompt,
   });
 
@@ -167,5 +190,5 @@ export async function initLighthouseWorkflow(runtimeConfig?: RuntimeConfig) {
       createLoopBudgetTracker(),
     )) as unknown as StreamEventsFn;
 
-  return { streamEvents };
+  return { streamEvents, metadata: { prompt: promptMeta } };
 }
