@@ -103,7 +103,7 @@ class DirectConnect(AWSService):
                             id=vif_id,
                             name=vif["virtualInterfaceName"],
                             connection_id=connection_id,
-                            vgw_gateway_id=vif["virtualGatewayId"],
+                            vgw_gateway_id=vgw_id,
                             dx_gateway_id=dxgw_id,
                             location=vif["location"],
                             region=regional_client.region,
@@ -111,8 +111,11 @@ class DirectConnect(AWSService):
                         if vgw_id:
                             vgw_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:virtual-gateway/{vgw_id}"
                             if vgw_arn in self.vgws:
-                                self.vgws[vgw_arn].vifs.append(vif_id)
-                                self.vgws[vgw_arn].connections.append(connection_id)
+                                if vif_id not in self.vgws[vgw_arn].vifs:
+                                    self.vgws[vgw_arn].vifs.append(vif_id)
+                                    self.vgws[vgw_arn].connections.append(
+                                        connection_id
+                                    )
                             else:
                                 self.vgws[vgw_arn] = VirtualGateway(
                                     arn=vgw_arn,
@@ -125,8 +128,11 @@ class DirectConnect(AWSService):
                         if dxgw_id:
                             dxgw_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:dx-gateway/{dxgw_id}"
                             if dxgw_arn in self.dxgws:
-                                self.dxgws[dxgw_arn].vifs.append(vif_id)
-                                self.dxgws[dxgw_arn].connections.append(connection_id)
+                                if vif_id not in self.dxgws[dxgw_arn].vifs:
+                                    self.dxgws[dxgw_arn].vifs.append(vif_id)
+                                    self.dxgws[dxgw_arn].connections.append(
+                                        connection_id
+                                    )
                             else:
                                 self.dxgws[dxgw_arn] = DXGateway(
                                     arn=dxgw_arn,
@@ -163,8 +169,10 @@ class VirtualInterface(BaseModel):
     id: str
     name: str
     connection_id: Optional[str] = None
-    vgw_gateway_id: str
-    dx_gateway_id: str
+    # Public and transit VIFs carry neither gateway ID, and a private
+    # VIF may have no Direct Connect gateway attached.
+    vgw_gateway_id: Optional[str] = None
+    dx_gateway_id: Optional[str] = None
     location: str
     region: str
 

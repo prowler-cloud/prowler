@@ -312,6 +312,14 @@ class Test_DirectConnect_Repeated_Token:
         directconnect = DirectConnect(aws_provider)
         assert len(directconnect.connections) == 1
         assert len(directconnect.vifs) == 1
+        # The replayed page must not double-count the VIF on its
+        # gateways: one VIF on one connection is not redundant.
+        vgw = next(iter(directconnect.vgws.values()))
+        assert vgw.vifs == ["dxvif-1"]
+        assert vgw.connections == ["dxcon-1"]
+        dxgw = next(iter(directconnect.dxgws.values()))
+        assert dxgw.vifs == ["dxvif-1"]
+        assert dxgw.connections == ["dxcon-1"]
         for operation in ("DescribeConnections", "DescribeVirtualInterfaces"):
             tokens = [
                 call[1].get("nextToken")
@@ -319,3 +327,48 @@ class Test_DirectConnect_Repeated_Token:
                 if call[0] == operation
             ]
             assert tokens == [None, "stuck-token"]
+
+
+def mock_make_api_call_public_vif(self, operation_name, kwargs):
+    # Page one is a public VIF: AWS omits virtualGatewayId and
+    # directConnectGatewayId for it. Page two is a private VIF.
+    if operation_name == "DescribeConnections":
+        return {"connections": []}
+    if operation_name == "DescribeVirtualInterfaces":
+        if kwargs.get("nextToken") == "page-2-token":
+            return {"virtualInterfaces": [_vif("dxvif-2", "dxcon-2", "Chicago")]}
+        return {
+            "virtualInterfaces": [
+                {
+                    "virtualInterfaceId": "dxvif-public",
+                    "virtualInterfaceName": "dxvif-public",
+                    "connectionId": "dxcon-1",
+                    "location": "Ashburn",
+                }
+            ],
+            "nextToken": "page-2-token",
+        }
+    return make_api_call(self, operation_name, kwargs)
+
+
+@patch(
+    "prowler.providers.aws.aws_provider.AwsProvider.generate_regional_clients",
+    new=mock_generate_regional_clients,
+)
+@patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call_public_vif)
+class Test_DirectConnect_Public_VIF:
+    @mock_aws
+    def test_vif_without_gateway_ids_does_not_stop_collection(self):
+        aws_provider = set_mocked_aws_provider(AWS_REGION_US_EAST_1)
+        directconnect = DirectConnect(aws_provider)
+        assert {vif.id for vif in directconnect.vifs.values()} == {
+            "dxvif-public",
+            "dxvif-2",
+        }
+        public_vif = next(
+            vif for vif in directconnect.vifs.values() if vif.id == "dxvif-public"
+        )
+        assert public_vif.vgw_gateway_id is None
+        assert public_vif.dx_gateway_id is None
+        vgw = next(iter(directconnect.vgws.values()))
+        assert vgw.vifs == ["dxvif-2"]
