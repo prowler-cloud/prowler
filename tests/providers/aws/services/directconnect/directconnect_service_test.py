@@ -198,3 +198,124 @@ class Test_DirectConnect_Service:
             "vif-moto-test-conn",
             "vif-moto-test-conn-2",
         ]
+
+
+# Two-page responses: page one carries a nextToken, page two holds the
+# redundant connection and VIF. Records every call so the tests can assert
+# the token from page one is passed on the second call.
+paginated_calls = []
+
+
+def _connection(connection_id, location):
+    return {
+        "connectionId": connection_id,
+        "connectionName": connection_id,
+        "location": location,
+    }
+
+
+def _vif(vif_id, connection_id, location):
+    return {
+        "virtualInterfaceId": vif_id,
+        "virtualInterfaceName": vif_id,
+        "connectionId": connection_id,
+        "virtualGatewayId": "vgw-1",
+        "directConnectGatewayId": "dxgw-1",
+        "location": location,
+    }
+
+
+def mock_make_api_call_paginated(self, operation_name, kwargs):
+    paginated_calls.append((operation_name, dict(kwargs)))
+    second_page = kwargs.get("nextToken") == "page-2-token"
+    if operation_name == "DescribeConnections":
+        if second_page:
+            return {"connections": [_connection("dxcon-2", "Chicago")]}
+        return {
+            "connections": [_connection("dxcon-1", "Ashburn")],
+            "nextToken": "page-2-token",
+        }
+    if operation_name == "DescribeVirtualInterfaces":
+        if second_page:
+            return {"virtualInterfaces": [_vif("dxvif-2", "dxcon-2", "Chicago")]}
+        return {
+            "virtualInterfaces": [_vif("dxvif-1", "dxcon-1", "Ashburn")],
+            "nextToken": "page-2-token",
+        }
+    return make_api_call(self, operation_name, kwargs)
+
+
+def mock_make_api_call_repeated_token(self, operation_name, kwargs):
+    paginated_calls.append((operation_name, dict(kwargs)))
+    if operation_name == "DescribeConnections":
+        # Same token on every page: the loop must stop, not spin.
+        return {
+            "connections": [_connection("dxcon-1", "Ashburn")],
+            "nextToken": "stuck-token",
+        }
+    if operation_name == "DescribeVirtualInterfaces":
+        return {
+            "virtualInterfaces": [_vif("dxvif-1", "dxcon-1", "Ashburn")],
+            "nextToken": "stuck-token",
+        }
+    return make_api_call(self, operation_name, kwargs)
+
+
+@patch(
+    "prowler.providers.aws.aws_provider.AwsProvider.generate_regional_clients",
+    new=mock_generate_regional_clients,
+)
+@patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call_paginated)
+class Test_DirectConnect_Service_Pagination:
+    @mock_aws
+    def test_describe_calls_follow_pagination(self):
+        paginated_calls.clear()
+        aws_provider = set_mocked_aws_provider(AWS_REGION_US_EAST_1)
+        directconnect = DirectConnect(aws_provider)
+        assert {conn.id for conn in directconnect.connections.values()} == {
+            "dxcon-1",
+            "dxcon-2",
+        }
+        assert {conn.location for conn in directconnect.connections.values()} == {
+            "Ashburn",
+            "Chicago",
+        }
+        assert {vif.id for vif in directconnect.vifs.values()} == {
+            "dxvif-1",
+            "dxvif-2",
+        }
+        # Gateway aggregation spans both pages.
+        vgw = next(iter(directconnect.vgws.values()))
+        assert vgw.vifs == ["dxvif-1", "dxvif-2"]
+        for operation in ("DescribeConnections", "DescribeVirtualInterfaces"):
+            tokens = [
+                call[1].get("nextToken")
+                for call in paginated_calls
+                if call[0] == operation
+            ]
+            assert tokens == [None, "page-2-token"]
+
+
+@patch(
+    "prowler.providers.aws.aws_provider.AwsProvider.generate_regional_clients",
+    new=mock_generate_regional_clients,
+)
+@patch(
+    "botocore.client.BaseClient._make_api_call",
+    new=mock_make_api_call_repeated_token,
+)
+class Test_DirectConnect_Repeated_Token:
+    @mock_aws
+    def test_repeated_token_stops_the_loop(self):
+        paginated_calls.clear()
+        aws_provider = set_mocked_aws_provider(AWS_REGION_US_EAST_1)
+        directconnect = DirectConnect(aws_provider)
+        assert len(directconnect.connections) == 1
+        assert len(directconnect.vifs) == 1
+        for operation in ("DescribeConnections", "DescribeVirtualInterfaces"):
+            tokens = [
+                call[1].get("nextToken")
+                for call in paginated_calls
+                if call[0] == operation
+            ]
+            assert tokens == [None, "stuck-token"]

@@ -25,6 +25,31 @@ class DirectConnect(AWSService):
             else f"arn:{self.audited_partition}:directconnect:{self.region}:{self.audited_account}:dxcon"
         )
 
+    @staticmethod
+    def _describe_all_pages(region, describe_call):
+        """Yield every page of a DirectConnect describe call.
+
+        Neither describe_connections nor describe_virtual_interfaces has a
+        boto3 paginator, so follow the nextToken manually. A repeated
+        token stops the loop instead of spinning forever on a
+        misbehaving endpoint.
+        """
+        request = {}
+        seen_tokens = set()
+        while True:
+            response = describe_call(**request)
+            yield response
+            next_token = response.get("nextToken")
+            if not next_token:
+                break
+            if next_token in seen_tokens:
+                logger.error(
+                    f"{region} -- DirectConnect describe call returned a repeated nextToken"
+                )
+                break
+            seen_tokens.add(next_token)
+            request["nextToken"] = next_token
+
     def _describe_connections(self, regional_client):
         """List DirectConnect(s) in the given region.
 
@@ -34,20 +59,21 @@ class DirectConnect(AWSService):
 
         try:
             logger.info("DirectConnect - Listing Connections...")
-            dx_connect = regional_client.describe_connections()
-
-            for connection in dx_connect["connections"]:
-                connection_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:dxcon/{connection['connectionId']}"
-                if not self.audit_resources or (
-                    is_resource_filtered(connection_arn, self.audit_resources)
-                ):
-                    self.connections[connection_arn] = Connection(
-                        arn=connection_arn,
-                        id=connection["connectionId"],
-                        name=connection["connectionName"],
-                        location=connection["location"],
-                        region=regional_client.region,
-                    )
+            for page in self._describe_all_pages(
+                regional_client.region, regional_client.describe_connections
+            ):
+                for connection in page.get("connections", []):
+                    connection_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:dxcon/{connection['connectionId']}"
+                    if not self.audit_resources or (
+                        is_resource_filtered(connection_arn, self.audit_resources)
+                    ):
+                        self.connections[connection_arn] = Connection(
+                            arn=connection_arn,
+                            id=connection["connectionId"],
+                            name=connection["connectionName"],
+                            location=connection["location"],
+                            region=regional_client.region,
+                        )
 
         except Exception as error:
             logger.error(
@@ -59,53 +85,56 @@ class DirectConnect(AWSService):
 
         logger.info("DirectConnect - Describing VIFs...")
         try:
-            describe_vifs = regional_client.describe_virtual_interfaces()
-            for vif in describe_vifs["virtualInterfaces"]:
-                vif_id = vif["virtualInterfaceId"]
-                vif_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:dxvif/{vif_id}"
-                if not self.audit_resources or (
-                    is_resource_filtered(vif_arn, self.audit_resources)
-                ):
-                    vgw_id = vif.get("virtualGatewayId")
-                    connection_id = vif.get("connectionId")
-                    dxgw_id = vif.get("directConnectGatewayId")
-                    self.vifs[vif_arn] = VirtualInterface(
-                        arn=vif_arn,
-                        id=vif_id,
-                        name=vif["virtualInterfaceName"],
-                        connection_id=connection_id,
-                        vgw_gateway_id=vif["virtualGatewayId"],
-                        dx_gateway_id=dxgw_id,
-                        location=vif["location"],
-                        region=regional_client.region,
-                    )
-                    if vgw_id:
-                        vgw_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:virtual-gateway/{vgw_id}"
-                        if vgw_arn in self.vgws:
-                            self.vgws[vgw_arn].vifs.append(vif_id)
-                            self.vgws[vgw_arn].connections.append(connection_id)
-                        else:
-                            self.vgws[vgw_arn] = VirtualGateway(
-                                arn=vgw_arn,
-                                id=vgw_id,
-                                vifs=[vif_id],
-                                connections=[connection_id],
-                                region=regional_client.region,
-                            )
+            for page in self._describe_all_pages(
+                regional_client.region,
+                regional_client.describe_virtual_interfaces,
+            ):
+                for vif in page.get("virtualInterfaces", []):
+                    vif_id = vif["virtualInterfaceId"]
+                    vif_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:dxvif/{vif_id}"
+                    if not self.audit_resources or (
+                        is_resource_filtered(vif_arn, self.audit_resources)
+                    ):
+                        vgw_id = vif.get("virtualGatewayId")
+                        connection_id = vif.get("connectionId")
+                        dxgw_id = vif.get("directConnectGatewayId")
+                        self.vifs[vif_arn] = VirtualInterface(
+                            arn=vif_arn,
+                            id=vif_id,
+                            name=vif["virtualInterfaceName"],
+                            connection_id=connection_id,
+                            vgw_gateway_id=vif["virtualGatewayId"],
+                            dx_gateway_id=dxgw_id,
+                            location=vif["location"],
+                            region=regional_client.region,
+                        )
+                        if vgw_id:
+                            vgw_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:virtual-gateway/{vgw_id}"
+                            if vgw_arn in self.vgws:
+                                self.vgws[vgw_arn].vifs.append(vif_id)
+                                self.vgws[vgw_arn].connections.append(connection_id)
+                            else:
+                                self.vgws[vgw_arn] = VirtualGateway(
+                                    arn=vgw_arn,
+                                    id=vgw_id,
+                                    vifs=[vif_id],
+                                    connections=[connection_id],
+                                    region=regional_client.region,
+                                )
 
-                    if dxgw_id:
-                        dxgw_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:dx-gateway/{dxgw_id}"
-                        if dxgw_arn in self.dxgws:
-                            self.dxgws[dxgw_arn].vifs.append(vif_id)
-                            self.dxgws[dxgw_arn].connections.append(connection_id)
-                        else:
-                            self.dxgws[dxgw_arn] = DXGateway(
-                                arn=dxgw_arn,
-                                id=dxgw_id,
-                                vifs=[vif_id],
-                                connections=[connection_id],
-                                region=regional_client.region,
-                            )
+                        if dxgw_id:
+                            dxgw_arn = f"arn:{self.audited_partition}:directconnect:{regional_client.region}:{self.audited_account}:dx-gateway/{dxgw_id}"
+                            if dxgw_arn in self.dxgws:
+                                self.dxgws[dxgw_arn].vifs.append(vif_id)
+                                self.dxgws[dxgw_arn].connections.append(connection_id)
+                            else:
+                                self.dxgws[dxgw_arn] = DXGateway(
+                                    arn=dxgw_arn,
+                                    id=dxgw_id,
+                                    vifs=[vif_id],
+                                    connections=[connection_id],
+                                    region=regional_client.region,
+                                )
         except ClientError as error:
             if error.response["Error"]["Code"] == "ResourceNotFoundException":
                 logger.warning(
