@@ -46,6 +46,8 @@ test_sso_instance_id = "app-test-instance-id"
 test_sso_application_arn = (
     f"arn:aws:sso::{AWS_ACCOUNT_NUMBER}:application/sagemaker/apl-test"
 )
+processing_job_name = "test-processing-job"
+processing_job_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:processing-job/{processing_job_name}"
 
 make_api_call = botocore.client.BaseClient._make_api_call
 
@@ -129,6 +131,15 @@ def mock_make_api_call(self, operation_name, kwarg):
                     "ModelPackageName": test_model_package_name,
                     "ModelPackageArn": test_model_package_arn,
                     "ModelApprovalStatus": "Approved",
+                },
+            ]
+        }
+    if operation_name == "ListProcessingJobs":
+        return {
+            "ProcessingJobSummaries": [
+                {
+                    "ProcessingJobName": processing_job_name,
+                    "ProcessingJobArn": processing_job_arn,
                 },
             ]
         }
@@ -551,45 +562,26 @@ class Test_SageMaker_Service:
         assert resource.tags[0]["Key"] == "foo"
         assert resource.tags[0]["Value"] == "bar"
 
-    # Test SageMaker parallel tag listing
-    def test_init_calls_threading_for_tags(self):
-        """Test that __init__ calls __threading_call__ for tag listing for each resource type."""
-        audit_info = MagicMock()
-        audit_info.audited_partition = "aws"
-        audit_info.audited_account = AWS_ACCOUNT_NUMBER
-
-        # We mock __threading_call__ to verify it is called with the right arguments
-        with patch(
-            "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker.__threading_call__"
-        ) as mock_threading_call:
-            # We also need to mock the other methods called in init to avoid errors
-            with (
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_notebook_instances"
-                ),
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_models"
-                ),
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_training_jobs"
-                ),
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_endpoint_configs"
-                ),
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_domains"
-                ),
-            ):
-                sagemaker_service = SageMaker(audit_info)
-
-                # Check that __threading_call__ was called for _list_tags_for_resource
-                # (one for each resource type: models, notebooks, training jobs, processing jobs, endpoint configs, domains, feature groups, compilation jobs)
-                tag_calls = [
-                    c
-                    for c in mock_threading_call.call_args_list
-                    if c[0][0] == sagemaker_service._list_tags_for_resource
-                ]
-                assert len(tag_calls) == 8
+    # Test SageMaker tag listing for every resource collection
+    def test_tags_listed_for_each_resource_collection(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        sagemaker = SageMaker(aws_provider)
+        resource_collections = {
+            "models": sagemaker.sagemaker_models,
+            "notebook instances": sagemaker.sagemaker_notebook_instances,
+            "training jobs": sagemaker.sagemaker_training_jobs,
+            "processing jobs": sagemaker.sagemaker_processing_jobs,
+            "endpoint configs": list(sagemaker.endpoint_configs.values()),
+            "domains": sagemaker.sagemaker_domains,
+            "feature groups": list(sagemaker.feature_groups.values()),
+            "compilation jobs": list(sagemaker.compilation_jobs.values()),
+        }
+        for collection_name, resources in resource_collections.items():
+            assert resources, f"no {collection_name} were listed"
+            for resource in resources:
+                assert resource.tags == [
+                    {"Key": "test", "Value": "test"}
+                ], f"{collection_name} tags were not listed"
 
     # Test SageMaker list model package groups
     def test_list_model_package_groups(self):
