@@ -20,18 +20,31 @@ class teams_external_domains_restricted(Check):
             List[CheckReportM365]: A list of reports containing the result of the check.
         """
         findings = []
+        external_access_policy = teams_client.external_access_policy
         user_settings = teams_client.user_settings
-        if user_settings:
+        if external_access_policy or user_settings:
+            resource = external_access_policy or user_settings
             report = CheckReportM365(
                 metadata=self.metadata(),
-                resource=user_settings if user_settings else {},
-                resource_name="Teams User Settings",
-                resource_id="userSettings",
+                resource=resource,
+                resource_name=(
+                    "Teams Global External Access Policy"
+                    if external_access_policy
+                    else "Teams User Settings"
+                ),
+                resource_id=(
+                    "teamsGlobalExternalAccessPolicy"
+                    if external_access_policy
+                    else "userSettings"
+                ),
             )
             report.status = "FAIL"
             report.status_extended = "Users can access external domains."
 
-            if user_settings and not user_settings.allow_external_access:
+            if (
+                external_access_policy
+                and not external_access_policy.enable_federation_access
+            ) or (user_settings and not user_settings.allow_external_access):
                 report.status = "PASS"
                 report.status_extended = "Users can not access external domains."
 

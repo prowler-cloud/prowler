@@ -20,18 +20,31 @@ class teams_external_users_cannot_start_conversations(Check):
             List[CheckReportM365]: A list of reports containing the result of the check.
         """
         findings = []
+        external_access_policy = teams_client.external_access_policy
         user_settings = teams_client.user_settings
-        if user_settings:
+        if external_access_policy or user_settings:
+            resource = external_access_policy or user_settings
             report = CheckReportM365(
                 metadata=self.metadata(),
-                resource=user_settings if user_settings else {},
-                resource_name="Teams User Settings",
-                resource_id="userSettings",
+                resource=resource,
+                resource_name=(
+                    "Teams Global External Access Policy"
+                    if external_access_policy
+                    else "Teams User Settings"
+                ),
+                resource_id=(
+                    "teamsGlobalExternalAccessPolicy"
+                    if external_access_policy
+                    else "userSettings"
+                ),
             )
             report.status = "FAIL"
             report.status_extended = "External Teams users can initiate conversations."
 
-            if user_settings and not user_settings.allow_teams_consumer_inbound:
+            if (
+                external_access_policy
+                and not external_access_policy.enable_teams_consumer_inbound
+            ) or (user_settings and not user_settings.allow_teams_consumer_inbound):
                 report.status = "PASS"
                 report.status_extended = (
                     "External Teams users cannot initiate conversations."

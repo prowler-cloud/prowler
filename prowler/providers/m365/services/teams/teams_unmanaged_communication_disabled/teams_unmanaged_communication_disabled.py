@@ -20,18 +20,31 @@ class teams_unmanaged_communication_disabled(Check):
             List[CheckReportM365]: A list of reports containing the result of the check.
         """
         findings = []
+        external_access_policy = teams_client.external_access_policy
         user_settings = teams_client.user_settings
-        if user_settings:
+        if external_access_policy or user_settings:
+            resource = external_access_policy or user_settings
             report = CheckReportM365(
                 metadata=self.metadata(),
-                resource=user_settings if user_settings else {},
-                resource_name="Teams User Settings",
-                resource_id="userSettings",
+                resource=resource,
+                resource_name=(
+                    "Teams Global External Access Policy"
+                    if external_access_policy
+                    else "Teams User Settings"
+                ),
+                resource_id=(
+                    "teamsGlobalExternalAccessPolicy"
+                    if external_access_policy
+                    else "userSettings"
+                ),
             )
             report.status = "FAIL"
             report.status_extended = "Teams users can communicate with unmanaged users."
 
-            if user_settings and not user_settings.allow_teams_consumer:
+            if (
+                external_access_policy
+                and not external_access_policy.enable_teams_consumer_access
+            ) or (user_settings and not user_settings.allow_teams_consumer):
                 report.status = "PASS"
                 report.status_extended = (
                     "Teams users cannot communicate with unmanaged users."
