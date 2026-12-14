@@ -4,6 +4,42 @@ from prowler.providers.aws.services.organizations.organizations_client import (
 )
 
 
+def _statement_region_restriction(statement, organizations_enabled_regions):
+    """Classify a statement by how it restricts the configured regions.
+
+    Returns "all" when the statement restricts every configured region,
+    "some" when it restricts regions but not all the configured ones, and
+    None when it does not restrict regions at all.
+    """
+    # Deny if Condition = {"StringNotEquals": {"aws:RequestedRegion": [region1, region2]}}
+    # Allow if Condition = {"StringEquals": {"aws:RequestedRegion": [region1, region2]}}
+    if not isinstance(statement, dict):
+        return None
+    condition_operator = {"Deny": "StringNotEquals", "Allow": "StringEquals"}.get(
+        statement.get("Effect")
+    )
+    if condition_operator is None:
+        return None
+
+    condition = statement.get("Condition")
+    if not isinstance(condition, dict):
+        return None
+    operator_condition = condition.get(condition_operator)
+    if not isinstance(operator_condition, dict):
+        return None
+    restricted_regions = operator_condition.get("aws:RequestedRegion")
+    if restricted_regions is None:
+        return None
+
+    # The region list is not always a list
+    if type(restricted_regions) is not list:
+        restricted_regions = [restricted_regions]
+
+    if all(region in restricted_regions for region in organizations_enabled_regions):
+        return "all"
+    return "some"
+
+
 class organizations_scp_check_deny_regions(Check):
     def execute(self):
         findings = []
@@ -29,6 +65,10 @@ class organizations_scp_check_deny_regions(Check):
                     report.status_extended = f"AWS Organizations {organizations_client.organization.id} does not have SCP policies."
                     # We use this flag if we find a statement that is restricting regions but not all the configured ones:
                     is_region_restricted_statement = False
+                    # A region-restricting policy that is attached nowhere
+                    # restricts nothing, so it can never produce a PASS.
+                    # Remember it to explain the FAIL precisely.
+                    unattached_restricting_policy_id = None
 
                     for policy in organizations_client.organization.policies.get(
                         "SERVICE_CONTROL_POLICY", []
@@ -39,59 +79,30 @@ class organizations_scp_check_deny_regions(Check):
                             statements = [statements]
 
                         for statement in statements:
-                            # Deny if Condition = {"StringNotEquals": {"aws:RequestedRegion": [region1, region2]}}
-                            if (
-                                statement.get("Effect") == "Deny"
-                                and "Condition" in statement
-                                and "StringNotEquals" in statement["Condition"]
-                                and "aws:RequestedRegion"
-                                in statement["Condition"]["StringNotEquals"]
-                            ):
-                                if all(
-                                    region
-                                    in statement["Condition"]["StringNotEquals"][
-                                        "aws:RequestedRegion"
-                                    ]
-                                    for region in organizations_enabled_regions
-                                ):
-                                    # All defined regions are restricted, we exit here, no need to continue.
+                            restriction = _statement_region_restriction(
+                                statement, organizations_enabled_regions
+                            )
+                            if restriction == "all":
+                                if policy.targets:
+                                    # All defined regions are restricted by an
+                                    # attached policy, we exit here.
                                     report.status = "PASS"
                                     report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {policy.id} restricting all configured regions found."
                                     findings.append(report)
                                     return findings
-                                else:
-                                    # Regions are restricted, but not the ones defined, we keep this finding, but we continue analyzing:
-                                    is_region_restricted_statement = True
-                                    report.status = "FAIL"
-                                    report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policies {policy.id} restricting some AWS Regions, but not all the configured ones, please check config."
+                                unattached_restricting_policy_id = policy.id
+                            elif restriction == "some" and policy.targets:
+                                # Regions are restricted, but not the ones defined, we keep this finding, but we continue analyzing:
+                                is_region_restricted_statement = True
+                                report.status = "FAIL"
+                                report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policies {policy.id} restricting some AWS Regions, but not all the configured ones, please check config."
 
-                            # Allow if Condition = {"StringEquals": {"aws:RequestedRegion": [region1, region2]}}
-                            if (
-                                statement.get("Effect") == "Allow"
-                                and "Condition" in statement
-                                and "StringEquals" in statement["Condition"]
-                                and "aws:RequestedRegion"
-                                in statement["Condition"]["StringEquals"]
-                            ):
-                                if all(
-                                    region
-                                    in statement["Condition"]["StringEquals"][
-                                        "aws:RequestedRegion"
-                                    ]
-                                    for region in organizations_enabled_regions
-                                ):
-                                    # All defined regions are restricted, we exit here, no need to continue.
-                                    report.status = "PASS"
-                                    report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {policy.id} restricting all configured regions found."
-                                    findings.append(report)
-                                    return findings
-                                else:
-                                    # Regions are restricted, but not the ones defined, we keep this finding, but we continue analyzing:
-                                    is_region_restricted_statement = True
-                                    report.status = "FAIL"
-                                    report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policies {policy.id} restricting some AWS Regions, but not all the configured ones, please check config."
-
-                    if not is_region_restricted_statement:
+                    if unattached_restricting_policy_id and not (
+                        is_region_restricted_statement
+                    ):
+                        report.status = "FAIL"
+                        report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {unattached_restricting_policy_id} restricting all configured regions, but it is not attached to any target, so it does not restrict any account."
+                    elif not is_region_restricted_statement:
                         report.status = "FAIL"
                         report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policies but don't restrict AWS Regions."
 

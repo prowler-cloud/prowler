@@ -25,6 +25,11 @@ def scp_restrict_regions_without_statement():
     return '{"Version":"2012-10-17"}'
 
 
+def attach_policy_to_root(conn, policy_id):
+    root_id = conn.list_roots()["Roots"][0]["Id"]
+    conn.attach_policy(PolicyId=policy_id, TargetId=root_id)
+
+
 class Test_organizations_scp_check_deny_regions:
     @mock_aws
     def test_no_organization(self):
@@ -121,6 +126,7 @@ class Test_organizations_scp_check_deny_regions:
         )
         org_id = response["Organization"]["Id"]
         policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
+        attach_policy_to_root(conn, policy_id)
 
         # Set config variable
         aws_provider._audit_config = {"organizations_enabled_regions": ["eu-central-1"]}
@@ -167,6 +173,7 @@ class Test_organizations_scp_check_deny_regions:
         )
         org_id = response["Organization"]["Id"]
         policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
+        attach_policy_to_root(conn, policy_id)
 
         # Set config variable
         aws_provider._audit_config = {"organizations_enabled_regions": ["us-east-1"]}
@@ -221,6 +228,7 @@ class Test_organizations_scp_check_deny_regions:
         )
         org_id = response["Organization"]["Id"]
         policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
+        attach_policy_to_root(conn, policy_id)
 
         # Set config variable
         aws_provider._audit_config = {"organizations_enabled_regions": ["eu-central-1"]}
@@ -371,6 +379,7 @@ class Test_organizations_scp_check_deny_regions:
         )
         org_id = response["Organization"]["Id"]
         policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
+        attach_policy_to_root(conn, policy_id)
 
         aws_provider._audit_config = {"organizations_enabled_regions": ["eu-central-1"]}
 
@@ -413,6 +422,7 @@ class Test_organizations_scp_check_deny_regions:
         )
         org_id = response["Organization"]["Id"]
         policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
+        attach_policy_to_root(conn, policy_id)
 
         aws_provider._audit_config = {"organizations_enabled_regions": ["us-east-1"]}
 
@@ -458,6 +468,7 @@ class Test_organizations_scp_check_deny_regions:
         )
         org_id = response["Organization"]["Id"]
         policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
+        attach_policy_to_root(conn, policy_id)
 
         aws_provider._audit_config = {
             "organizations_enabled_regions": [
@@ -488,5 +499,90 @@ class Test_organizations_scp_check_deny_regions:
                 assert (
                     result[0].status_extended
                     == f"AWS Organization {org_id} has SCP policy {policy_id} restricting all configured regions found."
+                )
+                assert result[0].region == AWS_REGION_EU_WEST_1
+
+    @mock_aws
+    def test_organization_with_unattached_scp_deny_regions(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+
+        conn = client("organizations", region_name=AWS_REGION_EU_WEST_1)
+        response = conn.describe_organization()
+        response_policy = conn.create_policy(
+            Content=scp_restrict_regions_with_deny(),
+            Description="Test",
+            Name="Test",
+            Type="SERVICE_CONTROL_POLICY",
+        )
+        org_id = response["Organization"]["Id"]
+        policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
+        # The policy is deliberately not attached to any target, so it
+        # restricts nothing and must not produce a PASS.
+
+        aws_provider._audit_config = {"organizations_enabled_regions": ["eu-central-1"]}
+
+        with mock.patch(
+            "prowler.providers.common.provider.Provider.get_global_provider",
+            return_value=aws_provider,
+        ):
+            with mock.patch(
+                "prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions.organizations_client",
+                new=Organizations(aws_provider),
+            ):
+                from prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions import (
+                    organizations_scp_check_deny_regions,
+                )
+
+                check = organizations_scp_check_deny_regions()
+                result = check.execute()
+
+                assert len(result) == 1
+                assert result[0].status == "FAIL"
+                assert result[0].resource_id == response["Organization"]["Id"]
+                assert result[0].resource_arn == response["Organization"]["Arn"]
+                assert (
+                    result[0].status_extended
+                    == f"AWS Organization {org_id} has SCP policy {policy_id} restricting all configured regions, but it is not attached to any target, so it does not restrict any account."
+                )
+                assert result[0].region == AWS_REGION_EU_WEST_1
+
+    @mock_aws
+    def test_organization_with_unattached_scp_allow_regions(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+
+        conn = client("organizations", region_name=AWS_REGION_EU_WEST_1)
+        response = conn.describe_organization()
+        response_policy = conn.create_policy(
+            Content=scp_restrict_regions_with_allow(),
+            Description="Test",
+            Name="Test",
+            Type="SERVICE_CONTROL_POLICY",
+        )
+        org_id = response["Organization"]["Id"]
+        policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
+
+        aws_provider._audit_config = {"organizations_enabled_regions": ["eu-central-1"]}
+
+        with mock.patch(
+            "prowler.providers.common.provider.Provider.get_global_provider",
+            return_value=aws_provider,
+        ):
+            with mock.patch(
+                "prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions.organizations_client",
+                new=Organizations(aws_provider),
+            ):
+                from prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions import (
+                    organizations_scp_check_deny_regions,
+                )
+
+                check = organizations_scp_check_deny_regions()
+                result = check.execute()
+
+                assert len(result) == 1
+                assert result[0].status == "FAIL"
+                assert result[0].resource_id == response["Organization"]["Id"]
+                assert (
+                    result[0].status_extended
+                    == f"AWS Organization {org_id} has SCP policy {policy_id} restricting all configured regions, but it is not attached to any target, so it does not restrict any account."
                 )
                 assert result[0].region == AWS_REGION_EU_WEST_1
