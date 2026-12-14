@@ -23,6 +23,7 @@ dev = [
   "pytest-env==1.1.5",
   "pytest-randomly==3.16.0",
   "pytest-xdist==3.6.1",
+  "ruff==0.15.11",
   "vulture==2.14"
 ]
 
@@ -177,6 +178,26 @@ AWS_DEFAULT_REGION = 'us-east-1'
 AWS_SECRET_ACCESS_KEY = 'testing'
 AWS_SECURITY_TOKEN = 'testing'
 AWS_SESSION_TOKEN = 'testing'
+
+# Shared ruff baseline (kept in sync with api/pyproject.toml and
+# mcp_server/pyproject.toml). target-version tracks the SDK's lowest
+# supported Python.
+[tool.ruff]
+# contrib/ holds example scripts the SDK lint has never gated on, and
+# notebooks are prose examples, not linted Python.
+extend-exclude = ["contrib", "*.ipynb"]
+src = ["prowler", "tests"]
+target-version = "py310"
+
+# SDK lint = ruff's default rule set (E4/E7/E9 + F), the same defaults the API
+# and MCP server extend from. Their three extensions stay out for now to keep
+# this migration reviewable; each is a mechanical follow-up pass:
+#   - I  (isort): ordering stays owned by the prek isort hook; ruff's
+#     emulation disagrees with isort 8 on ~1.3k already-sorted files.
+#   - UP (pyupgrade): the SDK still annotates with Optional/List across
+#     ~3.3k sites.
+#   - C4 (comprehensions): ~65 findings, mostly dict()/list() constructors
+#     that read fine as written.
 
 [tool.uv]
 # Transitive pins matching the current lock to prevent silent drift on `uv lock`
