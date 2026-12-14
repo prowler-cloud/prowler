@@ -554,7 +554,8 @@
               "developer-guide/debugging",
               "developer-guide/configurable-checks",
               "developer-guide/renaming-checks",
-              "developer-guide/check-metadata-guidelines"
+              "developer-guide/check-metadata-guidelines",
+              "developer-guide/todo-triage"
             ]
           }
         ]
