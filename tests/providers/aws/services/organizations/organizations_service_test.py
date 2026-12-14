@@ -446,3 +446,38 @@ class Test_Organizations_Service:
             organizations = Organizations(aws_provider)
 
         assert organizations.organization.delegated_administrators is None
+
+    def test_list_targets_for_policy_reads_every_page(self):
+        """Targets past the first page are collected, not dropped.
+
+        ListTargetsForPolicy returns at most 20 targets per page. A policy
+        attached to more targets than that must still report every target,
+        because checks decide whether a policy is attached from this list.
+        """
+        from unittest.mock import MagicMock
+
+        organizations = Organizations.__new__(Organizations)
+        organizations.region = AWS_REGION_EU_WEST_1
+        first_page_targets = [
+            {"TargetId": f"ou-{index}", "Type": "ORGANIZATIONAL_UNIT"}
+            for index in range(20)
+        ]
+        second_page_targets = [{"TargetId": "r-root", "Type": "ROOT"}]
+        paginator = MagicMock()
+        paginator.paginate.return_value = [
+            {"Targets": first_page_targets},
+            {"Targets": second_page_targets},
+        ]
+        organizations.client = MagicMock()
+        organizations.client.get_paginator.return_value = paginator
+        organizations.client.list_targets_for_policy.return_value = {
+            "Targets": first_page_targets
+        }
+
+        targets = organizations._list_targets_for_policy("p-test")
+
+        organizations.client.get_paginator.assert_called_once_with(
+            "list_targets_for_policy"
+        )
+        paginator.paginate.assert_called_once_with(PolicyId="p-test")
+        assert targets == first_page_targets + second_page_targets

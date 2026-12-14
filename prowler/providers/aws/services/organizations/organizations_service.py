@@ -163,9 +163,13 @@ class Organizations(AWSService):
         try:
             targets_for_policy = []
             if policy_id:
-                targets_for_policy = self.client.list_targets_for_policy(
-                    PolicyId=policy_id
-                )["Targets"]
+                # ListTargetsForPolicy returns at most 20 targets per page,
+                # so follow pagination to collect every attachment.
+                list_targets_paginator = self.client.get_paginator(
+                    "list_targets_for_policy"
+                )
+                for page in list_targets_paginator.paginate(PolicyId=policy_id):
+                    targets_for_policy.extend(page.get("Targets", []))
 
             return targets_for_policy
 
