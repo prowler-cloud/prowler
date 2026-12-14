@@ -1,5 +1,6 @@
 import sys
 from datetime import datetime, timedelta, timezone
+from logging import WARNING
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -159,7 +160,7 @@ def test_unattributed_recent_validation_never_falls_back_to_old_outcome(
 
 
 @pytest.mark.parametrize("denied", [True, False])
-def test_large_inventory_uses_one_regional_lookup(run, denied):
+def test_large_inventory_uses_one_regional_lookup(run, denied, caplog):
     from botocore.exceptions import ClientError
 
     run.ec2.volumes = [volume(i) for i in range(1000)]
@@ -168,14 +169,22 @@ def test_large_inventory_uses_one_regional_lookup(run, denied):
             {"Error": {"Code": "AccessDeniedException", "Message": "sensitive"}},
             "ListRestoreJobs",
         )
-    with patch(f"{SERVICES}.backup.ebs_restore_testing.logger") as log:
+    with caplog.at_level(WARNING):
         assert run.execute() == []
     run.client.get_paginator.assert_called_once_with("list_restore_jobs")
     run.paginate.assert_called_once()
-    assert log.warning.call_count == int(denied)
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.module == "ebs_restore_testing" and record.levelno == WARNING
+    ]
     if denied:
-        assert "backup:ListRestoreJobs" in str(log.warning.call_args)
-        assert "sensitive" not in str(log.warning.call_args)
+        assert len(warnings) == 1
+        assert "backup:ListRestoreJobs" in warnings[0]
+        assert "AccessDeniedException" in warnings[0]
+        assert "sensitive" not in caplog.text
+    else:
+        assert not warnings
 
 
 def test_unavailable_region_does_not_hide_other_results(run):

@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
+from logging import WARNING
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import boto3
 import pytest
@@ -165,7 +166,7 @@ def test_distinct_simultaneous_jobs_have_stable_evidence(service, stub, reverse)
     ["AccessDeniedException", "ResourceNotFoundException", "ThrottlingException"],
 )
 @pytest.mark.parametrize("scoped", [True, False])
-def test_late_error_discards_partial_success(service, stub, error, scoped):
+def test_late_error_discards_partial_success(service, stub, error, scoped, caplog):
     api, params = API, PARAMS
     if scoped:
         service.audit_resources = [ARN]
@@ -174,13 +175,16 @@ def test_late_error_discards_partial_success(service, stub, error, scoped):
     stub.add_client_error(
         api, service_error_code=error, expected_params={**params, "NextToken": "more"}
     )
-    with patch(
-        "prowler.providers.aws.services.backup.ebs_restore_testing.logger"
-    ) as log:
+    with caplog.at_level(WARNING):
         assert read(service) is None
-    log.warning.assert_called_once()
-    assert error in str(log.warning.call_args)
-    assert REGION in str(log.warning.call_args)
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.module == "ebs_restore_testing" and record.levelno == WARNING
+    ]
+    assert len(warnings) == 1
+    assert error in warnings[0]
+    assert REGION in warnings[0]
 
 
 @pytest.mark.parametrize(
