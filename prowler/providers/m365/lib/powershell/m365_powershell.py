@@ -14,6 +14,10 @@ from prowler.providers.m365.models import (
     M365RegionConfig,
 )
 
+# Seconds to wait for a query that reads every object of a tenant. Its run time
+# grows with the tenant, and a read that runs out of time returns an empty result.
+UNLIMITED_RESULT_SIZE_TIMEOUT = 300
+
 
 class M365PowerShell(PowerShellSession):
     """
@@ -833,6 +837,9 @@ class M365PowerShell(PowerShellSession):
         """
         Get Mailbox Properties.
 
+        The query reads every mailbox of the tenant, so it waits up to
+        UNLIMITED_RESULT_SIZE_TIMEOUT seconds instead of the default timeout.
+
         Retrieves the properties of all mailboxes in the organization in Exchange Online.
 
         Args:
@@ -893,6 +900,7 @@ class M365PowerShell(PowerShellSession):
         return self.execute(
             "Get-EXOMailbox -PropertySets Audit -ResultSize Unlimited | ConvertTo-Json -Depth 10",
             json_parse=True,
+            timeout=UNLIMITED_RESULT_SIZE_TIMEOUT,
         )
 
     def get_transport_config(self) -> dict:
@@ -1030,6 +1038,9 @@ class M365PowerShell(PowerShellSession):
         """
         Get Exchange Online Recipient-Facing Mailboxes.
 
+        The query reads every mailbox of the tenant, so it waits up to
+        UNLIMITED_RESULT_SIZE_TIMEOUT seconds instead of the default timeout.
+
         Retrieves all recipient-facing mailboxes from Exchange Online with the
         properties needed to evaluate primary SMTP domain policy.
 
@@ -1050,11 +1061,15 @@ class M365PowerShell(PowerShellSession):
         return self.execute(
             "Get-EXOMailbox -ResultSize Unlimited | Select-Object Identity, DisplayName, PrimarySmtpAddress, RecipientTypeDetails | ConvertTo-Json -Depth 10",
             json_parse=True,
+            timeout=UNLIMITED_RESULT_SIZE_TIMEOUT,
         )
 
     def get_shared_mailboxes(self) -> dict:
         """
         Get Exchange Online Shared Mailboxes.
+
+        The query reads every shared mailbox of the tenant, so it waits up to
+        UNLIMITED_RESULT_SIZE_TIMEOUT seconds instead of the default timeout.
 
         Retrieves all shared mailboxes from Exchange Online with their external
         directory object IDs for cross-referencing with Entra ID user accounts.
@@ -1076,6 +1091,7 @@ class M365PowerShell(PowerShellSession):
         return self.execute(
             "Get-EXOMailbox -RecipientTypeDetails SharedMailbox -ResultSize Unlimited | Select-Object DisplayName, UserPrincipalName, ExternalDirectoryObjectId, Identity | ConvertTo-Json -Depth 10",
             json_parse=True,
+            timeout=UNLIMITED_RESULT_SIZE_TIMEOUT,
         )
 
     def get_application_access_policies(self) -> dict:

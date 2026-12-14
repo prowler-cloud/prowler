@@ -574,9 +574,7 @@ class TestTenantSuppliedRegistryUrlValidator:
     def test_allows_a_registry_url_inside_an_allowlisted_network(
         self, mock_request, monkeypatch
     ):
-        monkeypatch.setenv(
-            "PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS", "10.0.0.0/8"
-        )
+        monkeypatch.setenv("PROWLER_ALLOWED_PRIVATE_NETWORKS", "10.0.0.0/8")
         resp = MagicMock(status_code=200, headers={}, ok=True)
         resp.json.return_value = {"repositories": ["internal-app"]}
         mock_request.return_value = resp
@@ -843,13 +841,18 @@ class TestCredentialRedaction:
 
 
 class TestAllowedPrivateNetworks:
-    """PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS: explicit CIDR allowlist
-    consulted by the SSRF guard; unset preserves the default rejection."""
+    """PROWLER_ALLOWED_PRIVATE_NETWORKS: explicit CIDR allowlist consulted by
+    the SSRF guard; unset preserves the default rejection."""
 
-    ENV = "PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS"
+    ENV = "PROWLER_ALLOWED_PRIVATE_NETWORKS"
+    DEPRECATED_ENV = "PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS"
 
-    def test_unset_env_keeps_private_origin_rejected(self, monkeypatch):
+    @pytest.fixture(autouse=True)
+    def _no_allowlist(self, monkeypatch):
         monkeypatch.delenv(self.ENV, raising=False)
+        monkeypatch.delenv(self.DEPRECATED_ENV, raising=False)
+
+    def test_unset_env_keeps_private_origin_rejected(self):
         adapter = OciRegistryAdapter("https://10.0.0.5:5000")
         with pytest.raises(ImageRegistryAuthError, match="non-public"):
             adapter._validate_outbound_url("https://10.0.0.5:5000/v2/_catalog?last=x")
@@ -929,6 +932,33 @@ class TestAllowedPrivateNetworks:
     def test_malformed_allowlist_fails_loudly(self, monkeypatch):
         monkeypatch.setenv(self.ENV, "10.20.0.0/16,banana")
         with pytest.raises(ImageInvalidAllowedNetworksError, match="banana"):
+            OciRegistryAdapter("https://reg.example.com")
+
+    def test_deprecated_env_still_permits_and_warns(self, monkeypatch, caplog):
+        monkeypatch.setenv(self.DEPRECATED_ENV, "10.20.0.0/16")
+        with caplog.at_level("WARNING"):
+            adapter = OciRegistryAdapter("https://10.20.0.5:5000")
+        url = adapter._validate_outbound_url("https://10.20.0.5:5000/v2/")
+        assert url == "https://10.20.0.5:5000/v2/"
+        assert any(
+            self.DEPRECATED_ENV in message and "deprecated" in message
+            for message in caplog.messages
+        )
+
+    def test_both_envs_set_permit_the_union(self, monkeypatch):
+        monkeypatch.setenv(self.ENV, "10.20.0.0/16")
+        monkeypatch.setenv(self.DEPRECATED_ENV, "192.168.65.254/32")
+        adapter = OciRegistryAdapter("https://10.20.0.5:5000")
+        for url in ("https://10.20.0.5:5000/v2/", "https://192.168.65.254/v2/"):
+            assert adapter._validate_outbound_url(url, enforce_origin=False) == url
+        with pytest.raises(ImageRegistryAuthError, match="non-public"):
+            adapter._validate_outbound_url(
+                "https://172.16.0.1/v2/", enforce_origin=False
+            )
+
+    def test_malformed_deprecated_env_fails_loudly(self, monkeypatch):
+        monkeypatch.setenv(self.DEPRECATED_ENV, "banana")
+        with pytest.raises(ImageInvalidAllowedNetworksError, match=self.DEPRECATED_ENV):
             OciRegistryAdapter("https://reg.example.com")
 
     def test_allowlist_logged_as_relaxed_control(self, monkeypatch, caplog):

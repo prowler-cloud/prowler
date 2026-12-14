@@ -3,7 +3,7 @@
   "Name": "Cloud Computing Compliance Criteria Catalogue C5",
   "Version": "2025",
   "Provider": "AWS",
-  "Description": "This Directive lays down measures that aim to achieve a high common level of cybersecurity across the Union, with a view to improving the functioning of the internal market.",
+  "Description": "The Cloud Computing Compliance Criteria Catalogue (C5) is published by the German Federal Office for Information Security (BSI). It defines a baseline of security requirements for cloud services, used by cloud service providers, their auditors and their customers to assess the information security of a cloud service.",
   "Requirements": [
     {
       "Id": "OIS-01.01B",
