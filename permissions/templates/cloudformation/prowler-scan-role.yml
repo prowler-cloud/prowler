@@ -264,6 +264,8 @@ Resources:
                   - !Sub "arn:${AWS::Partition}:apigateway:*::/apis/*"
                   - !Sub "arn:${AWS::Partition}:apigateway:*::/domainnames"
                   - !Sub "arn:${AWS::Partition}:apigateway:*::/domainnames/*"
+                  - !Sub "arn:${AWS::Partition}:apigateway:*::/usageplans"
+                  - !Sub "arn:${AWS::Partition}:apigateway:*::/usageplans/*"
         - !If
           - OrganizationsEnabled
           - PolicyName: ProwlerOrganizations
@@ -549,6 +551,8 @@ Resources:
                           - !Sub "arn:${AWS::Partition}:apigateway:*::/apis/*"
                           - !Sub "arn:${AWS::Partition}:apigateway:*::/domainnames"
                           - !Sub "arn:${AWS::Partition}:apigateway:*::/domainnames/*"
+                          - !Sub "arn:${AWS::Partition}:apigateway:*::/usageplans"
+                          - !Sub "arn:${AWS::Partition}:apigateway:*::/usageplans/*"
                 - !If
                   - OrganizationsEnabled
                   - PolicyName: ProwlerOrganizations

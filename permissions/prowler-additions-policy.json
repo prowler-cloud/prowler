@@ -94,7 +94,9 @@
         "arn:*:apigateway:*::/restapis/*",
         "arn:*:apigateway:*::/apis/*",
         "arn:*:apigateway:*::/domainnames",
-        "arn:*:apigateway:*::/domainnames/*"
+        "arn:*:apigateway:*::/domainnames/*",
+        "arn:*:apigateway:*::/usageplans",
+        "arn:*:apigateway:*::/usageplans/*"
       ],
       "Sid": "AllowAPIGatewayReadOnly"
     }
