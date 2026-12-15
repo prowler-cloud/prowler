@@ -23,31 +23,45 @@ class teams_unmanaged_communication_disabled(Check):
         external_access_policy = teams_client.external_access_policy
         user_settings = teams_client.user_settings
         if external_access_policy or user_settings:
-            resource = external_access_policy or user_settings
+            policy_disables = bool(
+                external_access_policy
+                and not external_access_policy.enable_teams_consumer_access
+            )
+            user_disables = bool(
+                user_settings and not user_settings.allow_teams_consumer
+            )
+            if policy_disables:
+                resource = external_access_policy
+                resource_name = "Teams Global External Access Policy"
+                resource_id = "teamsGlobalExternalAccessPolicy"
+            elif user_disables:
+                resource = user_settings
+                resource_name = "Teams User Settings"
+                resource_id = "userSettings"
+            elif external_access_policy:
+                resource = external_access_policy
+                resource_name = "Teams Global External Access Policy"
+                resource_id = "teamsGlobalExternalAccessPolicy"
+            else:
+                resource = user_settings
+                resource_name = "Teams User Settings"
+                resource_id = "userSettings"
+
             report = CheckReportM365(
                 metadata=self.metadata(),
                 resource=resource,
-                resource_name=(
-                    "Teams Global External Access Policy"
-                    if external_access_policy
-                    else "Teams User Settings"
-                ),
-                resource_id=(
-                    "teamsGlobalExternalAccessPolicy"
-                    if external_access_policy
-                    else "userSettings"
-                ),
+                resource_name=resource_name,
+                resource_id=resource_id,
             )
-            report.status = "FAIL"
-            report.status_extended = "Teams users can communicate with unmanaged users."
-
-            if (
-                external_access_policy
-                and not external_access_policy.enable_teams_consumer_access
-            ) or (user_settings and not user_settings.allow_teams_consumer):
+            if policy_disables or user_disables:
                 report.status = "PASS"
                 report.status_extended = (
                     "Teams users cannot communicate with unmanaged users."
+                )
+            else:
+                report.status = "FAIL"
+                report.status_extended = (
+                    "Teams users can communicate with unmanaged users."
                 )
 
             findings.append(report)

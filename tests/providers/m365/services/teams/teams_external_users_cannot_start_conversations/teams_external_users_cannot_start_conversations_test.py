@@ -201,9 +201,9 @@ class Test_teams_external_users_cannot_start_conversations:
                 result[0].status_extended
                 == "External Teams users cannot initiate conversations."
             )
-            assert result[0].resource == teams_client.external_access_policy.dict()
-            assert result[0].resource_name == "Teams Global External Access Policy"
-            assert result[0].resource_id == "teamsGlobalExternalAccessPolicy"
+            assert result[0].resource == teams_client.user_settings.dict()
+            assert result[0].resource_name == "Teams User Settings"
+            assert result[0].resource_id == "userSettings"
 
     def test_external_users_allowed_by_both_global_policy_and_org_settings(self):
         teams_client = mock.MagicMock()

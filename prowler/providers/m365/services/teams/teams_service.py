@@ -132,15 +132,19 @@ class Teams(M365Service):
         return user_settings
 
     def _get_global_external_access_policy(self):
+        """Retrieve the Teams global external access policy.
+
+        Returns:
+            Optional[ExternalAccessPolicy]: The global external access policy
+                configuration, or None if retrieval fails or no policy is returned.
+        """
         logger.info("M365 - Getting Teams global external access policy...")
         external_access_policy = None
         try:
             policy = self.powershell.get_global_external_access_policy()
             if policy:
                 external_access_policy = ExternalAccessPolicy(
-                    enable_federation_access=policy.get(
-                        "EnableFederationAccess", True
-                    ),
+                    enable_federation_access=policy.get("EnableFederationAccess", True),
                     enable_teams_consumer_access=policy.get(
                         "EnableTeamsConsumerAccess", True
                     ),
@@ -194,6 +198,12 @@ class UserSettings(BaseModel):
 
 
 class ExternalAccessPolicy(BaseModel):
+    """Teams global external access policy settings.
+
+    Defaults to permissive (True) to match Microsoft Teams service defaults
+    when properties are omitted from the response.
+    """
+
     enable_federation_access: bool = True
     enable_teams_consumer_access: bool = True
     enable_teams_consumer_inbound: bool = True

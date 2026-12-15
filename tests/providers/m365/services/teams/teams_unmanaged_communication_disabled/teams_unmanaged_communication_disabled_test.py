@@ -160,7 +160,9 @@ class Test_teams_unmanaged_communication_disabled:
             assert result[0].resource_id == "teamsGlobalExternalAccessPolicy"
             assert result[0].location == "global"
 
-    def test_unmanaged_communication_restricted_by_org_settings_with_global_policy_allowed(self):
+    def test_unmanaged_communication_restricted_by_org_settings_with_global_policy_allowed(
+        self,
+    ):
         teams_client = mock.MagicMock()
         teams_client.audited_tenant = "audited_tenant"
         teams_client.audited_domain = DOMAIN
@@ -201,11 +203,13 @@ class Test_teams_unmanaged_communication_disabled:
                 result[0].status_extended
                 == "Teams users cannot communicate with unmanaged users."
             )
-            assert result[0].resource == teams_client.external_access_policy.dict()
-            assert result[0].resource_name == "Teams Global External Access Policy"
-            assert result[0].resource_id == "teamsGlobalExternalAccessPolicy"
+            assert result[0].resource == teams_client.user_settings.dict()
+            assert result[0].resource_name == "Teams User Settings"
+            assert result[0].resource_id == "userSettings"
 
-    def test_unmanaged_communication_allowed_by_both_global_policy_and_org_settings(self):
+    def test_unmanaged_communication_allowed_by_both_global_policy_and_org_settings(
+        self,
+    ):
         teams_client = mock.MagicMock()
         teams_client.audited_tenant = "audited_tenant"
         teams_client.audited_domain = DOMAIN
