@@ -1,0 +1,1 @@
+`wafv2_webacl_with_rules`, `wafv2_webacl_managed_rule_groups_enabled`, `wafv2_webacl_rule_logging_enabled` and `wafv2_webacl_logging_enabled` no longer report FAIL for Web ACLs whose details could not be read (e.g. throttled `GetWebACL` or `GetLoggingConfiguration`); those Web ACLs now produce no finding

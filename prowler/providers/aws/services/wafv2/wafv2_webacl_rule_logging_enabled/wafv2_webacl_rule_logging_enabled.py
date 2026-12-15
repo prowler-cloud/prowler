@@ -6,6 +6,8 @@ class wafv2_webacl_rule_logging_enabled(Check):
     def execute(self):
         findings = []
         for web_acl in wafv2_client.web_acls.values():
+            if not web_acl.rules_retrieved:
+                continue  # unreadable: no finding, the service already logged the error
             report = Check_Report_AWS(metadata=self.metadata(), resource=web_acl)
 
             if web_acl.rules or web_acl.rule_groups:
