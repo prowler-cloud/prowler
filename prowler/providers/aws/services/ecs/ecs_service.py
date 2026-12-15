@@ -176,12 +176,21 @@ class ECS(AWSService):
                         .get("mode", ""),
                     )
                 )
+            volumes = []
+            for volume in response["taskDefinition"].get("volumes", []):
+                volumes.append(
+                    Volume(
+                        name=volume.get("name", ""),
+                        host_path=volume.get("host", {}).get("sourcePath"),
+                    )
+                )
             pid_mode = response["taskDefinition"].get("pidMode", "")
             registered_at = response["taskDefinition"].get("registeredAt")
             tags = response.get("tags")
             network_mode = response["taskDefinition"].get("networkMode", "bridge")
 
             task_definition.container_definitions = container_definitions
+            task_definition.volumes = volumes
             task_definition.pid_mode = pid_mode
             task_definition.registered_at = registered_at
             task_definition.tags = tags
@@ -300,12 +309,18 @@ class ContainerDefinition(BaseModel):
     log_option: Optional[str]
 
 
+class Volume(BaseModel):
+    name: str
+    host_path: Optional[str] = None
+
+
 class TaskDefinition(BaseModel):
     name: str
     arn: str
     revision: str
     region: str
     container_definitions: Optional[list[ContainerDefinition]] = None
+    volumes: list[Volume] = []
     pid_mode: Optional[str]
     registered_at: Optional[datetime] = None
     tags: Optional[list] = []
