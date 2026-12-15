@@ -49,6 +49,10 @@ class organizations_opt_out_ai_services_policy(Check):
                         # so it can never produce a PASS. Remember the
                         # first one to explain the FAIL precisely.
                         compliant_policy_without_root = None
+                        # A compliant policy whose targets could not be
+                        # fully read might be root-attached on an unread
+                        # page, so the outcome is undecidable.
+                        compliant_policy_targets_unreadable = False
                         for policy in opt_out_policies:
                             opt_out_policy = (
                                 policy.content.get("services", {})
@@ -65,6 +69,9 @@ class organizations_opt_out_ai_services_policy(Check):
                                 if _is_attached_to_root(policy):
                                     all_conditions_passed = True
                                     break
+                                if not getattr(policy, "targets_complete", True):
+                                    compliant_policy_targets_unreadable = True
+                                    continue
                                 if compliant_policy_without_root is None:
                                     compliant_policy_without_root = policy
                                 continue
@@ -76,6 +83,14 @@ class organizations_opt_out_ai_services_policy(Check):
                             elif not condition_2:
                                 report.status_extended = f"AWS Organization {organizations_client.organization.id} has opted out of all AI services but it does not disallow child-accounts to overwrite the policy."
 
+                        if (
+                            not all_conditions_passed
+                            and compliant_policy_targets_unreadable
+                        ):
+                            # Root attachment could not be verified.
+                            # Per the check status rules, unreadable
+                            # data emits no finding.
+                            return findings
                         if all_conditions_passed:
                             report.status = "PASS"
                             report.status_extended = f"AWS Organization {organizations_client.organization.id} has opted out of all AI services and also disallows child-accounts to overwrite this policy."

@@ -107,7 +107,10 @@ class Organizations(AWSService):
                     for policy in page["Policies"]:
                         policy_id = policy.get("Id")
                         policy_content = self._describe_policy(policy_id)
-                        policy_targets = self._list_targets_for_policy(policy_id)
+                        (
+                            policy_targets,
+                            policy_targets_complete,
+                        ) = self._list_targets_for_policy(policy_id)
                         policies[policy_type].append(
                             Policy(
                                 arn=policy.get("Arn"),
@@ -116,6 +119,7 @@ class Organizations(AWSService):
                                 aws_managed=policy.get("AwsManaged"),
                                 content=policy_content,
                                 targets=policy_targets,
+                                targets_complete=policy_targets_complete,
                             )
                         )
 
@@ -157,7 +161,13 @@ class Organizations(AWSService):
             )
             return {}
 
-    def _list_targets_for_policy(self, policy_id) -> list:
+    def _list_targets_for_policy(self, policy_id) -> tuple:
+        """Return (targets, complete) for a policy.
+
+        ``complete`` is False when collection failed partway, so callers
+        can tell an unreadable attachment list from a truly empty one.
+        Targets confirmed by earlier pages are still returned.
+        """
         logger.info("Organizations - List Targets for policy: %s ...", policy_id)
 
         targets_for_policy = []
@@ -171,15 +181,16 @@ class Organizations(AWSService):
                 for page in list_targets_paginator.paginate(PolicyId=policy_id):
                     targets_for_policy.extend(page.get("Targets", []))
 
-            return targets_for_policy
+            return targets_for_policy, True
 
         except Exception as error:
             logger.error(
                 f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
             # Keep targets confirmed by earlier pages: discarding them
-            # would report an attached policy as attached nowhere.
-            return targets_for_policy
+            # would report an attached policy as attached nowhere. The
+            # incomplete flag stops a partial list reading as complete.
+            return targets_for_policy, False
 
     def _list_delegated_administrators(self):
         logger.info("Organizations - List Delegated Administrators...")
@@ -301,6 +312,9 @@ class Policy(BaseModel):
     aws_managed: bool
     content: dict = {}
     targets: Optional[list] = []
+    # False when target collection failed partway: targets may be
+    # partial, so absence of a target is not proof it is unattached.
+    targets_complete: bool = True
 
 
 class DelegatedAdministrator(BaseModel):

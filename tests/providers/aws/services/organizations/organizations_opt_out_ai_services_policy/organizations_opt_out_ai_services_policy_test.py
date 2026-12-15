@@ -361,7 +361,7 @@ class Test_organizations_tags_policies_enabled_and_attached:
                 )
                 assert result[0].region == AWS_REGION_EU_WEST_1
 
-    def _run_check_with_compliant_policy_targets(self, targets):
+    def _run_check_with_compliant_policy_targets(self, targets, targets_complete=True):
         organizations_client = mock.MagicMock
         organizations_client.region = AWS_REGION_EU_WEST_1
         organizations_client.audited_partition = "aws"
@@ -391,6 +391,7 @@ class Test_organizations_tags_policies_enabled_and_attached:
                             }
                         },
                         targets=targets,
+                        targets_complete=targets_complete,
                     )
                 ]
             },
@@ -450,3 +451,31 @@ class Test_organizations_tags_policies_enabled_and_attached:
         )
         assert result[0].resource_id == "o-1234567890"
         assert result[0].region == AWS_REGION_EU_WEST_1
+
+    def test_organization_with_AI_optout_policy_targets_unreadable(self):
+        # Target collection failed before any ROOT was confirmed, so
+        # root attachment is undecidable: no finding, not a FAIL that
+        # claims the policy is unattached.
+        result = self._run_check_with_compliant_policy_targets(
+            [], targets_complete=False
+        )
+
+        assert len(result) == 0
+
+    def test_organization_with_AI_optout_policy_root_seen_before_target_error(self):
+        # A ROOT confirmed on an earlier page still passes even when a
+        # later page could not be read.
+        result = self._run_check_with_compliant_policy_targets(
+            [
+                {
+                    "TargetId": "r-1234",
+                    "Arn": "arn:aws:organizations::1234567890:root/o-1234567890/r-1234",
+                    "Type": "ROOT",
+                    "Name": "Root",
+                }
+            ],
+            targets_complete=False,
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
