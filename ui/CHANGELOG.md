@@ -4,6 +4,18 @@ All notable changes to the **Prowler UI** are documented in this file.
 
 <!-- changelog: release notes start -->
 
+## [1.55.0] (Prowler v5.55.0)
+
+### 🚀 Added
+
+- View Resource link in the Attack Paths node details panel that opens the matching resource in Resources [(#13768)](https://github.com/prowler-cloud/prowler/pull/13768)
+
+### 🔐 Security
+
+- Node.js from 24.22.3 to 24.24.0 and busybox, busybox-binsh and ssl_client to 1.37.0-r32 in the UI container image, and the transitive `cross-spawn` pin to 7.1.2, patching CVE-2026-140044 and GHSA-ghv9-86vm-4v8m [(#13769)](https://github.com/prowler-cloud/prowler/pull/13769)
+
+---
+
 ## [1.53.0] (Prowler v5.53.0)
 
 ### 🚀 Added
