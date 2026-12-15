@@ -10,12 +10,18 @@ class ssm_documents_set_as_public(Check):
             trusted_account_ids = ssm_client.audit_config.get("trusted_account_ids", [])
             if ssm_client.audited_account not in trusted_account_ids:
                 trusted_account_ids.append(ssm_client.audited_account)
-            if not document.account_owners or document.account_owners == [
+            if document.account_owners is None:
+                # Permissions were never collected for this document (the
+                # describe call failed), which is not the same as an empty
+                # share list. Do not report it as not public.
+                report.status = "MANUAL"
+                report.status_extended = f"SSM Document {document.name} permissions could not be collected, so it cannot be determined whether it is public."
+            elif not document.account_owners or document.account_owners == [
                 ssm_client.audited_account
             ]:
                 report.status = "PASS"
                 report.status_extended = f"SSM Document {document.name} is not public."
-            elif document.account_owners == ["all"]:
+            elif "all" in document.account_owners:
                 report.status = "FAIL"
                 report.status_extended = f"SSM Document {document.name} is public."
             elif all(owner in trusted_account_ids for owner in document.account_owners):
