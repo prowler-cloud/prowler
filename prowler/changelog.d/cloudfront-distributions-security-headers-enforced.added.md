@@ -1,1 +1,0 @@
-`cloudfront_distributions_security_headers_enforced` check for AWS provider, verifying every CloudFront cache behavior has a response headers policy that sets Strict-Transport-Security, X-Content-Type-Options and X-Frame-Options

@@ -19,7 +19,10 @@ from prowler.config.config import (
 from prowler.lib.check.models import CheckReportImage
 from prowler.lib.logger import logger
 from prowler.lib.network.outbound_proxy import TrivyOutboundProxy
-from prowler.lib.network.ssrf import OutboundURLNotAllowedError
+from prowler.lib.network.ssrf import (
+    ALLOWED_PRIVATE_NETWORKS_ENV,
+    OutboundURLNotAllowedError,
+)
 from prowler.lib.utils.utils import print_boxes
 from prowler.lib.utils.vulnerability_references import (
     resolve_vulnerability_reference_urls,
@@ -51,9 +54,8 @@ from prowler.providers.image.lib.arguments.arguments import (
     SEVERITY_CHOICES,
 )
 from prowler.providers.image.lib.registry.base import (
-    ALLOWED_PRIVATE_NETWORKS_ENV,
     _outbound_check_skipped,
-    _parse_allowed_private_networks,
+    image_allowed_private_networks,
 )
 from prowler.providers.image.lib.registry.dockerhub_adapter import DockerHubAdapter
 from prowler.providers.image.lib.registry.factory import create_registry_adapter
@@ -783,9 +785,7 @@ class ImageProvider(Provider):
         try:
             proxy = TrivyOutboundProxy(
                 env,
-                allowed_networks=_parse_allowed_private_networks(
-                    env.get(ALLOWED_PRIVATE_NETWORKS_ENV)
-                ),
+                allowed_networks=image_allowed_private_networks(),
                 allowlist_env=ALLOWED_PRIVATE_NETWORKS_ENV,
             )
             proxy.start()
