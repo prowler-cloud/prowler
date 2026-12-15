@@ -227,6 +227,7 @@ class Test_SSM_Document_Permission_Collection:
             region = AWS_REGION_US_EAST_1
 
             def describe_document_permission(self, Name, PermissionType, **kwargs):
+                assert PermissionType == "Share"
                 if Name == "broken-doc":
                     raise botocore.exceptions.ClientError(
                         {
@@ -256,6 +257,7 @@ class Test_SSM_Document_Permission_Collection:
                 self.calls = []
 
             def describe_document_permission(self, Name, PermissionType, **kwargs):
+                assert PermissionType == "Share"
                 self.calls.append(kwargs.get("NextToken"))
                 if kwargs.get("NextToken") == "page-2":
                     return {"AccountIds": ["999999999999"]}

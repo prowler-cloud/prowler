@@ -230,12 +230,6 @@ class Test_ssm_documents_set_as_public:
             check = ssm_documents_set_as_public()
             result = check.execute()
 
-            assert len(result) == 1
-            assert result[0].region == AWS_REGION_US_EAST_1
-            assert result[0].resource_id == document_name
-            assert result[0].resource_arn == document_arn
-            assert result[0].status == "MANUAL"
-            assert (
-                result[0].status_extended
-                == f"SSM Document {document_name} permissions could not be collected, so it cannot be determined whether it is public."
-            )
+            # Unreadable permissions emit no finding: never PASS, FAIL,
+            # or MANUAL for data that could not be collected.
+            assert len(result) == 0

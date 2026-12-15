@@ -13,9 +13,9 @@ class ssm_documents_set_as_public(Check):
             if document.account_owners is None:
                 # Permissions were never collected for this document (the
                 # describe call failed), which is not the same as an empty
-                # share list. Do not report it as not public.
-                report.status = "MANUAL"
-                report.status_extended = f"SSM Document {document.name} permissions could not be collected, so it cannot be determined whether it is public."
+                # share list. Per the check status rules, unreadable data
+                # emits no finding: never PASS, FAIL, or MANUAL.
+                continue
             elif not document.account_owners or document.account_owners == [
                 ssm_client.audited_account
             ]:
