@@ -160,12 +160,16 @@ class Organizations(AWSService):
     def _list_targets_for_policy(self, policy_id) -> list:
         logger.info("Organizations - List Targets for policy: %s ...", policy_id)
 
+        targets_for_policy = []
         try:
-            targets_for_policy = []
             if policy_id:
-                targets_for_policy = self.client.list_targets_for_policy(
-                    PolicyId=policy_id
-                )["Targets"]
+                # ListTargetsForPolicy returns at most 20 targets per page,
+                # so follow pagination to collect every attachment.
+                list_targets_paginator = self.client.get_paginator(
+                    "list_targets_for_policy"
+                )
+                for page in list_targets_paginator.paginate(PolicyId=policy_id):
+                    targets_for_policy.extend(page.get("Targets", []))
 
             return targets_for_policy
 
@@ -173,7 +177,9 @@ class Organizations(AWSService):
             logger.error(
                 f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-            return []
+            # Keep targets confirmed by earlier pages: discarding them
+            # would report an attached policy as attached nowhere.
+            return targets_for_policy
 
     def _list_delegated_administrators(self):
         logger.info("Organizations - List Delegated Administrators...")
