@@ -1,6 +1,8 @@
 import { KeyRound } from "lucide-react";
 import { notFound } from "next/navigation";
 
+import { getAuthorizationRequest } from "@/app/(prowler)/oauth/_actions";
+import { ConsentForm } from "@/app/(prowler)/oauth/_components";
 import {
   Card,
   CardDescription,
@@ -10,9 +12,6 @@ import {
 import { ContentLayout } from "@/components/shadcn/content-layout";
 import { isCloud } from "@/lib/shared/env";
 import { SearchParamsProps } from "@/types";
-
-import { getAuthorizationRequest } from "../_actions";
-import { ConsentForm } from "../_components";
 
 export default async function OAuthConsentPage({
   searchParams,

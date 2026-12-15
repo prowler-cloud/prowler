@@ -3,6 +3,8 @@
 import { AlertTriangle, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
+import { revokeOAuthConnection } from "@/app/(prowler)/oauth/_actions";
+import { OAuthConnection } from "@/app/(prowler)/oauth/_types";
 import {
   Button,
   Card,
@@ -16,9 +18,6 @@ import { ModalButtons } from "@/components/shadcn/custom/custom-modal-buttons";
 import { DateWithTime } from "@/components/shadcn/entities";
 import { Modal } from "@/components/shadcn/modal";
 
-import { revokeOAuthConnection } from "../_actions";
-import { OAuthConnection } from "../_types";
-
 export const ConnectedAppsList = ({
   connections,
 }: {
@@ -31,10 +30,15 @@ export const ConnectedAppsList = ({
   const revoke = async () => {
     if (!revoking) return;
     setIsLoading(true);
-    const result = await revokeOAuthConnection(revoking.id);
-    setIsLoading(false);
-    setError(result.error);
-    if (!result.error) setRevoking(null);
+    try {
+      const result = await revokeOAuthConnection(revoking.id);
+      setError(result.error);
+      if (!result.error) setRevoking(null);
+    } catch {
+      setError("Could not revoke the connection.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -95,7 +99,7 @@ export const ConnectedAppsList = ({
       </CardContent>
       <Modal
         open={revoking !== null}
-        onOpenChange={(open) => !open && setRevoking(null)}
+        onOpenChange={(open) => !open && !isLoading && setRevoking(null)}
         title="Revoke connection"
         description={`${revoking?.client_name ?? "The app"} loses access to ${revoking?.tenant_name ?? "this organization"} within 5 minutes. To use it again, connect it again from the app.`}
       >
@@ -106,7 +110,7 @@ export const ConnectedAppsList = ({
           </Alert>
         )}
         <ModalButtons
-          onCancel={() => setRevoking(null)}
+          onCancel={() => !isLoading && setRevoking(null)}
           onSubmit={revoke}
           isLoading={isLoading}
           submitText="Revoke"

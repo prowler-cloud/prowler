@@ -1,4 +1,4 @@
-import { getOAuthConnections } from "../_actions";
+import { getOAuthConnections } from "@/app/(prowler)/oauth/_actions";
 
 import { ConnectedAppsList } from "./connected-apps-list";
 

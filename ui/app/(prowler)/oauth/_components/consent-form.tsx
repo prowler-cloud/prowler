@@ -4,6 +4,8 @@ import { AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { decideAuthorization } from "@/app/(prowler)/oauth/_actions";
+import { OAuthAuthorizationRequest } from "@/app/(prowler)/oauth/_types";
 import {
   Button,
   Card,
@@ -24,9 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select/select";
-
-import { decideAuthorization } from "../_actions";
-import { OAuthAuthorizationRequest } from "../_types";
 
 // A CIMD client names itself; the host of its client_id shows who published it
 const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : url);
@@ -83,7 +82,6 @@ export const ConsentForm = ({
             <Select value={tenantId} onValueChange={setTenantId}>
               <SelectTrigger
                 id="mcp-consent-organization"
-                className="w-full text-left"
                 aria-label="Organization"
               >
                 <SelectValue placeholder="Pick an organization" />

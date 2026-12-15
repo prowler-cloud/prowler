@@ -3,13 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { apiBaseUrl, getAuthHeaders } from "@/lib";
-
 import {
   ActionResult,
   OAuthAuthorizationRequest,
   OAuthConnection,
-} from "../_types";
+} from "@/app/(prowler)/oauth/_types";
+import { apiBaseUrl, getAuthHeaders } from "@/lib";
 
 const REQUEST_TYPE = "oauth-authorization-requests";
 const EXPIRED =
