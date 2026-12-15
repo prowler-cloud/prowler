@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { decideAuthorization } from "@/app/(prowler)/oauth/_actions";
+import { isLoopbackHost } from "@/app/(prowler)/oauth/_lib/loopback";
 import { OAuthAuthorizationRequest } from "@/app/(prowler)/oauth/_types";
 import {
   Button,
@@ -74,6 +75,16 @@ export const ConsentForm = ({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
+        {isLoopbackHost(redirect_host) && (
+          <Alert variant="warning">
+            <AlertTriangle />
+            <AlertDescription>
+              {redirect_host} is an address on your own computer, so Prowler
+              cannot verify which app receives this sign-in. Allow it only if
+              you started this sign-in yourself.
+            </AlertDescription>
+          </Alert>
+        )}
         {tenants.length > 1 ? (
           <Field>
             <FieldLabel htmlFor="mcp-consent-organization">
