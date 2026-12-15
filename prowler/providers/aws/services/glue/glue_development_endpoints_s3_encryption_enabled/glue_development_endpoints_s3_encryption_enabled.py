@@ -9,7 +9,10 @@ class glue_development_endpoints_s3_encryption_enabled(Check):
             no_sec_configs = True
             report = Check_Report_AWS(metadata=self.metadata(), resource=endpoint)
             for sec_config in glue_client.security_configs:
-                if sec_config.name == endpoint.security:
+                if (
+                    sec_config.name == endpoint.security
+                    and sec_config.region == endpoint.region
+                ):
                     no_sec_configs = False
                     report.status = "FAIL"
                     report.status_extended = f"Glue development endpoint {endpoint.name} does not have S3 encryption enabled."
