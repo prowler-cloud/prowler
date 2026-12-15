@@ -310,6 +310,14 @@ class ContainerDefinition(BaseModel):
 
 
 class Volume(BaseModel):
+    """Volume declared in an ECS task definition.
+
+    Attributes:
+        name: Name of the volume.
+        host_path: Path on the host container instance that backs the volume
+            (``host.sourcePath``). None when the volume is not a host bind mount.
+    """
+
     name: str
     host_path: Optional[str] = None
 

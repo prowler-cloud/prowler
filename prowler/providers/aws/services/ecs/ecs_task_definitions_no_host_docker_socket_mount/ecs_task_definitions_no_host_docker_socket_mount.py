@@ -7,9 +7,20 @@ DOCKER_SOCKET_PATHS = {"/var/run/docker.sock", "/run/docker.sock"}
 
 
 class ecs_task_definitions_no_host_docker_socket_mount(Check):
-    def execute(self):
+    """Ensure ECS task definitions do not bind-mount the host Docker socket."""
+
+    def execute(self) -> list[Check_Report_AWS]:
+        """Execute the check logic.
+
+        Returns:
+            One report per described task definition: FAIL when one of its volumes
+            uses the host Docker socket as its source path, PASS otherwise. Task
+            definitions whose details could not be retrieved are not reported.
+        """
         findings = []
         for task_definition in ecs_client.task_definitions.values():
+            if task_definition.container_definitions is None:
+                continue
             report = Check_Report_AWS(
                 metadata=self.metadata(), resource=task_definition
             )
