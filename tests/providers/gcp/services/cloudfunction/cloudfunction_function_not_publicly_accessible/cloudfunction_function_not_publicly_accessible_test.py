@@ -214,3 +214,47 @@ class Test_cloudfunction_function_not_publicly_accessible:
             check = cloudfunction_function_not_publicly_accessible()
             result = check.execute()
             assert len(result) == 0
+
+    def test_function_iam_policy_unreadable(self):
+        cloudfunction_client = mock.MagicMock()
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_gcp_provider(),
+            ),
+            mock.patch(
+                _CLIENT_PATH,
+                new=cloudfunction_client,
+            ),
+        ):
+            from prowler.providers.gcp.services.cloudfunction.cloudfunction_function_not_publicly_accessible.cloudfunction_function_not_publicly_accessible import (
+                cloudfunction_function_not_publicly_accessible,
+            )
+            from prowler.providers.gcp.services.cloudfunction.cloudfunction_service import (
+                Function,
+            )
+
+            cloudfunction_client.functions = [
+                Function(
+                    id=_function_id("fn-unknown"),
+                    name="fn-unknown",
+                    project_id=GCP_PROJECT_ID,
+                    location=GCP_US_CENTER1_LOCATION,
+                    state="ACTIVE",
+                    publicly_accessible=None,
+                )
+            ]
+
+            check = cloudfunction_function_not_publicly_accessible()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].status == "MANUAL"
+            assert result[0].status_extended == (
+                "Cloud Function fn-unknown IAM policy could not be read, "
+                "so its public access is unknown."
+            )
+            assert result[0].resource_id == "fn-unknown"
+            assert result[0].resource_name == "fn-unknown"
+            assert result[0].location == GCP_US_CENTER1_LOCATION
+            assert result[0].project_id == GCP_PROJECT_ID
