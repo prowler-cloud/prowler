@@ -9,6 +9,44 @@ from prowler.lib.outputs.finding import Finding
 from prowler.lib.outputs.output import Output
 from prowler.lib.outputs.utils import sanitize_csv_value
 
+REMEDIATION_FIELD_PATHS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Remediation_Recommendation_Text", ("Recommendation", "Text")),
+    ("Remediation_Recommendation_Url", ("Recommendation", "Url")),
+    ("Remediation_Code_NativeIaC", ("Code", "NativeIaC")),
+    ("Remediation_Code_Terraform", ("Code", "Terraform")),
+    ("Remediation_Code_CLI", ("Code", "CLI")),
+    ("Remediation_Code_Other", ("Code", "Other")),
+)
+
+
+def extract_remediation_fields(finding: Optional[Finding] = None) -> dict[str, str]:
+    """Extract CSV-ready remediation fields from a finding or return empty defaults.
+
+    Args:
+        finding: A ``Finding`` instance (or finding-like object), or ``None``
+            for manual compliance rows.
+
+    Returns:
+        Dictionary mapping the six remediation field names to string values,
+        defaulting to ``""`` when unavailable.
+    """
+    metadata = getattr(finding, "metadata", None)
+    remediation = getattr(metadata, "Remediation", None)
+    fields: dict[str, str] = {}
+    for field_name, attr_path in REMEDIATION_FIELD_PATHS:
+        value = remediation
+        for attr in attr_path:
+            value = getattr(value, attr, None)
+            if value is None:
+                break
+        if isinstance(value, str):
+            fields[field_name] = value
+        elif value is not None:
+            fields[field_name] = str(value)
+        else:
+            fields[field_name] = ""
+    return fields
+
 
 def _without_manual_requirements(compliance: Compliance) -> Compliance:
     """

@@ -26,6 +26,12 @@ class AWSISO27001Model(BaseModel):
     ResourceName: str
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class AzureISO27001Model(BaseModel):
@@ -53,6 +59,12 @@ class AzureISO27001Model(BaseModel):
     ResourceName: str
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class GCPISO27001Model(BaseModel):
@@ -80,6 +92,12 @@ class GCPISO27001Model(BaseModel):
     ResourceName: str
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class KubernetesISO27001Model(BaseModel):
@@ -108,6 +126,12 @@ class KubernetesISO27001Model(BaseModel):
     ResourceName: str
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class NHNISO27001Model(BaseModel):
@@ -135,6 +159,12 @@ class NHNISO27001Model(BaseModel):
     ResourceName: str
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class M365ISO27001Model(BaseModel):
@@ -162,3 +192,9 @@ class M365ISO27001Model(BaseModel):
     ResourceName: str
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""

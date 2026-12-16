@@ -14,11 +14,16 @@ per call with ``include_manual``, the flag the universal exporters use.
 import importlib
 import pkgutil
 from csv import DictReader
+from types import SimpleNamespace
 
 import pytest
 
 import prowler.lib.outputs.compliance as compliance_outputs
-from prowler.lib.outputs.compliance.compliance_output import ComplianceOutput
+from prowler.lib.outputs.compliance.compliance_output import (
+    REMEDIATION_FIELD_PATHS,
+    ComplianceOutput,
+    extract_remediation_fields,
+)
 from prowler.lib.outputs.compliance.ens.ens_aws import AWSENS
 from tests.lib.outputs.compliance.fixtures import (
     ASD_ESSENTIAL_EIGHT_AWS,
@@ -195,3 +200,92 @@ def test_streamed_csv_holds_each_manual_requirement_once(tmp_path):
     assert [row["STATUS"] for row in rows].count("MANUAL") == 1
     assert [row["RESOURCEID"] for row in rows].count(_MANUAL_RESOURCE_ID) == 1
     assert len(rows) == 4
+
+
+def test_extract_remediation_fields_returns_values_and_defaults():
+    assert extract_remediation_fields(None) == {
+        field: "" for field, _ in REMEDIATION_FIELD_PATHS
+    }
+
+    partial = SimpleNamespace(
+        metadata=SimpleNamespace(
+            Remediation=SimpleNamespace(
+                Recommendation=SimpleNamespace(Text="Enable versioning", Url=None)
+            )
+        )
+    )
+    assert extract_remediation_fields(partial) == {
+        "Remediation_Recommendation_Text": "Enable versioning",
+        "Remediation_Recommendation_Url": "",
+        "Remediation_Code_NativeIaC": "",
+        "Remediation_Code_Terraform": "",
+        "Remediation_Code_CLI": "",
+        "Remediation_Code_Other": "",
+    }
+
+
+@pytest.mark.parametrize(
+    "formatter",
+    [pytest.param(formatter, id=formatter.__name__) for formatter in _formatters()],
+)
+def test_formatter_includes_remediation_columns_in_csv(formatter, tmp_path):
+    compliance = _framework_for(formatter)
+    if compliance is None:
+        pytest.skip("no framework fixture for this formatter family")
+
+    remediation_values = {
+        "remediation_recommendation_text": "Enable MFA delete on S3 buckets",
+        "remediation_recommendation_url": "https://hub.prowler.com/check/s3_bucket_mfa_delete",
+        "remediation_code_nativeiac": "Resources: Bucket: ...",
+        "remediation_code_terraform": "resource 'aws_s3_bucket_versioning' {}",
+        "remediation_code_cli": "aws s3api put-bucket-versioning",
+        "remediation_code_other": "Use SCP guardrails",
+    }
+    check_id = next(
+        requirement.Checks[0]
+        for requirement in compliance.Requirements
+        if requirement.Checks
+    )
+    finding = generate_finding_output(
+        provider=compliance.Provider.lower(),
+        check_id=check_id,
+        service_name=check_id.split("_")[0],
+        **remediation_values,
+    )
+    file_path = tmp_path / f"{formatter.__name__.lower()}.csv"
+    writer = formatter([finding], compliance, file_path=str(file_path))
+    writer.batch_write_data_to_file()
+
+    with open(file_path, newline="", encoding="utf-8") as csv_file:
+        reader = DictReader(csv_file, delimiter=";")
+        fieldnames = reader.fieldnames
+        rows = list(reader)
+
+    expected_headers = [field.upper() for field, _ in REMEDIATION_FIELD_PATHS]
+    assert fieldnames is not None
+    assert fieldnames[-len(expected_headers) :] == expected_headers
+
+    finding_csv_rows = [r for r in rows if r["RESOURCEID"] != _MANUAL_RESOURCE_ID]
+    manual_csv_rows = [r for r in rows if r["RESOURCEID"] == _MANUAL_RESOURCE_ID]
+    assert finding_csv_rows
+    assert manual_csv_rows
+    for header in expected_headers:
+        assert finding_csv_rows[0][header] == remediation_values[header.lower()]
+        assert manual_csv_rows[0][header] == ""
+
+
+def test_formatter_neutralises_formula_initiators_in_remediation_fields(tmp_path):
+    finding = _finding_for(ENS_RD2022_AWS)
+    finding.metadata.Remediation.Recommendation.Text = "=cmd()"
+    finding.metadata.Remediation.Code.CLI = "+aws s3 ls"
+    file_path = tmp_path / "ens_injection.csv"
+
+    writer = AWSENS([finding], ENS_RD2022_AWS, file_path=str(file_path))
+    writer.batch_write_data_to_file()
+
+    with open(file_path, newline="", encoding="utf-8") as csv_file:
+        rows = list(DictReader(csv_file, delimiter=";"))
+
+    finding_row = next(r for r in rows if r["RESOURCEID"] != _MANUAL_RESOURCE_ID)
+    assert finding_row["REMEDIATION_RECOMMENDATION_TEXT"] == "'=cmd()"
+    assert finding_row["REMEDIATION_CODE_CLI"] == "'+aws s3 ls"

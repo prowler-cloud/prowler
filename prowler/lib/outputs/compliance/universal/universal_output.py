@@ -11,6 +11,10 @@ from prowler.lib.check.compliance_config_eval import (
 )
 from prowler.lib.check.compliance_models import ComplianceFramework
 from prowler.lib.logger import logger
+from prowler.lib.outputs.compliance.compliance_output import (
+    REMEDIATION_FIELD_PATHS,
+    extract_remediation_fields,
+)
 from prowler.lib.outputs.utils import sanitize_csv_value
 from prowler.lib.utils.utils import open_file
 
@@ -141,6 +145,8 @@ class UniversalComplianceOutput:
         fields["Muted"] = (bool, ...)
         fields["Framework"] = (str, ...)
         fields["Name"] = (str, ...)
+        for field_name, _ in REMEDIATION_FIELD_PATHS:
+            fields[field_name] = (str, "")
 
         return create_model("UniversalComplianceRow", **fields)
 
@@ -218,6 +224,7 @@ class UniversalComplianceOutput:
         row["Muted"] = finding.muted if not is_manual else False
         row["Framework"] = framework.framework
         row["Name"] = framework.name
+        row.update(extract_remediation_fields(None if is_manual else finding))
 
         return row
 

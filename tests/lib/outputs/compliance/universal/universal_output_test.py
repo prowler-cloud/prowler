@@ -1,3 +1,4 @@
+from csv import DictReader
 from types import SimpleNamespace
 
 from prowler.lib.check.compliance_models import (
@@ -255,6 +256,102 @@ class TestCSVFileWrite:
 
         assert cells["STATUSEXTENDED"] == "'=cmd"
         assert cells["RESOURCENAME"] == "-1"
+
+    def test_remediation_columns_in_csv(self, tmp_path):
+        reqs = [
+            UniversalComplianceRequirement(
+                id="1.1",
+                description="test",
+                attributes={"Section": "IAM"},
+                checks={"aws": ["check_a"]},
+            ),
+            UniversalComplianceRequirement(
+                id="manual-1",
+                description="manual check",
+                attributes={"Section": "Governance"},
+                checks={},
+            ),
+        ]
+        fw = _make_framework(reqs, [AttributeMetadata(key="Section", type="str")])
+
+        finding = _make_finding("check_a", "PASS", {"TestFW-1.0": ["1.1"]})
+        finding.metadata.Remediation = SimpleNamespace(
+            Recommendation=SimpleNamespace(
+                Text="Rotate root access keys",
+                Url="https://docs.aws.amazon.com/iam",
+            ),
+            Code=SimpleNamespace(
+                NativeIaC="Resources: Key: ...",
+                Terraform="resource 'aws_iam_access_key' {}",
+                CLI="=aws iam delete-access-key",
+                Other="Follow IAM best practices",
+            ),
+        )
+        filepath = str(tmp_path / "universal_remediation.csv")
+
+        output = UniversalComplianceOutput(
+            findings=[finding], framework=fw, file_path=filepath
+        )
+        output.batch_write_data_to_file()
+
+        with open(filepath, "r", newline="", encoding="utf-8") as f:
+            reader = DictReader(f, delimiter=";")
+            headers = reader.fieldnames
+            rows = list(reader)
+
+        expected_headers = [
+            "REMEDIATION_RECOMMENDATION_TEXT",
+            "REMEDIATION_RECOMMENDATION_URL",
+            "REMEDIATION_CODE_NATIVEIAC",
+            "REMEDIATION_CODE_TERRAFORM",
+            "REMEDIATION_CODE_CLI",
+            "REMEDIATION_CODE_OTHER",
+        ]
+        assert headers[-len(expected_headers) :] == expected_headers
+        assert len(rows) == 2
+
+        finding_row, manual_row = rows
+        assert (
+            finding_row["REMEDIATION_RECOMMENDATION_TEXT"] == "Rotate root access keys"
+        )
+        assert (
+            finding_row["REMEDIATION_RECOMMENDATION_URL"]
+            == "https://docs.aws.amazon.com/iam"
+        )
+        assert finding_row["REMEDIATION_CODE_NATIVEIAC"] == "Resources: Key: ..."
+        assert (
+            finding_row["REMEDIATION_CODE_TERRAFORM"]
+            == "resource 'aws_iam_access_key' {}"
+        )
+        assert finding_row["REMEDIATION_CODE_CLI"] == "'=aws iam delete-access-key"
+        assert finding_row["REMEDIATION_CODE_OTHER"] == "Follow IAM best practices"
+
+        for header in expected_headers:
+            assert manual_row[header] == ""
+
+    def test_missing_remediation_metadata_defaults_to_empty(self, tmp_path):
+        reqs = [
+            UniversalComplianceRequirement(
+                id="1.1",
+                description="test",
+                attributes={"Section": "IAM"},
+                checks={"aws": ["check_a"]},
+            ),
+        ]
+        fw = _make_framework(reqs, [AttributeMetadata(key="Section", type="str")])
+        finding = _make_finding("check_a", "PASS", {"TestFW-1.0": ["1.1"]})
+        filepath = str(tmp_path / "missing_remediation.csv")
+
+        output = UniversalComplianceOutput(
+            findings=[finding], framework=fw, file_path=filepath
+        )
+        row_dict = output.data[0].dict()
+        assert row_dict["Remediation_Recommendation_Text"] == ""
+        assert row_dict["Remediation_Recommendation_Url"] == ""
+        assert row_dict["Remediation_Code_NativeIaC"] == ""
+        assert row_dict["Remediation_Code_Terraform"] == ""
+        assert row_dict["Remediation_Code_CLI"] == ""
+        assert row_dict["Remediation_Code_Other"] == ""
 
 
 class TestNoFindings:
