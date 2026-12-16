@@ -128,6 +128,7 @@ Only fields with a numeric range, a fixed value set, or a length cap are listed.
 
 | Key | Allowed range | Notes |
 |---|---|---|
+| `aws_backup_ebs_restore_testing_days` | `1..365` days | Use an unquoted integer. The window limits evaluation and implies no AWS history retention guarantee. |
 | `max_unused_access_keys_days` | `30..180` days | CIS AWS 1.13 recommends 45; NIST IA-5 ≤90 |
 | `max_console_access_days` | `30..180` days | CIS AWS 1.12 recommends 45 |
 | `max_unused_sagemaker_access_days` | `7..180` days | |
