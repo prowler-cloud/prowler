@@ -1,1 +1,1 @@
-Cap Lighthouse agent runs at a maximum number of reasoning steps and a response budget, stopping runaway runs with a clear message
+Lighthouse agent run caps on reasoning steps and response budget, stopping runaway runs with a clear message

@@ -26,12 +26,13 @@ Scoring is deterministic and blends, when one is wired in, with a model score:
 
 ```bash
 cd mcp_server
-uv run pytest evals                    # CI-style: thresholds asserted per test
+uv run pytest tests/evals              # CI-style: thresholds asserted per test
+uv run pytest                          # the standard suite includes tests/evals
 uv run python -m evals                 # human-readable tool-call report
 uv run python -m evals --mode retrieval
 
 # from the repo root (same environment, same rootdir):
-uv run --project mcp_server pytest mcp_server/evals
+uv run --project mcp_server pytest mcp_server/tests/evals
 uv run --project mcp_server python -m evals --candidate heuristic
 ```
 
@@ -77,9 +78,17 @@ tokenizer, BM25 scorer, keyword-channel cap and reciprocal rank fusion.
 Everything runs offline and deterministically:
 
 - the **keyword channel** is local anyway — BM25 over `data/hub_catalog.json`,
-  an offline stand-in for the Hub catalog (772 real doc IDs: compliances and
-  checks derived from the repo's `prowler/compliance/` frameworks and SDK
-  check metadata);
+  an offline stand-in for the Hub catalog (772 real doc IDs). Its `description`
+  field records the exact rebuild rules: the 12 providers (the top-level
+  directories under `prowler/compliance/`), compliances from every
+  `prowler/compliance/<provider>/*.json`, and checks from the `Checks`
+  references of one designated framework per provider — `cis_2.0_alibabacloud`,
+  `cis_4.0_aws`, `cis_2.0_azure`, `cis_2.0_gcp`, `cis_1.0_github`,
+  `cis_1.3_googleworkspace`, `cis_1.0_huaweicloud`, `cis_1.10_kubernetes`,
+  `cis_4.0_m365`, `iso27001_2022_nhn`, `okta_idaas_stig_v1r2_okta`,
+  `cis_3.0_oraclecloud` — enriched from the SDK check metadata. Regenerate
+  with exactly those rules; a different designated framework changes BM25
+  document frequencies;
 - the **semantic channel** would call the Hub, so offline it is fed from the
   dataset: a query may carry `semantic_ranking`, the pre-recorded ordered IDs
   a Hub semantic search answered, which RRF then fuses with the local
@@ -146,9 +155,11 @@ evals/
 ├── retrieval.py                  # retrieval eval: metrics + offline hybrid run
 ├── scoring.py                    # deterministic metrics + judge blend
 ├── runner.py                     # run_eval(candidate, dataset) -> RunScore
-├── __main__.py                   # CLI report (--mode tool_call|retrieval)
-└── tests/                        # the pytest suite (thresholds + drift guards)
+└── __main__.py                   # CLI report (--mode tool_call|retrieval)
 ```
+
+The pytest suite (thresholds + drift guards) lives in the standard MCP test
+tree at `../tests/evals/`, mirroring this package, so `uv run pytest` runs it.
 
 ## LLM judge follow-up
 

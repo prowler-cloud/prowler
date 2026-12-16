@@ -164,6 +164,89 @@ def test_dataset_errors_report_drift_from_the_catalog():
     assert errors and all("not in catalog" in error for error in errors)
 
 
+def _write_dataset(tmp_path, entries) -> object:
+    path = tmp_path / "dataset.json"
+    path.write_text(json.dumps({"queries": entries}), encoding="utf-8")
+    return path
+
+
+def test_loader_rejects_a_non_string_query(tmp_path):
+    path = _write_dataset(
+        tmp_path,
+        [{"id": "a", "query": 42, "doc_type": "checks", "expected": ["x"]}],
+    )
+    with pytest.raises(ValueError, match="'query' must be a string"):
+        load_retrieval_dataset(path)
+
+
+def test_loader_rejects_a_non_list_semantic_ranking(tmp_path):
+    for bad in (42, "abc"):
+        path = tmp_path / f"dataset_{type(bad).__name__}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "queries": [
+                        {
+                            "id": "a",
+                            "query": "q",
+                            "doc_type": "checks",
+                            "expected": ["x"],
+                            "semantic_ranking": bad,
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="'semantic_ranking' must be a list"):
+            load_retrieval_dataset(path)
+
+
+def test_loader_rejects_a_missing_expected_field(tmp_path):
+    path = _write_dataset(tmp_path, [{"id": "a", "query": "q", "doc_type": "checks"}])
+    with pytest.raises(ValueError, match="missing 'expected'"):
+        load_retrieval_dataset(path)
+
+
+def test_loader_keeps_explicit_empty_expected_and_absent_semantic_ranking(tmp_path):
+    path = _write_dataset(
+        tmp_path,
+        [
+            {
+                "id": "empty",
+                "query": "q1",
+                "doc_type": "checks",
+                "expected": [],
+                "semantic_ranking": None,
+            },
+            {"id": "plain", "query": "q2", "doc_type": "checks", "expected": ["x"]},
+        ],
+    )
+    cases = load_retrieval_dataset(path)
+    assert cases[0].expected == ()
+    assert cases[0].expect_empty
+    assert cases[0].semantic_ranking is None
+    assert cases[1].semantic_ranking is None
+
+
+def test_empty_clean_rate_is_one_when_no_case_is_expected_empty():
+    report = run_retrieval_eval(
+        (
+            QueryCase(
+                id="positive",
+                query="widget",
+                doc_type="checks",
+                expected=("alpha_target",),
+            ),
+        ),
+        {
+            "checks": [{"id": "alpha_target", "title": "unique widget"}],
+            "compliances": [],
+        },
+    )
+    assert report.empty_clean_rate == 1.0
+
+
 def test_dataset_errors_flag_a_missing_expected_empty_guard():
     cases = tuple(case for case in CASES if not case.expect_empty)
     assert any("no expected-empty query" in error for error in dataset_errors(cases))

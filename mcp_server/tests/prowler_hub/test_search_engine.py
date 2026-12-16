@@ -10,6 +10,7 @@ semantic-only instead of failing a search the old tools would have answered.
 import httpx
 import pytest
 
+from prowler_mcp_server.prowler_hub import search_engine
 from prowler_mcp_server.prowler_hub.search_engine import (
     BM25,
     reciprocal_rank_fusion,
@@ -247,6 +248,53 @@ def test_an_unreachable_catalog_degrades_to_semantic_only(mock_router: MockRoute
 
     assert [result["id"] for result in results] == ["s3_bucket_public_access"]
     assert "channels" not in results[0]
+
+
+def test_consecutive_searches_reuse_the_cached_catalog(mock_router: MockRouter):
+    """Only the term changes between calls: the catalog download and index
+    build happen once, the semantic search still runs per call."""
+    mock_router.add("GET", CHECKS, json=CATALOG)
+    mock_router.add("GET", CHECK_SEARCH, json=[])
+
+    with hub_client(mock_router) as client:
+        search_checks(client, "s3 bucket public access")
+        results = search_checks(client, "ec2 imdsv2")
+
+    assert mock_router.paths().count(f"GET {CHECKS}") == 1
+    assert mock_router.paths().count(f"GET {CHECK_SEARCH}") == 2
+    assert results[0]["id"] == "ec2_imdsv2_check"
+
+
+def test_an_expired_catalog_entry_is_refetched(
+    mock_router: MockRouter, monkeypatch: pytest.MonkeyPatch
+):
+    """The TTL is what makes catalog updates visible: an entry stored already
+    expired must be fetched again on the next search."""
+    monkeypatch.setattr(search_engine, "_CATALOG_CACHE_TTL_SECONDS", -1.0)
+    mock_router.add("GET", CHECKS, json=CATALOG)
+    mock_router.add("GET", CHECK_SEARCH, json=[])
+
+    with hub_client(mock_router) as client:
+        search_checks(client, "s3 bucket")
+        search_checks(client, "ec2 imdsv2")
+
+    assert mock_router.paths().count(f"GET {CHECKS}") == 2
+
+
+def test_a_failed_catalog_fetch_is_not_cached(mock_router: MockRouter):
+    """A failure degrades to semantic-only for that call but must not poison
+    the cache: the next search fetches the catalog again."""
+    mock_router.add("GET", CHECKS, status=500)
+    mock_router.add("GET", CHECKS, json=CATALOG)
+    mock_router.add("GET", CHECK_SEARCH, json=[CATALOG[0]])
+
+    with hub_client(mock_router) as client:
+        first = search_checks(client, "anything")
+        second = search_checks(client, "s3 bucket public access")
+
+    assert [result["id"] for result in first] == ["s3_bucket_public_access"]
+    assert mock_router.paths().count(f"GET {CHECKS}") == 2
+    assert second[0]["id"] == "s3_bucket_public_access"
 
 
 def test_a_failed_hub_search_is_still_a_failed_search(mock_router: MockRouter):

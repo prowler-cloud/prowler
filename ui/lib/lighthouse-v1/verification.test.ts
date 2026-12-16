@@ -155,6 +155,33 @@ describe("compareFindings", () => {
     expect(result.newFailures).toEqual([]);
   });
 
+  it("does not default-target a uid whose deduplicated baseline row is PASS", () => {
+    const result = compareFindings(
+      [
+        finding("bucket-a", FINDING_STATUSES.PASS),
+        finding("bucket-a", FINDING_STATUSES.FAIL, { id: "duplicate" }),
+      ],
+      [finding("bucket-a", FINDING_STATUSES.FAIL)],
+    );
+
+    expect(result.entries).toEqual([]);
+    expect(result.newFailures.map((item) => item.uid)).toEqual(["bucket-a"]);
+  });
+
+  it("follows the first post-scan occurrence for newFailures and dedupes them", () => {
+    const result = compareFindings(
+      [],
+      [
+        finding("bucket-b", FINDING_STATUSES.PASS),
+        finding("bucket-b", FINDING_STATUSES.FAIL, { id: "duplicate" }),
+        finding("bucket-c", FINDING_STATUSES.FAIL),
+        finding("bucket-c", FINDING_STATUSES.FAIL, { id: "duplicate-2" }),
+      ],
+    );
+
+    expect(result.newFailures.map((item) => item.uid)).toEqual(["bucket-c"]);
+  });
+
   it("returns empty results for empty inputs", () => {
     const result = compareFindings([], []);
 

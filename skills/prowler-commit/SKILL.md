@@ -6,7 +6,7 @@ description: >
 license: Apache-2.0
 metadata:
   author: prowler-cloud
-  version: "1.2.0"
+  version: "1.2.1"
   scope: [root, api, ui, sdk, mcp_server]
   auto_invoke:
     - "Creating a git commit"

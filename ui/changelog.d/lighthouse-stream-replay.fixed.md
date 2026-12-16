@@ -1,1 +1,1 @@
-Replay the last Lighthouse chat stream events to a reconnecting client so a dropped connection no longer loses the tail of a run
+Lighthouse chat stream replay for a reconnecting client, so events it already applied are not duplicated after a dropped connection

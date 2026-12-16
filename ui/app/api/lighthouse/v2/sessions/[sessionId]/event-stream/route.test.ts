@@ -9,8 +9,12 @@ vi.mock("@/lib/helper", () => ({
   apiBaseUrl: "https://api.example.com/api/v1",
 }));
 
-function callRoute(sessionId = "session-1", url = "http://localhost/api") {
-  return GET(new Request(url), {
+function callRoute(
+  sessionId = "session-1",
+  url = "http://localhost/api",
+  headers?: Record<string, string>,
+) {
+  return GET(new Request(url, { headers }), {
     params: Promise.resolve({ sessionId }),
   });
 }
@@ -74,9 +78,9 @@ describe("GET /api/lighthouse/v2/sessions/[sessionId]/event-stream", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/event-stream");
     expect(response.headers.get("x-accel-buffering")).toBe("no");
-    // Live bytes stream straight through unchanged on a first connection.
+    // Live events stream through with a sequence id on a first connection.
     await expect(response.text()).resolves.toBe(
-      'event: message.delta\ndata: {"content":"hi"}\n\n',
+      'id: 1\nevent: message.delta\ndata: {"content":"hi"}\n\n',
     );
   });
 
@@ -126,12 +130,50 @@ describe("GET /api/lighthouse/v2/sessions/[sessionId]/event-stream", () => {
       ),
     );
 
-    const reconnected = await callRoute("session-replay");
+    const reconnected = await callRoute(
+      "session-replay",
+      "http://localhost/api",
+      { "last-event-id": "0" },
+    );
     const text = await reconnected.text();
 
     expect(text).toBe(
-      'event: message.delta\ndata: {"content":"hi"}\n\n' +
-        "event: message.end\ndata: {}\n\n",
+      'id: 1\nevent: message.delta\ndata: {"content":"hi"}\n\n' +
+        "id: 2\nevent: message.end\ndata: {}\n\n",
+    );
+  });
+
+  it("does not replay buffered events to a fresh subscription without a cursor", async () => {
+    const streamWith = (body: string) =>
+      vi.fn().mockResolvedValue(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(body));
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        ),
+      );
+
+    vi.stubGlobal(
+      "fetch",
+      streamWith(
+        'event: message.delta\ndata: {"content":"hi"}\n\n' +
+          "event: message.end\ndata: {}\n\n",
+      ),
+    );
+    await (await callRoute("session-fresh-run")).text();
+
+    vi.stubGlobal(
+      "fetch",
+      streamWith('event: message.delta\ndata: {"content":"next"}\n\n'),
+    );
+    const fresh = await callRoute("session-fresh-run");
+
+    await expect(fresh.text()).resolves.toBe(
+      'id: 3\nevent: message.delta\ndata: {"content":"next"}\n\n',
     );
   });
 

@@ -6,6 +6,7 @@ import {
   trackLoopBudget,
 } from "./agent-budget";
 
+const modelStart = { event: "on_chat_model_start", tags: ["lighthouse-agent"] };
 const modelEnd = { event: "on_chat_model_end", tags: ["lighthouse-agent"] };
 const modelDelta = (content: string) => ({
   event: "on_chat_model_stream",
@@ -23,6 +24,16 @@ describe("createLoopBudgetTracker", () => {
 
     expect(() => tracker.observe(modelEnd)).toThrow(AgentLoopBudgetError);
     expect(tracker.stats.iterations).toBe(3);
+  });
+
+  it("should refuse to start a model call once the iteration cap is spent", () => {
+    const tracker = createLoopBudgetTracker(1, 1000);
+
+    tracker.observe(modelStart);
+    tracker.observe(modelEnd);
+
+    expect(() => tracker.observe(modelStart)).toThrow(AgentLoopBudgetError);
+    expect(tracker.stats.iterations).toBe(1);
   });
 
   it("should count only lighthouse-agent model rounds as iterations", () => {
@@ -45,6 +56,38 @@ describe("createLoopBudgetTracker", () => {
     expect(() => tracker.observe(modelDelta("x"))).toThrow(
       AgentLoopBudgetError,
     );
+  });
+
+  it("should count streamed characters in content blocks and tool_call_chunks", () => {
+    const tracker = createLoopBudgetTracker(10, 10);
+    const blocksDelta = {
+      event: "on_chat_model_stream",
+      tags: ["lighthouse-agent"],
+      data: {
+        chunk: {
+          content: [
+            { type: "text", text: "x".repeat(20) },
+            { type: "reasoning", reasoning: "y".repeat(20) },
+          ],
+        },
+      },
+    };
+    const toolArgsDelta = {
+      event: "on_chat_model_stream",
+      tags: ["lighthouse-agent"],
+      data: {
+        chunk: {
+          content: "",
+          tool_call_chunks: [{ name: "tool", args: "z" }],
+        },
+      },
+    };
+
+    tracker.observe(blocksDelta);
+
+    // 40 characters in blocks ≈ 10 tokens: at the cap, not beyond it.
+    expect(tracker.stats.approximateTokens).toBe(10);
+    expect(() => tracker.observe(toolArgsDelta)).toThrow(AgentLoopBudgetError);
   });
 
   it("should use a clean user-facing message on abort", () => {

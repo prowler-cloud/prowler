@@ -17,3 +17,6 @@ skip:
   # workflow declares an untrusted trigger (for example workflow_call).
   - rule: untrusted_checkout_exec
     job: activation
+    path:
+      - .github/workflows/changelog-highlights.lock.yml
+      - .github/workflows/pr-review.lock.yml

@@ -1,3 +1,5 @@
+import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import type { StreamEvent } from "@langchain/core/tracers/log_stream";
 import { addBreadcrumb } from "@sentry/nextjs";
 import { createAgent } from "langchain";
 
@@ -6,13 +8,14 @@ import {
   getTenantConfig,
 } from "@/actions/lighthouse-v1/lighthouse";
 import {
+  AgentLoopBudgetError,
   MAX_AGENT_ITERATIONS,
   createLoopBudgetTracker,
   trackLoopBudget,
 } from "@/lib/lighthouse-v1/agent-budget";
 import { isAllowedTool } from "@/lib/lighthouse-v1/allowed-tools";
 import { TOOLS_UNAVAILABLE_MESSAGE } from "@/lib/lighthouse-v1/constants";
-import type { ProviderType } from "@/lib/lighthouse-v1/llm-factory";
+import type { LLMConfig, ProviderType } from "@/lib/lighthouse-v1/llm-factory";
 import { createLLMWithFallback } from "@/lib/lighthouse-v1/llm-factory";
 import {
   getMCPTools,
@@ -128,14 +131,49 @@ export async function initLighthouseWorkflow(runtimeConfig?: RuntimeConfig) {
   // Get model params
   const modelParams = getModelParams({ model: modelId });
 
+  // The fallback carries the full tenant-default configuration (provider,
+  // credentials, base URL, model and params), not just the default model
+  // name on the chat-selected provider's credentials.
+  let fallbackConfig: LLMConfig["fallback"];
+  if (providerType !== defaultProvider || modelId !== defaultModel) {
+    const fallbackProviderConfig =
+      await getProviderCredentials(defaultProvider);
+    fallbackConfig = {
+      provider: defaultProvider as ProviderType,
+      model: defaultModel,
+      credentials: fallbackProviderConfig.credentials,
+      baseUrl: fallbackProviderConfig.base_url,
+      streaming: true,
+      tags: ["lighthouse-agent"],
+      modelParams: getModelParams({ model: defaultModel }),
+    };
+  }
+
+  // Initialize LLM, recording the effective (actually built) model.
+  const created = await createLLMWithFallback({
+    provider: providerType,
+    model: modelId,
+    credentials,
+    baseUrl,
+    streaming: true,
+    tags: ["lighthouse-agent"],
+    modelParams,
+    fallback: fallbackConfig,
+  });
+
   // Trace the exact (prompt, model, parameters) triple behind this run so
-  // behavior can always be attributed to a registered prompt version.
+  // behavior can always be attributed to a registered prompt version. The
+  // requested selection is kept separately for diagnosis.
   const promptMeta = {
     promptId: systemPromptRecord.id,
     promptVersion: systemPromptRecord.version,
     promptChangelogNote: systemPromptRecord.changelogNote,
-    model: modelId,
-    modelParams,
+    model: created.model,
+    provider: created.provider,
+    modelParams: created.modelParams,
+    requestedModel: modelId,
+    requestedProvider: providerType,
+    requestedModelParams: modelParams,
   };
 
   addBreadcrumb({
@@ -145,50 +183,81 @@ export async function initLighthouseWorkflow(runtimeConfig?: RuntimeConfig) {
     data: promptMeta,
   });
 
-  // Fall back to the tenant default model when the chat picked another model
-  // and that model fails to initialize.
-  const fallbackModel =
-    runtimeConfig?.model && runtimeConfig.model !== defaultModel
-      ? defaultModel
-      : undefined;
-
-  // Initialize LLM
-  const llm = await createLLMWithFallback({
-    provider: providerType,
-    model: modelId,
-    credentials,
-    baseUrl,
-    streaming: true,
-    tags: ["lighthouse-agent"],
-    modelParams,
-    fallbackModel,
-  });
-
-  const agent = createAgent({
-    model: llm,
-    tools: [describeTool, executeTool, loadSkill, verifyFindings],
-    systemPrompt,
-  });
+  const tools = [describeTool, executeTool, loadSkill, verifyFindings];
+  const createWorkflowAgent = (model: BaseChatModel) =>
+    createAgent({ model, tools, systemPrompt });
+  const agent = createWorkflowAgent(created.llm);
 
   // The route consumes only streamEvents; wrap it so the loop is capped at
   // MAX_AGENT_ITERATIONS rounds and an approximate token budget, aborting
   // with a clean user-facing message. LangGraph's hard recursion stop sits
   // beyond the cap as a backstop so the budget error always wins.
+  //
+  // Execution fallback: model construction succeeding does not mean the
+  // provider request will, so if the primary agent fails before emitting any
+  // model chunk or tool event, retry once on the tenant-default agent. Once
+  // output or a tool event has been emitted nothing is replayed.
   type StreamEventsFn = typeof agent.streamEvents;
-  const streamEvents: StreamEventsFn = (async (
+  async function* streamEvents(
     input: Parameters<StreamEventsFn>[0],
     config: Parameters<StreamEventsFn>[1],
-  ) =>
-    trackLoopBudget(
-      await agent.streamEvents(
-        input as never,
-        {
-          ...config,
-          recursionLimit: MAX_AGENT_ITERATIONS * 3,
-        } as never,
-      ),
-      createLoopBudgetTracker(),
-    )) as unknown as StreamEventsFn;
+  ): AsyncGenerator<StreamEvent> {
+    const tracker = createLoopBudgetTracker();
+    const streamOptions = {
+      ...config,
+      version: "v2" as const,
+      recursionLimit: MAX_AGENT_ITERATIONS * 3,
+    };
+    let emittedOutput = false;
+    const noteEvent = (event: unknown) => {
+      const name = (event as { event?: unknown })?.event;
+      if (
+        name === "on_chat_model_stream" ||
+        name === "on_tool_start" ||
+        name === "on_tool_end"
+      ) {
+        emittedOutput = true;
+      }
+    };
+
+    try {
+      for await (const event of trackLoopBudget(
+        await agent.streamEvents(input, streamOptions),
+        tracker,
+      )) {
+        noteEvent(event);
+        yield event;
+      }
+    } catch (error) {
+      const alreadyOnFallback =
+        fallbackConfig !== undefined &&
+        created.provider === fallbackConfig.provider &&
+        created.model === fallbackConfig.model;
+      if (
+        emittedOutput ||
+        !fallbackConfig ||
+        alreadyOnFallback ||
+        error instanceof AgentLoopBudgetError
+      ) {
+        throw error;
+      }
+      const fallbackCreated = await createLLMWithFallback(fallbackConfig);
+      promptMeta.model = fallbackCreated.model;
+      promptMeta.provider = fallbackCreated.provider;
+      promptMeta.modelParams = fallbackCreated.modelParams;
+      addBreadcrumb({
+        category: "lighthouse-workflow",
+        message: "Lighthouse workflow fell back to the tenant default model",
+        level: "warning",
+        data: promptMeta,
+      });
+      const fallbackAgent = createWorkflowAgent(fallbackCreated.llm);
+      yield* trackLoopBudget(
+        await fallbackAgent.streamEvents(input, streamOptions),
+        tracker,
+      );
+    }
+  }
 
   return { streamEvents, metadata: { prompt: promptMeta } };
 }

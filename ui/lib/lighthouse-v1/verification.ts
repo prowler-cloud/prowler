@@ -113,13 +113,9 @@ export function compareFindings(
     targetUids !== undefined ? new Set(targetUids) : undefined;
   const resolvedTargets = explicitTargets
     ? Array.from(explicitTargets)
-    : Array.from(
-        new Set(
-          before
-            .filter((finding) => finding.status === FINDING_STATUSES.FAIL)
-            .map((finding) => finding.uid),
-        ),
-      );
+    : Array.from(beforeByUid.values())
+        .filter((finding) => finding.status === FINDING_STATUSES.FAIL)
+        .map((finding) => finding.uid);
 
   const entries: VerifiedFinding[] = [];
 
@@ -188,7 +184,7 @@ export function compareFindings(
   }
 
   const targetUidsResolved = new Set(resolvedTargets);
-  const newFailures = after.filter(
+  const newFailures = Array.from(afterByUid.values()).filter(
     (finding) =>
       finding.status === FINDING_STATUSES.FAIL &&
       !targetUidsResolved.has(finding.uid),

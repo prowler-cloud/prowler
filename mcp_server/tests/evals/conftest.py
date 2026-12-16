@@ -1,7 +1,8 @@
 """Fixtures for the eval suite.
 
 Mirrors the two guards that make ``tests/conftest.py`` deterministic, scoped
-to ``evals/``:
+to ``tests/evals/`` (these fixtures override the parent conftest's same-named
+ones for this subtree, keeping the eval suite's stricter all-sockets block):
 
 - The environment is pinned per test. ``[tool.pytest_env]`` already applies
   before conftest import when the suite runs from ``mcp_server/``; the fixture

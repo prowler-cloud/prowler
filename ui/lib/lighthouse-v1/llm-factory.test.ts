@@ -43,32 +43,57 @@ describe("createLLMWithFallback", () => {
       });
     const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
 
-    const llm = await createLLMWithFallback(baseConfig, retryOptions);
+    const created = await createLLMWithFallback(baseConfig, retryOptions);
 
-    expect(llm).toEqual({ id: "primary" });
+    expect(created.llm).toEqual({ id: "primary" });
+    expect(created.provider).toBe("openai");
+    expect(created.model).toBe("gpt-5.2");
     expect(chatOpenAIMock).toHaveBeenCalledTimes(3);
     // Backoff doubles per attempt and is capped at maxBackoffMs.
     expect(setTimeoutSpy.mock.calls.map(([, ms]) => ms)).toEqual([1, 2]);
   });
 
-  it("should fall back to the configured secondary model", async () => {
-    chatOpenAIMock.mockImplementation(function (args: { modelName: string }) {
+  it("should fall back with the full secondary configuration and report it effective", async () => {
+    chatOpenAIMock.mockImplementation(function (args: {
+      modelName: string;
+      apiKey?: string;
+      configuration?: { baseURL?: string };
+    }) {
       if (args.modelName === "gpt-5.2") {
         throw new Error("model unavailable");
       }
       return { id: "fallback" };
     });
 
-    const llm = await createLLMWithFallback(
-      { ...baseConfig, fallbackModel: "gpt-4.1" },
+    const created = await createLLMWithFallback(
+      {
+        ...baseConfig,
+        modelParams: { maxTokens: 10 },
+        fallback: {
+          provider: "openai_compatible",
+          model: "gpt-4.1",
+          credentials: { api_key: "sk-fallback" },
+          baseUrl: "https://fallback.example.com",
+          streaming: true,
+          modelParams: { maxTokens: 20 },
+        },
+      },
       retryOptions,
     );
 
-    expect(llm).toEqual({ id: "fallback" });
-    // 3 primary attempts, then 1 secondary attempt.
+    expect(created.llm).toEqual({ id: "fallback" });
+    expect(created.provider).toBe("openai_compatible");
+    expect(created.model).toBe("gpt-4.1");
+    expect(created.modelParams).toEqual({ maxTokens: 20 });
+    // 3 primary attempts, then 1 secondary attempt with its own config.
     expect(chatOpenAIMock).toHaveBeenCalledTimes(4);
     expect(chatOpenAIMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({ modelName: "gpt-4.1" }),
+      expect.objectContaining({
+        modelName: "gpt-4.1",
+        apiKey: "sk-fallback",
+        configuration: { baseURL: "https://fallback.example.com" },
+        maxTokens: 20,
+      }),
     );
   });
 
@@ -79,7 +104,14 @@ describe("createLLMWithFallback", () => {
     });
 
     const failure = createLLMWithFallback(
-      { ...baseConfig, fallbackModel: "gpt-4.1" },
+      {
+        ...baseConfig,
+        fallback: {
+          provider: "openai",
+          model: "gpt-4.1",
+          credentials: { api_key: "sk-test" },
+        },
+      },
       retryOptions,
     );
 
@@ -98,12 +130,19 @@ describe("createLLMWithFallback", () => {
         return { id: "primary" };
       });
 
-    const llm = await createLLMWithFallback(
-      { ...baseConfig, fallbackModel: baseConfig.model },
+    const created = await createLLMWithFallback(
+      {
+        ...baseConfig,
+        fallback: {
+          provider: baseConfig.provider,
+          model: baseConfig.model,
+          credentials: baseConfig.credentials,
+        },
+      },
       retryOptions,
     );
 
-    expect(llm).toEqual({ id: "primary" });
+    expect(created.llm).toEqual({ id: "primary" });
     expect(chatOpenAIMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -90,27 +90,87 @@ class QueryCase:
         return not self.expected
 
 
+def _str_list(
+    entry: dict, field: str, prefix: str, errors: list[str]
+) -> tuple[str, ...]:
+    """A required list-of-strings field, recording a schema error if mal-shaped."""
+    value = entry.get(field)
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        errors.append(f"{prefix}: '{field}' must be a list of strings")
+        return ()
+    return tuple(value)
+
+
+def _str_field(entry: dict, field: str, prefix: str, errors: list[str]) -> str:
+    """A required string field, recording a schema error if absent/mistyped."""
+    value = entry.get(field)
+    if not isinstance(value, str):
+        errors.append(f"{prefix}: '{field}' must be a string")
+        return ""
+    return value
+
+
 def load_retrieval_dataset(path: Path | None = None) -> tuple[QueryCase, ...]:
-    """Load the golden retrieval dataset in file order."""
+    """Load the golden retrieval dataset in file order.
+
+    Raw JSON field types are checked before any ``QueryCase`` is built, so a
+    hand edit like ``"query": 42`` or a string ``semantic_ranking`` fails here
+    with a dataset diagnostic instead of crashing ``dataset_errors`` (or
+    silently becoming a tuple of characters). ``expected`` must be present —
+    an explicit ``[]`` is the valid expected-empty marker, a missing key is an
+    error — while an absent or null ``semantic_ranking`` stays valid (BM25-only).
+
+    Raises:
+        ValueError: The file is not valid JSON or an entry is schema-invalid.
+            The CLI routes this through its dataset-error path (exit 2).
+    """
     dataset_path = path or DATASET_PATH
     raw = json.loads(dataset_path.read_text(encoding="utf-8"))
-    entries = raw["queries"] if isinstance(raw, dict) else raw
-    return tuple(
-        QueryCase(
-            id=entry["id"],
-            query=entry["query"],
-            doc_type=entry["doc_type"],
-            expected=tuple(entry.get("expected", [])),
-            tags=tuple(entry.get("tags", [])),
-            notes=entry.get("notes", ""),
-            semantic_ranking=(
-                tuple(entry["semantic_ranking"])
-                if entry.get("semantic_ranking") is not None
-                else None
-            ),
+    entries = raw["queries"] if isinstance(raw, dict) and "queries" in raw else raw
+    if not isinstance(entries, list):
+        raise ValueError("dataset: 'queries' must be a list of cases")
+
+    errors: list[str] = []
+    cases: list[QueryCase] = []
+    for index, entry in enumerate(entries):
+        prefix = (
+            f"query[{index}] ({entry.get('id') if isinstance(entry, dict) else '?'})"
         )
-        for entry in entries
-    )
+        if not isinstance(entry, dict):
+            errors.append(f"{prefix}: case must be an object")
+            continue
+        if "expected" not in entry:
+            errors.append(f"{prefix}: missing 'expected' (use [] for expected-empty)")
+            expected: tuple[str, ...] = ()
+        else:
+            expected = _str_list(entry, "expected", prefix, errors)
+        semantic_ranking: tuple[str, ...] | None = None
+        if entry.get("semantic_ranking") is not None:
+            semantic_ranking = _str_list(entry, "semantic_ranking", prefix, errors)
+        tags_value = entry.get("tags", [])
+        if not isinstance(tags_value, list) or not all(
+            isinstance(tag, str) for tag in tags_value
+        ):
+            errors.append(f"{prefix}: 'tags' must be a list of strings")
+            tags_value = []
+        notes_value = entry.get("notes", "")
+        if not isinstance(notes_value, str):
+            errors.append(f"{prefix}: 'notes' must be a string")
+            notes_value = ""
+        cases.append(
+            QueryCase(
+                id=_str_field(entry, "id", prefix, errors),
+                query=_str_field(entry, "query", prefix, errors),
+                doc_type=_str_field(entry, "doc_type", prefix, errors),
+                expected=expected,
+                tags=tuple(tags_value),
+                notes=notes_value,
+                semantic_ranking=semantic_ranking,
+            )
+        )
+    if errors:
+        raise ValueError("; ".join(errors))
+    return tuple(cases)
 
 
 def load_offline_catalog(path: Path | None = None) -> dict[str, list[dict]]:
@@ -147,11 +207,12 @@ def dataset_errors(
         if case.id in seen_ids:
             errors.append(f"{prefix}: duplicate id")
         seen_ids.add(case.id)
-        if not case.query.strip():
-            errors.append(f"{prefix}: empty query")
-        if case.query in seen_queries:
+        if not isinstance(case.query, str) or not case.query.strip():
+            errors.append(f"{prefix}: query must be a non-empty string")
+        elif case.query in seen_queries:
             errors.append(f"{prefix}: duplicate query")
-        seen_queries.add(case.query)
+        if isinstance(case.query, str):
+            seen_queries.add(case.query)
         if case.doc_type not in DOC_TYPES:
             errors.append(f"{prefix}: unknown doc_type '{case.doc_type}'")
         if len(set(case.expected)) != len(case.expected):
@@ -376,6 +437,8 @@ class RetrievalReport:
         ones. 1.0 when the dataset carries no expected-empty query.
         """
         empties = [result for result in self.results if result.expect_empty]
+        if not empties:
+            return 1.0
         return self._mean([1.0 if not result.ranked else 0.0 for result in empties])
 
     def summary(self) -> dict[str, float]:

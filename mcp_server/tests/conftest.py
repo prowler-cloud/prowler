@@ -127,6 +127,23 @@ def _singleton_registry_guard() -> Iterator[None]:
         SingletonMeta._instances.update(snapshot)
 
 
+@pytest.fixture(autouse=True)
+def _hub_catalog_cache_guard():
+    """Clear the Hub search catalog cache around every test.
+
+    The cache is process-global (that is its point between searches), so a
+    catalog mocked in one test would otherwise leak into the next test's
+    keyword channel under the same endpoint key.
+    """
+    from prowler_mcp_server.prowler_hub.search_engine import _clear_catalog_cache
+
+    _clear_catalog_cache()
+    try:
+        yield
+    finally:
+        _clear_catalog_cache()
+
+
 @pytest.fixture
 def mock_router() -> MockRouter:
     """An empty route registry and request recorder for this test."""

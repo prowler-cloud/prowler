@@ -1,1 +1,1 @@
-Version the Lighthouse system prompt in an immutable prompt registry and trace every run to its (prompt, model, parameters) triple
+Lighthouse system prompt versioning in an immutable prompt registry, tracing every run to its (prompt, model, parameters) triple

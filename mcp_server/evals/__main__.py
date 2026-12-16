@@ -16,7 +16,11 @@ from evals.candidates import CANDIDATE_REGISTRY
 from evals.candidates.llm_judge import LLMJudgeNotConfigured
 from evals.dataset import dataset_errors, load_dataset
 from evals.retrieval import dataset_errors as retrieval_dataset_errors
-from evals.retrieval import load_retrieval_dataset, run_retrieval_eval
+from evals.retrieval import (
+    load_offline_catalog,
+    load_retrieval_dataset,
+    run_retrieval_eval,
+)
 from evals.runner import run_eval
 from tests.helpers.tokens import FAKE_API_KEY
 
@@ -57,12 +61,21 @@ def main() -> int:
     if args.mode == "retrieval":
         # The offline retrieval run makes no network calls: the keyword
         # channel is local and the semantic one is fed from the dataset.
-        queries = load_retrieval_dataset()
-        if errors := retrieval_dataset_errors(queries):
+        # Schema errors from the loader (bad field types, missing `expected`)
+        # take the same dataset-error path as structural errors, and the
+        # catalog is loaded once and passed to both validation (a ghost ID is
+        # a dataset error, not a retrieval miss) and scoring.
+        try:
+            queries = load_retrieval_dataset()
+        except ValueError as error:
+            print(f"dataset error: {error}", file=sys.stderr)
+            return 2
+        catalog = load_offline_catalog()
+        if errors := retrieval_dataset_errors(queries, catalog):
             for error in errors:
                 print(f"dataset error: {error}", file=sys.stderr)
             return 2
-        print(run_retrieval_eval(queries).format_report())
+        print(run_retrieval_eval(queries, catalog).format_report())
         return 0
 
     cases = load_dataset()

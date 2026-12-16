@@ -75,7 +75,10 @@ def _uuids(q: str) -> list[str]:
 
 
 def _snake_ids(q: str) -> list[str]:
-    return _SNAKE_ID_RE.findall(q)
+    # Match on the lowercased text: rule matching already runs on a lowercased
+    # copy, so an uppercase ID in the original question must still extract
+    # (IDs are canonical lowercase), or builders indexing ids[0] crash.
+    return _SNAKE_ID_RE.findall(q.lower())
 
 
 def _quoted(q: str) -> str | None:

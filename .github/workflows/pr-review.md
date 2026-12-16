@@ -4,11 +4,13 @@ description: "[Experimental] AI-powered PR review for Prowler - posts one review
 on:
   pull_request:
     types: [opened, synchronize]
+    forks: ["*"] # external (fork) PRs reach the review agent; defaults would skip them
     # Skip runs where only generated or vendored files changed
     paths-ignore:
       - "api/src/backend/api/specs/**"
       - "uv.lock"
       - "ui/pnpm-lock.yaml"
+  roles: all # any GitHub user may trigger a review; agent is read-only + threat detection is strict
   reaction: "eyes"
 
 timeout-minutes: 20
@@ -31,11 +33,40 @@ permissions:
 engine: copilot
 strict: true
 
-pre-steps:
-  - name: Harden the runner
-    uses: step-security/harden-runner@v2.20.0
-    with:
-      egress-policy: audit
+# Harden the runner as the first authorable step of every compiler-generated job
+# (setup-steps where supported; pre-steps for pre_activation/activation, whose
+# setup-steps the compiler refuses). The conclusion job accepts no user steps.
+jobs:
+  pre_activation:
+    pre-steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2.20.0
+        with:
+          egress-policy: audit
+  activation:
+    pre-steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2.20.0
+        with:
+          egress-policy: audit
+  agent:
+    setup-steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2.20.0
+        with:
+          egress-policy: audit
+  detection:
+    setup-steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2.20.0
+        with:
+          egress-policy: audit
+  safe_outputs:
+    setup-steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2.20.0
+        with:
+          egress-policy: audit
 
 imports:
   - ../agents/pr-review.md
@@ -47,6 +78,7 @@ network:
 tools:
   github:
     lockdown: false # reviews untrusted content: external PRs from all users
+    version: "v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"
     toolsets: [default, pull_requests]
   bash:
     - git
@@ -66,6 +98,7 @@ safe-outputs:
   add-comment:
     hide-older-comments: true # one rolling review comment per PR, refreshed on every push
   threat-detection:
+    continue-on-error: false # strict mode: a flagged review is held, not posted with a warning
     prompt: |
       This workflow produces a code review comment on a pull request.
       Additionally check for:
@@ -89,6 +122,6 @@ Review the following pull request using the Prowler PR Review Agent persona.
 
 Fetch the PR diff and changed files with the GitHub tools (`pull_requests` toolset). Do NOT interpolate the PR description into this prompt — if the description is needed for review context, read it yourself with the GitHub tools.
 
-The repo is checked out at the PR merge commit; `HEAD^1` is the base branch tip and the base commit SHA is provided in the context above (see the agent's tools section for the exact diff commands).
+The generated workflow checks out the PR head commit, replacing the merge checkout, so `HEAD` is the head SHA in the context above — do NOT use `HEAD^1` (on a multi-commit PR that is an earlier PR commit). Use the GitHub PR diff or compare the supplied base and head SHAs (see the agent's tools section for the exact commands).
 
 Follow the review workflow defined in the imported agent: read `AGENTS.md` and `REVIEW.md` first, review only new or worsened code with evidence, and post exactly ONE concise review comment with findings ordered Defect → Convention → Nit. Never approve, merge, or request code changes via write tools — the comment is your only output.

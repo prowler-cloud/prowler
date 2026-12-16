@@ -30,8 +30,16 @@ export interface LLMConfig {
     temperature?: number;
     reasoningEffort?: string;
   };
-  /** Secondary model used when the primary model fails to initialize. */
-  fallbackModel?: string;
+  /** Full secondary configuration used when the primary fails to initialize. */
+  fallback?: Omit<LLMConfig, "fallback">;
+}
+
+/** The model that was actually built, with the config it was built from. */
+export interface CreatedLLM {
+  llm: BaseChatModel;
+  provider: ProviderType;
+  model: string;
+  modelParams?: LLMConfig["modelParams"];
 }
 
 function createBedrockClient(
@@ -126,34 +134,53 @@ async function createLLMWithRetry(
   }
 }
 
+const isSameModelConfig = (
+  config: LLMConfig,
+  fallback: Omit<LLMConfig, "fallback">,
+): boolean =>
+  config.provider === fallback.provider &&
+  config.model === fallback.model &&
+  config.baseUrl === fallback.baseUrl;
+
 /**
  * Build the chat model through the fallback chain: retry the primary model
- * with capped exponential backoff, then the secondary model if one is
- * configured, and fail with a typed error the chat UI can surface.
+ * with capped exponential backoff, then the full fallback configuration
+ * (its own provider, credentials, base URL and params) if one is configured,
+ * and fail with a typed error the chat UI can surface. Returns the effective
+ * provider/model/params that were actually built.
  */
 export async function createLLMWithFallback(
   config: LLMConfig,
   options?: LLMFallbackOptions,
-): Promise<BaseChatModel> {
+): Promise<CreatedLLM> {
   const retry = { ...FALLBACK_RETRY, ...options };
-  const fallbackModel =
-    config.fallbackModel && config.fallbackModel !== config.model
-      ? config.fallbackModel
+  const fallbackConfig =
+    config.fallback && !isSameModelConfig(config, config.fallback)
+      ? config.fallback
       : undefined;
 
   let primaryError: unknown;
   try {
-    return await createLLMWithRetry(config, retry);
+    const llm = await createLLMWithRetry(config, retry);
+    return {
+      llm,
+      provider: config.provider,
+      model: config.model,
+      modelParams: config.modelParams,
+    };
   } catch (error) {
     primaryError = error;
   }
 
-  if (fallbackModel) {
+  if (fallbackConfig) {
     try {
-      return await createLLMWithRetry(
-        { ...config, model: fallbackModel },
-        retry,
-      );
+      const llm = await createLLMWithRetry(fallbackConfig, retry);
+      return {
+        llm,
+        provider: fallbackConfig.provider,
+        model: fallbackConfig.model,
+        modelParams: fallbackConfig.modelParams,
+      };
     } catch {
       // The secondary model failed too; report the provider as unavailable.
     }

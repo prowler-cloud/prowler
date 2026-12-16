@@ -1,4 +1,4 @@
-name: 'Skills: Check Sync and Path References'
+name: 'Tools: Check Sync and Path References'
 
 on:
   pull_request:

@@ -11,7 +11,9 @@ channel carries rare, exact terms such as check and compliance IDs.
 
 import math
 import re
-from collections import Counter
+import threading
+import time
+from collections import Counter, OrderedDict
 
 import httpx
 
@@ -39,6 +41,65 @@ _STOPWORDS = frozenset(
 # A token is a run of letters and digits: every other character separates,
 # whatever the identifier style happened to be (underscore, hyphen or dot).
 _WORD = re.compile(r"[a-z0-9]+")
+
+# Catalog cache: consecutive searches (checks and compliances) must not each
+# re-download the catalog and rebuild the BM25 index when only the term
+# changed. Keyed by endpoint + field selection (+ index text fields); entries
+# expire after the TTL so catalog updates become visible, and the cache is
+# bounded (LRU) so it cannot grow past a handful of catalogs. A failed fetch
+# is never cached: with no cached catalog the search degrades to
+# semantic-only, exactly as an uncached failure does today.
+_CATALOG_CACHE_TTL_SECONDS = 300.0
+_CATALOG_CACHE_MAX_ENTRIES = 8
+_CATALOG_CACHE: OrderedDict[tuple, tuple[float, list[dict], "BM25"]] = OrderedDict()
+_CATALOG_CACHE_LOCK = threading.Lock()
+
+
+def _clear_catalog_cache() -> None:
+    """Drop every cached catalog (the test suite calls this between tests)."""
+    with _CATALOG_CACHE_LOCK:
+        _CATALOG_CACHE.clear()
+
+
+def _cached_catalog(
+    client: httpx.Client,
+    catalog_path: str,
+    catalog_params: dict[str, str],
+    text_fields: tuple[str, ...],
+) -> tuple[list[dict], "BM25"]:
+    """The catalog documents and their BM25 index, cached between searches.
+
+    Returns:
+        ``(catalog, index)``; on a fetch failure with no fresh cached entry,
+        ``([], BM25([]))`` so the caller degrades to the semantic channel.
+    """
+    key = (catalog_path, tuple(sorted(catalog_params.items())), text_fields)
+    now = time.monotonic()
+    with _CATALOG_CACHE_LOCK:
+        entry = _CATALOG_CACHE.get(key)
+        if entry is not None:
+            expires_at, catalog, index = entry
+            if expires_at > now:
+                _CATALOG_CACHE.move_to_end(key)
+                return catalog, index
+            del _CATALOG_CACHE[key]
+
+    try:
+        catalog = _fetch_documents(client, catalog_path, catalog_params)
+    except (httpx.HTTPError, UpstreamInvalidResponse):
+        return [], BM25([])
+
+    index = BM25([tokenize(_document_text(doc, text_fields)) for doc in catalog])
+    with _CATALOG_CACHE_LOCK:
+        _CATALOG_CACHE[key] = (
+            time.monotonic() + _CATALOG_CACHE_TTL_SECONDS,
+            catalog,
+            index,
+        )
+        _CATALOG_CACHE.move_to_end(key)
+        while len(_CATALOG_CACHE) > _CATALOG_CACHE_MAX_ENTRIES:
+            _CATALOG_CACHE.popitem(last=False)
+    return catalog, index
 
 
 def tokenize(text: str) -> list[str]:
@@ -127,7 +188,10 @@ class BM25:
                 if tf is None:
                     continue
                 score += (
-                    self._idf[term] * tf * (self._k1 + 1.0) / (tf + length_normalization)
+                    self._idf[term]
+                    * tf
+                    * (self._k1 + 1.0)
+                    / (tf + length_normalization)
                 )
             scores.append(score)
         return scores
@@ -221,25 +285,18 @@ def _hybrid_search(
             not JSON.
     """
     # The keyword channel is local, so it degrades rather than fails: when the
-    # catalog cannot be fetched, the search still answers with what the Hub
-    # found, which is exactly what these tools returned before the fusion.
-    try:
-        catalog = _fetch_documents(client, catalog_path, catalog_params)
-    except (httpx.HTTPError, UpstreamInvalidResponse):
-        catalog = []
+    # catalog cannot be fetched (and no fresh cached copy exists), the search
+    # still answers with what the Hub found, which is exactly what these tools
+    # returned before the fusion. The catalog and its index are cached between
+    # searches keyed by endpoint + field selection.
+    catalog, index = _cached_catalog(client, catalog_path, catalog_params, text_fields)
 
     # The semantic channel. Raised failures are described by the shared
     # middleware, as they were before this module existed.
     matches = _fetch_documents(client, search_path, {"term": term})
-
-    index = BM25([tokenize(_document_text(doc, text_fields)) for doc in catalog])
     keyword_scores = index.get_scores(tokenize(term))
     keyword_ranked = sorted(
-        (
-            (score, doc)
-            for score, doc in zip(keyword_scores, catalog)
-            if score > 0.0
-        ),
+        ((score, doc) for score, doc in zip(keyword_scores, catalog) if score > 0.0),
         key=lambda pair: (-pair[0], pair[1]["id"]),
     )
     keyword_ids = [doc["id"] for _, doc in keyword_ranked[:_BM25_CHANNEL_LIMIT]]

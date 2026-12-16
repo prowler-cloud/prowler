@@ -2,7 +2,7 @@
 
 ``run_eval`` wires the three pieces together — a candidate, the golden
 dataset and the live tool catalog — and is the single entry point both the
-pytest suite (``evals/tests/test_runner.py``) and the CLI
+pytest suite (``tests/evals/test_runner.py``) and the CLI
 (``uv run python -m evals``) use. Candidates are pluggable via
 ``evals.candidates.CANDIDATE_REGISTRY``; the scoring is not.
 """

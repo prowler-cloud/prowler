@@ -25,6 +25,7 @@ interface AgentStreamEvent {
   data?: {
     chunk?: {
       content?: unknown;
+      tool_call_chunks?: unknown;
     };
   };
 }
@@ -53,9 +54,47 @@ interface LoopBudgetTracker {
 const isAgentModelEvent = (event: AgentStreamEvent): boolean =>
   Array.isArray(event.tags) && event.tags.includes(LIGHTHOUSE_AGENT_TAG);
 
+const CONTENT_TEXT_KEYS = ["text", "reasoning", "thinking"] as const;
+
+const countContentBlockCharacters = (block: unknown): number => {
+  if (typeof block === "string") {
+    return block.length;
+  }
+  if (!block || typeof block !== "object") {
+    return 0;
+  }
+  const record = block as Record<string, unknown>;
+  return CONTENT_TEXT_KEYS.reduce((total, key) => {
+    const value = record[key];
+    return total + (typeof value === "string" ? value.length : 0);
+  }, 0);
+};
+
 const countStreamedCharacters = (event: AgentStreamEvent): number => {
-  const content = event.data?.chunk?.content;
-  return typeof content === "string" ? content.length : 0;
+  const chunk = event.data?.chunk;
+  const content = chunk?.content;
+  let characters = 0;
+
+  if (typeof content === "string") {
+    characters += content.length;
+  } else if (Array.isArray(content)) {
+    for (const block of content) {
+      characters += countContentBlockCharacters(block);
+    }
+  }
+
+  if (Array.isArray(chunk?.tool_call_chunks)) {
+    for (const toolCallChunk of chunk.tool_call_chunks) {
+      if (toolCallChunk && typeof toolCallChunk === "object") {
+        const args = (toolCallChunk as Record<string, unknown>).args;
+        if (typeof args === "string") {
+          characters += args.length;
+        }
+      }
+    }
+  }
+
+  return characters;
 };
 
 export function createLoopBudgetTracker(
@@ -69,6 +108,12 @@ export function createLoopBudgetTracker(
     observe(event) {
       if (!isAgentModelEvent(event)) {
         return;
+      }
+
+      if (event.event === "on_chat_model_start") {
+        if (stats.iterations >= maxIterations) {
+          throw new AgentLoopBudgetError(ITERATION_BUDGET_MESSAGE, stats);
+        }
       }
 
       if (event.event === "on_chat_model_end") {

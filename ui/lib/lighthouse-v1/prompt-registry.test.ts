@@ -18,12 +18,15 @@ const V1_TEMPLATE_SHA256 =
   "0b12ae77ce26ae47bbdae8587b1c21757b34a030c6b59da8fd48e7fe426a0968";
 const V2_TEMPLATE_SHA256 =
   "b6730fa53d5ddf44081c5231789e30ec56fc0bb32481d2a74a8ee0d53442ff98";
+const V3_TEMPLATE_SHA256 =
+  "fd280320496a48bdd4f6bc57e91a5503704e9da7ac8a8744d0b100ecbd5e8aae";
 
 describe("prompt registry", () => {
   it("keeps the registered version set immutable", () => {
-    expect(getPromptVersions(PROMPT_IDS.SYSTEM)).toEqual([1, 2]);
+    expect(getPromptVersions(PROMPT_IDS.SYSTEM)).toEqual([1, 2, 3]);
     expect(Object.isFrozen(getPrompt(PROMPT_IDS.SYSTEM, 1))).toBe(true);
     expect(Object.isFrozen(getPrompt(PROMPT_IDS.SYSTEM, 2))).toBe(true);
+    expect(Object.isFrozen(getPrompt(PROMPT_IDS.SYSTEM, 3))).toBe(true);
   });
 
   it("serves the v1 template byte-for-byte", () => {
@@ -40,12 +43,31 @@ describe("prompt registry", () => {
     expect(sha256(record!.template)).toBe(V2_TEMPLATE_SHA256);
   });
 
+  it("pins the active v3 template", () => {
+    const record = getPrompt(PROMPT_IDS.SYSTEM, 3);
+
+    expect(record).toBeDefined();
+    expect(sha256(record!.template)).toBe(V3_TEMPLATE_SHA256);
+  });
+
   it("returns the latest version when none is requested", () => {
-    expect(getPrompt(PROMPT_IDS.SYSTEM)?.version).toBe(2);
+    expect(getPrompt(PROMPT_IDS.SYSTEM)?.version).toBe(3);
   });
 
   it("returns undefined for unknown versions", () => {
     expect(getPrompt(PROMPT_IDS.SYSTEM, 99)).toBeUndefined();
+  });
+
+  it("requires the findings-array, status and pagination contract in v3 only", () => {
+    const v2 = getPrompt(PROMPT_IDS.SYSTEM, 2);
+    const v3 = getPrompt(PROMPT_IDS.SYSTEM, 3);
+
+    expect(v3?.template).toContain("extract the findings array");
+    expect(v3?.template).toContain("status: []");
+    expect(v3?.template).toContain("total_num_pages");
+    expect(v3?.template).toContain("latest completed scan for its provider");
+    expect(v2?.template).not.toContain("extract the findings array");
+    expect(v2?.template).not.toContain("status: []");
   });
 
   it("keeps v1 free of the verify-then-report loop added in v2", () => {

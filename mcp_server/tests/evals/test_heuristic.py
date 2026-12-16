@@ -70,6 +70,17 @@ def test_remapped_prose_cis_version_becomes_the_framework_id():
     assert call.arguments["services"] == ["s3"]
 
 
+def test_an_uppercase_check_id_in_a_failed_check_question_still_extracts():
+    # Rule matching runs on lowercased text, but the builder receives the
+    # original: an uppercase ID must extract (canonical IDs are lowercase)
+    # instead of crashing on an empty match list.
+    call = CANDIDATE.answer("Did the check S3_BUCKET_PUBLIC_ACCESS fail anywhere?")
+    assert call == ToolCall(
+        "prowler_search_security_findings",
+        {"check_id": ["s3_bucket_public_access"], "status": ["FAIL"]},
+    )
+
+
 def test_unroutable_question_falls_back_to_docs_search():
     call = CANDIDATE.answer("Tell me about the weather on Mars")
     assert call.tool_name == "prowler_docs_search"

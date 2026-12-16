@@ -236,9 +236,9 @@
       "id": "semantic_compliance_pci_dss",
       "query": "payment card industry data security standard",
       "doc_type": "compliances",
-      "expected": ["pci_4.0_aws", "pci_4.0_azure", "pci_4.0_gcp", "pci_4.0_kubernetes"],
+      "expected": ["pci_4.0_aws", "pci_4.0_azure", "pci_4.0_gcp", "pci_4.0_kubernetes", "pci_3.2.1_aws"],
       "tags": ["semantic"],
-      "notes": "Full framework name; the Hub answers the PCI family across providers.",
+      "notes": "Full framework name with no version named, so every PCI version in the catalog is relevant (4.0 across providers plus 3.2.1 on AWS); the Hub answers the PCI family across providers.",
       "semantic_ranking": [
         "pci_4.0_aws",
         "pci_4.0_azure",
@@ -258,9 +258,9 @@
       "id": "semantic_compliance_cis_multi_provider",
       "query": "CIS benchmarks for Azure and Kubernetes",
       "doc_type": "compliances",
-      "expected": ["cis_2.0_azure", "cis_1.8_kubernetes", "cis_1.10_kubernetes"],
+      "expected": ["cis_2.0_azure", "cis_2.1_azure", "cis_3.0_azure", "cis_4.0_azure", "cis_5.0_azure", "cis_6.0_azure", "cis_1.8_kubernetes", "cis_1.10_kubernetes", "cis_1.11_kubernetes", "cis_1.12_kubernetes", "cis_2.0.1_kubernetes"],
       "tags": ["semantic", "multi-intent"],
-      "notes": "One framework family, two providers.",
+      "notes": "One framework family, two providers, no version named: every CIS Azure/Kubernetes version in the catalog is relevant, including 1.11/1.12 in the recorded semantic ranking.",
       "semantic_ranking": [
         "cis_2.0_azure",
         "cis_1.8_kubernetes",

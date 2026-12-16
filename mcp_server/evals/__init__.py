@@ -6,7 +6,7 @@ deterministic checks only — tool-name accuracy, argument schema validity and
 JSON validity of mocked tool outputs. Run it with::
 
     cd mcp_server
-    uv run pytest evals          # in CI-style assertions
+    uv run pytest tests/evals    # in CI-style assertions (part of the standard suite)
     uv run python -m evals       # human-readable report
 """
 

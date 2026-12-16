@@ -32,9 +32,9 @@ describe("replay buffer", () => {
 
     const events = Array.from(
       { length: 50 },
-      (_, offset) => `event: e\ndata: ${offset + 5}`,
+      (_, offset) => `id: ${offset + 6}\nevent: e\ndata: ${offset + 5}`,
     );
-    expect(replayBufferedEvents("session-cap")).toBe(
+    expect(replayBufferedEvents("session-cap", 0)).toBe(
       `${events.join("\n\n")}\n\n`,
     );
   });
@@ -53,8 +53,8 @@ describe("replay buffer", () => {
       ),
     );
 
-    expect(replayBufferedEvents("session-split")).toBe(
-      'event: m\ndata: {"v":1}\n\n',
+    expect(replayBufferedEvents("session-split", 0)).toBe(
+      'id: 1\nevent: m\ndata: {"v":1}\n\n',
     );
   });
 
@@ -65,7 +65,7 @@ describe("replay buffer", () => {
       createReplayingStream(sseStream(live), "session-fresh"),
     );
 
-    expect(text).toBe(live);
+    expect(text).toBe(`id: 1\n${live}`);
   });
 
   it("should replay buffered events before the live stream on reconnect", async () => {
@@ -78,10 +78,28 @@ describe("replay buffer", () => {
 
     const live = "event: message.end\ndata: {}\n\n";
     const text = await drain(
-      createReplayingStream(sseStream(live), "session-replay"),
+      createReplayingStream(sseStream(live), "session-replay", 0),
     );
 
-    expect(text).toBe(`event: message.delta\ndata: {"v":1}\n\n${live}`);
+    expect(text).toBe(
+      'id: 1\nevent: message.delta\ndata: {"v":1}\n\n' + `id: 2\n${live}`,
+    );
+  });
+
+  it("should replay only events after the client cursor on reconnect", () => {
+    recordEvent("session-cursor", 'event: message.delta\ndata: {"v":1}');
+    recordEvent("session-cursor", "event: message.end\ndata: {}");
+
+    expect(replayBufferedEvents("session-cursor", 1)).toBe(
+      "id: 2\nevent: message.end\ndata: {}\n\n",
+    );
+  });
+
+  it("should not replay a previous run's terminal event on a fresh subscription", () => {
+    recordEvent("session-terminal", 'event: message.delta\ndata: {"v":1}');
+    recordEvent("session-terminal", "event: message.end\ndata: {}");
+
+    expect(replayBufferedEvents("session-terminal")).toBe("");
   });
 
   it("should evict the oldest session beyond the tracked-session cap", () => {
@@ -90,7 +108,7 @@ describe("replay buffer", () => {
     }
     recordEvent("session-new", "event: new\ndata: {}");
 
-    expect(replayBufferedEvents("session-old-0")).toBe("");
-    expect(replayBufferedEvents("session-new")).toContain("event: new");
+    expect(replayBufferedEvents("session-old-0", 0)).toBe("");
+    expect(replayBufferedEvents("session-new", 0)).toContain("event: new");
   });
 });

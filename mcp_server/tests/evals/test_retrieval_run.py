@@ -8,7 +8,12 @@ construction: the keyword channel is local and the semantic one is fed from
 the dataset, so the suite never touches a socket.
 """
 
-from evals.retrieval import load_retrieval_dataset, run_retrieval_eval
+from evals.retrieval import (
+    CaseRanking,
+    RetrievalReport,
+    load_retrieval_dataset,
+    run_retrieval_eval,
+)
 
 REPORT = run_retrieval_eval(load_retrieval_dataset())
 SUMMARY = REPORT.summary()
@@ -34,11 +39,20 @@ def test_context_precision_meets_the_floor():
     assert SUMMARY["context_precision_at_5"] >= 0.25
 
 
-def test_expected_empty_queries_stay_mostly_clean():
-    # One adversarial case is allowed to answer with plausible junk; a
-    # second one failing means the keyword channel started hallucinating
-    # answers for queries it cannot understand at all.
-    assert SUMMARY["empty_clean_rate"] >= 0.75
+def test_non_adversarial_expected_empty_queries_are_clean():
+    # Only the adversarial case (`empty_check_encryption_junk`, tagged
+    # `adversarial`) may answer with plausible junk. Every other
+    # expected-empty query must come back with no results at all, and the
+    # adversarial case passes whether it is clean or dirty — a second dirty
+    # case means the keyword channel started hallucinating answers for
+    # queries it cannot understand at all.
+    empties = [result for result in REPORT.results if result.expect_empty]
+    adversarial = [result for result in empties if "adversarial" in result.tags]
+    assert adversarial, "the adversarial exemption needs its case in the dataset"
+    for result in empties:
+        if "adversarial" in result.tags:
+            continue
+        assert not result.ranked, result.case_id
 
 
 def test_exact_identifier_cases_rank_first_through_the_keyword_channel():
@@ -75,7 +89,37 @@ def test_report_renders_every_query_and_the_aggregates():
         assert metric in text
 
 
-def test_report_marks_clean_and_dirty_empty_answers():
-    text = REPORT.format_report()
-    assert "clean" in text
-    assert "DIRTY" in text
+def test_report_marks_clean_and_dirty_empty_answers_on_their_own_rows():
+    # Synthetic rows, so the assertion pins the status to the case row
+    # itself: the golden run merely containing the words "clean"/"DIRTY"
+    # would still pass if the renderer stopped marking rows, and would
+    # break if the golden run happened to get cleaner.
+    report = RetrievalReport(
+        results=(
+            CaseRanking(
+                case_id="clean_case",
+                query="nothing relevant",
+                doc_type="checks",
+                expected=(),
+                ranked=(),
+                channels={},
+                channels_used=(),
+            ),
+            CaseRanking(
+                case_id="dirty_case",
+                query="plausible junk",
+                doc_type="checks",
+                expected=(),
+                ranked=("some_check",),
+                channels={"some_check": {"bm25": 1}},
+                channels_used=("bm25",),
+            ),
+        )
+    )
+
+    lines = {
+        line.split()[0]: line for line in report.format_report().splitlines() if line
+    }
+    assert "clean" in lines["clean_case"]
+    assert "DIRTY" not in lines["clean_case"]
+    assert "DIRTY" in lines["dirty_case"]
