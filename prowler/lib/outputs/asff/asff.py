@@ -62,6 +62,9 @@ class ASFF(Output):
                     continue
                 timestamp = timestamp_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
 
+                # Security Hub rejects an empty Description
+                description = finding.status_extended or finding.metadata.CheckTitle
+
                 associated_standards, compliance_summary = ASFF.format_compliance(
                     finding.compliance
                 )
@@ -92,9 +95,9 @@ class ASFF(Output):
                         Severity=Severity(Label=finding.metadata.Severity.value),
                         Title=finding.metadata.CheckTitle,
                         Description=(
-                            (finding.status_extended[:1000] + "...")
-                            if len(finding.status_extended) > 1000
-                            else finding.status_extended
+                            (description[:1000] + "...")
+                            if len(description) > 1000
+                            else description
                         ),
                         Resources=[
                             Resource(
