@@ -227,3 +227,4 @@ class Test_glue_development_endpoints_cloudwatch_logs_encryption_enabled:
             assert result[0].resource_id == "test"
             assert result[0].resource_arn == "arn_test"
             assert result[0].resource_tags == [{"key_test": "value_test"}]
+            assert result[0].region == AWS_REGION_EU_WEST_1
