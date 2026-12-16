@@ -9,9 +9,11 @@ from prowler.providers.kubernetes.lib.service.service import KubernetesService
 
 
 class Rbac(KubernetesService):
-    def __init__(self, provider: KubernetesProvider):
+    """Collect Kubernetes role and binding inventories."""
+
+    def __init__(self, provider: KubernetesProvider) -> None:
         super().__init__(provider)
-        self.client = client.RbacAuthorizationV1Api()
+        self.client = client.RbacAuthorizationV1Api(self.api_client)
 
         self.cluster_role_bindings = self._list_cluster_role_bindings()
         self.role_bindings = self._list_role_bindings()
@@ -19,6 +21,7 @@ class Rbac(KubernetesService):
         self.roles = self._list_roles()
 
     def _list_cluster_role_bindings(self):
+        self.cluster_role_bindings_unavailable = False
         try:
             bindings = {}
             for binding in self.client.list_cluster_role_binding().items:
@@ -47,7 +50,9 @@ class Rbac(KubernetesService):
                 bindings[binding.metadata.uid] = ClusterRoleBinding(**formatted_binding)
             return bindings
         except Exception as error:
+            self.cluster_role_bindings_unavailable = True
             logger.error(
+                f"Unable to list clusterrolebindings: "
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
             return {}
@@ -93,6 +98,7 @@ class Rbac(KubernetesService):
                         {
                             "apiGroups": rule.api_groups,
                             "resources": rule.resources,
+                            "resourceNames": rule.resource_names,
                             "verbs": rule.verbs,
                         }
                         for rule in (role.rules or [])
@@ -107,6 +113,7 @@ class Rbac(KubernetesService):
             return {}
 
     def _list_cluster_roles(self):
+        self.cluster_roles_unavailable = False
         try:
             cluster_roles = {}
             for role in self.client.list_cluster_role().items:
@@ -119,6 +126,7 @@ class Rbac(KubernetesService):
                             {
                                 "apiGroups": rule.api_groups,
                                 "resources": rule.resources,
+                                "resourceNames": rule.resource_names,
                                 "verbs": rule.verbs,
                             }
                             for rule in role.rules
@@ -130,7 +138,9 @@ class Rbac(KubernetesService):
                 cluster_roles[role.metadata.uid] = ClusterRole(**formatted_role)
             return cluster_roles
         except Exception as error:
+            self.cluster_roles_unavailable = True
             logger.error(
+                f"Unable to list clusterroles: "
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
             return {}
@@ -164,6 +174,7 @@ class RoleBinding(BaseModel):
 class Rule(BaseModel):
     apiGroups: Optional[List[str]] = None
     resources: Optional[List[str]] = None
+    resourceNames: Optional[List[str]] = None
     verbs: Optional[List[str]] = None
 
 
