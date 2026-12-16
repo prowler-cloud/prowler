@@ -134,7 +134,9 @@ The installation runs in the customer's AWS account, in the chosen Region. Users
     * **Lighthouse AI:** whether to turn it on. Leave it off in the Regions where it is not available.
     * **Portal access:** who can open the portal, from anywhere or only from an IP range.
 
-    Leave the optional fields and the version as they are, acknowledge the Identity and Access Management (IAM) capabilities, and create the stack. The installation takes about 35 minutes.
+    Under **Automatic updates - optional**, **Share update status with Prowler** defaults to `true`. To opt out, set it to `false` before creating the stack. See [what it shares](#update-status-shared-with-prowler).
+
+    Leave the other optional fields and the version as they are, acknowledge the Identity and Access Management (IAM) capabilities, and create the stack. The installation takes about 35 minutes.
   </Step>
 
   <Step title="Confirm the Notification Email">
