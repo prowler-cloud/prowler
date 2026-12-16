@@ -72,7 +72,7 @@ class ImageBaseException(ProwlerException):
         },
         (11019, "ImageInvalidAllowedNetworksError"): {
             "message": "Malformed private-network allowlist.",
-            "remediation": "PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS must be a comma-separated list of IPs or CIDRs (e.g. 192.168.65.254/32,10.20.0.0/16).",
+            "remediation": "PROWLER_ALLOWED_PRIVATE_NETWORKS must be a comma-separated list of IPs or CIDRs (e.g. 192.168.65.254/32,10.20.0.0/16).",
         },
     }
 

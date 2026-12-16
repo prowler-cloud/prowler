@@ -3460,7 +3460,8 @@
       "Id": "9.12",
       "Description": "Ensure that 'Remote debugging' is set to 'Off'",
       "Checks": [
-        "app_remote_debugging_disabled"
+        "app_remote_debugging_disabled",
+        "app_function_remote_debugging_disabled"
       ],
       "Attributes": [
         {

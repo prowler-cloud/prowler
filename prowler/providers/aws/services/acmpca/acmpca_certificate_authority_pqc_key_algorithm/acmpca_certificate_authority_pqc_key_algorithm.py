@@ -1,5 +1,8 @@
 from prowler.lib.check.models import Check, Check_Report_AWS
 from prowler.providers.aws.services.acmpca.acmpca_client import acmpca_client
+from prowler.providers.aws.services.acmpca.acmpca_service import (
+    ACMPCA_INACTIVE_STATUSES,
+)
 
 PQC_PCA_KEY_ALGORITHMS_DEFAULT = [
     "ML_DSA_44",
@@ -13,14 +16,16 @@ class acmpca_certificate_authority_pqc_key_algorithm(Check):
 
     A Private CA PASSES when its ``KeyAlgorithm`` belongs to the configured
     allowlist of post-quantum signature algorithms (ML-DSA family).
-    Deleted CAs are skipped.
+    Deleted, expired and failed CAs are skipped because they cannot issue
+    certificates.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
         """Execute the check against AWS Private CAs.
 
         Returns:
-            A list of reports with each non-deleted CA PQC key algorithm status.
+            A list of reports with the PQC key algorithm status of each CA
+            that can issue certificates.
         """
 
         findings = []
@@ -28,7 +33,7 @@ class acmpca_certificate_authority_pqc_key_algorithm(Check):
             "acmpca_pqc_key_algorithms", PQC_PCA_KEY_ALGORITHMS_DEFAULT
         )
         for ca in acmpca_client.certificate_authorities.values():
-            if ca.status == "DELETED":
+            if ca.status in ACMPCA_INACTIVE_STATUSES:
                 continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=ca)
             algorithm = ca.key_algorithm or "<none>"

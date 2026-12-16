@@ -1,3 +1,4 @@
+import argparse
 import types
 
 from prowler.providers.iac.lib.arguments import arguments as iac_arguments
@@ -118,3 +119,40 @@ def test_validate_arguments_provider_uid_must_be_valid_url():
     valid, msg = iac_arguments.validate_arguments(args)
     assert valid
     assert msg == ""
+
+
+def test_init_parser_registers_the_iac_arguments():
+    parser = argparse.ArgumentParser()
+    namespace = Args(
+        subparsers=parser.add_subparsers(dest="provider"),
+        common_providers_parser=argparse.ArgumentParser(add_help=False),
+    )
+
+    iac_arguments.init_parser(namespace)
+    args = parser.parse_args(
+        [
+            "iac",
+            "-R",
+            "https://git.example.com/group/repo.git",
+            "--scanners",
+            "vuln",
+            "--exclude-path",
+            "vendor",
+            "--github-username",
+            "user",
+            "--personal-access-token",
+            "token",
+            "--oauth-app-token",
+            "oauth",
+            "--provider-uid",
+            "https://git.example.com/group/repo.git",
+        ]
+    )
+
+    assert args.scan_path == "."
+    assert args.scan_repository_url == "https://git.example.com/group/repo.git"
+    assert args.scanners == ["vuln"]
+    assert args.exclude_path == ["vendor"]
+    assert (args.github_username, args.personal_access_token) == ("user", "token")
+    assert args.oauth_app_token == "oauth"
+    assert args.provider_uid == "https://git.example.com/group/repo.git"
