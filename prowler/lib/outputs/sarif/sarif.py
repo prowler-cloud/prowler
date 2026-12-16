@@ -175,17 +175,16 @@ class SARIF(Output):
         }
 
         line_range = finding.raw.get("resource_line_range", "")
-        if line_range and ":" in line_range:
-            parts = line_range.split(":")
+        if isinstance(line_range, str):
             try:
-                start_line = int(parts[0])
-                end_line = int(parts[1])
-                if start_line >= 1 and end_line >= 1:
-                    location["physicalLocation"]["region"] = {
-                        "startLine": start_line,
-                        "endLine": end_line,
-                    }
-            except (ValueError, IndexError):
-                pass  # Malformed line range — skip region, keep location
+                start_line, end_line = map(int, line_range.split(":"))
+            except ValueError:
+                return location
+
+            if 1 <= start_line <= end_line:
+                location["physicalLocation"]["region"] = {
+                    "startLine": start_line,
+                    "endLine": end_line,
+                }
 
         return location
