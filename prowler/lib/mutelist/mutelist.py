@@ -134,7 +134,7 @@ class Mutelist(ABC):
 
     def get_mutelist_file_from_local_file(self, mutelist_path: str):
         try:
-            with open(mutelist_path) as f:
+            with open(mutelist_path, encoding="utf-8") as f:
                 self._mutelist = yaml.safe_load(f)[self.MUTELIST_KEY]
         except Exception as error:
             logger.error(

@@ -1,4 +1,5 @@
 import io
+from functools import partial
 from json import dumps
 from os import path
 
@@ -296,6 +297,42 @@ class TestAWSMutelist:
         mutelist = AWSMutelist(mutelist_path=mutelist_path)
 
         assert mutelist.mutelist == {}
+
+    def test_get_mutelist_file_from_local_file_reads_utf8(self, tmp_path, monkeypatch):
+        # open() defaults to the locale encoding, cp1252 on Windows, which has no
+        # character for 0x9D, the last byte of "”" in UTF-8. Mimic that default so
+        # the test also fails on a POSIX runner when the file is not read as UTF-8.
+        monkeypatch.setattr(
+            "prowler.lib.mutelist.mutelist.open",
+            partial(open, encoding="cp1252"),
+            raising=False,
+        )
+        mutelist_path = tmp_path / "mutelist.yaml"
+        mutelist_path.write_text(
+            "Mutelist:\n"
+            "  Accounts:\n"
+            "    '*':\n"
+            "      Checks:\n"
+            "        # Buckets of the “data” team\n"
+            "        s3_bucket_object_versioning:\n"
+            "          Regions: ['*']\n"
+            "          Resources: ['*']\n"
+            "          Tags: ['Owner=José']\n",
+            encoding="utf-8",
+        )
+
+        mutelist = AWSMutelist(mutelist_path=str(mutelist_path))
+
+        assert mutelist.mutelist["Accounts"]["*"]["Checks"][
+            "s3_bucket_object_versioning"
+        ]["Tags"] == ["Owner=José"]
+        assert mutelist.is_muted(
+            AWS_ACCOUNT_NUMBER,
+            "s3_bucket_object_versioning",
+            AWS_REGION_US_EAST_1,
+            "data-lake",
+            "Owner=José",
+        )
 
     def test_validate_mutelist(self):
         mutelist_path = MUTELIST_FIXTURE_PATH
