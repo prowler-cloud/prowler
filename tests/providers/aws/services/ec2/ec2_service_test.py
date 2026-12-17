@@ -204,6 +204,7 @@ class Test_EC2_Service:
                 {
                     "SnapshotId": "snap-old",
                     "VolumeId": "vol-old",
+                    "State": "completed",
                     "StartTime": datetime(2024, 1, 1),
                 }
             ],
@@ -214,6 +215,7 @@ class Test_EC2_Service:
                 {
                     "SnapshotId": "snap-new",
                     "VolumeId": "vol-new",
+                    "State": "completed",
                     "StartTime": datetime(2024, 1, 2),
                 }
             ],
