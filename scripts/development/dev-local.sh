@@ -473,6 +473,27 @@ wipe_run() {
   warn "  Next start will require 'make dev-setup' from scratch."
   kill_run
   if [ -d ./_data ]; then
+    # On Linux, files under _data/postgres, _data/neo4j and _data/valkey
+    # belong to the container users (e.g. uid 70, 7474, 999), so a plain
+    # rm -rf as this user fails halfway and leaves the environment half
+    # wiped. Check ownership first and delete nothing if any entry is not
+    # ours; say how to finish the wipe instead. If find fails, part of
+    # _data could not be inspected (e.g. an unreadable dir), so foreign
+    # files may be hiding there: treat that as unsafe too, never as
+    # "nothing found".
+    local foreign find_ok=1
+    foreign="$(find ./_data ! -user "$(id -u)" -print -quit 2>/dev/null)" || find_ok=0
+    if [ -n "$foreign" ] || [ "$find_ok" -eq 0 ]; then
+      if [ -n "$foreign" ]; then
+        warn "_data holds files owned by container users (e.g. ${foreign#./}), so it cannot be removed as ${USER:-$(id -un)}."
+      else
+        warn "Could not inspect all of _data, so it may hold files that cannot be removed as ${USER:-$(id -un)}."
+      fi
+      # Shell-escape the absolute path so the command stays safe to
+      # copy-paste even when the repo path holds spaces or metacharacters.
+      warn "Nothing was deleted. Run: sudo rm -rf $(printf '%q' "$REPO_ROOT/_data")"
+      exit 1
+    fi
     log "Removing ./_data/ ..."
     rm -rf ./_data
   fi
