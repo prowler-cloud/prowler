@@ -210,6 +210,8 @@ def mock_make_api_call(self, operation_name, kwarg):
                 "KmsKeyId": kms_key_id,
             },
         }
+    if operation_name == "DescribeKey":
+        return {"KeyMetadata": {"KeyId": kwarg["KeyId"], "KeyManager": "CUSTOMER"}}
     if operation_name == "ListDomains":
         return {
             "Domains": [
@@ -461,6 +463,9 @@ class Test_SageMaker_Service:
         assert compilation_job.region == AWS_REGION_EU_WEST_1
         assert compilation_job.describe_succeeded
         assert compilation_job.output_kms_key_id == kms_key_id
+        assert compilation_job.output_kms_key_account == AWS_ACCOUNT_NUMBER
+        assert compilation_job.output_kms_key_manager == "CUSTOMER"
+        assert not compilation_job.output_kms_key_lookup_failed
         assert compilation_job.tags == [{"Key": "test", "Value": "test"}]
 
     def test_describe_compilation_job_without_output_key(self):
@@ -496,6 +501,91 @@ class Test_SageMaker_Service:
         compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
         assert not compilation_job.describe_succeeded
         assert compilation_job.output_kms_key_id is None
+
+    def test_compilation_job_output_key_resolved_with_resource_filter(self):
+        # --resource-arn naming only the job must not hide its output key.
+        described_keys = []
+
+        def record_describe_key(self, operation_name, kwarg):
+            if operation_name == "DescribeKey":
+                described_keys.append(kwarg["KeyId"])
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=record_describe_key
+        ):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            aws_provider._audit_resources = [compilation_job_arn]
+            sagemaker = SageMaker(aws_provider)
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert described_keys == [kms_key_id]
+        assert compilation_job.output_kms_key_manager == "CUSTOMER"
+
+    def test_compilation_job_output_aws_managed_key(self):
+        def describe_aws_managed_key(self, operation_name, kwarg):
+            if operation_name == "DescribeKey":
+                return {"KeyMetadata": {"KeyId": kwarg["KeyId"], "KeyManager": "AWS"}}
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=describe_aws_managed_key
+        ):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert compilation_job.output_kms_key_manager == "AWS"
+        assert not compilation_job.output_kms_key_lookup_failed
+
+    def test_compilation_job_output_key_lookup_failure_is_recorded(self):
+        def describe_key_denied(self, operation_name, kwarg):
+            if operation_name == "DescribeKey":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=describe_key_denied
+        ):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert compilation_job.output_kms_key_lookup_failed
+        assert compilation_job.output_kms_key_manager is None
+
+    def test_compilation_job_output_key_not_described_when_decided_by_reference(
+        self,
+    ):
+        other_account_key = (
+            f"arn:aws:kms:{AWS_REGION_EU_WEST_1}:111122223333:key/{kms_key_id}"
+        )
+        for key_reference, account in (
+            ("alias/aws/s3", AWS_ACCOUNT_NUMBER),
+            (other_account_key, "111122223333"),
+        ):
+            described_keys = []
+
+            def describe_with_key(self, operation_name, kwarg):
+                if operation_name == "DescribeCompilationJob":
+                    return {
+                        "CompilationJobName": compilation_job_name,
+                        "OutputConfig": {"KmsKeyId": key_reference},
+                    }
+                if operation_name == "DescribeKey":
+                    described_keys.append(kwarg["KeyId"])
+                return mock_make_api_call(self, operation_name, kwarg)
+
+            with patch(
+                "botocore.client.BaseClient._make_api_call", new=describe_with_key
+            ):
+                aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+                sagemaker = SageMaker(aws_provider)
+            compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+            assert described_keys == []
+            assert compilation_job.output_kms_key_account == account
+            assert compilation_job.output_kms_key_manager is None
+            assert not compilation_job.output_kms_key_lookup_failed
 
     # Test SageMaker list domains
     def test_list_domains(self):

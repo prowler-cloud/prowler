@@ -1,5 +1,5 @@
 import base64
-from typing import ClassVar, Optional
+from typing import ClassVar, Optional, Tuple
 
 from botocore.client import ClientError
 from pydantic.v1 import BaseModel
@@ -7,6 +7,26 @@ from pydantic.v1 import BaseModel
 from prowler.lib.logger import logger
 from prowler.lib.scan_filters.scan_filters import is_resource_filtered
 from prowler.providers.aws.lib.service.service import AWSService
+
+# AWS reserves this alias prefix for AWS managed keys; customers cannot use it.
+AWS_MANAGED_KMS_ALIAS_PREFIX = "alias/aws/"
+
+
+def parse_kms_key_reference(
+    key_reference: str, default_region: str, default_account: str
+) -> Tuple[str, str, str]:
+    """Split a KmsKeyId value into (region, account, resource).
+
+    SageMaker accepts a key ID, a key ARN, an alias name or an alias ARN. ARNs
+    carry their own region and account and return ``key/<id>`` or
+    ``alias/<name>`` as the resource; other values belong to the job's region
+    and account and are returned unchanged.
+    """
+    if key_reference.startswith("arn:"):
+        parts = key_reference.split(":", 5)
+        if len(parts) == 6:
+            return parts[3], parts[4], parts[5]
+    return default_region, default_account, key_reference
 
 
 class SageMaker(AWSService):
@@ -63,6 +83,8 @@ class SageMaker(AWSService):
         self.__threading_call__(
             self._describe_compilation_job, list(self.compilation_jobs.values())
         )
+        # Sequential: creating boto3 clients from one session is not thread-safe.
+        self._describe_compilation_job_output_kms_keys()
 
         # List tags concurrently for each resource collection
         # This replaces the previous sequential sequential execution to improve performance
@@ -653,6 +675,49 @@ class SageMaker(AWSService):
                 f"{compilation_job.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def _describe_compilation_job_output_kms_keys(self):
+        """Read who manages the KMS key on each compilation job's output.
+
+        KMS DescribeKey accepts the key ID, key ARN, alias name or alias ARN
+        that SageMaker stores, so the key is resolved directly instead of
+        through the KMS inventory, which ``--resource-arn`` may filter out.
+        Keys owned by another account and aliases under the reserved
+        ``alias/aws/`` prefix are decided by the check without a call. A failed
+        call sets ``output_kms_key_lookup_failed`` so the check can tell an
+        unreadable key apart from a known one.
+        """
+        logger.info("SageMaker - describing compilation job output KMS keys...")
+        kms_clients = {}
+        key_managers = {}
+        for compilation_job in self.compilation_jobs.values():
+            key_reference = compilation_job.output_kms_key_id
+            if not compilation_job.describe_succeeded or not key_reference:
+                continue
+            region, account, resource = parse_kms_key_reference(
+                key_reference, compilation_job.region, self.audited_account
+            )
+            compilation_job.output_kms_key_account = account
+            if account != self.audited_account or resource.startswith(
+                AWS_MANAGED_KMS_ALIAS_PREFIX
+            ):
+                continue
+            cache_key = (region, key_reference)
+            try:
+                if cache_key not in key_managers:
+                    if region not in kms_clients:
+                        kms_clients[region] = self.session.client(
+                            "kms", region_name=region
+                        )
+                    key_managers[cache_key] = kms_clients[region].describe_key(
+                        KeyId=key_reference
+                    )["KeyMetadata"]["KeyManager"]
+                compilation_job.output_kms_key_manager = key_managers[cache_key]
+            except Exception as error:
+                compilation_job.output_kms_key_lookup_failed = True
+                logger.error(
+                    f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
+
     def _list_monitoring_schedules(self, regional_client):
         logger.info("SageMaker - listing monitoring schedules...")
         name = "SageMaker Monitoring Schedules"
@@ -798,6 +863,11 @@ class CompilationJob(BaseModel):
         describe_succeeded: True once DescribeCompilationJob answered.
         output_kms_key_id: ``OutputConfig.KmsKeyId`` used to encrypt the
             compiled model artifacts in Amazon S3, if any.
+        output_kms_key_account: Account that owns the output KMS key.
+        output_kms_key_manager: ``KeyManager`` of the output KMS key
+            (``CUSTOMER`` or ``AWS``) when KMS DescribeKey answered.
+        output_kms_key_lookup_failed: True when KMS DescribeKey failed, so the
+            key's manager is unknown rather than absent.
         tags: Resource tags, populated by `_list_tags_for_resource`.
     """
 
@@ -806,6 +876,9 @@ class CompilationJob(BaseModel):
     arn: str
     describe_succeeded: bool = False
     output_kms_key_id: Optional[str] = None
+    output_kms_key_account: Optional[str] = None
+    output_kms_key_manager: Optional[str] = None
+    output_kms_key_lookup_failed: bool = False
     tags: Optional[list] = []
 
 
