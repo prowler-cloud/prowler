@@ -18,7 +18,7 @@ class apiserver_event_rate_limit(Check):
                 plugin_set = False
                 for command in container.command:
                     if command.startswith("--enable-admission-plugins"):
-                        if "EventRateLimit" not in (command.split("=")[1]):
+                        if "EventRateLimit" in (command.split("=")[1]):
                             plugin_set = True
                             break
                 if not plugin_set:
