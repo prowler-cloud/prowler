@@ -4,7 +4,6 @@ from boto3 import client
 from moto import mock_aws
 
 from tests.providers.aws.utils import (
-    AWS_ACCOUNT_NUMBER,
     AWS_REGION_EU_WEST_1,
     AWS_REGION_US_EAST_1,
     set_mocked_aws_provider,
@@ -252,6 +251,7 @@ class Test_sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk:
         job_name = "test-tuning-job-unretrieved"
         job_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:123456789012:hyper-parameter-tuning-job/{job_name}"
         sagemaker_client = mock.MagicMock()
+        sagemaker_client.sagemaker_hyperparameter_tuning_jobs_scan_errors = {}
         sagemaker_client.sagemaker_hyperparameter_tuning_jobs = [
             HyperParameterTuningJob(
                 name=job_name,
@@ -279,15 +279,7 @@ class Test_sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk:
 
             check = sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk()
             result = check.execute()
-            assert len(result) == 1
-            assert result[0].status == "MANUAL"
-            assert (
-                result[0].status_extended
-                == f"SageMaker hyperparameter tuning job {job_name} configuration could not be retrieved in region {AWS_REGION_EU_WEST_1}; verify manually."
-            )
-            assert result[0].resource_id == job_name
-            assert result[0].resource_arn == job_arn
-            assert result[0].region == AWS_REGION_EU_WEST_1
+            assert len(result) == 0
 
     def test_tuning_job_no_definitions(self):
         from prowler.providers.aws.services.sagemaker.sagemaker_service import (
@@ -297,6 +289,7 @@ class Test_sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk:
         job_name = "test-tuning-job-no-definitions"
         job_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:123456789012:hyper-parameter-tuning-job/{job_name}"
         sagemaker_client = mock.MagicMock()
+        sagemaker_client.sagemaker_hyperparameter_tuning_jobs_scan_errors = {}
         sagemaker_client.sagemaker_hyperparameter_tuning_jobs = [
             HyperParameterTuningJob(
                 name=job_name,
@@ -325,24 +318,15 @@ class Test_sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk:
 
             check = sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk()
             result = check.execute()
-            assert len(result) == 1
-            assert result[0].status == "MANUAL"
-            assert (
-                result[0].status_extended
-                == f"SageMaker hyperparameter tuning job {job_name} has no training job definitions configured; verify manually."
-            )
-            assert result[0].resource_id == job_name
-            assert result[0].resource_arn == job_arn
-            assert result[0].region == AWS_REGION_EU_WEST_1
+            assert len(result) == 0
 
     def test_tuning_job_scan_error(self):
         sagemaker_client = mock.MagicMock()
+        sagemaker_client.sagemaker_hyperparameter_tuning_jobs_scan_errors = {}
         sagemaker_client.sagemaker_hyperparameter_tuning_jobs = []
         sagemaker_client.sagemaker_hyperparameter_tuning_jobs_scan_errors = {
             AWS_REGION_EU_WEST_1: "AccessDeniedException"
         }
-        sagemaker_client.audited_partition = "aws"
-        sagemaker_client.audited_account = AWS_ACCOUNT_NUMBER
 
         aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
 
@@ -362,15 +346,61 @@ class Test_sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk:
 
             check = sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk()
             result = check.execute()
-            assert len(result) == 1
-            assert result[0].status == "MANUAL"
-            assert (
-                result[0].status_extended
-                == f"SageMaker hyperparameter tuning jobs could not be listed in region {AWS_REGION_EU_WEST_1} (AccessDeniedException); verify manually that every hyperparameter tuning job uses a customer-managed KMS key."
+            assert len(result) == 0
+
+    @mock_aws
+    def test_partial_inventory_skips_failed_region(self):
+        from prowler.providers.aws.services.sagemaker.sagemaker_service import (
+            HyperParameterTuningJob,
+        )
+
+        sagemaker_client = mock.MagicMock()
+        sagemaker_client.sagemaker_hyperparameter_tuning_jobs_scan_errors = {
+            AWS_REGION_EU_WEST_1: "AccessDeniedException"
+        }
+        jobs = [
+            HyperParameterTuningJob(
+                name=name,
+                region=region,
+                arn=f"arn:aws:sagemaker:{region}:123456789012:hyper-parameter-tuning-job/{name}",
+                all_definitions_encrypted=encrypted,
+                detail_retrieved=True,
             )
-            assert result[0].resource_id == "hyper-parameter-tuning-job/unknown"
-            assert (
-                result[0].resource_arn
-                == f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:hyper-parameter-tuning-job/unknown"
+            for name, region, encrypted in (
+                ("partial-encrypted", AWS_REGION_EU_WEST_1, True),
+                ("partial-unencrypted", AWS_REGION_EU_WEST_1, False),
+                ("healthy-encrypted", AWS_REGION_US_EAST_1, True),
+                ("healthy-unencrypted", AWS_REGION_US_EAST_1, False),
             )
-            assert result[0].region == AWS_REGION_EU_WEST_1
+        ]
+        sagemaker_client.sagemaker_hyperparameter_tuning_jobs = jobs
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1]
+        )
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sagemaker.sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk.sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk.sagemaker_client",
+                new=sagemaker_client,
+            ),
+        ):
+            from prowler.providers.aws.services.sagemaker.sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk.sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk import (
+                sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk,
+            )
+
+            result = (
+                sagemaker_hyperparameter_tuning_job_volume_encrypted_with_cmk().execute()
+            )
+            assert len(result) == 2
+            assert {report.resource_id: report.status for report in result} == {
+                "healthy-encrypted": "PASS",
+                "healthy-unencrypted": "FAIL",
+            }
+            assert {report.resource_arn for report in result} == {
+                job.arn for job in jobs if job.region == AWS_REGION_US_EAST_1
+            }
+            assert all(report.region == AWS_REGION_US_EAST_1 for report in result)

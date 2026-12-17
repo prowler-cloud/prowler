@@ -1,5 +1,7 @@
 import csv
+import gc
 import json
+import sys
 import uuid
 from collections.abc import MutableMapping
 from contextlib import contextmanager
@@ -22,6 +24,7 @@ from api.models import (
     ResourceTag,
     ResourceTagMapping,
     Scan,
+    ScanCategorySummary,
     ScanSummary,
     StateChoices,
     StatusChoices,
@@ -267,6 +270,215 @@ class TestPerformScan:
 
         # Assert that failed_findings_count is 0 (finding is PASS and muted)
         assert scan_resource.failed_findings_count == 0
+
+    def test_perform_prowler_scan_stores_summaries_while_running(
+        self, tenants_fixture, scans_fixture, aws_provider
+    ):
+        tenant_id = str(tenants_fixture[0].id)
+        scan = scans_fixture[0]
+
+        def build_finding(index):
+            finding = MagicMock()
+            finding.uid = f"finding-{index}"
+            finding.status = StatusChoices.FAIL
+            finding.status_extended = "test status extended"
+            finding.severity = Severity.high
+            finding.check_id = "check1"
+            finding.get_metadata.return_value = {"categories": ["encryption"]}
+            finding.resource_uid = f"resource-{index}"
+            finding.resource_name = f"resource-{index}"
+            finding.region = "eu-west-1"
+            finding.service_name = "s3"
+            finding.resource_type = "bucket"
+            finding.resource_tags = {}
+            finding.muted = False
+            finding.raw = {}
+            finding.resource_metadata = {}
+            finding.resource_details = ""
+            finding.partition = "aws"
+            finding.compliance = {}
+            return finding
+
+        stored_mid_scan = {}
+
+        def scan_batches():
+            yield 0.5, [build_finding(1)]
+            stored_mid_scan["resources"] = ResourceScanSummary.objects.filter(
+                scan_id=scan.id
+            ).count()
+            stored_mid_scan["categories"] = list(
+                ScanCategorySummary.objects.filter(scan_id=scan.id).values_list(
+                    "category", "total_findings"
+                )
+            )
+            yield 1, [build_finding(2)]
+
+        with (
+            patch("api.db_utils.rls_transaction"),
+            patch("tasks.jobs.scan.initialize_prowler_provider") as mock_provider,
+            patch("tasks.jobs.scan.ProwlerScan") as mock_prowler_scan_class,
+            patch(
+                "tasks.jobs.scan.PROWLER_COMPLIANCE_OVERVIEW_TEMPLATE",
+                new_callable=dict,
+            ),
+            patch("api.compliance.PROWLER_CHECKS", new_callable=dict),
+        ):
+            mock_provider.return_value.get_regions.return_value = ["eu-west-1"]
+            mock_prowler_scan_class.return_value.scan.return_value = scan_batches()
+            perform_prowler_scan(tenant_id, str(scan.id), str(aws_provider.id), [])
+
+        assert stored_mid_scan == {
+            "resources": 1,
+            "categories": [("encryption", 1)],
+        }
+        assert ResourceScanSummary.objects.filter(scan_id=scan.id).count() == 2
+        assert list(
+            ScanCategorySummary.objects.filter(scan_id=scan.id).values_list(
+                "category", "total_findings", "failed_findings"
+            )
+        ) == [("encryption", 2, 2)]
+
+    @staticmethod
+    def _build_summary_finding(index):
+        finding = MagicMock()
+        finding.uid = f"finding-{index}"
+        finding.status = StatusChoices.FAIL
+        finding.status_extended = "test status extended"
+        finding.severity = Severity.high
+        finding.check_id = "check1"
+        finding.get_metadata.return_value = {"categories": ["encryption"]}
+        finding.resource_uid = f"resource-{index}"
+        finding.resource_name = f"resource-{index}"
+        finding.region = "eu-west-1"
+        finding.service_name = "s3"
+        finding.resource_type = "bucket"
+        finding.resource_tags = {}
+        finding.muted = False
+        finding.raw = {}
+        finding.resource_metadata = {}
+        finding.resource_details = ""
+        finding.partition = "aws"
+        finding.compliance = {}
+        return finding
+
+    def test_perform_prowler_scan_stores_final_summaries_before_completed(
+        self, tenants_fixture, scans_fixture, aws_provider
+    ):
+        tenant_id = str(tenants_fixture[0].id)
+        scan = scans_fixture[0]
+
+        def scan_batches():
+            yield 0.5, [self._build_summary_finding(1)]
+            # Below the progress throttle, so only the final write stores it
+            yield 0.505, [self._build_summary_finding(2)]
+
+        stored_at_completion = {}
+
+        def save_scan_instance(scan_instance, provider_id, update_fields):
+            if scan_instance.state == StateChoices.COMPLETED:
+                stored_at_completion["resources"] = ResourceScanSummary.objects.filter(
+                    scan_id=scan.id
+                ).count()
+                stored_at_completion["categories"] = list(
+                    ScanCategorySummary.objects.filter(scan_id=scan.id).values_list(
+                        "category", "total_findings"
+                    )
+                )
+            scan_instance.save(update_fields=update_fields)
+
+        with (
+            patch("api.db_utils.rls_transaction"),
+            patch("tasks.jobs.scan.initialize_prowler_provider") as mock_provider,
+            patch("tasks.jobs.scan.ProwlerScan") as mock_prowler_scan_class,
+            patch(
+                "tasks.jobs.scan._save_scan_instance", side_effect=save_scan_instance
+            ),
+            patch("tasks.jobs.scan.PROGRESS_THROTTLE_SECONDS", float("inf")),
+            patch(
+                "tasks.jobs.scan.PROWLER_COMPLIANCE_OVERVIEW_TEMPLATE",
+                new_callable=dict,
+            ),
+            patch("api.compliance.PROWLER_CHECKS", new_callable=dict),
+        ):
+            mock_provider.return_value.get_regions.return_value = ["eu-west-1"]
+            mock_prowler_scan_class.return_value.scan.return_value = scan_batches()
+            perform_prowler_scan(tenant_id, str(scan.id), str(aws_provider.id), [])
+
+        assert stored_at_completion == {
+            "resources": 2,
+            "categories": [("encryption", 2)],
+        }
+
+    def test_perform_prowler_scan_failure_drops_running_summaries(
+        self, tenants_fixture, scans_fixture, aws_provider
+    ):
+        tenant_id = str(tenants_fixture[0].id)
+        scan = scans_fixture[0]
+
+        stored_mid_scan = {}
+
+        def scan_batches():
+            yield 0.5, [self._build_summary_finding(1)]
+            stored_mid_scan["resources"] = ResourceScanSummary.objects.filter(
+                scan_id=scan.id
+            ).count()
+            yield 0.505, [self._build_summary_finding(2)]
+            raise RuntimeError("provider API went away")
+
+        with (
+            patch("api.db_utils.rls_transaction"),
+            patch("tasks.jobs.scan.PROGRESS_THROTTLE_SECONDS", float("inf")),
+            patch("tasks.jobs.scan.initialize_prowler_provider") as mock_provider,
+            patch("tasks.jobs.scan.ProwlerScan") as mock_prowler_scan_class,
+            patch(
+                "tasks.jobs.scan.PROWLER_COMPLIANCE_OVERVIEW_TEMPLATE",
+                new_callable=dict,
+            ),
+            patch("api.compliance.PROWLER_CHECKS", new_callable=dict),
+        ):
+            mock_provider.return_value.get_regions.return_value = ["eu-west-1"]
+            mock_prowler_scan_class.return_value.scan.return_value = scan_batches()
+            with pytest.raises(RuntimeError):
+                perform_prowler_scan(tenant_id, str(scan.id), str(aws_provider.id), [])
+
+        scan.refresh_from_db()
+        assert scan.state == StateChoices.FAILED
+        assert stored_mid_scan == {"resources": 1}
+        assert Finding.objects.filter(scan_id=scan.id).count() == 2
+        assert not ResourceScanSummary.objects.filter(scan_id=scan.id).exists()
+        assert not ScanCategorySummary.objects.filter(scan_id=scan.id).exists()
+
+    def test_perform_prowler_scan_failure_after_final_summaries_drops_them(
+        self, tenants_fixture, scans_fixture, aws_provider
+    ):
+        tenant_id = str(tenants_fixture[0].id)
+        scan = scans_fixture[0]
+        finding = self._build_summary_finding(1)
+        finding.get_metadata.return_value = {"categories": []}
+
+        with (
+            patch("api.db_utils.rls_transaction"),
+            patch("tasks.jobs.scan.initialize_prowler_provider") as mock_provider,
+            patch("tasks.jobs.scan.ProwlerScan") as mock_prowler_scan_class,
+            patch("tasks.jobs.scan._store_running_scan_summaries"),
+            patch(
+                "tasks.jobs.scan._bulk_update_resource_failed_findings_counts",
+                side_effect=RuntimeError("database went away"),
+            ),
+            patch(
+                "tasks.jobs.scan.PROWLER_COMPLIANCE_OVERVIEW_TEMPLATE",
+                new_callable=dict,
+            ),
+            patch("api.compliance.PROWLER_CHECKS", new_callable=dict),
+        ):
+            mock_provider.return_value.get_regions.return_value = ["eu-west-1"]
+            mock_prowler_scan_class.return_value.scan.return_value = [(1, [finding])]
+            with pytest.raises(RuntimeError):
+                perform_prowler_scan(tenant_id, str(scan.id), str(aws_provider.id), [])
+
+        scan.refresh_from_db()
+        assert scan.state == StateChoices.FAILED
+        assert not ResourceScanSummary.objects.filter(scan_id=scan.id).exists()
 
     @patch("tasks.jobs.scan.ProwlerScan")
     @patch(
@@ -2348,6 +2560,78 @@ class TestProcessFindingMicroBatch:
         assert resource_cache[finding.resource_uid].region == finding.region
         assert resource_cache[finding.resource_uid].service == finding.service_name
         assert tag_cache.keys() == {("team", "devsec")}
+
+    def test_process_finding_micro_batch_skips_unchanged_resource(
+        self, tenants_fixture, scans_fixture
+    ):
+        tenant = tenants_fixture[0]
+        scan = scans_fixture[0]
+        provider = scan.provider
+
+        resource_metadata = {"owner": "platform", "ports": [22, 443]}
+        existing_resource = Resource.objects.create(
+            tenant_id=tenant.id,
+            provider=provider,
+            uid="arn:aws:ec2:us-east-1:123456789012:instance/i-001",
+            name="i-001",
+            region="us-east-1",
+            service="ec2",
+            type="instance",
+            metadata=json.dumps(resource_metadata, cls=CustomEncoder),
+            details="details",
+            partition="aws",
+        )
+
+        finding = FakeFinding(
+            uid="finding-unchanged",
+            status=StatusChoices.PASS,
+            status_extended="passing",
+            severity=Severity.low,
+            check_id="ec2_public_instance",
+            resource_uid=existing_resource.uid,
+            resource_name=existing_resource.name,
+            region=existing_resource.region,
+            service_name=existing_resource.service,
+            resource_type=existing_resource.type,
+            resource_tags={},
+            resource_metadata=resource_metadata,
+            resource_details=existing_resource.details,
+            partition=existing_resource.partition,
+            raw={"status": "PASS"},
+            compliance={},
+            metadata={"source": "prowler"},
+            muted=False,
+        )
+
+        with (
+            patch("tasks.jobs.scan.rls_transaction", new=noop_rls_transaction),
+            patch("api.db_utils.rls_transaction", new=noop_rls_transaction),
+            patch(
+                "tasks.jobs.scan.Resource.objects.bulk_update",
+                wraps=Resource.objects.bulk_update,
+            ) as bulk_update,
+        ):
+            _process_finding_micro_batch(
+                str(tenant.id),
+                [finding],
+                scan,
+                provider,
+                {existing_resource.uid: existing_resource},
+                {},
+                {},
+                {existing_resource.uid: 0},
+                set(),
+                set(),
+                {},
+                {},
+                {},
+                {},
+            )
+
+        bulk_update.assert_not_called()
+        assert Finding.objects.filter(
+            tenant_id=tenant.id, scan_id=scan.id, uid=finding.uid
+        ).exists()
 
     def test_process_finding_micro_batch_refreshes_empty_resource_name(
         self, tenants_fixture, scans_fixture
@@ -5944,6 +6228,35 @@ class TestResetEphemeralResourceFindingsCount:
         assert resource2.failed_findings_count == 0
         # Other provider's resource is never touched.
         assert resource3.failed_findings_count == 7
+
+    @pytest.mark.django_db(transaction=True)
+    def test_closes_the_scan_cursor_before_its_transaction_ends(
+        self, tenants_fixture, scans_fixture, resources_fixture, monkeypatch
+    ):
+        """The walk over the provider's scans stops at the first full-scope one.
+
+        Uses transaction=True because the server-side cursor only becomes
+        invalid on a real commit: left open, it is closed when the iterator is
+        finalised afterwards and Python reports "named cursor isn't valid
+        anymore" as an unraisable exception, which the worker logs after
+        every scan.
+        """
+        tenant, *_ = tenants_fixture
+        scan1, *_ = scans_fixture
+        resource1, *_ = resources_fixture
+        self._make_scan_summary(tenant.id, scan1.id, resource1)
+
+        unraisable = []
+        monkeypatch.setattr(sys, "unraisablehook", unraisable.append)
+
+        result = reset_ephemeral_resource_findings_count(
+            tenant_id=str(tenant.id), scan_id=str(scan1.id)
+        )
+        gc.collect()
+
+        assert result["status"] == "completed"
+        messages = [str(u.exc_value) for u in unraisable]
+        assert not [m for m in messages if "named cursor" in m]
 
     def test_skips_when_scan_not_completed(
         self, tenants_fixture, scans_fixture, resources_fixture

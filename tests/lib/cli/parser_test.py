@@ -1420,12 +1420,16 @@ class Test_Parser:
         expected_regions = [
             "AzureChinaCloud",
             "AzureUSGovernment",
+            "AzureBleuCloud",
             "AzureCloud",
+            "AzureCustom",
         ]
         input_regions = [
             "AzureChinaCloud",
             "AzureUSGovernment",
+            "AzureBleuCloud",
             "AzureCloud",
+            "AzureCustom",
         ]
         for region in input_regions:
             assert validate_azure_region(region) in expected_regions
@@ -1434,7 +1438,9 @@ class Test_Parser:
         expected_regions = [
             "AzureChinaCloud",
             "AzureUSGovernment",
+            "AzureBleuCloud",
             "AzureCloud",
+            "AzureCustom",
         ]
         invalid_region = "non-valid-region"
         with pytest.raises(

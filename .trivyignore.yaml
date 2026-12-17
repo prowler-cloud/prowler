@@ -226,3 +226,28 @@ vulnerabilities:
     purls:
       - "pkg:nuget/System.Security.Cryptography.Pkcs@10.0.0"
     expired_at: 2026-12-15
+
+  # Same module, listed in ExchangeOnlineManagement/3.11.1/netCore/
+  # Microsoft.Exchange.Management.ExoPowershellGalleryModule.deps.json, with the DLLs
+  # shipped next to it. The fix is .NET 10.0.16, which the PowerShell runtime already
+  # bundles, and pwsh resolves System.Text.Json from it, not from the module's copy.
+  # 3.11.1 is the latest gallery release, so only Microsoft can update it. Pinned so
+  # both stop matching with the next EXO release.
+  - id: CVE-2026-128145
+    purls:
+      - "pkg:nuget/System.Text.Json@10.0.12"
+      - "pkg:nuget/Microsoft.Bcl.Cryptography@10.0.13"
+    expired_at: 2026-12-31
+  # Same copy and same fix (.NET 10.0.16) as the entry above.
+  - id: CVE-2026-136570
+    purls:
+      - "pkg:nuget/System.Text.Json@10.0.12"
+    expired_at: 2026-12-31
+
+  # Ships in the image: MicrosoftTeams/8.0.0/netcoreapp3.1/Microsoft.Rest.ClientRuntime.dll.
+  # 8.0.0 is the latest stable gallery release and still bundles 2.3.21, so only Microsoft
+  # can update it. Re-check on the next Teams release.
+  - id: CVE-2022-26907
+    purls:
+      - "pkg:nuget/Microsoft.Rest.ClientRuntime@2.3.21"
+    expired_at: 2026-12-31

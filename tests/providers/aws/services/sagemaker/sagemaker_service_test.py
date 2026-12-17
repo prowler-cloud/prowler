@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -10,6 +11,7 @@ from prowler.providers.aws.services.sagemaker.sagemaker_service import (
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
     AWS_REGION_EU_WEST_1,
+    mocked_api_response,
     set_mocked_aws_provider,
 )
 
@@ -35,6 +37,8 @@ lifecycle_config_name = "test-lifecycle-config"
 lifecycle_on_create_b64 = "ZWNobyBPbkNyZWF0ZQ=="
 lifecycle_on_start_b64 = "ZWNobyBPblN0YXJ0"
 endpoint_config_name = "endpoint-config-test"
+feature_group_name = "feature-group-test"
+feature_group_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:feature-group/{feature_group_name}"
 endpoint_config_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:endpoint-config/{endpoint_config_name}"
 prod_variant_name = "Variant1"
 test_domain_name = "test-domain"
@@ -174,6 +178,26 @@ def mock_make_api_call(self, operation_name, kwarg):
                     "InitialInstanceCount": 2,
                 },
             ]
+        }
+    if operation_name == "ListFeatureGroups":
+        return {
+            "FeatureGroupSummaries": [
+                {
+                    "FeatureGroupName": feature_group_name,
+                    "FeatureGroupArn": feature_group_arn,
+                },
+            ],
+        }
+    if operation_name == "DescribeFeatureGroup":
+        return {
+            "FeatureGroupName": feature_group_name,
+            "FeatureGroupArn": feature_group_arn,
+            "OfflineStoreConfig": {
+                "S3StorageConfig": {
+                    "S3Uri": "s3://bucket/prefix",
+                    "KmsKeyId": kms_key_id,
+                },
+            },
         }
     if operation_name == "ListDomains":
         return {
@@ -519,6 +543,35 @@ class Test_SageMaker_Service:
             else:
                 assert prod_variant.initial_instance_count == 2
 
+    # Test SageMaker list and describe feature groups
+    def test_list_and_describe_feature_groups(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        sagemaker = SageMaker(aws_provider)
+        assert len(sagemaker.feature_groups) == 1
+        feature_group = sagemaker.feature_groups[feature_group_arn]
+        assert feature_group.name == feature_group_name
+        assert feature_group.region == AWS_REGION_EU_WEST_1
+        assert feature_group.describe_succeeded
+        assert feature_group.offline_store_enabled
+        assert feature_group.offline_store_kms_key_id == kms_key_id
+
+    def test_describe_feature_group_error_leaves_it_undescribed(self):
+        def describe_fails(self, operation_name, kwarg):
+            if operation_name == "DescribeFeatureGroup":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=describe_fails):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        feature_group = sagemaker.feature_groups[feature_group_arn]
+        assert not feature_group.describe_succeeded
+        assert not feature_group.offline_store_enabled
+        assert feature_group.offline_store_kms_key_id is None
+
     # Test SageMaker list domains
     def test_list_domains(self):
         aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
@@ -619,13 +672,13 @@ class Test_SageMaker_Service:
                 sagemaker_service = SageMaker(audit_info)
 
                 # Check that __threading_call__ was called for _list_tags_for_resource
-                # (one for each resource type: models, notebooks, training jobs, processing jobs, hyperparameter tuning jobs, endpoint configs, domains)
+                # One for each of the eight resource collections.
                 tag_calls = [
                     c
                     for c in mock_threading_call.call_args_list
                     if c[0][0] == sagemaker_service._list_tags_for_resource
                 ]
-                assert len(tag_calls) == 7
+                assert len(tag_calls) == 8
 
     # Test SageMaker list model package groups
     def test_list_model_package_groups(self):
@@ -656,6 +709,59 @@ class Test_SageMaker_Service:
         with patch("botocore.client.BaseClient._make_api_call", new=mock_access_denied):
             sagemaker = SageMaker(aws_provider)
             assert sagemaker.sagemaker_model_registries == []
+
+    def test_list_hyper_parameter_tuning_jobs_partial_error(self):
+        tokens = []
+
+        def mock_partial_error(self, operation_name, kwarg):
+            if operation_name == "ListHyperParameterTuningJobs":
+                token = kwarg.get("NextToken")
+                tokens.append(token)
+                if token is None:
+                    return mocked_api_response(
+                        "sagemaker",
+                        operation_name,
+                        {
+                            "HyperParameterTuningJobSummaries": [
+                                {
+                                    "HyperParameterTuningJobName": test_tuning_job,
+                                    "HyperParameterTuningJobArn": test_arn_tuning_job,
+                                    "HyperParameterTuningJobStatus": "Completed",
+                                    "Strategy": "Bayesian",
+                                    "CreationTime": datetime(
+                                        2026, 1, 1, tzinfo=timezone.utc
+                                    ),
+                                    "TrainingJobStatusCounters": {"Completed": 1},
+                                    "ObjectiveStatusCounters": {"Succeeded": 1},
+                                }
+                            ],
+                            "NextToken": "next-page",
+                        },
+                    )
+                raise botocore.exceptions.ClientError(
+                    {
+                        "Error": {
+                            "Code": "AccessDeniedException",
+                            "Message": "Access Denied",
+                        }
+                    },
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_partial_error):
+            sagemaker = SageMaker(aws_provider)
+
+        assert tokens == [None, "next-page"]
+        assert len(sagemaker.sagemaker_hyperparameter_tuning_jobs) == 1
+        job = sagemaker.sagemaker_hyperparameter_tuning_jobs[0]
+        assert job.name == test_tuning_job
+        assert job.arn == test_arn_tuning_job
+        assert job.region == AWS_REGION_EU_WEST_1
+        assert sagemaker.sagemaker_hyperparameter_tuning_jobs_scan_errors == {
+            AWS_REGION_EU_WEST_1: "AccessDeniedException"
+        }
 
     def test_list_hyper_parameter_tuning_jobs_error(self):
         def mock_access_denied(self, operation_name, kwarg):
