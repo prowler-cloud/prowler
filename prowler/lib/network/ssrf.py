@@ -8,6 +8,10 @@ import re
 import socket
 from urllib.parse import urlparse
 
+import idna
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
+
 from prowler.lib.logger import logger
 
 ALLOWED_PRIVATE_NETWORKS_ENV = "PROWLER_ALLOWED_PRIVATE_NETWORKS"
@@ -39,7 +43,10 @@ class OutboundURLNotAllowedError(Exception):
     """A supplied URL points at a destination the worker must not reach."""
 
 
-def _parse_allowed_networks(raw: str | None) -> tuple:
+def parse_allowed_networks(
+    raw: str | None, env: str = ALLOWED_PRIVATE_NETWORKS_ENV
+) -> tuple:
+    """Networks in a comma-separated list; ``env`` names the variable in the error."""
     if not raw or not raw.strip():
         return ()
     networks = []
@@ -51,14 +58,14 @@ def _parse_allowed_networks(raw: str | None) -> tuple:
             networks.append(ipaddress.ip_network(entry, strict=False))
         except ValueError as error:
             raise OutboundURLNotAllowedError(
-                f"Malformed entry {entry!r} in {ALLOWED_PRIVATE_NETWORKS_ENV}: {error}"
+                f"Malformed entry {entry!r} in {env}: {error}"
             )
     return tuple(networks)
 
 
 def allowed_private_networks() -> tuple:
     """Operator-configured private networks the SSRF guard must not block."""
-    networks = _parse_allowed_networks(os.environ.get(ALLOWED_PRIVATE_NETWORKS_ENV))
+    networks = parse_allowed_networks(os.environ.get(ALLOWED_PRIVATE_NETWORKS_ENV))
     if networks:
         logger.warning(
             f"{ALLOWED_PRIVATE_NETWORKS_ENV} is set — SSRF protection relaxed for private networks: "
@@ -93,7 +100,8 @@ def _ip_is_non_public(address: str) -> bool:
     return any(getattr(parsed, prop) for prop in _NON_PUBLIC_IP_PROPERTIES)
 
 
-def _ip_is_allowlisted(address: str, networks: tuple) -> bool:
+def ip_is_allowlisted(address: str, networks: tuple) -> bool:
+    """Whether address falls inside one of networks."""
     try:
         parsed = ipaddress.ip_address(address)
     except ValueError:
@@ -115,12 +123,37 @@ def extract_host(url: str) -> str:
     scp_like = _SCP_LIKE_REMOTE.match(url)
     if scp_like and "://" not in url:
         return scp_like.group("host")
+    url = url.strip()
     host = urlparse(url).hostname
     if not host:
         # The URL itself stays out of the message: a configured repository or auth
         # URL can carry credentials in its userinfo, and this message is logged
         raise OutboundURLNotAllowedError("Could not read a host from the supplied URL")
-    return host
+    # urllib3, which requests and the kubernetes client dial through, ends the
+    # authority at a backslash; urlparse does not, so the two can disagree on the host
+    dialed = _dialed_host(url)
+    if dialed not in (host, _idna_form(host)):
+        raise OutboundURLNotAllowedError(
+            "The supplied URL has an ambiguous host and cannot be reached"
+        )
+    # The dialed form: getaddrinfo would encode a Unicode host with the stdlib codec
+    return dialed
+
+
+def _dialed_host(url: str) -> str | None:
+    try:
+        host = parse_url(url).host
+    except LocationParseError:
+        return None
+    return host.strip("[]").lower() if host else None
+
+
+def _idna_form(host: str) -> str:
+    # The encoder urllib3 applies to http(s) hosts; the stdlib codec differs (ß)
+    try:
+        return idna.encode(host, uts46=True).decode("ascii")
+    except idna.IDNAError:
+        return host
 
 
 def validate_outbound_host(host: str) -> None:
@@ -145,7 +178,7 @@ def validate_outbound_host(host: str) -> None:
         addresses = {host}
 
     for address in addresses:
-        if _ip_is_non_public(address) and not _ip_is_allowlisted(address, networks):
+        if _ip_is_non_public(address) and not ip_is_allowlisted(address, networks):
             raise OutboundURLNotAllowedError(
                 f"Host {host!r} resolves to non-public address {address} and cannot be "
                 f"reached. To scan a target on a private network, list the trusted "

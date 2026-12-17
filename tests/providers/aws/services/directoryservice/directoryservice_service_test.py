@@ -2,6 +2,8 @@ from datetime import datetime
 from unittest.mock import patch
 
 import botocore
+import pytest
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from prowler.providers.aws.services.directoryservice.directoryservice_service import (
@@ -17,6 +19,7 @@ from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
     AWS_REGION_EU_WEST_1,
     AWS_REGION_US_EAST_1,
+    mocked_api_response,
     set_mocked_aws_provider,
 )
 
@@ -252,3 +255,85 @@ class Test_DirectoryService_Service:
             ].snapshots_limits.manual_snapshots_limit_reached
             is True
         )
+
+    @pytest.mark.parametrize("failed_index", [0, 1, 2])
+    @pytest.mark.parametrize(
+        "error_code", ["EntityDoesNotExistException", "ClientException"]
+    )
+    @mock_aws
+    def test_list_log_subscriptions_continues_after_directory_error(
+        self, failed_index, error_code
+    ):
+        directory_ids = ["d-0000000000", "d-0000000001", "d-0000000002"]
+
+        def mock_api_call_with_directory_error(client, operation_name, parameters):
+            if operation_name == "DescribeDirectories":
+                return mocked_api_response(
+                    "ds",
+                    operation_name,
+                    {
+                        "DirectoryDescriptions": [
+                            {
+                                "DirectoryId": directory_id,
+                                "Name": directory_id,
+                                "Type": "MicrosoftAD",
+                            }
+                            for directory_id in directory_ids
+                        ]
+                    },
+                )
+            if operation_name == "ListLogSubscriptions":
+                directory_id = parameters["DirectoryId"]
+                if directory_id == directory_ids[failed_index]:
+                    raise ClientError(
+                        {
+                            "Error": {
+                                "Code": error_code,
+                                "Message": "The directory is unavailable",
+                            }
+                        },
+                        operation_name,
+                    )
+                page = "second" if parameters.get("NextToken") else "first"
+                response = {
+                    "LogSubscriptions": [
+                        {
+                            "DirectoryId": directory_id,
+                            "LogGroupName": f"{directory_id}-{page}",
+                            "SubscriptionCreatedDateTime": datetime(2022, 1, 1),
+                        }
+                    ]
+                }
+                if page == "first":
+                    response["NextToken"] = "next-page"
+                return mocked_api_response("ds", operation_name, response)
+            return mock_make_api_call(client, operation_name, parameters)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_api_call_with_directory_error,
+        ):
+            directoryservice = DirectoryService(
+                set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            )
+
+        assert set(directoryservice.directories) == set(directory_ids)
+        assert (
+            directoryservice.directories[directory_ids[failed_index]].log_subscriptions
+            == []
+        )
+        for index, directory_id in enumerate(directory_ids):
+            if index == failed_index:
+                continue
+            assert [
+                subscription.log_group_name
+                for subscription in directoryservice.directories[
+                    directory_id
+                ].log_subscriptions
+            ] == [f"{directory_id}-first", f"{directory_id}-second"]
+            assert all(
+                subscription.created_date_time == datetime(2022, 1, 1)
+                for subscription in directoryservice.directories[
+                    directory_id
+                ].log_subscriptions
+            )

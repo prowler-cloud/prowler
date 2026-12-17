@@ -2,9 +2,13 @@ from unittest import mock
 from unittest.mock import patch
 
 import botocore
+import pytest
+from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from prowler.providers.aws.services.cloudfront.cloudfront_service import (
+    CacheBehavior,
     CloudFront,
     DefaultCacheConfigBehaviour,
     Distribution,
@@ -182,6 +186,95 @@ def mock_make_api_call(self, operation_name, kwarg):
 # Patch every AWS call using Boto3
 @patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call)
 class Test_CloudFront_Service:
+    @mock_aws
+    @pytest.mark.parametrize("failed_index", [0, 1, 2])
+    @pytest.mark.parametrize("error_code", ["AccessDenied", "NoSuchDistribution"])
+    def test_get_distribution_config_continues_after_error(
+        self, failed_index, error_code
+    ):
+        cloudfront_client = client("cloudfront", region_name=AWS_REGION_US_EAST_1)
+        distribution_ids = [
+            cloudfront_client.create_distribution(
+                DistributionConfig=example_distribution_config(f"config-{index}")
+            )["Distribution"]["Id"]
+            for index in range(3)
+        ]
+        failed_id = distribution_ids[failed_index]
+
+        def config_error(api_client, operation_name, parameters):
+            if (
+                operation_name == "GetDistributionConfig"
+                and parameters["Id"] == failed_id
+            ):
+                raise ClientError(
+                    {
+                        "Error": {
+                            "Code": error_code,
+                            "Message": "Unavailable distribution",
+                        }
+                    },
+                    operation_name,
+                )
+            return mock_make_api_call(api_client, operation_name, parameters)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=config_error):
+            cloudfront = CloudFront(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        assert set(cloudfront.distributions) == set(distribution_ids)
+        for distribution_id in distribution_ids:
+            distribution = cloudfront.distributions[distribution_id]
+            if distribution_id == failed_id:
+                assert distribution.default_cache_config is None
+            else:
+                assert distribution.logging_enabled is True
+                assert distribution.web_acl_id == "test-web-acl"
+                assert (
+                    distribution.default_cache_config.viewer_protocol_policy
+                    == ViewerProtocolPolicy.https_only
+                )
+
+    @mock_aws
+    @pytest.mark.parametrize("failed_index", [0, 1, 2])
+    @pytest.mark.parametrize("error_code", ["AccessDenied", "NoSuchResource"])
+    def test_list_tags_continues_after_error(self, failed_index, error_code):
+        cloudfront_client = client("cloudfront", region_name=AWS_REGION_US_EAST_1)
+        distribution_ids = [
+            cloudfront_client.create_distribution(
+                DistributionConfig=example_distribution_config(f"tags-{index}")
+            )["Distribution"]["Id"]
+            for index in range(3)
+        ]
+        failed_id = distribution_ids[failed_index]
+
+        def tags_error(api_client, operation_name, parameters):
+            if (
+                api_client.meta.service_model.service_name == "cloudfront"
+                and operation_name == "ListTagsForResource"
+                and parameters["Resource"].endswith(f"/{failed_id}")
+            ):
+                raise ClientError(
+                    {
+                        "Error": {
+                            "Code": error_code,
+                            "Message": "Unavailable distribution",
+                        }
+                    },
+                    operation_name,
+                )
+            return mock_make_api_call(api_client, operation_name, parameters)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=tags_error):
+            cloudfront = CloudFront(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        assert set(cloudfront.distributions) == set(distribution_ids)
+        for distribution_id in distribution_ids:
+            distribution = cloudfront.distributions[distribution_id]
+            assert distribution.logging_enabled is True
+            if distribution_id == failed_id:
+                assert distribution.tags == []
+            else:
+                assert distribution.tags == [{"Key": "test", "Value": "test"}]
+
     # Test CloudFront Client
     @mock_aws
     def test_get_client(self):
@@ -450,3 +543,135 @@ class Test_CloudFront_Service:
         CloudFront._get_log_delivery_sources(service, distributions, REGION)
 
         assert distributions[DISTRIBUTION_ID].logging_v2_enabled is False
+
+    def test_list_distributions_cache_behaviors(self):
+        from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER
+
+        DISTRIBUTION_ID = "E27LVI50CSW06W"
+        DISTRIBUTION_ARN = (
+            f"arn:aws:cloudfront::{AWS_ACCOUNT_NUMBER}:distribution/{DISTRIBUTION_ID}"
+        )
+        mock_client = mock.MagicMock()
+        mock_client.get_paginator.return_value.paginate.return_value = [
+            {
+                "DistributionList": {
+                    "Items": [
+                        {
+                            "Id": DISTRIBUTION_ID,
+                            "ARN": DISTRIBUTION_ARN,
+                            "ViewerCertificate": {"CloudFrontDefaultCertificate": True},
+                            "DefaultCacheBehavior": {
+                                "ResponseHeadersPolicyId": "secure-policy"
+                            },
+                            "CacheBehaviors": {
+                                "Quantity": 2,
+                                "Items": [
+                                    {
+                                        "PathPattern": "/api/*",
+                                        "ResponseHeadersPolicyId": "secure-policy",
+                                    },
+                                    {"PathPattern": "/static/*"},
+                                ],
+                            },
+                        }
+                    ]
+                }
+            }
+        ]
+        service = mock.MagicMock()
+        service.audit_resources = []
+        service.distributions = {}
+
+        CloudFront._list_distributions(service, mock_client, AWS_REGION_US_EAST_1)
+
+        assert service.distributions[DISTRIBUTION_ID].cache_behaviors == [
+            CacheBehavior(
+                path_pattern="Default (*)",
+                response_headers_policy_id="secure-policy",
+            ),
+            CacheBehavior(
+                path_pattern="/api/*", response_headers_policy_id="secure-policy"
+            ),
+            CacheBehavior(path_pattern="/static/*", response_headers_policy_id=""),
+        ]
+
+    def test_get_response_headers_policies(self):
+        from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER
+
+        DISTRIBUTION_ID = "E27LVI50CSW06W"
+        DISTRIBUTION_ARN = (
+            f"arn:aws:cloudfront::{AWS_ACCOUNT_NUMBER}:distribution/{DISTRIBUTION_ID}"
+        )
+        distributions = {
+            DISTRIBUTION_ID: Distribution(
+                arn=DISTRIBUTION_ARN,
+                id=DISTRIBUTION_ID,
+                region=AWS_REGION_US_EAST_1,
+                origins=[],
+                cache_behaviors=[
+                    CacheBehavior(
+                        path_pattern="Default (*)",
+                        response_headers_policy_id="secure-policy",
+                    ),
+                    CacheBehavior(
+                        path_pattern="/api/*",
+                        response_headers_policy_id="partial-policy",
+                    ),
+                    CacheBehavior(
+                        path_pattern="/old/*",
+                        response_headers_policy_id="broken-policy",
+                    ),
+                    CacheBehavior(path_pattern="/static/*"),
+                ],
+            )
+        }
+
+        def get_response_headers_policy(Id):
+            if Id == "broken-policy":
+                raise Exception("AccessDenied")
+            security_headers = {"ContentTypeOptions": {"Override": True}}
+            if Id == "secure-policy":
+                security_headers.update(
+                    {
+                        "StrictTransportSecurity": {
+                            "Override": True,
+                            "AccessControlMaxAgeSec": 31536000,
+                        },
+                        "FrameOptions": {"Override": True, "FrameOption": "DENY"},
+                    }
+                )
+            return {
+                "ResponseHeadersPolicy": {
+                    "Id": Id,
+                    "ResponseHeadersPolicyConfig": {
+                        "Name": Id,
+                        "SecurityHeadersConfig": security_headers,
+                    },
+                }
+            }
+
+        mock_client = mock.MagicMock()
+        mock_client.get_response_headers_policy.side_effect = (
+            get_response_headers_policy
+        )
+        service = mock.MagicMock()
+        service.response_headers_policies = {}
+
+        CloudFront._get_response_headers_policies(
+            service, mock_client, distributions, AWS_REGION_US_EAST_1
+        )
+
+        assert mock_client.get_response_headers_policy.call_count == 3
+        assert set(service.response_headers_policies) == {
+            "secure-policy",
+            "partial-policy",
+        }
+        secure = service.response_headers_policies["secure-policy"]
+        assert secure.strict_transport_security is True
+        assert secure.content_type_options is True
+        assert secure.frame_options is True
+        partial = service.response_headers_policies["partial-policy"]
+        assert partial.name == "partial-policy"
+        assert partial.strict_transport_security is False
+        assert partial.content_type_options is True
+        assert partial.frame_options is False

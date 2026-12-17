@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -10,6 +11,8 @@ from prowler.providers.aws.services.sagemaker.sagemaker_service import (
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
     AWS_REGION_EU_WEST_1,
+    AWS_REGION_US_EAST_1,
+    mocked_api_response,
     set_mocked_aws_provider,
 )
 
@@ -33,6 +36,8 @@ lifecycle_config_name = "test-lifecycle-config"
 lifecycle_on_create_b64 = "ZWNobyBPbkNyZWF0ZQ=="
 lifecycle_on_start_b64 = "ZWNobyBPblN0YXJ0"
 endpoint_config_name = "endpoint-config-test"
+feature_group_name = "feature-group-test"
+feature_group_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:feature-group/{feature_group_name}"
 endpoint_config_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:endpoint-config/{endpoint_config_name}"
 prod_variant_name = "Variant1"
 test_domain_name = "test-domain"
@@ -174,6 +179,26 @@ def mock_make_api_call(self, operation_name, kwarg):
                     "InitialInstanceCount": 2,
                 },
             ]
+        }
+    if operation_name == "ListFeatureGroups":
+        return {
+            "FeatureGroupSummaries": [
+                {
+                    "FeatureGroupName": feature_group_name,
+                    "FeatureGroupArn": feature_group_arn,
+                },
+            ],
+        }
+    if operation_name == "DescribeFeatureGroup":
+        return {
+            "FeatureGroupName": feature_group_name,
+            "FeatureGroupArn": feature_group_arn,
+            "OfflineStoreConfig": {
+                "S3StorageConfig": {
+                    "S3Uri": "s3://bucket/prefix",
+                    "KmsKeyId": kms_key_id,
+                },
+            },
         }
     if operation_name == "ListDomains":
         return {
@@ -387,6 +412,35 @@ class Test_SageMaker_Service:
             else:
                 assert prod_variant.initial_instance_count == 2
 
+    # Test SageMaker list and describe feature groups
+    def test_list_and_describe_feature_groups(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        sagemaker = SageMaker(aws_provider)
+        assert len(sagemaker.feature_groups) == 1
+        feature_group = sagemaker.feature_groups[feature_group_arn]
+        assert feature_group.name == feature_group_name
+        assert feature_group.region == AWS_REGION_EU_WEST_1
+        assert feature_group.describe_succeeded
+        assert feature_group.offline_store_enabled
+        assert feature_group.offline_store_kms_key_id == kms_key_id
+
+    def test_describe_feature_group_error_leaves_it_undescribed(self):
+        def describe_fails(self, operation_name, kwarg):
+            if operation_name == "DescribeFeatureGroup":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=describe_fails):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        feature_group = sagemaker.feature_groups[feature_group_arn]
+        assert not feature_group.describe_succeeded
+        assert not feature_group.offline_store_enabled
+        assert feature_group.offline_store_kms_key_id is None
+
     # Test SageMaker list domains
     def test_list_domains(self):
         aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
@@ -487,13 +541,13 @@ class Test_SageMaker_Service:
                 sagemaker_service = SageMaker(audit_info)
 
                 # Check that __threading_call__ was called for _list_tags_for_resource
-                # (one for each resource type: models, notebooks, training jobs, processing jobs, endpoint configs, domains, data quality job definitions)
+                # One call for each of the eight resource collections.
                 tag_calls = [
                     c
                     for c in mock_threading_call.call_args_list
                     if c[0][0] == sagemaker_service._list_tags_for_resource
                 ]
-                assert len(tag_calls) == 7
+                assert len(tag_calls) == 8
 
     # Test SageMaker list model package groups
     def test_list_model_package_groups(self):
@@ -707,3 +761,120 @@ class Test_SageMaker_Service:
                 )
                 == "InternalServerError"
             )
+
+    def test_list_data_quality_job_definitions_failure_preserves_other_region(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        sagemaker = SageMaker(aws_provider)
+        expected_inventory = [
+            (test_data_quality_job, test_arn_data_quality_job, AWS_REGION_EU_WEST_1)
+        ]
+        assert [
+            (job.name, job.arn, job.region)
+            for job in sagemaker.data_quality_job_definitions
+        ] == expected_inventory
+        assert not sagemaker.data_quality_job_definitions_scan_errors
+
+        regional_client = sagemaker.session.client(
+            "sagemaker", region_name=AWS_REGION_US_EAST_1
+        )
+        regional_client.region = AWS_REGION_US_EAST_1
+        partial_job_name = "partial-us-job"
+        partial_job_arn = (
+            f"arn:aws:sagemaker:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:"
+            f"data-quality-job-definition/{partial_job_name}"
+        )
+
+        def mock_multipage_failure(self, operation_name, kwarg):
+            if (
+                operation_name == "ListDataQualityJobDefinitions"
+                and self.meta.region_name == AWS_REGION_US_EAST_1
+            ):
+                if "NextToken" not in kwarg:
+                    return mocked_api_response(
+                        "sagemaker",
+                        operation_name,
+                        {
+                            "JobDefinitionSummaries": [
+                                {
+                                    "MonitoringJobDefinitionName": partial_job_name,
+                                    "MonitoringJobDefinitionArn": partial_job_arn,
+                                    "CreationTime": datetime(
+                                        2026, 1, 1, tzinfo=timezone.utc
+                                    ),
+                                    "EndpointName": "test-endpoint",
+                                }
+                            ],
+                            "NextToken": "page-2-token",
+                        },
+                    )
+                assert kwarg["NextToken"] == "page-2-token"
+                raise botocore.exceptions.ClientError(
+                    {
+                        "Error": {
+                            "Code": "InternalServerError",
+                            "Message": "Page 2 failed",
+                        }
+                    },
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        # Collect the failing region after the successful one so a global clear
+        # cannot be hidden by thread scheduling.
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=mock_multipage_failure
+        ):
+            sagemaker._list_data_quality_job_definitions(regional_client)
+
+        assert [
+            (job.name, job.arn, job.region)
+            for job in sagemaker.data_quality_job_definitions
+        ] == expected_inventory
+        assert sagemaker.data_quality_job_definitions_scan_errors == {
+            AWS_REGION_US_EAST_1: "InternalServerError"
+        }
+
+    def test_list_data_quality_job_definitions_multipage_success(self):
+        job_names = ["test-job-1", "test-job-2"]
+        job_arns = [
+            f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:"
+            f"data-quality-job-definition/{name}"
+            for name in job_names
+        ]
+        tokens = []
+
+        def mock_multipage(self, operation_name, kwarg):
+            if operation_name == "ListDataQualityJobDefinitions":
+                token = kwarg.get("NextToken")
+                tokens.append(token)
+                index = 0 if token is None else 1
+                response = {
+                    "JobDefinitionSummaries": [
+                        {
+                            "MonitoringJobDefinitionName": job_names[index],
+                            "MonitoringJobDefinitionArn": job_arns[index],
+                            "CreationTime": datetime(2026, 1, 1, tzinfo=timezone.utc),
+                            "EndpointName": "test-endpoint",
+                        }
+                    ]
+                }
+                if token is None:
+                    response["NextToken"] = "page-2-token"
+                else:
+                    assert token == "page-2-token"
+                return mocked_api_response("sagemaker", operation_name, response)
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_multipage):
+            sagemaker = SageMaker(aws_provider)
+
+        assert tokens == [None, "page-2-token"]
+        assert not sagemaker.data_quality_job_definitions_scan_errors
+        assert len(sagemaker.data_quality_job_definitions) == 2
+        assert {
+            (job.name, job.arn, job.region)
+            for job in sagemaker.data_quality_job_definitions
+        } == {
+            (name, arn, AWS_REGION_EU_WEST_1) for name, arn in zip(job_names, job_arns)
+        }

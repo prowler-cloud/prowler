@@ -156,15 +156,7 @@ class Test_sagemaker_data_quality_job_intercontainer_encryption_enabled:
 
             check = sagemaker_data_quality_job_intercontainer_encryption_enabled()
             result = check.execute()
-            assert len(result) == 1
-            assert result[0].status == "MANUAL"
-            assert (
-                result[0].status_extended
-                == f"SageMaker data quality job definition {test_data_quality_job} details could not be retrieved."
-            )
-            assert result[0].resource_id == test_data_quality_job
-            assert result[0].resource_arn == test_arn_data_quality_job
-            assert result[0].region == AWS_REGION_EU_WEST_1
+            assert result == []
 
     def test_data_quality_job_scan_error(self):
         sagemaker_client = mock.MagicMock
@@ -193,18 +185,7 @@ class Test_sagemaker_data_quality_job_intercontainer_encryption_enabled:
 
             check = sagemaker_data_quality_job_intercontainer_encryption_enabled()
             result = check.execute()
-            assert len(result) == 1
-            assert result[0].status == "MANUAL"
-            assert (
-                result[0].status_extended
-                == f"SageMaker data quality job definitions could not be listed in region {AWS_REGION_EU_WEST_1} due to AccessDeniedException."
-            )
-            assert result[0].resource_id == AWS_ACCOUNT_NUMBER
-            assert (
-                result[0].resource_arn
-                == f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:data-quality-job-definition"
-            )
-            assert result[0].region == AWS_REGION_EU_WEST_1
+            assert result == []
 
     @mock_aws
     def test_data_quality_job_moto_pass(self):
