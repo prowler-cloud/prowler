@@ -88,7 +88,9 @@ Every role and permission the identity gets is read-only. To leave a permission 
 The person running the script needs:
 
 - **Microsoft Entra ID:** Privileged Role Administrator or Global Administrator, to grant the Microsoft Graph application permissions. If users cannot register applications in the tenant, also Application Developer or Cloud Application Administrator.
-- **Azure:** Owner or User Access Administrator on each subscription or on the management group, to create the custom role and assign roles.
+- **Azure:** Owner or User Access Administrator on each subscription or on the management group, to create the custom role and assign roles. Also needed with `--skip-custom-role`, to assign `Reader`. Microsoft Entra ID roles, Global Administrator included, do not grant it.
+
+Before changing anything, in a dry run too, the script checks that the signed-in user holds these roles, directly, through a group or inherited from a parent scope. If one is missing, it stops without creating anything and lists the roles the user has and the ones missing, with a link to the Access control (IAM) page of each scope. A role eligible through Privileged Identity Management (PIM) must be activated first; then run `az account clear && az login`.
 
 ### Running the Script
 

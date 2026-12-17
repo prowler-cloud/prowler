@@ -100,7 +100,7 @@ Every role and permission the identity gets is read-only. To leave a permission 
 `Exchange.ManageAsApp` is not itself a read permission: it only lets the application sign in to Exchange Online. What the application can do there is bounded by its directory role, `Global Reader`. `Global Reader` is a privileged role that reads every setting in Microsoft Entra ID and Microsoft 365 and cannot change anything.
 </Warning>
 
-The person running the script needs the Privileged Role Administrator or Global Administrator role in Microsoft Entra ID. If users cannot register applications in the tenant, they also need Application Developer or Cloud Application Administrator.
+The person running the script needs the Privileged Role Administrator or Global Administrator role in Microsoft Entra ID. If users cannot register applications in the tenant, they also need Application Developer or Cloud Application Administrator. With `--azure`, they also need Owner or User Access Administrator on each subscription or management group. Before changing anything, in a dry run too, the script checks that the signed-in user holds these roles and stops if one is missing. A role eligible through Privileged Identity Management (PIM) must be activated first; then run `az account clear && az login`.
 
 #### Running the Script
 

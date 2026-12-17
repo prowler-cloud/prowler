@@ -33,6 +33,13 @@ READER_ROLE_ID="acdd72a7-3385-48ef-bd42-f606fba81ae7"
 CUSTOM_ROLE_DESCRIPTION="Role used for checks that require read-only access to Azure resources and are not covered by the Reader role."
 CUSTOM_ROLE_ACTIONS=(Microsoft.Web/sites/host/listkeys/action Microsoft.Web/sites/config/list/Action)
 
+# Roles the person running the script needs, checked before any change. Built-in role IDs are the
+# same in every tenant and cloud. Entra ID roles grant no Azure RBAC permission, and the reverse.
+OWNER_ROLE_ID="8e3af657-a8ff-443c-a75c-2fe8c4bcb635"
+USER_ACCESS_ADMIN_ROLE_ID="18d7d88d-d35e-4fb5-a5c3-7773c20a72c9"
+GLOBAL_ADMIN_TEMPLATE_ID="62e90394-69f5-4237-9190-012177145e10"
+PRIVILEGED_ROLE_ADMIN_TEMPLATE_ID="e8611ab8-c189-46e8-94e1-60213ab1f814"
+
 CREDENTIAL_NAME="prowler-scan"
 SECRET_DAYS=180
 
@@ -132,7 +139,13 @@ Roles the person running it needs:
                            to grant application permissions and assign Global Reader.
                            Also Application Developer (or Cloud Application
                            Administrator) if users cannot register applications.
-  Azure (--azure)          Owner or User Access Administrator on each scope.
+  Azure (--azure)          Owner or User Access Administrator on each scope, also
+                           with --skip-custom-role (to assign Reader). Entra ID
+                           roles, Global Administrator included, do not grant it.
+Before changing anything (and in a dry run) the script checks that the
+signed-in user holds these roles, directly, through a group or inherited from
+a parent scope, and stops if one is missing. Roles eligible through PIM must be
+activated first; then run 'az account clear && az login'.
 EOF
 }
 
@@ -158,13 +171,29 @@ custom_role_ok() {
 
 # Prints one line per item of a Microsoft Graph collection, following every @odata.nextLink:
 # a page may hold only part of the results. $2 is the JMESPath of each line, applied to the item.
+# $3 names the next-page link: Azure Resource Manager collections call it nextLink.
 graph_list() {
-  local url="$1" page
+  local url="$1" next="${3:-\"@odata.nextLink\"}" page
   while [ -n "$url" ]; do
-    page=$(az rest --method get --url "$url" --query "[\"@odata.nextLink\" || '', value[].$2] | []" -o tsv) || return 1
+    page=$(az rest --method get --url "$url" --query "[$next || '', value[].$2] | []" -o tsv) || return 1
     printf '%s\n' "$page" | sed 1d
     url=$(printf '%s\n' "$page" | sed -n 1p)
   done
+}
+
+# One line per item, without empty or repeated lines, joined with ", ".
+join_lines() { { grep . || true; } | sort -u | paste -sd ',' - | sed 's/,/, /g'; }
+
+# The Access control (IAM) page of an Azure scope, where "Check access > View my access" shows
+# the signed-in user's roles on it.
+iam_link() { printf '%s/#@%s/resource%s/users' "$PORTAL_URL" "$TENANT_ID" "$1"; }
+
+# The subscription or management group an Azure scope belongs to: "" when it is neither.
+scope_root() {
+  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+    /subscriptions/*) printf '%s' "$1" | cut -d/ -f1-3 ;;
+    /providers/microsoft.management/managementgroups/*) printf '%s' "$1" | cut -d/ -f1-5 ;;
+  esac
 }
 
 # Prints the ID of every Azure role assignment of the principal $1 that the signed-in
@@ -197,7 +226,47 @@ run() {
   COMMANDS=$((COMMANDS + 1))
   OUT=""
   [ "$APPLY" -eq 1 ] || return 0
-  OUT=$("$@") || die "The command above failed. $NEEDS If it refers to something created a moment ago, wait a minute and run the script again: it is safe to re-run."
+  # The command's errors are kept to explain the failure, and shown either way.
+  local status=0
+  OUT=$("$@" 2>"$ERR_FILE") || status=$?
+  cat "$ERR_FILE" >&2
+  [ "$status" -eq 0 ] || command_failed
+}
+
+# Explains why the command run() just ran failed, from its errors in $ERR_FILE, and stops.
+command_failed() {
+  local error scope scopes="" rerun=""
+  error=$(cat "$ERR_FILE")
+  # Without this, the next run stops at the app registration this run created.
+  if [ "$APP_IS_NEW" -eq 1 ] && [ "$APP_ID" != "<appId>" ]; then
+    rerun=" This run created the app registration \"$APP_NAME\": add --use-existing-app when you run the script again."
+  fi
+  case "$error" in
+    *AuthorizationFailed*)
+      # Azure Resource Manager refused. The scope it names may be a role definition or assignment
+      # inside the subscription or management group: the access to check is on the latter.
+      scope=$(printf '%s\n' "$error" | sed -n "s/.*over scope '\([^']*\)'.*/\1/p" | sed -n 1p)
+      scope=$(scope_root "$scope")
+      if [ -n "$scope" ]; then
+        scopes="$scope"
+      else
+        scopes=$(printf '%s\n' ${SCOPES[@]+"${SCOPES[@]}"})
+      fi
+      local links=""
+      while read -r scope <&3; do
+        [ -z "$scope" ] || links="$links
+  $scope: $(iam_link "$scope")"
+      done 3<<<"$scopes"
+      die "Your account ($SIGNED_IN_AS) does not have Owner or User Access Administrator on $(printf '%s' "$scopes" | join_lines). Entra ID roles such as Global Administrator do not grant Azure permissions.
+Ask an Owner of this subscription or management group to run the script, or to grant you User Access Administrator on it. A role eligible through PIM must be activated first; then run 'az account clear && az login'.
+To see your roles, open the Access control (IAM) page and select \"Check access\" > \"View my access\":$links${rerun:+
+${rerun# }}"
+      ;;
+    *RoleDefinitionWithSameNameExists*)
+      die "A custom role named $CUSTOM_ROLE already exists elsewhere in this tenant, and it cannot be assigned on $(printf '%s\n' ${SCOPES[@]+"${SCOPES[@]}"} | join_lines). Add these scopes to that role's assignable scopes (az role definition update), or run the script with --skip-custom-role.$rerun"
+      ;;
+  esac
+  die "The command above failed. $NEEDS If it refers to something created a moment ago, wait a minute and run the script again: it is safe to re-run.$rerun"
 }
 
 # ---------------------------------------------------------------- arguments
@@ -275,18 +344,30 @@ elif [ "${#SUBSCRIPTIONS[@]}" -gt 0 ] || [ -n "$MANAGEMENT_GROUP" ] || [ "$SKIP_
   die "--subscription, --management-group and --skip-custom-role only apply with --azure."
 fi
 
+# The errors of the last command run() ran, to explain why it failed.
+ERR_FILE=$(mktemp)
+trap 'rm -f "$ERR_FILE"' EXIT
+
 # ---------------------------------------------------------------- sign-in (read-only)
 command -v az >/dev/null 2>&1 || die "The Azure CLI (az) is not installed or not in PATH."
-account=$(az account show --query "[tenantId, user.name]" -o tsv) ||
+account=$(az account show --query "[tenantId, user.name, user.type]" -o tsv) ||
   die "The Azure CLI could not read the signed-in account (its own error is above). Run 'az login', or 'az login --allow-no-subscriptions' for a tenant without Azure subscriptions. For a cloud other than Azure commercial, run 'az cloud set' first."
-cloud=$(az cloud show --query "[name, endpoints.microsoftGraphResourceId, endpoints.resourceManager]" -o tsv)
+cloud=$(az cloud show --query "[name, endpoints.microsoftGraphResourceId, endpoints.resourceManager, endpoints.portal]" -o tsv)
 TENANT_ID=$(printf '%s\n' "$account" | sed -n 1p)
 SIGNED_IN_AS=$(printf '%s\n' "$account" | sed -n 2p)
+SIGNED_IN_TYPE=$(printf '%s\n' "$account" | sed -n 3p)
 CLOUD=$(printf '%s\n' "$cloud" | sed -n 1p)
 GRAPH_URL=$(printf '%s\n' "$cloud" | sed -n 2p)
 GRAPH_URL="${GRAPH_URL%/}"
 ARM_URL=$(printf '%s\n' "$cloud" | sed -n 3p)
 ARM_URL="${ARM_URL%/}"
+PORTAL_URL=$(printf '%s\n' "$cloud" | sed -n 4p)
+PORTAL_URL="${PORTAL_URL%/}"
+# Older Azure CLI versions do not know the portal of each cloud.
+case "$PORTAL_URL" in
+  https://*) ;;
+  *) PORTAL_URL="https://portal.azure.com" ;;
+esac
 case "$GRAPH_URL" in
   https://*) ;;
   *) die "The cloud '$CLOUD' has no Microsoft Graph endpoint registered in the Azure CLI (see 'az cloud show')." ;;
@@ -313,6 +394,79 @@ elif [ "$DO_AZURE" -eq 1 ]; then
       die "Subscription $sub was not found for the signed-in account (the Azure CLI error is above)."
     [ "$sub_tenant" = "$TENANT_ID" ] || die "Subscription $sub belongs to tenant $sub_tenant, not to the signed-in tenant $TENANT_ID."
   done
+fi
+
+# ---------------------------------------------------------------- roles of the signed-in user (read-only)
+# Checked before anything is created, in a dry run too: a run that stops halfway leaves an app
+# registration with permissions but no Azure roles. Active roles only: one eligible through PIM
+# shows up once activated and the Azure CLI signed in again.
+if [ "$UNINSTALL" -eq 0 ]; then
+  say ""
+  say "== Roles of the signed-in account (checked before any change)"
+  if [ "$SIGNED_IN_TYPE" != "user" ]; then
+    warn "Signed in as a ${SIGNED_IN_TYPE:-non-user account}, not a user, so its roles were not checked before starting. It needs the roles listed under --help."
+  else
+    missing_roles=0
+    missing_azure=0
+    USER_ID=$(az ad signed-in-user show --query id -o tsv) ||
+      die "Could not read the signed-in user from Microsoft Entra ID (the Azure CLI error is above)."
+
+    # Microsoft Entra ID: directory roles, directly or through a group. Matched by template ID,
+    # the same in every tenant and cloud.
+    directory_roles=$(graph_list "$GRAPH_URL/v1.0/me/transitiveMemberOf/microsoft.graph.directoryRole" "join('|', [roleTemplateId, displayName])") ||
+      die "Could not read the Microsoft Entra ID roles of $SIGNED_IN_AS (the Azure CLI error is above)."
+    held=$(printf '%s\n' "$directory_roles" | cut -s -d'|' -f2 | join_lines)
+    enough=$(printf '%s\n' "$directory_roles" | { grep -i -e "^$GLOBAL_ADMIN_TEMPLATE_ID|" -e "^$PRIVILEGED_ROLE_ADMIN_TEMPLATE_ID|" || true; } | cut -d'|' -f2 | join_lines)
+    if [ -n "$enough" ]; then
+      say "  [ok]      Microsoft Entra ID: $enough"
+    else
+      missing_roles=1
+      say "  [missing] Microsoft Entra ID: Privileged Role Administrator or Global Administrator, to grant the Microsoft Graph permissions."
+      say "            Has: ${held:-no active directory role}"
+    fi
+
+    # Azure RBAC: role assignments that apply on each scope, directly, through a group or
+    # inherited from a parent scope (atScope). Needed with --skip-custom-role too, to assign Reader.
+    for scope in ${SCOPES[@]+"${SCOPES[@]}"}; do
+      held=""
+      enough=""
+      if role_ids=$(graph_list "$ARM_URL$scope/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=atScope() and assignedTo('$USER_ID')" "properties.roleDefinitionId" nextLink); then
+        if printf '%s\n' "$role_ids" | grep -qi "/$OWNER_ROLE_ID\$"; then
+          enough="Owner"
+        elif printf '%s\n' "$role_ids" | grep -qi "/$USER_ACCESS_ADMIN_ROLE_ID\$"; then
+          enough="User Access Administrator"
+        else
+          # Names of the roles held, to show what is there instead.
+          held=$(
+            printf '%s\n' "$role_ids" | sort -u | while read -r role_id; do
+              [ -n "$role_id" ] || continue
+              az rest --method get --url "$ARM_URL$role_id?api-version=2022-04-01" --query properties.roleName -o tsv 2>/dev/null || printf '%s\n' "${role_id##*/}"
+            done | join_lines
+          )
+          held="${held:-no Azure role}"
+        fi
+      else
+        held="could not be read (the Azure CLI error is above)"
+      fi
+      if [ -n "$enough" ]; then
+        say "  [ok]      Azure on $scope: $enough"
+      else
+        missing_roles=1
+        missing_azure=1
+        say "  [missing] Azure on $scope: Owner or User Access Administrator, to create $CUSTOM_ROLE and assign roles."
+        say "            Has:   $held"
+        say "            Check: $(iam_link "$scope") (\"Check access\" > \"View my access\")"
+      fi
+    done
+
+    if [ "$missing_roles" -eq 1 ]; then
+      advice=""
+      [ "$missing_azure" -eq 0 ] ||
+        advice=" Entra ID roles, Global Administrator included, do not grant Azure permissions: Azure needs Owner or User Access Administrator on each scope, also with --skip-custom-role (to assign Reader)."
+      die "The signed-in account ($SIGNED_IN_AS) is missing the roles marked [missing] above, so the script stopped before changing anything.$advice
+A role eligible through Privileged Identity Management (PIM) must be activated first; then run 'az account clear && az login' and run the script again. Otherwise, ask someone who holds these roles to run it."
+    fi
+  fi
 fi
 
 # ---------------------------------------------------------------- uninstall
@@ -648,7 +802,7 @@ if [ "$DO_AZURE" -eq 1 ]; then
       scopes_json=$(printf '"%s",' "${SCOPES[@]}")
       actions_json=$(printf '"%s",' "${CUSTOM_ROLE_ACTIONS[@]}")
       say "  [create] Custom role $CUSTOM_ROLE: reads Function App host keys and App Service app settings and connection strings (may contain secrets that allow changes to those apps)."
-      NEEDS="Creating a custom role needs Owner or User Access Administrator on the scope. It also fails when a role named $CUSTOM_ROLE already exists elsewhere in the tenant: add this scope to that role's assignable scopes instead."
+      NEEDS="Creating a custom role needs Owner or User Access Administrator on the scope."
       run az role definition create --query name -o tsv --role-definition \
         "{\"Name\":\"$CUSTOM_ROLE\",\"IsCustom\":true,\"Description\":\"$CUSTOM_ROLE_DESCRIPTION\",\"AssignableScopes\":[${scopes_json%,}],\"Actions\":[${actions_json%,}]}"
       custom_role_id="${OUT:-$CUSTOM_ROLE}"
