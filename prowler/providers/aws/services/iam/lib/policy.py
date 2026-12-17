@@ -521,7 +521,12 @@ def is_policy_public(
         for statement in policy.get("Statement", []):
             # Only check allow statements
             if statement["Effect"] == "Allow":
-                has_public_access = has_public_principal(statement)
+                # An Allow statement with NotPrincipal grants access to every
+                # principal except the listed ones, so it is public unless
+                # its conditions restrict it (evaluated below).
+                has_public_access = (
+                    has_public_principal(statement) or "NotPrincipal" in statement
+                )
 
                 principal = statement.get("Principal", "")
                 if not has_public_access and isinstance(principal, dict):
