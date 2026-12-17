@@ -10,11 +10,11 @@ class controllermanager_service_account_private_key_file(Check):
         for pod in controllermanager_client.controllermanager_pods:
             report = Check_Report_Kubernetes(metadata=self.metadata(), resource=pod)
             report.status = "PASS"
-            report.status_extended = f"Controller Manager does not have the service account private key file set in pod {pod.name}."
+            report.status_extended = f"Controller Manager has the service account private key file set in pod {pod.name}."
             for container in pod.containers.values():
                 if "--service-account-private-key-file=" not in str(container.command):
                     report.status = "FAIL"
-                    report.status_extended = f"Controller Manager has the service account private key file set in pod {pod.name}."
+                    report.status_extended = f"Controller Manager does not have the service account private key file set in pod {pod.name}."
                     break
             findings.append(report)
         return findings

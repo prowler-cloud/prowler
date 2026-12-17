@@ -1,0 +1,1 @@
+`controllermanager_root_ca_file_set`, `controllermanager_service_account_credentials` and `controllermanager_service_account_private_key_file` findings no longer describe the opposite of their status
