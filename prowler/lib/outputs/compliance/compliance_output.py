@@ -1,6 +1,7 @@
 import csv
 import os
 import shutil
+import stat
 import sys
 import tempfile
 from contextlib import contextmanager
@@ -109,26 +110,58 @@ def _migrate_csv_rows(
     return migrated
 
 
+def _preserve_file_metadata(source_path: Path, tmp_path: Path) -> None:
+    """Preserve group identity and safe permissions from source_path on tmp_path."""
+    if os.name == "nt":
+        shutil.copymode(source_path, tmp_path)
+        return
+
+    st = os.stat(source_path)
+    mode = stat.S_IMODE(st.st_mode)
+    target_uid = st.st_uid
+    target_gid = st.st_gid
+
+    if hasattr(os, "chown"):
+        uid_arg = target_uid if hasattr(os, "geteuid") and os.geteuid() == 0 else -1
+        try:
+            os.chown(tmp_path, uid_arg, target_gid)
+        except OSError:
+            pass
+
+    tmp_stat = os.stat(tmp_path)
+    if tmp_stat.st_gid != target_gid:
+        # Never enable group/other bits if the original group could not be preserved.
+        os.chmod(tmp_path, (mode & stat.S_IRWXU) | stat.S_IRUSR | stat.S_IWUSR)
+        return
+
+    # Keep owner read/write if ownership changed (e.g. migrating a group-writable 0460 file)
+    # or the current process had write access to the source file.
+    if tmp_stat.st_uid != target_uid or os.access(source_path, os.W_OK):
+        mode |= stat.S_IRUSR | stat.S_IWUSR
+    os.chmod(tmp_path, mode)
+
+
 def _rewrite_csv_file(
     target_path: Path, fieldnames: list[str], migrated_rows: list[dict[str, str]]
 ) -> None:
+    dest_path = target_path.resolve()
     tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding=encoding_format_utf_8,
             newline="",
-            dir=target_path.parent,
-            prefix=f".{target_path.stem}_",
-            suffix=target_path.suffix,
+            dir=dest_path.parent,
+            prefix=f".{dest_path.stem}_",
+            suffix=dest_path.suffix,
             delete=False,
         ) as tmp_file:
             tmp_path = Path(tmp_file.name)
             writer = DictWriter(tmp_file, fieldnames=fieldnames, delimiter=";")
             writer.writeheader()
             writer.writerows(migrated_rows)
-        shutil.copymode(target_path, tmp_path)
-        os.replace(tmp_path, target_path)
+        _preserve_file_metadata(dest_path, tmp_path)
+        os.replace(tmp_path, dest_path)
     except Exception:
         if tmp_path is not None:
             tmp_path.unlink(missing_ok=True)
