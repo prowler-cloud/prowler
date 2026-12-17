@@ -12,13 +12,14 @@
   "Severity": "high",
   "ResourceType": "Other",
   "ResourceGroup": "ai_ml",
-  "Description": "**Amazon SageMaker Neo compilation jobs** are assessed for a customer-managed KMS key on their output. The finding reflects whether `OutputConfig.KmsKeyId` is set, so the compiled model artifacts written to Amazon S3 are encrypted with a key you control.",
+  "Description": "**Amazon SageMaker Neo compilation jobs** are assessed for a customer-managed KMS key on their output. The key in `OutputConfig.KmsKeyId` (key ID, key ARN, alias name or alias ARN) is matched to the account's KMS keys, so the compiled model artifacts written to Amazon S3 must be encrypted with a key you control, not an AWS managed key.",
   "Risk": "Compiled model artifacts hold the **model weights** and are often deployed to edge devices. Without a **customer-managed KMS key** they rely on the default S3 encryption, so you cannot restrict, audit or revoke who decrypts them, and a leaked bucket policy or role exposes the model itself.",
   "RelatedUrl": "",
   "AdditionalURLs": [
     "https://docs.aws.amazon.com/sagemaker/latest/dg/neo-job-compilation.html",
     "https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_OutputConfig.html",
-    "https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DescribeCompilationJob.html"
+    "https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DescribeCompilationJob.html",
+    "https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#aws-managed-key"
   ],
   "Remediation": {
     "Code": {
@@ -41,5 +42,5 @@
     "sagemaker_training_jobs_volume_and_output_encryption_enabled",
     "sagemaker_feature_group_offline_store_encrypted_with_cmk"
   ],
-  "Notes": ""
+  "Notes": "A key whose alias starts with `alias/aws/` or whose `KeyManager` is `AWS` fails. A key owned by another account passes, because AWS managed keys cannot be used across accounts. A key in this account that Prowler could not read from AWS KMS fails rather than passing unchecked."
 }
