@@ -89,37 +89,54 @@ class SSM(AWSService):
 
     def _describe_document_permission(self, regional_client):
         logger.info("SSM - Describing Document Permission...")
-        try:
-            for document in self.documents.values():
-                if document.region == regional_client.region:
+        for document in self.documents.values():
+            if document.region != regional_client.region:
+                continue
+            try:
+                # DescribeDocumentPermission has no boto3 paginator, so
+                # follow NextToken manually. Only assign account_owners
+                # once every page is collected: a partial list could hide
+                # an untrusted share, and leaving it as None marks the
+                # document as not collected instead of not shared.
+                account_owners = []
+                next_token = None
+                while True:
+                    permission_parameters = {
+                        "Name": document.name,
+                        "PermissionType": "Share",
+                    }
+                    if next_token:
+                        permission_parameters["NextToken"] = next_token
                     document_permissions = regional_client.describe_document_permission(
-                        Name=document.name, PermissionType="Share"
+                        **permission_parameters
                     )
-                    self.documents[document.arn].account_owners = document_permissions[
-                        "AccountIds"
-                    ]
+                    account_owners.extend(document_permissions["AccountIds"])
+                    next_token = document_permissions.get("NextToken")
+                    if not next_token:
+                        break
+                self.documents[document.arn].account_owners = account_owners
 
-        except ClientError as error:
-            if error.response["Error"]["Code"] in [
-                "InvalidDocumentOperation",
-            ]:
-                logger.warning(
-                    f"{regional_client.region} --"
-                    f" {error.__class__.__name__}[{error.__traceback__.tb_lineno}]:"
-                    f" {error}"
-                )
-            else:
+            except ClientError as error:
+                if error.response["Error"]["Code"] in [
+                    "InvalidDocumentOperation",
+                ]:
+                    logger.warning(
+                        f"{regional_client.region} --"
+                        f" {error.__class__.__name__}[{error.__traceback__.tb_lineno}]:"
+                        f" {error}"
+                    )
+                else:
+                    logger.error(
+                        f"{regional_client.region} --"
+                        f" {error.__class__.__name__}[{error.__traceback__.tb_lineno}]:"
+                        f" {error}"
+                    )
+            except Exception as error:
                 logger.error(
                     f"{regional_client.region} --"
                     f" {error.__class__.__name__}[{error.__traceback__.tb_lineno}]:"
                     f" {error}"
                 )
-        except Exception as error:
-            logger.error(
-                f"{regional_client.region} --"
-                f" {error.__class__.__name__}[{error.__traceback__.tb_lineno}]:"
-                f" {error}"
-            )
 
     def _list_resource_compliance_summaries(self, regional_client):
         logger.info("SSM - List Resources Compliance Summaries...")
