@@ -13,7 +13,7 @@ per call with ``include_manual``, the flag the universal exporters use.
 
 import importlib
 import pkgutil
-from csv import DictReader
+from csv import DictReader, DictWriter
 from types import SimpleNamespace
 
 import pytest
@@ -289,3 +289,81 @@ def test_formatter_neutralises_formula_initiators_in_remediation_fields(tmp_path
     finding_row = next(r for r in rows if r["RESOURCEID"] != _MANUAL_RESOURCE_ID)
     assert finding_row["REMEDIATION_RECOMMENDATION_TEXT"] == "'=cmd()"
     assert finding_row["REMEDIATION_CODE_CLI"] == "'+aws s3 ls"
+
+
+def test_batch_write_migrates_existing_csv_missing_remediation_columns(tmp_path):
+    file_path = tmp_path / "ens_legacy.csv"
+    legacy_probe = AWSENS([_finding_for(ENS_RD2022_AWS)], ENS_RD2022_AWS)
+    remediation_headers = [field.upper() for field, _ in REMEDIATION_FIELD_PATHS]
+    all_headers = [field.upper() for field in legacy_probe.data[0].dict().keys()]
+    legacy_headers = [h for h in all_headers if h not in remediation_headers]
+
+    legacy_row = {h: "" for h in legacy_headers}
+    legacy_row["PROVIDER"] = "aws"
+    legacy_row["STATUS"] = "FAIL"
+    legacy_row["STATUSEXTENDED"] = "'=legacy"
+    legacy_row["RESOURCEID"] = "legacy-resource"
+    legacy_row["CHECKID"] = "legacy_check"
+    legacy_row["MUTED"] = "False"
+    legacy_row["FRAMEWORK"] = ENS_RD2022_AWS.Framework
+    legacy_row["NAME"] = ENS_RD2022_AWS.Name
+
+    with open(file_path, "w", newline="", encoding="utf-8") as csv_file:
+        writer = DictWriter(csv_file, fieldnames=legacy_headers, delimiter=";")
+        writer.writeheader()
+        writer.writerow(legacy_row)
+
+    new_finding = _finding_for(ENS_RD2022_AWS)
+    new_finding.resource_uid = "new-resource"
+    new_finding.metadata.Remediation.Recommendation.Text = "Upgrade policy"
+    new_finding.metadata.Remediation.Code.CLI = "aws iam put-policy"
+
+    compliance_writer = AWSENS([new_finding], ENS_RD2022_AWS, file_path=str(file_path))
+    compliance_writer.batch_write_data_to_file()
+
+    with open(file_path, newline="", encoding="utf-8") as csv_file:
+        reader = DictReader(csv_file, delimiter=";")
+        fieldnames = reader.fieldnames
+        rows = list(reader)
+
+    assert fieldnames == all_headers
+    assert len(rows) == 3
+    assert all(None not in row for row in rows)
+    assert rows[0]["RESOURCEID"] == "legacy-resource"
+    assert rows[0]["STATUSEXTENDED"] == "'=legacy"
+    for header in remediation_headers:
+        assert rows[0][header] == ""
+    assert rows[1]["RESOURCEID"] == "new-resource"
+    assert rows[1]["REMEDIATION_RECOMMENDATION_TEXT"] == "Upgrade policy"
+    assert rows[1]["REMEDIATION_CODE_CLI"] == "aws iam put-policy"
+    assert rows[2]["RESOURCEID"] == _MANUAL_RESOURCE_ID
+
+
+def test_batch_write_rotates_on_incompatible_existing_csv_header(tmp_path):
+    file_path = tmp_path / "ens_incompatible.csv"
+    original_content = "COL_A;COL_B\r\nfoo;bar\r\n"
+    with open(file_path, "w", encoding="utf-8", newline="") as f:
+        f.write(original_content)
+
+    finding = _finding_for(ENS_RD2022_AWS)
+    finding.metadata.Remediation.Recommendation.Text = "Rotate keys"
+
+    writer = AWSENS([finding], ENS_RD2022_AWS, file_path=str(file_path))
+    writer.batch_write_data_to_file()
+
+    with open(file_path, "r", encoding="utf-8", newline="") as f:
+        assert f.read() == original_content
+    rotated_path = tmp_path / "ens_incompatible_1.csv"
+    assert writer.file_path == str(rotated_path)
+    assert rotated_path.exists()
+
+    with open(rotated_path, newline="", encoding="utf-8") as csv_file:
+        reader = DictReader(csv_file, delimiter=";")
+        rows = list(reader)
+
+    assert reader.fieldnames is not None
+    assert reader.fieldnames[-6:] == [
+        field.upper() for field, _ in REMEDIATION_FIELD_PATHS
+    ]
+    assert len(rows) == 2
+    assert rows[0]["REMEDIATION_RECOMMENDATION_TEXT"] == "Rotate keys"

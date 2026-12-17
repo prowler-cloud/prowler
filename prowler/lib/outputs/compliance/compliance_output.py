@@ -1,13 +1,18 @@
+import csv
+import os
+import tempfile
 from csv import DictWriter
 from functools import wraps
 from pathlib import Path
 from typing import Callable, List, Optional
 
+from prowler.config.config import encoding_format_utf_8
 from prowler.lib.check.compliance_models import Compliance
 from prowler.lib.logger import logger
 from prowler.lib.outputs.finding import Finding
 from prowler.lib.outputs.output import Output
 from prowler.lib.outputs.utils import sanitize_csv_value
+from prowler.lib.utils.utils import open_file
 
 REMEDIATION_FIELD_PATHS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Remediation_Recommendation_Text", ("Recommendation", "Text")),
@@ -46,6 +51,171 @@ def extract_remediation_fields(finding: Optional[Finding] = None) -> dict[str, s
         else:
             fields[field_name] = ""
     return fields
+
+
+def _read_nonempty_csv_rows(stream) -> list[list[str]]:
+    return [row for row in csv.reader(stream, delimiter=";") if row]
+
+
+def _next_available_csv_path(file_path: str) -> str:
+    path = Path(file_path)
+    counter = 1
+    while True:
+        candidate = path.with_name(f"{path.stem}_{counter}{path.suffix}")
+        if not candidate.exists():
+            return str(candidate)
+        counter += 1
+
+
+def _migrate_csv_rows(
+    parsed_rows: list[list[str]], fieldnames: list[str]
+) -> list[dict[str, str]]:
+    existing_header = parsed_rows[0]
+    migrated: list[dict[str, str]] = []
+    for raw_row in parsed_rows[1:]:
+        row_map = {
+            col: (raw_row[i] if i < len(raw_row) else "")
+            for i, col in enumerate(existing_header)
+        }
+        migrated.append({col: row_map.get(col, "") for col in fieldnames})
+    return migrated
+
+
+def _rewrite_csv_file(
+    target_path: Path, fieldnames: list[str], migrated_rows: list[dict[str, str]]
+) -> None:
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding=encoding_format_utf_8,
+            newline="",
+            dir=target_path.parent,
+            prefix=f".{target_path.stem}_",
+            suffix=target_path.suffix,
+            delete=False,
+        ) as tmp_file:
+            tmp_path = Path(tmp_file.name)
+            writer = DictWriter(tmp_file, fieldnames=fieldnames, delimiter=";")
+            writer.writeheader()
+            writer.writerows(migrated_rows)
+        os.replace(tmp_path, target_path)
+    except Exception:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _ensure_csv_header_compatible(writer_obj, fieldnames: list[str]) -> bool:
+    """Validate an existing CSV header before appending rows, migrating or rotating if needed.
+
+    Args:
+        writer_obj: Compliance output writer holding ``_file_descriptor`` and optional ``file_path``.
+        fieldnames: Target uppercase CSV column names for the rows being written.
+
+    Returns:
+        True if the caller should write the CSV header before appending rows.
+    """
+    fd = writer_obj._file_descriptor
+    if fd.tell() == 0:
+        writer_obj._verified_file_descriptor = fd
+        return True
+    if getattr(writer_obj, "_verified_file_descriptor", None) is fd:
+        return False
+
+    file_name = getattr(fd, "name", None) or getattr(writer_obj, "file_path", None)
+    target_path = Path(file_name) if isinstance(file_name, (str, os.PathLike)) else None
+
+    if target_path is not None and target_path.is_file():
+        with open(
+            target_path, "r", encoding=encoding_format_utf_8, newline=""
+        ) as existing_file:
+            parsed_rows = _read_nonempty_csv_rows(existing_file)
+    elif fd.readable() and fd.seekable():
+        pos = fd.tell()
+        fd.seek(0)
+        parsed_rows = _read_nonempty_csv_rows(fd)
+        fd.seek(pos)
+    else:
+        writer_obj._verified_file_descriptor = fd
+        return False
+
+    if not parsed_rows:
+        writer_obj._verified_file_descriptor = fd
+        return True
+
+    existing_header = parsed_rows[0]
+    if existing_header == fieldnames:
+        writer_obj._verified_file_descriptor = fd
+        return False
+
+    if len(existing_header) == len(set(existing_header)) and set(
+        existing_header
+    ).issubset(set(fieldnames)):
+        migrated_rows = _migrate_csv_rows(parsed_rows, fieldnames)
+        if target_path is not None and target_path.is_file():
+            fd.close()
+            _rewrite_csv_file(target_path, fieldnames, migrated_rows)
+            writer_obj._file_descriptor = open_file(str(target_path), "a")
+        else:
+            fd.seek(0)
+            fd.truncate(0)
+            writer = DictWriter(fd, fieldnames=fieldnames, delimiter=";")
+            writer.writeheader()
+            writer.writerows(migrated_rows)
+        writer_obj._verified_file_descriptor = writer_obj._file_descriptor
+        return False
+
+    if target_path is not None and target_path.is_file():
+        new_path = _next_available_csv_path(str(target_path))
+        logger.warning(
+            f"Existing CSV '{target_path}' has an incompatible header; writing to '{new_path}' instead."
+        )
+        fd.close()
+        writer_obj.file_path = new_path
+        writer_obj._file_descriptor = open_file(new_path, "a")
+        writer_obj._verified_file_descriptor = writer_obj._file_descriptor
+        return True
+
+    logger.warning(
+        "Existing CSV stream has an incompatible header; appending rows without modifying header."
+    )
+    writer_obj._verified_file_descriptor = fd
+    return False
+
+
+def write_compliance_csv_rows(writer_obj, rows: list) -> None:
+    """Write compliance model rows to ``writer_obj._file_descriptor`` safely."""
+    try:
+        if (
+            getattr(writer_obj, "_file_descriptor", None)
+            and not writer_obj._file_descriptor.closed
+        ):
+            if rows:
+                fieldnames = [field.upper() for field in rows[0].dict().keys()]
+                should_write_header = _ensure_csv_header_compatible(
+                    writer_obj, fieldnames
+                )
+                csv_writer = DictWriter(
+                    writer_obj._file_descriptor,
+                    fieldnames=fieldnames,
+                    delimiter=";",
+                )
+                if should_write_header:
+                    csv_writer.writeheader()
+                for row in rows:
+                    csv_writer.writerow(
+                        {
+                            k.upper(): sanitize_csv_value(v)
+                            for k, v in row.dict().items()
+                        }
+                    )
+            if writer_obj.close_file or writer_obj._from_cli:
+                writer_obj._file_descriptor.close()
+    except Exception as error:
+        logger.error(
+            f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+        )
 
 
 def _without_manual_requirements(compliance: Compliance) -> Compliance:
@@ -153,6 +323,7 @@ class ComplianceOutput(Output):
         self.close_file = False
         self.file_path = file_path
         self.file_descriptor = None
+        self._verified_file_descriptor = None
         # This parameter is to avoid refactoring more code, the CLI does not write in batches, the API does
         self._from_cli = from_cli
 
@@ -183,31 +354,4 @@ class ComplianceOutput(Output):
         Returns:
             - None
         """
-        try:
-            if (
-                getattr(self, "_file_descriptor", None)
-                and not self._file_descriptor.closed
-            ):
-                if self._data:
-                    csv_writer = DictWriter(
-                        self._file_descriptor,
-                        fieldnames=[
-                            field.upper() for field in self._data[0].dict().keys()
-                        ],
-                        delimiter=";",
-                    )
-                    if self._file_descriptor.tell() == 0:
-                        csv_writer.writeheader()
-                    for finding in self._data:
-                        csv_writer.writerow(
-                            {
-                                k.upper(): sanitize_csv_value(v)
-                                for k, v in finding.dict().items()
-                            }
-                        )
-                if self.close_file or self._from_cli:
-                    self._file_descriptor.close()
-        except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+        write_compliance_csv_rows(self, self._data)
