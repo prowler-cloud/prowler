@@ -307,3 +307,38 @@ class Test_wafv2_webacl_with_rules:
             assert result[0].resource_arn == waf_arn
             assert result[0].region == AWS_REGION_US_EAST_1
             assert result[0].resource_tags == [{"Key": "Name", "Value": waf_name}]
+
+    def test_web_acl_rules_not_retrieved(self):
+        from prowler.providers.aws.services.wafv2.wafv2_service import WebAclv2
+
+        # GetWebACL failed (e.g. throttled): the empty rule list is unknown, not a FAIL.
+        web_acl_arn = f"arn:aws:wafv2:{AWS_REGION_US_EAST_1}:123456789012:regional/webacl/test/abc"
+        wafv2_client = mock.MagicMock()
+        wafv2_client.web_acls = {
+            web_acl_arn: WebAclv2(
+                arn=web_acl_arn,
+                name="test",
+                id="abc",
+                albs=[],
+                user_pools=[],
+                region=AWS_REGION_US_EAST_1,
+                tags=[],
+                rules_retrieved=False,
+            )
+        }
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_aws_provider([AWS_REGION_US_EAST_1]),
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.wafv2.wafv2_webacl_with_rules.wafv2_webacl_with_rules.wafv2_client",
+                new=wafv2_client,
+            ),
+        ):
+            from prowler.providers.aws.services.wafv2.wafv2_webacl_with_rules.wafv2_webacl_with_rules import (
+                wafv2_webacl_with_rules,
+            )
+
+            assert wafv2_webacl_with_rules().execute() == []

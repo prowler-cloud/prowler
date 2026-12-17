@@ -6,6 +6,8 @@ class wafv2_webacl_logging_enabled(Check):
     def execute(self):
         findings = []
         for web_acl in wafv2_client.web_acls.values():
+            if web_acl.logging_enabled is None:
+                continue  # unreadable: no finding, the service already logged the error
             report = Check_Report_AWS(metadata=self.metadata(), resource=web_acl)
 
             if web_acl.logging_enabled:
