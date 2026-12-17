@@ -31,14 +31,15 @@ class WAF(AWSService):
     def _list_rules(self):
         logger.info("WAF - Listing Global Rules...")
         try:
-            for rule in self.client.list_rules().get("Rules", []):
-                arn = f"arn:{self.audited_partition}:waf:{self.region}:{self.audited_account}:rule/{rule['RuleId']}"
-                self.rules[arn] = Rule(
-                    arn=arn,
-                    id=rule.get("RuleId", ""),
-                    region=self.region,
-                    name=rule.get("Name", ""),
-                )
+            for page in self.client.get_paginator("list_rules").paginate():
+                for rule in page.get("Rules", []):
+                    arn = f"arn:{self.audited_partition}:waf:{self.region}:{self.audited_account}:rule/{rule['RuleId']}"
+                    self.rules[arn] = Rule(
+                        arn=arn,
+                        id=rule.get("RuleId", ""),
+                        region=self.region,
+                        name=rule.get("Name", ""),
+                    )
 
         except Exception as error:
             logger.error(
@@ -66,14 +67,15 @@ class WAF(AWSService):
     def _list_rule_groups(self):
         logger.info("WAF - Listing Global Rule Groups...")
         try:
-            for rule_group in self.client.list_rule_groups().get("RuleGroups", []):
-                arn = f"arn:{self.audited_partition}:waf:{self.region}:{self.audited_account}:rulegroup/{rule_group['RuleGroupId']}"
-                self.rule_groups[arn] = RuleGroup(
-                    arn=arn,
-                    region=self.region,
-                    id=rule_group.get("RuleGroupId", ""),
-                    name=rule_group.get("Name", ""),
-                )
+            for page in self.client.get_paginator("list_rule_groups").paginate():
+                for rule_group in page.get("RuleGroups", []):
+                    arn = f"arn:{self.audited_partition}:waf:{self.region}:{self.audited_account}:rulegroup/{rule_group['RuleGroupId']}"
+                    self.rule_groups[arn] = RuleGroup(
+                        arn=arn,
+                        region=self.region,
+                        id=rule_group.get("RuleGroupId", ""),
+                        name=rule_group.get("Name", ""),
+                    )
 
         except Exception as error:
             logger.error(
@@ -85,11 +87,11 @@ class WAF(AWSService):
             f"WAF - Listing activated rules in Global Rule Group {rule_group.name}..."
         )
         try:
-            for rule in self.client.list_activated_rules_in_rule_group(
-                RuleGroupId=rule_group.id
-            ).get("ActivatedRules", []):
-                rule_arn = f"arn:{self.audited_partition}:waf:{self.region}:{self.audited_account}:rule/{rule.get('RuleId', '')}"
-                rule_group.rules.append(self.rules[rule_arn])
+            paginator = self.client.get_paginator("list_activated_rules_in_rule_group")
+            for page in paginator.paginate(RuleGroupId=rule_group.id):
+                for rule in page.get("ActivatedRules", []):
+                    rule_arn = f"arn:{self.audited_partition}:waf:{self.region}:{self.audited_account}:rule/{rule.get('RuleId', '')}"
+                    rule_group.rules.append(self.rules[rule_arn])
 
         except Exception as error:
             logger.error(
@@ -99,18 +101,19 @@ class WAF(AWSService):
     def _list_web_acls(self):
         logger.info("WAF - Listing Global Web ACLs...")
         try:
-            for waf in self.client.list_web_acls()["WebACLs"]:
-                if not self.audit_resources or (
-                    is_resource_filtered(waf["WebACLId"], self.audit_resources)
-                ):
-                    arn = f"arn:{self.audited_partition}:waf:{self.region}:{self.audited_account}:webacl/{waf['WebACLId']}"
-                    self.web_acls[arn] = WebAcl(
-                        arn=arn,
-                        name=waf["Name"],
-                        id=waf["WebACLId"],
-                        albs=[],
-                        region=self.region,
-                    )
+            for page in self.client.get_paginator("list_web_acls").paginate():
+                for waf in page.get("WebACLs", []):
+                    if not self.audit_resources or (
+                        is_resource_filtered(waf["WebACLId"], self.audit_resources)
+                    ):
+                        arn = f"arn:{self.audited_partition}:waf:{self.region}:{self.audited_account}:webacl/{waf['WebACLId']}"
+                        self.web_acls[arn] = WebAcl(
+                            arn=arn,
+                            name=waf["Name"],
+                            id=waf["WebACLId"],
+                            albs=[],
+                            region=self.region,
+                        )
 
         except Exception as error:
             logger.error(
@@ -171,17 +174,44 @@ class WAFRegional(AWSService):
         self.__threading_call__(self._get_logging_configuration, self.web_acls.values())
         self.__threading_call__(self._list_resources_for_web_acl)
 
+    @staticmethod
+    def _list_all_pages(region, list_call, **kwargs):
+        """Yield every page of a waf-regional list call.
+
+        waf-regional has no boto3 paginators, so follow the NextMarker
+        manually. A repeated marker stops the loop instead of spinning
+        forever on a misbehaving endpoint.
+        """
+        request = dict(kwargs)
+        seen_markers = set()
+        while True:
+            response = list_call(**request)
+            yield response
+            next_marker = response.get("NextMarker")
+            if not next_marker:
+                break
+            if next_marker in seen_markers:
+                logger.error(
+                    f"{region} -- WAFRegional list call returned a repeated NextMarker"
+                )
+                break
+            seen_markers.add(next_marker)
+            request["NextMarker"] = next_marker
+
     def _list_rules(self, regional_client):
         logger.info("WAFRegional - Listing Regional Rules...")
         try:
-            for rule in regional_client.list_rules().get("Rules", []):
-                arn = f"arn:{self.audited_partition}:waf-regional:{regional_client.region}:{self.audited_account}:rule/{rule['RuleId']}"
-                self.rules[arn] = Rule(
-                    arn=arn,
-                    id=rule.get("RuleId", ""),
-                    region=regional_client.region,
-                    name=rule.get("Name", ""),
-                )
+            for page in self._list_all_pages(
+                regional_client.region, regional_client.list_rules
+            ):
+                for rule in page.get("Rules", []):
+                    arn = f"arn:{self.audited_partition}:waf-regional:{regional_client.region}:{self.audited_account}:rule/{rule['RuleId']}"
+                    self.rules[arn] = Rule(
+                        arn=arn,
+                        id=rule.get("RuleId", ""),
+                        region=regional_client.region,
+                        name=rule.get("Name", ""),
+                    )
         except Exception as error:
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -207,14 +237,17 @@ class WAFRegional(AWSService):
     def _list_rule_groups(self, regional_client):
         logger.info("WAFRegional - Listing Regional Rule Groups...")
         try:
-            for rule_group in regional_client.list_rule_groups().get("RuleGroups", []):
-                arn = f"arn:{self.audited_partition}:waf-regional:{regional_client.region}:{self.audited_account}:rulegroup/{rule_group['RuleGroupId']}"
-                self.rule_groups[arn] = RuleGroup(
-                    arn=arn,
-                    region=regional_client.region,
-                    id=rule_group.get("RuleGroupId", ""),
-                    name=rule_group.get("Name", ""),
-                )
+            for page in self._list_all_pages(
+                regional_client.region, regional_client.list_rule_groups
+            ):
+                for rule_group in page.get("RuleGroups", []):
+                    arn = f"arn:{self.audited_partition}:waf-regional:{regional_client.region}:{self.audited_account}:rulegroup/{rule_group['RuleGroupId']}"
+                    self.rule_groups[arn] = RuleGroup(
+                        arn=arn,
+                        region=regional_client.region,
+                        id=rule_group.get("RuleGroupId", ""),
+                        name=rule_group.get("Name", ""),
+                    )
 
         except Exception as error:
             logger.error(
@@ -226,13 +259,15 @@ class WAFRegional(AWSService):
             f"WAFRegional - Listing activated rules in Rule Group {rule_group.name}..."
         )
         try:
-            for rule in (
-                self.regional_clients[rule_group.region]
-                .list_activated_rules_in_rule_group(RuleGroupId=rule_group.id)
-                .get("ActivatedRules", [])
+            regional_client = self.regional_clients[rule_group.region]
+            for page in self._list_all_pages(
+                rule_group.region,
+                regional_client.list_activated_rules_in_rule_group,
+                RuleGroupId=rule_group.id,
             ):
-                rule_arn = f"arn:{self.audited_partition}:waf-regional:{rule_group.region}:{self.audited_account}:rule/{rule.get('RuleId', '')}"
-                rule_group.rules.append(self.rules[rule_arn])
+                for rule in page.get("ActivatedRules", []):
+                    rule_arn = f"arn:{self.audited_partition}:waf-regional:{rule_group.region}:{self.audited_account}:rule/{rule.get('RuleId', '')}"
+                    rule_group.rules.append(self.rules[rule_arn])
 
         except Exception as error:
             logger.error(
@@ -242,18 +277,21 @@ class WAFRegional(AWSService):
     def _list_web_acls(self, regional_client):
         logger.info("WAFRegional - Listing Regional Web ACLs...")
         try:
-            for waf in regional_client.list_web_acls()["WebACLs"]:
-                if not self.audit_resources or (
-                    is_resource_filtered(waf["WebACLId"], self.audit_resources)
-                ):
-                    arn = f"arn:{self.audited_partition}:waf-regional:{regional_client.region}:{self.audited_account}:webacl/{waf['WebACLId']}"
-                    self.web_acls[arn] = WebAcl(
-                        arn=arn,
-                        name=waf["Name"],
-                        id=waf["WebACLId"],
-                        albs=[],
-                        region=regional_client.region,
-                    )
+            for page in self._list_all_pages(
+                regional_client.region, regional_client.list_web_acls
+            ):
+                for waf in page.get("WebACLs", []):
+                    if not self.audit_resources or (
+                        is_resource_filtered(waf["WebACLId"], self.audit_resources)
+                    ):
+                        arn = f"arn:{self.audited_partition}:waf-regional:{regional_client.region}:{self.audited_account}:webacl/{waf['WebACLId']}"
+                        self.web_acls[arn] = WebAcl(
+                            arn=arn,
+                            name=waf["Name"],
+                            id=waf["WebACLId"],
+                            albs=[],
+                            region=regional_client.region,
+                        )
 
         except Exception as error:
             logger.error(

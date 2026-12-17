@@ -455,3 +455,130 @@ class Test_WAF_Service:
                 ],
             )
         ]
+
+
+# Two-page responses for every list operation: page one carries a
+# NextMarker, page two holds a second resource. Records every call so the
+# tests can assert the marker from page one is passed on the second call.
+paginated_calls = []
+
+
+def mock_make_api_call_paginated(self, operation_name, kwarg):
+    service = self.meta.service_model.service_name
+    paginated_calls.append((service, operation_name, dict(kwarg)))
+    second_page = kwarg.get("NextMarker") == "page-2-marker"
+    page = {
+        "ListRules": (
+            "Rules",
+            {"RuleId": "rule-2", "Name": "rule-2"},
+            {"RuleId": "rule-1", "Name": "rule-1"},
+        ),
+        "ListRuleGroups": (
+            "RuleGroups",
+            {"RuleGroupId": "group-2", "Name": "group-2"},
+            {"RuleGroupId": "group-1", "Name": "group-1"},
+        ),
+        "ListActivatedRulesInRuleGroup": (
+            "ActivatedRules",
+            {"RuleId": "rule-2"},
+            {"RuleId": "rule-1"},
+        ),
+        "ListWebACLs": (
+            "WebACLs",
+            {"WebACLId": "acl-2", "Name": "acl-2"},
+            {"WebACLId": "acl-1", "Name": "acl-1"},
+        ),
+    }
+    if operation_name in page:
+        key, second, first = page[operation_name]
+        if second_page:
+            return {key: [second]}
+        return {key: [first], "NextMarker": "page-2-marker"}
+    if operation_name == "GetRule":
+        return {"Rule": {"Predicates": []}}
+    if operation_name == "GetWebACL":
+        return {"WebACL": {"Rules": []}}
+    if operation_name == "GetLoggingConfiguration":
+        return {"LoggingConfiguration": {"LogDestinationConfigs": []}}
+    if operation_name == "ListResourcesForWebACL":
+        return {"ResourceArns": []}
+    return make_api_call(self, operation_name, kwarg)
+
+
+def mock_make_api_call_repeated_marker(self, operation_name, kwarg):
+    paginated_calls.append(
+        (self.meta.service_model.service_name, operation_name, dict(kwarg))
+    )
+    if operation_name == "ListWebACLs":
+        # Same marker on every page: the loop must stop, not spin.
+        return {
+            "WebACLs": [{"WebACLId": "acl-1", "Name": "acl-1"}],
+            "NextMarker": "stuck-marker",
+        }
+    if operation_name in ("ListRules", "ListRuleGroups"):
+        return {"Rules": [], "RuleGroups": []}
+    if operation_name == "ListActivatedRulesInRuleGroup":
+        return {"ActivatedRules": []}
+    if operation_name == "GetWebACL":
+        return {"WebACL": {"Rules": []}}
+    if operation_name == "GetLoggingConfiguration":
+        return {"LoggingConfiguration": {"LogDestinationConfigs": []}}
+    if operation_name == "ListResourcesForWebACL":
+        return {"ResourceArns": []}
+    return make_api_call(self, operation_name, kwarg)
+
+
+@patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call_paginated)
+class Test_WAF_Service_Pagination:
+    def assert_two_pages_collected(self, waf, service):
+        assert {rule.id for rule in waf.rules.values()} == {"rule-1", "rule-2"}
+        assert {group.id for group in waf.rule_groups.values()} == {
+            "group-1",
+            "group-2",
+        }
+        assert {acl.id for acl in waf.web_acls.values()} == {"acl-1", "acl-2"}
+        for group in waf.rule_groups.values():
+            assert [rule.id for rule in group.rules] == ["rule-1", "rule-2"]
+        for operation in (
+            "ListRules",
+            "ListRuleGroups",
+            "ListActivatedRulesInRuleGroup",
+            "ListWebACLs",
+        ):
+            markers = [
+                call[2].get("NextMarker")
+                for call in paginated_calls
+                if call[0] == service and call[1] == operation
+            ]
+            # Every list operation asked for page two with page one's marker.
+            assert "page-2-marker" in markers
+            assert None in markers
+
+    def test_global_lists_follow_pagination(self):
+        paginated_calls.clear()
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        waf = WAF(aws_provider)
+        self.assert_two_pages_collected(waf, "waf")
+
+    def test_regional_lists_follow_pagination(self):
+        paginated_calls.clear()
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        waf = WAFRegional(aws_provider)
+        self.assert_two_pages_collected(waf, "waf-regional")
+
+
+@patch(
+    "botocore.client.BaseClient._make_api_call",
+    new=mock_make_api_call_repeated_marker,
+)
+class Test_WAFRegional_Repeated_Marker:
+    def test_repeated_marker_stops_the_loop(self):
+        paginated_calls.clear()
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        waf = WAFRegional(aws_provider)
+        assert {acl.id for acl in waf.web_acls.values()} == {"acl-1"}
+        list_web_acl_calls = [
+            call for call in paginated_calls if call[1] == "ListWebACLs"
+        ]
+        assert len(list_web_acl_calls) == 2
+        assert list_web_acl_calls[1][2].get("NextMarker") == "stuck-marker"
