@@ -495,3 +495,57 @@ def test_rewrite_csv_file_preserves_inode_and_writes_through_symlink(tmp_path):
     assert link.is_symlink()
     assert os.stat(target).st_ino == original_ino
     assert target.read_text(encoding="utf-8").splitlines() == ["A;B", "3;4"]
+
+
+def test_rewrite_csv_file_restores_original_on_partial_write_failure(tmp_path):
+    from prowler.lib.outputs.compliance.compliance_output import _rewrite_csv_file
+
+    target = tmp_path / "partial_fail.csv"
+    original_content = "A;B\r\nold1;old2\r\n"
+    with open(target, "w", encoding="utf-8", newline="") as f:
+        f.write(original_content)
+    original_ino = os.stat(target).st_ino
+
+    real_open = open
+    write_calls = 0
+
+    def _partial_fail_open(file, mode="r", *args, **kwargs):
+        handle = real_open(file, mode, *args, **kwargs)
+        if file == target and mode == "r+b":
+            real_write = handle.write
+
+            class _PartialFailStream:
+                def __init__(self, wrapped):
+                    self._wrapped = wrapped
+
+                def write(self, data):
+                    nonlocal write_calls
+                    write_calls += 1
+                    if write_calls == 1:
+                        real_write(bytes(data[:6]))
+                        raise OSError("disk full partway")
+                    return real_write(data)
+
+                def __getattr__(self, name):
+                    return getattr(self._wrapped, name)
+
+                def __enter__(self):
+                    self._wrapped.__enter__()
+                    return self
+
+                def __exit__(self, exc_type, exc, tb):
+                    return self._wrapped.__exit__(exc_type, exc, tb)
+
+            return _PartialFailStream(handle)
+        return handle
+
+    with patch("builtins.open", side_effect=_partial_fail_open):
+        with pytest.raises(OSError, match="disk full partway"):
+            _rewrite_csv_file(
+                target, ["A", "B", "C"], [{"A": "new", "B": "row", "C": "val"}]
+            )
+
+    assert write_calls >= 2
+    assert os.stat(target).st_ino == original_ino
+    with real_open(target, "r", encoding="utf-8", newline="") as f:
+        assert f.read() == original_content

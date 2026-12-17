@@ -904,6 +904,61 @@ class TestStreamingBatches:
         assert (tmp_path / "compliance" / "out_fw.csv").exists()
         assert (tmp_path / "compliance" / "out_fw.ocsf.json").exists()
 
+    def test_streaming_reuses_writer_after_incompatible_csv_rotation(self, tmp_path):
+        fw = _make_framework_with_manual("MixedFW", "1.0")
+        incompatible_csv = tmp_path / "compliance" / "out_mixed.csv"
+        original_content = "UNRELATED_A;UNRELATED_B\r\n1;2\r\n"
+        with open(incompatible_csv, "w", encoding="utf-8", newline="") as f:
+            f.write(original_content)
+
+        generated = {"compliance": []}
+        finding1 = _make_finding("check_a", "PASS")
+        finding1.resource_uid = "arn:batch-1"
+        finding1.compliance = {"MixedFW-1.0": ["1.1"]}
+        finding2 = _make_finding("check_a", "FAIL")
+        finding2.resource_uid = "arn:batch-2"
+        finding2.compliance = {"MixedFW-1.0": ["1.1"]}
+
+        process_universal_compliance_frameworks(
+            input_compliance_frameworks={"mixed"},
+            universal_frameworks={"mixed": fw},
+            finding_outputs=[finding1],
+            output_directory=str(tmp_path),
+            output_filename="out",
+            provider="aws",
+            generated_outputs=generated,
+            from_cli=False,
+            is_last=False,
+        )
+        process_universal_compliance_frameworks(
+            input_compliance_frameworks={"mixed"},
+            universal_frameworks={"mixed": fw},
+            finding_outputs=[finding2],
+            output_directory=str(tmp_path),
+            output_filename="out",
+            provider="aws",
+            generated_outputs=generated,
+            from_cli=False,
+            is_last=True,
+        )
+
+        with open(incompatible_csv, "r", encoding="utf-8", newline="") as f:
+            assert f.read() == original_content
+
+        rotated_csv = tmp_path / "compliance" / "out_mixed_1.csv"
+        second_rotated_csv = tmp_path / "compliance" / "out_mixed_2.csv"
+        assert rotated_csv.exists()
+        assert not second_rotated_csv.exists()
+        assert len(generated["compliance"]) == 2
+
+        with open(rotated_csv, "r", encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f, delimiter=";"))
+        assert [r["RESOURCEID"] for r in rows] == [
+            "arn:batch-1",
+            "manual_check",
+            "arn:batch-2",
+        ]
+
 
 def _csa_like_framework() -> ComplianceFramework:
     """Build a CSA CCM-style universal framework with checks across providers."""

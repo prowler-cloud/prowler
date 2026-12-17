@@ -58,6 +58,7 @@ class UniversalComplianceOutput:
         self._file_descriptor = None
         self._verified_file_descriptor = None
         self.file_path = file_path
+        self._registry_file_path = file_path
         self._from_cli = from_cli
         self._provider = provider
         self.close_file = False

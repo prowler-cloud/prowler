@@ -84,18 +84,25 @@ def _read_nonempty_csv_rows(stream) -> list[list[str]]:
         return [row for row in csv.reader(stream, delimiter=";") if row]
 
 
+def _exclusive_csv_opener(path: str, flags: int) -> int:
+    return os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o600)
+
+
 def _open_next_available_csv_file(file_path: str):
     path = Path(file_path)
     counter = 1
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_APPEND
     while True:
         candidate = path.with_name(f"{path.stem}_{counter}{path.suffix}")
         try:
-            fd_num = os.open(str(candidate), flags, 0o600)
+            return str(candidate), open(
+                str(candidate),
+                "a",
+                encoding=encoding_format_utf_8,
+                opener=_exclusive_csv_opener,
+            )
         except FileExistsError:
             counter += 1
             continue
-        return str(candidate), os.fdopen(fd_num, "a", encoding=encoding_format_utf_8)
 
 
 def _migrate_csv_rows(
@@ -112,6 +119,16 @@ def _migrate_csv_rows(
     return migrated
 
 
+def _write_all_bytes(stream, data: bytes) -> None:
+    view = memoryview(data)
+    written = 0
+    while written < len(view):
+        chunk = stream.write(view[written:])
+        if not chunk:
+            raise OSError("Short write while rewriting compliance CSV")
+        written += chunk
+
+
 def _rewrite_csv_file(
     target_path: Path, fieldnames: list[str], migrated_rows: list[dict[str, str]]
 ) -> None:
@@ -119,15 +136,21 @@ def _rewrite_csv_file(
     writer = DictWriter(buffer, fieldnames=fieldnames, delimiter=";")
     writer.writeheader()
     writer.writerows(migrated_rows)
-    payload = buffer.getvalue()
+    payload_bytes = buffer.getvalue().encode(encoding_format_utf_8)
 
-    with open(
-        target_path, "r+", encoding=encoding_format_utf_8, newline=""
-    ) as existing_file:
-        existing_file.seek(0)
-        existing_file.write(payload)
-        existing_file.truncate()
-        existing_file.flush()
+    original_bytes = target_path.read_bytes()
+    with open(target_path, "r+b", buffering=0) as existing_file:
+        try:
+            existing_file.seek(0)
+            _write_all_bytes(existing_file, payload_bytes)
+            existing_file.truncate(len(payload_bytes))
+            existing_file.flush()
+        except Exception:
+            existing_file.seek(0)
+            _write_all_bytes(existing_file, original_bytes)
+            existing_file.truncate(len(original_bytes))
+            existing_file.flush()
+            raise
 
 
 def _ensure_csv_header_compatible(writer_obj, fieldnames: list[str]) -> bool:
@@ -379,6 +402,7 @@ class ComplianceOutput(Output):
         if file_extension:
             self._file_extension = file_extension
             self.file_path = f"{file_path}{self.file_extension}"
+        self._registry_file_path = self.file_path
 
         if findings:
             # Get the compliance name of the model
