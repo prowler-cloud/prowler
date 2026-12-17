@@ -1,6 +1,9 @@
 import csv
 import os
+import shutil
+import sys
 import tempfile
+from contextlib import contextmanager
 from csv import DictWriter
 from functools import wraps
 from pathlib import Path
@@ -53,8 +56,33 @@ def extract_remediation_fields(finding: Optional[Finding] = None) -> dict[str, s
     return fields
 
 
+@contextmanager
+def _unbounded_csv_field_size():
+    """Temporarily raise csv.field_size_limit to parse large exported CSV cells."""
+    previous_limit = csv.field_size_limit()
+    limit = sys.maxsize
+    while limit > previous_limit:
+        try:
+            csv.field_size_limit(limit)
+            break
+        except OverflowError:
+            limit //= 10
+    try:
+        yield
+    finally:
+        csv.field_size_limit(previous_limit)
+
+
+def _read_csv_header(stream) -> list[str]:
+    for row in csv.reader(stream, delimiter=";"):
+        if row:
+            return row
+    return []
+
+
 def _read_nonempty_csv_rows(stream) -> list[list[str]]:
-    return [row for row in csv.reader(stream, delimiter=";") if row]
+    with _unbounded_csv_field_size():
+        return [row for row in csv.reader(stream, delimiter=";") if row]
 
 
 def _next_available_csv_path(file_path: str) -> str:
@@ -99,6 +127,7 @@ def _rewrite_csv_file(
             writer = DictWriter(tmp_file, fieldnames=fieldnames, delimiter=";")
             writer.writeheader()
             writer.writerows(migrated_rows)
+        shutil.copymode(target_path, tmp_path)
         os.replace(tmp_path, target_path)
     except Exception:
         if tmp_path is not None:
@@ -130,21 +159,20 @@ def _ensure_csv_header_compatible(writer_obj, fieldnames: list[str]) -> bool:
         with open(
             target_path, "r", encoding=encoding_format_utf_8, newline=""
         ) as existing_file:
-            parsed_rows = _read_nonempty_csv_rows(existing_file)
+            existing_header = _read_csv_header(existing_file)
     elif fd.readable() and fd.seekable():
         pos = fd.tell()
         fd.seek(0)
-        parsed_rows = _read_nonempty_csv_rows(fd)
+        existing_header = _read_csv_header(fd)
         fd.seek(pos)
     else:
         writer_obj._verified_file_descriptor = fd
         return False
 
-    if not parsed_rows:
+    if not existing_header:
         writer_obj._verified_file_descriptor = fd
         return True
 
-    existing_header = parsed_rows[0]
     if existing_header == fieldnames:
         writer_obj._verified_file_descriptor = fd
         return False
@@ -152,10 +180,26 @@ def _ensure_csv_header_compatible(writer_obj, fieldnames: list[str]) -> bool:
     if len(existing_header) == len(set(existing_header)) and set(
         existing_header
     ).issubset(set(fieldnames)):
+        if target_path is not None and target_path.is_file():
+            with open(
+                target_path, "r", encoding=encoding_format_utf_8, newline=""
+            ) as existing_file:
+                parsed_rows = _read_nonempty_csv_rows(existing_file)
+        else:
+            pos = fd.tell()
+            fd.seek(0)
+            parsed_rows = _read_nonempty_csv_rows(fd)
+            fd.seek(pos)
+
         migrated_rows = _migrate_csv_rows(parsed_rows, fieldnames)
         if target_path is not None and target_path.is_file():
             fd.close()
-            _rewrite_csv_file(target_path, fieldnames, migrated_rows)
+            try:
+                _rewrite_csv_file(target_path, fieldnames, migrated_rows)
+            except Exception:
+                writer_obj._file_descriptor = open_file(str(target_path), "a")
+                writer_obj._verified_file_descriptor = None
+                raise
             writer_obj._file_descriptor = open_file(str(target_path), "a")
         else:
             fd.seek(0)
