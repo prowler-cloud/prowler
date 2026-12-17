@@ -14,7 +14,6 @@ per call with ``include_manual``, the flag the universal exporters use.
 import importlib
 import os
 import pkgutil
-import stat
 from csv import DictReader, DictWriter
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -473,87 +472,26 @@ def test_batch_write_restores_descriptor_when_migration_fails(tmp_path):
     assert rows[1]["REMEDIATION_RECOMMENDATION_TEXT"] == "Apply guardrail"
 
 
-def test_preserve_file_metadata_restricts_on_group_mismatch(tmp_path):
-    from prowler.lib.outputs.compliance.compliance_output import _preserve_file_metadata
-
-    src = tmp_path / "src.csv"
-    tmp = tmp_path / "tmp.csv"
-    src.write_text("a\n", encoding="utf-8")
-    tmp.write_text("b\n", encoding="utf-8")
-
-    src_stat = SimpleNamespace(st_mode=0o100660, st_uid=1000, st_gid=2000)
-    tmp_stat = SimpleNamespace(st_mode=0o100600, st_uid=1000, st_gid=9999)
-
-    with (
-        patch("prowler.lib.outputs.compliance.compliance_output.os.name", "posix"),
-        patch(
-            "prowler.lib.outputs.compliance.compliance_output.os.stat",
-            side_effect=[src_stat, tmp_stat],
-        ),
-        patch(
-            "prowler.lib.outputs.compliance.compliance_output.os.chown",
-            side_effect=PermissionError("not allowed"),
-            create=True,
-        ),
-        patch(
-            "prowler.lib.outputs.compliance.compliance_output.os.chmod"
-        ) as mock_chmod,
-    ):
-        _preserve_file_metadata(src, tmp)
-
-    mock_chmod.assert_called_once_with(tmp, 0o600)
-
-
-def test_preserve_file_metadata_retains_writer_access_across_owners(tmp_path):
-    from prowler.lib.outputs.compliance.compliance_output import _preserve_file_metadata
-
-    src = tmp_path / "src.csv"
-    tmp = tmp_path / "tmp.csv"
-    src.write_text("a\n", encoding="utf-8")
-    tmp.write_text("b\n", encoding="utf-8")
-
-    src_stat = SimpleNamespace(st_mode=0o100460, st_uid=1001, st_gid=2000)
-    tmp_stat = SimpleNamespace(st_mode=0o100600, st_uid=1002, st_gid=2000)
-
-    with (
-        patch("prowler.lib.outputs.compliance.compliance_output.os.name", "posix"),
-        patch(
-            "prowler.lib.outputs.compliance.compliance_output.os.stat",
-            side_effect=[src_stat, tmp_stat],
-        ),
-        patch(
-            "prowler.lib.outputs.compliance.compliance_output.os.chown", create=True
-        ) as mock_chown,
-        patch(
-            "prowler.lib.outputs.compliance.compliance_output.os.access",
-            return_value=True,
-        ),
-        patch(
-            "prowler.lib.outputs.compliance.compliance_output.os.chmod"
-        ) as mock_chmod,
-    ):
-        _preserve_file_metadata(src, tmp)
-
-    mock_chown.assert_called_once_with(tmp, -1, 2000)
-    mock_chmod.assert_called_once_with(tmp, 0o460 | stat.S_IRUSR | stat.S_IWUSR)
-
-
-def test_rewrite_csv_file_resolves_symlink_target(tmp_path):
+def test_rewrite_csv_file_preserves_inode_and_writes_through_symlink(tmp_path):
     from prowler.lib.outputs.compliance.compliance_output import _rewrite_csv_file
 
     target = tmp_path / "real_report.csv"
-    target.write_text("old\n", encoding="utf-8")
+    target.write_text(
+        "old_longer_header_content_to_verify_truncate\n", encoding="utf-8"
+    )
+    original_ino = os.stat(target).st_ino
+
+    _rewrite_csv_file(target, ["A", "B"], [{"A": "1", "B": "2"}])
+    assert os.stat(target).st_ino == original_ino
+    assert target.read_text(encoding="utf-8").splitlines() == ["A;B", "1;2"]
+
     link = tmp_path / "symlink_report.csv"
     try:
         os.symlink(target, link)
     except OSError:
-        # Fallback check: verify resolve() is honored even when OS disallows unprivileged symlinks
-        with patch.object(type(link), "resolve", return_value=target) as mock_resolve:
-            _rewrite_csv_file(link, ["A", "B"], [{"A": "1", "B": "2"}])
-            mock_resolve.assert_called_once()
-        assert target.read_text(encoding="utf-8").splitlines()[0] == "A;B"
         return
 
-    _rewrite_csv_file(link, ["A", "B"], [{"A": "1", "B": "2"}])
+    _rewrite_csv_file(link, ["A", "B"], [{"A": "3", "B": "4"}])
     assert link.is_symlink()
-    assert target.read_text(encoding="utf-8").splitlines()[0] == "A;B"
+    assert os.stat(target).st_ino == original_ino
+    assert target.read_text(encoding="utf-8").splitlines() == ["A;B", "3;4"]

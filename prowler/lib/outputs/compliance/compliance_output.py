@@ -1,9 +1,7 @@
 import csv
+import io
 import os
-import shutil
-import stat
 import sys
-import tempfile
 from contextlib import contextmanager
 from csv import DictWriter
 from functools import wraps
@@ -86,14 +84,18 @@ def _read_nonempty_csv_rows(stream) -> list[list[str]]:
         return [row for row in csv.reader(stream, delimiter=";") if row]
 
 
-def _next_available_csv_path(file_path: str) -> str:
+def _open_next_available_csv_file(file_path: str):
     path = Path(file_path)
     counter = 1
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_APPEND
     while True:
         candidate = path.with_name(f"{path.stem}_{counter}{path.suffix}")
-        if not candidate.exists():
-            return str(candidate)
-        counter += 1
+        try:
+            fd_num = os.open(str(candidate), flags, 0o600)
+        except FileExistsError:
+            counter += 1
+            continue
+        return str(candidate), os.fdopen(fd_num, "a", encoding=encoding_format_utf_8)
 
 
 def _migrate_csv_rows(
@@ -110,62 +112,22 @@ def _migrate_csv_rows(
     return migrated
 
 
-def _preserve_file_metadata(source_path: Path, tmp_path: Path) -> None:
-    """Preserve group identity and safe permissions from source_path on tmp_path."""
-    if os.name == "nt":
-        shutil.copymode(source_path, tmp_path)
-        return
-
-    st = os.stat(source_path)
-    mode = stat.S_IMODE(st.st_mode)
-    target_uid = st.st_uid
-    target_gid = st.st_gid
-
-    if hasattr(os, "chown"):
-        uid_arg = target_uid if hasattr(os, "geteuid") and os.geteuid() == 0 else -1
-        try:
-            os.chown(tmp_path, uid_arg, target_gid)
-        except OSError:
-            pass
-
-    tmp_stat = os.stat(tmp_path)
-    if tmp_stat.st_gid != target_gid:
-        # Never enable group/other bits if the original group could not be preserved.
-        os.chmod(tmp_path, (mode & stat.S_IRWXU) | stat.S_IRUSR | stat.S_IWUSR)
-        return
-
-    # Keep owner read/write if ownership changed (e.g. migrating a group-writable 0460 file)
-    # or the current process had write access to the source file.
-    if tmp_stat.st_uid != target_uid or os.access(source_path, os.W_OK):
-        mode |= stat.S_IRUSR | stat.S_IWUSR
-    os.chmod(tmp_path, mode)
-
-
 def _rewrite_csv_file(
     target_path: Path, fieldnames: list[str], migrated_rows: list[dict[str, str]]
 ) -> None:
-    dest_path = target_path.resolve()
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding=encoding_format_utf_8,
-            newline="",
-            dir=dest_path.parent,
-            prefix=f".{dest_path.stem}_",
-            suffix=dest_path.suffix,
-            delete=False,
-        ) as tmp_file:
-            tmp_path = Path(tmp_file.name)
-            writer = DictWriter(tmp_file, fieldnames=fieldnames, delimiter=";")
-            writer.writeheader()
-            writer.writerows(migrated_rows)
-        _preserve_file_metadata(dest_path, tmp_path)
-        os.replace(tmp_path, dest_path)
-    except Exception:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-        raise
+    buffer = io.StringIO()
+    writer = DictWriter(buffer, fieldnames=fieldnames, delimiter=";")
+    writer.writeheader()
+    writer.writerows(migrated_rows)
+    payload = buffer.getvalue()
+
+    with open(
+        target_path, "r+", encoding=encoding_format_utf_8, newline=""
+    ) as existing_file:
+        existing_file.seek(0)
+        existing_file.write(payload)
+        existing_file.truncate()
+        existing_file.flush()
 
 
 def _ensure_csv_header_compatible(writer_obj, fieldnames: list[str]) -> bool:
@@ -185,7 +147,12 @@ def _ensure_csv_header_compatible(writer_obj, fieldnames: list[str]) -> bool:
     if getattr(writer_obj, "_verified_file_descriptor", None) is fd:
         return False
 
-    file_name = getattr(fd, "name", None) or getattr(writer_obj, "file_path", None)
+    fd_name = getattr(fd, "name", None)
+    file_name = (
+        fd_name
+        if isinstance(fd_name, (str, os.PathLike))
+        else getattr(writer_obj, "file_path", None)
+    )
     target_path = Path(file_name) if isinstance(file_name, (str, os.PathLike)) else None
 
     if target_path is not None and target_path.is_file():
@@ -244,14 +211,14 @@ def _ensure_csv_header_compatible(writer_obj, fieldnames: list[str]) -> bool:
         return False
 
     if target_path is not None and target_path.is_file():
-        new_path = _next_available_csv_path(str(target_path))
+        new_path, new_fd = _open_next_available_csv_file(str(target_path))
         logger.warning(
             f"Existing CSV '{target_path}' has an incompatible header; writing to '{new_path}' instead."
         )
         fd.close()
         writer_obj.file_path = new_path
-        writer_obj._file_descriptor = open_file(new_path, "a")
-        writer_obj._verified_file_descriptor = writer_obj._file_descriptor
+        writer_obj._file_descriptor = new_fd
+        writer_obj._verified_file_descriptor = new_fd
         return True
 
     logger.warning(
