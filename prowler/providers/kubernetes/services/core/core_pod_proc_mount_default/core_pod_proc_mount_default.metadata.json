@@ -1,0 +1,39 @@
+{
+  "Provider": "kubernetes",
+  "CheckID": "core_pod_proc_mount_default",
+  "CheckTitle": "Pod containers use the default /proc mount setting",
+  "CheckType": [],
+  "ServiceName": "core",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "Pod",
+  "ResourceGroup": "container",
+  "Description": "**Kubernetes Pods** meet the Restricted Pod Security Standard's `procMount` requirement when every regular, init, and ephemeral container omits `securityContext.procMount` or sets it to `Default`. Pods that specify Windows as their OS are excluded.",
+  "Risk": "An **unmasked /proc mount** exposes kernel interfaces that the container runtime normally hides or makes read-only. Depending on the container's other permissions, a compromised process could read sensitive system information or modify kernel settings.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://kubernetes.io/docs/tasks/configure-pod-container/security-context/",
+    "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+    "https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/#integration-with-pod-security-admission-checks",
+    "https://kubernetes.io/docs/concepts/workloads/pods/ephemeral-containers/"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "",
+      "Other": "1. Open the owning workload's Pod template or the standalone Pod manifest.\n2. Remove `securityContext.procMount` or set it to `Default` on each affected regular or init container.\n3. Roll out the workload or replace the standalone Pod. For an affected ephemeral container, replace its Pod and use the default setting in future debugging sessions.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Keep the default **/proc masking** for all containers. Review any exceptions for workloads such as nested container builds. Enforce the **Restricted** Pod Security Standard where appropriate to prevent new unmasked mounts.",
+      "Url": "https://hub.prowler.com/check/core_pod_proc_mount_default"
+    }
+  },
+  "Categories": [
+    "container-security"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "This check evaluates Pod specifications. It does not verify runtime mounts or admission policies. Starting with Kubernetes v1.35, Baseline allows Unmasked for Pods with hostUsers set to false. Restricted still requires the default setting."
+}
