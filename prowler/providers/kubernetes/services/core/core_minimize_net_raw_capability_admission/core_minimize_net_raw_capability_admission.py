@@ -12,9 +12,9 @@ class core_minimize_net_raw_capability_admission(Check):
             for container in pod.containers.values():
                 security_context = getattr(container, "security_context", None)
                 if security_context:
-                    capabilities = getattr(security_context, "capabilities", None)
+                    capabilities = security_context.get("capabilities")
                     if capabilities:
-                        add_capabilities = getattr(capabilities, "add", [])
+                        add_capabilities = capabilities.get("add", [])
                         if add_capabilities and "NET_RAW" in add_capabilities:
                             report.status = "FAIL"
                             report.status_extended = f"Pod {pod.name} has NET_RAW capability in container {container.name}."
