@@ -28,6 +28,12 @@ class AWSC5Model(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class AzureC5Model(BaseModel):
@@ -55,6 +61,12 @@ class AzureC5Model(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class GCPC5Model(BaseModel):
@@ -82,3 +94,9 @@ class GCPC5Model(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""

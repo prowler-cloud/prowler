@@ -5,7 +5,10 @@ from prowler.lib.check.compliance_config_eval import (
 )
 from prowler.lib.check.compliance_models import Compliance
 from prowler.lib.outputs.compliance.cis.models import GCPCISModel
-from prowler.lib.outputs.compliance.compliance_output import ComplianceOutput
+from prowler.lib.outputs.compliance.compliance_output import (
+    ComplianceOutput,
+    extract_remediation_fields,
+)
 from prowler.lib.outputs.finding import Finding
 
 
@@ -78,6 +81,7 @@ class GCPCIS(ComplianceOutput):
                             Muted=finding.muted,
                             Framework=compliance.Framework,
                             Name=compliance.Name,
+                            **extract_remediation_fields(finding),
                         )
                         self._data.append(compliance_row)
         # Add manual requirements to the compliance output
