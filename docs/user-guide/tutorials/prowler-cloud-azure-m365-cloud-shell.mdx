@@ -40,6 +40,8 @@ The person running the command needs:
 - **Azure:** Owner or User Access Administrator on the subscription, or on the tenant root Management Group for an organization, to assign `Reader`.
 - **Microsoft Entra ID, when users cannot register applications in the tenant:** Application Developer or Cloud Application Administrator, to create the app.
 
+Microsoft Entra ID roles, Global Administrator included, do not grant Azure permissions: the Azure role is needed too, also when `ProwlerRole` is not included. Before changing anything, the command checks that the signed-in user holds these roles, directly, through a group or inherited from a parent scope. If one is missing, it stops without creating anything and lists, for Microsoft Entra ID and for Azure, the roles the user has and the ones missing, with a link to the Access control (IAM) page of the subscription or Management Group ("Check access" > "View my access"). A role eligible through Privileged Identity Management (PIM) must be activated first; then run `az account clear && az login` and run the command again.
+
 Global Administrators do not have Azure access to the tenant root Management Group by default. To grant it, see [Elevate access to manage all Azure subscriptions and management groups](https://learn.microsoft.com/en-us/azure/role-based-access-control/elevate-access-global-admin).
 
 ## Connecting a Provider
