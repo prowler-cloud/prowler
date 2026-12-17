@@ -170,6 +170,7 @@ class CloudFront(AWSService):
                 )
 
             except Exception as error:
+                distributions[distribution_id].distribution_config_read_failed = True
                 logger.error(
                     f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
@@ -358,6 +359,7 @@ class Distribution(BaseModel):
     region: str
     logging_enabled: bool = False
     logging_v2_enabled: bool = False
+    distribution_config_read_failed: bool = False
     default_cache_config: Optional[DefaultCacheConfigBehaviour] = None
     geo_restriction_type: Optional[GeoRestrictionType] = None
     origins: list[Origin]
