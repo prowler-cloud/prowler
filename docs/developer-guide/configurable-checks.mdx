@@ -140,6 +140,7 @@ Only fields with a numeric range, a fixed value set, or a length cap are listed.
 | `max_session_duration_seconds` | `600..86400` s | 10 min .. 24 h (AppStream per-session hard limit) |
 | `lambda_min_azs` | `1..6` | |
 | `recommended_cdk_bootstrap_version` | `1..100` | |
+| `cloudfront_min_hsts_max_age` | `>0` s | Default `31536000` (one year), the HSTS preload requirement |
 | `log_group_retention_days` | one of `1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653` | only the CloudWatch Logs API-accepted retention values |
 | `threat_detection_privilege_escalation_threshold` | `0.0..1.0` | fraction of suspicious actions |
 | `threat_detection_privilege_escalation_minutes` | `5..43200` min | under 5 min the signal is mostly false positives |
