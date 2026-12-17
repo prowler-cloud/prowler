@@ -25,6 +25,9 @@ class clusters_authentication_enabled(Check):
         findings = []
 
         for cluster in clusters_client.clusters.values():
+            if cluster.auth_enabled is None:
+                continue
+
             report = CheckReportMongoDBAtlas(metadata=self.metadata(), resource=cluster)
 
             if cluster.auth_enabled:
