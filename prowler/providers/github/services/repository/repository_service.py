@@ -625,7 +625,14 @@ class Repository(GithubService):
                         required_linear_history = protection.required_linear_history
                         allow_force_pushes = protection.allow_force_pushes
                         branch_deletion = protection.allow_deletions
-                        status_checks = protection.required_status_checks is not None
+                        # GitHub returns required_status_checks whenever the setting
+                        # is enabled, even with no checks selected, which requires
+                        # nothing (same rule as the ruleset path).
+                        required_checks = protection.required_status_checks
+                        status_checks = bool(
+                            required_checks
+                            and (required_checks.contexts or required_checks.checks)
+                        )
                         enforce_admins = protection.enforce_admins
                         conversation_resolution = (
                             protection.required_conversation_resolution

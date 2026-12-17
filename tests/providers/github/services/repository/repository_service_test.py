@@ -651,6 +651,39 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].default_branch.dismiss_stale_reviews is True
         assert repos[1].default_branch.dismiss_stale_reviews_source == "classic"
 
+    @pytest.mark.parametrize(
+        ("contexts", "checks", "expected", "expected_source"),
+        [
+            # "Require status checks to pass" enabled with nothing selected
+            ([], [], False, None),
+            (["ci/build"], [], True, "classic"),
+            ([], [MagicMock(context="ci/build", app_id=None)], True, "classic"),
+        ],
+    )
+    def test_process_repository_classic_status_checks_require_a_check(
+        self, contexts, checks, expected, expected_source
+    ):
+        repo = self._build_repo(branch_protected=True)
+        protection = repo.get_branch.return_value.get_protection.return_value
+        protection.required_status_checks = MagicMock(
+            strict=True, contexts=contexts, checks=checks
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.status_checks is expected
+        assert repos[1].default_branch.status_checks_source == expected_source
+
+    def test_process_repository_classic_status_checks_disabled(self):
+        repo = self._build_repo(branch_protected=True)
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.status_checks is False
+        assert repos[1].default_branch.status_checks_source is None
+
     def test_process_repository_uses_active_ruleset_for_default_branch(self):
         repo = self._build_repo(
             branch_protected=False,
