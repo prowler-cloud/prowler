@@ -9,17 +9,27 @@ from prowler.providers.aws.lib.service.service import AWSService
 class FMS(AWSService):
     def __init__(self, provider):
         # # Call AWSService's __init__
-        super().__init__(__class__.__name__, provider, global_service=True)
+        super().__init__(__class__.__name__, provider)
         self.policy_arn_template = f"arn:{self.audited_partition}:fms:{self.region}:{self.audited_account}:policy"
         self.fms_admin_account = True
         self.fms_policies = []
-        self._list_policies()
+        self._regions_without_admin = []
+        self._regions_with_admin = []
+        self._regions_access_denied = []
+        self.__threading_call__(self._list_policies)
+        if not self._regions_with_admin:
+            # No region confirmed FMS admin access
+            if not self.fms_policies and self._regions_without_admin:
+                # FMS is not enabled in any audited region
+                self.fms_admin_account = False
+            elif self._regions_access_denied:
+                self.fms_admin_account = None
         self._list_compliance_status()
 
-    def _list_policies(self):
+    def _list_policies(self, regional_client):
         logger.info("FMS - Listing Policies...")
         try:
-            list_policies_paginator = self.client.get_paginator("list_policies")
+            list_policies_paginator = regional_client.get_paginator("list_policies")
             try:
                 for page in list_policies_paginator.paginate():
                     for fms_policy in page["PolicyList"]:
@@ -41,8 +51,12 @@ class FMS(AWSService):
                                     delete_unused_managed_resources=fms_policy.get(
                                         "DeleteUnusedFMManagedResources"
                                     ),
+                                    region=regional_client.region,
                                 )
                             )
+                # ListPolicies succeeded in this region, so FMS admin
+                # access is confirmed here even with an empty policy list
+                self._regions_with_admin.append(regional_client.region)
             except ClientError as error:
                 if error.response["Error"]["Code"] == "AccessDeniedException":
                     if (
@@ -51,13 +65,18 @@ class FMS(AWSService):
                         or "Operation ListPolicies is only available to AWS Firewall Manager Administrators"
                         in error.response["Error"]["Message"]
                     ):
-                        # FMS is not enabled in this account
-                        self.fms_admin_account = False
+                        # FMS is not enabled in this region
+                        logger.info(
+                            f"FMS - No FMS admin found in region {regional_client.region}."
+                        )
+                        self._regions_without_admin.append(regional_client.region)
                     else:
                         logger.error(
                             f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
                         )
-                        self.fms_admin_account = None
+                        # Record the denial per region instead of clearing
+                        # the shared flag: other regions may hold policies
+                        self._regions_access_denied.append(regional_client.region)
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
@@ -65,9 +84,10 @@ class FMS(AWSService):
 
     def _list_compliance_status(self):
         logger.info("FMS - Listing Policies...")
-        try:
-            for fms_policy in self.fms_policies:
-                list_compliance_status_paginator = self.client.get_paginator(
+        for fms_policy in self.fms_policies:
+            try:
+                regional_client = self.regional_clients[fms_policy.region]
+                list_compliance_status_paginator = regional_client.get_paginator(
                     "list_compliance_status"
                 )
                 for page in list_compliance_status_paginator.paginate(
@@ -89,10 +109,10 @@ class FMS(AWSService):
                             )
                         )
 
-        except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
-            )
+            except Exception as error:
+                logger.error(
+                    f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
+                )
 
 
 class PolicyAccountComplianceStatus(BaseModel):
@@ -109,4 +129,5 @@ class Policy(BaseModel):
     service_type: str
     remediation_enabled: bool
     delete_unused_managed_resources: bool
+    region: str
     compliance_status: list[PolicyAccountComplianceStatus] = []
