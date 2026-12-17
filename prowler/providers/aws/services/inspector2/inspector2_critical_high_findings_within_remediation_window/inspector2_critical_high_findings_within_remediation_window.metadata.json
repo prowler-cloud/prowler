@@ -1,0 +1,44 @@
+{
+  "Provider": "aws",
+  "CheckID": "inspector2_critical_high_findings_within_remediation_window",
+  "CheckTitle": "Inspector2 has no active critical or high findings older than the remediation window",
+  "CheckType": [
+    "Software and Configuration Checks/Vulnerabilities/CVE",
+    "Software and Configuration Checks/Patch Management",
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "inspector2",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "Other",
+  "ResourceGroup": "security",
+  "Description": "**Amazon Inspector** active findings with a severity in `inspector2_remediation_window_severities` (`CRITICAL` and `HIGH` by default) are evaluated against `inspector2_remediation_window_days` (14 by default, the **Cyber Essentials** deadline), using `firstObservedAt`. Lower-severity, suppressed and closed findings are not evaluated.\n\nThe result is reported per Region where Inspector is enabled.",
+  "Risk": "Critical and high-severity vulnerabilities are the ones attackers exploit first, often within days of disclosure. Leaving them open beyond a short remediation window gives attackers a known way in and fails baselines such as **Cyber Essentials**, which sets a 14-day deadline for these updates.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/inspector/latest/user/findings-understanding-severity.html",
+    "https://www.ncsc.gov.uk/cyberessentials/overview"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws inspector2 list-findings --filter-criteria '{\"findingStatus\":[{\"comparison\":\"EQUALS\",\"value\":\"ACTIVE\"}],\"severity\":[{\"comparison\":\"EQUALS\",\"value\":\"CRITICAL\"},{\"comparison\":\"EQUALS\",\"value\":\"HIGH\"}]}' --sort-criteria field=FIRST_OBSERVED_AT,sortOrder=ASC",
+      "NativeIaC": "",
+      "Other": "1. In the Amazon Inspector console, open Findings and filter by Finding status = Active and Severity = Critical or High\n2. Sort by First seen and remediate the oldest findings first, for example by patching with AWS Systems Manager Patch Manager or rebuilding container images\n3. For vulnerabilities you formally accept, choose Suppression rules in the navigation pane and create a rule with a documented justification",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Apply critical and high-severity security updates within **14 days** of release, automating patching wherever possible. Vulnerabilities that cannot be fixed in time should be formally risk-accepted and suppressed with a documented justification.",
+      "Url": "https://hub.prowler.com/check/inspector2_critical_high_findings_within_remediation_window"
+    }
+  },
+  "Categories": [
+    "vulnerabilities"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "inspector2_active_findings_within_max_age",
+    "inspector2_active_findings_kev_within_due_date"
+  ],
+  "Notes": ""
+}
