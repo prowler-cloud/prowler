@@ -229,3 +229,42 @@ class Test_APIGateway_Service:
             domain.arn
             == f"arn:aws:apigateway:{AWS_REGION_US_EAST_1}::/domainnames/api.example.com"
         )
+
+    # Test APIGateway Get Usage Plans
+    @mock_aws
+    def test_get_usage_plans(self):
+        apigateway_client = client("apigateway", region_name=AWS_REGION_US_EAST_1)
+        rest_api = apigateway_client.create_rest_api(name="test-rest-api")
+        usage_plan = apigateway_client.create_usage_plan(
+            name="test-usage-plan",
+            apiStages=[{"apiId": rest_api["id"], "stage": "prod"}],
+            throttle={"rateLimit": 10.5, "burstLimit": 20},
+            tags={"test": "test"},
+        )
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        apigateway = APIGateway(aws_provider)
+        assert len(apigateway.usage_plans) == 1
+        plan = apigateway.usage_plans[0]
+        assert plan.id == usage_plan["id"]
+        assert plan.name == "test-usage-plan"
+        assert (
+            plan.arn
+            == f"arn:aws:apigateway:{AWS_REGION_US_EAST_1}::/usageplans/{usage_plan['id']}"
+        )
+        assert plan.region == AWS_REGION_US_EAST_1
+        assert plan.throttle_rate_limit == 10.5
+        assert plan.throttle_burst_limit == 20
+        assert plan.api_stages == [f"{rest_api['id']}/prod"]
+        assert plan.tags == [{"test": "test"}]
+
+    # Test APIGateway Get Usage Plans without throttle
+    @mock_aws
+    def test_get_usage_plans_without_throttle(self):
+        apigateway_client = client("apigateway", region_name=AWS_REGION_US_EAST_1)
+        apigateway_client.create_usage_plan(name="test-usage-plan")
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        apigateway = APIGateway(aws_provider)
+        assert len(apigateway.usage_plans) == 1
+        assert apigateway.usage_plans[0].throttle_rate_limit is None
+        assert apigateway.usage_plans[0].throttle_burst_limit is None
+        assert apigateway.usage_plans[0].api_stages == []
