@@ -4,12 +4,12 @@ This module provides read-only tools for finding group triage and drill-downs.
 """
 
 from typing import Any, Literal
-from urllib.parse import quote
 
 from fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.finding_groups import (
     DetailedFindingGroup,
     FindingGroupResourcesListResponse,
@@ -60,10 +60,9 @@ class FindingGroupsTools(BaseTool):
 
     @staticmethod
     def _resource_endpoint(check_id: str, date_range: tuple[str, str] | None) -> str:
-        escaped_check_id = quote(check_id, safe="")
         if date_range is None:
-            return f"/finding-groups/latest/{escaped_check_id}/resources"
-        return f"/finding-groups/{escaped_check_id}/resources"
+            return url_path("finding-groups", "latest", check_id, "resources")
+        return url_path("finding-groups", check_id, "resources")
 
     def _base_date_params(
         self, date_from: str | None, date_to: str | None

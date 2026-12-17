@@ -14,6 +14,7 @@ from pydantic import Field
 
 from prowler_mcp_server.lib.errors import CredentialError, InvalidArgument
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.integrations import (
     DetailedIntegration,
     IntegrationConnectionStatus,
@@ -538,7 +539,7 @@ class IntegrationsTools(BaseTool):
             update_body["data"]["relationships"] = _providers_relationship(provider_ids)
 
         await self.api_client.patch(
-            f"/integrations/{integration_id}", json_data=update_body
+            url_path("integrations", integration_id), json_data=update_body
         )
 
         # A different provider means different effective credentials and different
@@ -585,7 +586,7 @@ class IntegrationsTools(BaseTool):
         """
         self.logger.info(f"Deleting integration {integration_id}...")
 
-        await self.api_client.delete(f"/integrations/{integration_id}")
+        await self.api_client.delete(url_path("integrations", integration_id))
         # No `deleted` flag: an integration that was not deleted leaves this tool
         # as an error, so the flag could only ever be True and a reader branching
         # on it would be looking for a shape that does not exist.
@@ -655,7 +656,7 @@ class IntegrationsTools(BaseTool):
         )
 
         api_response = await self.api_client.get(
-            f"/integrations/{integration_id}/jira/issue_types",
+            url_path("integrations", integration_id, "jira", "issue_types"),
             params={"project_key": project_key},
         )
 
@@ -738,7 +739,7 @@ class IntegrationsTools(BaseTool):
             )
 
             task_response = await self.api_client.post(
-                f"/integrations/{integration_id}/jira/dispatches",
+                url_path("integrations", integration_id, "jira", "dispatches"),
                 params=params,
                 json_data=dispatch_body,
             )
@@ -902,7 +903,7 @@ class IntegrationsTools(BaseTool):
                 are reported differently: a missing resource is the caller's
                 mistake, a resource without attributes is the API's.
         """
-        response = await self.api_client.get(f"/integrations/{integration_id}")
+        response = await self.api_client.get(url_path("integrations", integration_id))
         integration = response.get("data")
 
         if not isinstance(integration, dict) or not integration.get("id"):
@@ -995,7 +996,7 @@ class IntegrationsTools(BaseTool):
         self.logger.info(f"Testing connection for integration {integration_id}...")
         try:
             task_response = await self.api_client.post(
-                f"/integrations/{integration_id}/connection", json_data={}
+                url_path("integrations", integration_id, "connection"), json_data={}
             )
             task_id = task_response.get("data", {}).get("id")
 
@@ -1036,7 +1037,7 @@ class IntegrationsTools(BaseTool):
         """
         state = None
         try:
-            task = await self.api_client.get(f"/tasks/{task_id}")
+            task = await self.api_client.get(url_path("tasks", task_id))
             state = task.get("data", {}).get("attributes", {}).get("state")
         except Exception as e:
             self.logger.error(f"Could not read the state of task {task_id}: {e}")
