@@ -44,6 +44,7 @@ class SageMaker(AWSService):
         self.sagemaker_monitoring_schedules = []
         self.feature_groups = {}
         self.compilation_jobs = {}
+        self.compilation_jobs_scanned_regions = set()
 
         # Retrieve resources concurrently
         self.__threading_call__(self._list_notebook_instances)
@@ -624,7 +625,13 @@ class SageMaker(AWSService):
     def _list_compilation_jobs(self, regional_client):
         """List SageMaker Neo compilation jobs in a region.
 
-        Populates ``self.compilation_jobs`` keyed by job ARN.
+        Populates ``self.compilation_jobs`` keyed by job ARN and adds
+        ``regional_client.region`` to ``self.compilation_jobs_scanned_regions``
+        only once every page has been read. A region where
+        ``ListCompilationJobs`` fails on any page is left out of that set, so
+        an incomplete listing is told apart from a region with no jobs. Jobs
+        listed before a later page failed are kept, because each one is
+        decided only from its own DescribeCompilationJob answer.
 
         Args:
             regional_client: Regional SageMaker boto3 client.
@@ -646,6 +653,7 @@ class SageMaker(AWSService):
                                 arn=compilation_job["CompilationJobArn"],
                             )
                         )
+            self.compilation_jobs_scanned_regions.add(regional_client.region)
         except Exception as error:
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
