@@ -1,0 +1,1 @@
+SDK lint runs through `ruff` with the same rule baseline as the API and MCP server, replacing the `flake8` and `pylint` checks everywhere: `make lint-sdk`, the `SDK: Code Quality` workflow and the prek hooks, which now drop the `flake8` and `pylint` dev dependencies

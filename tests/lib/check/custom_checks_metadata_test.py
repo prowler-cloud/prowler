@@ -201,7 +201,7 @@ class TestCustomChecksMetadata:
             parse_custom_checks_metadata_file(
                 AWS_PROVIDER, CUSTOM_CHECKS_METADATA_FIXTURE_FILE_NOT_VALID
             )
-        assert error.type == SystemExit
+        assert error.type is SystemExit
         assert error.value.code == 1
         assert "'Checks' is a required property" in caplog.text
 

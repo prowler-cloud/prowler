@@ -128,7 +128,7 @@ class Test_utils_open_file:
             mock_open.side_effect = OSError(1, "Too many open files")
             with pytest.raises(SystemExit) as exception:
                 open_file(temp_data_file.name, mode)
-            assert exception.type == SystemExit
+            assert exception.type is SystemExit
             assert exception.value.code == 1
             os.remove(temp_data_file.name)
 
@@ -139,7 +139,7 @@ class Test_utils_open_file:
             mock_open.side_effect = OSError(1, "Another OS error")
             with pytest.raises(SystemExit) as exception:
                 open_file(temp_data_file.name, mode)
-            assert exception.type == SystemExit
+            assert exception.type is SystemExit
             assert exception.value.code == 1
             os.remove(temp_data_file.name)
 
@@ -150,7 +150,7 @@ class Test_utils_open_file:
             mock_open.side_effect = Exception()
             with pytest.raises(SystemExit) as exception:
                 open_file(temp_data_file.name, mode)
-            assert exception.type == SystemExit
+            assert exception.type is SystemExit
             assert exception.value.code == 1
             os.remove(temp_data_file.name)
 
@@ -161,7 +161,7 @@ class Test_parse_json_file:
         with pytest.raises(SystemExit) as exception:
             parse_json_file(temp_data_file)
 
-        assert exception.type == SystemExit
+        assert exception.type is SystemExit
         assert exception.value.code == 1
         os.remove(temp_data_file.name)
 
@@ -189,7 +189,7 @@ class Test_file_exists:
             with pytest.raises(SystemExit) as exception:
                 file_exists(temp_data_file.name)
 
-        assert exception.type == SystemExit
+        assert exception.type is SystemExit
         assert exception.value.code == 1
 
         os.remove(temp_data_file.name)

@@ -6,7 +6,7 @@ description: >
 license: Apache-2.0
 metadata:
   author: prowler-cloud
-  version: "1.2.0"
+  version: "1.2.1"
   scope: [root, api, ui, sdk, mcp_server]
   auto_invoke:
     - "Creating a git commit"
@@ -125,7 +125,7 @@ Body bullets: high-level changes ("Add retry mechanism for failed connections"),
    )"
    ```
 
-6. **If a hook fails**, the commit did NOT happen. Fixer hooks (end-of-file-fixer, trailing-whitespace, black, isort, autoflake, ruff, pretty-format-json, UI Prettier/ESLint) may have rewritten files: review them, `git add` them, and run the same `git commit` again (not `--amend`: there is no commit yet). For linters (flake8, pylint, actionlint, zizmor, shellcheck, markdownlint, hadolint, bandit, vulture, UI typecheck/tests), fix the code first.
+6. **If a hook fails**, the commit did NOT happen. Fixer hooks (end-of-file-fixer, trailing-whitespace, black, isort, autoflake, ruff, pretty-format-json, UI Prettier/ESLint) may have rewritten files: review them, `git add` them, and run the same `git commit` again (not `--amend`: there is no commit yet). For linters (ruff, actionlint, zizmor, shellcheck, markdownlint, hadolint, bandit, vulture, UI typecheck/tests), fix the code first.
 
 ---
 
@@ -133,7 +133,7 @@ Body bullets: high-level changes ("Add retry mechanism for failed connections"),
 
 | Config | Applies to | Notable hooks |
 |--------|------------|---------------|
-| `.pre-commit-config.yaml` | Repo | `no-commit-to-branch`, `check-yaml`/`check-json`, black/isort/flake8/autoflake/pylint (SDK paths), ruff via `uv run --project ./api` and `./mcp_server`, `uv-lock --check`, actionlint, zizmor, shellcheck, markdownlint, hadolint, TruffleHog, bandit, vulture, provider-cards snippet regeneration |
+| `.pre-commit-config.yaml` | Repo | `no-commit-to-branch`, `check-yaml`/`check-json`, black/isort/autoflake (SDK paths), ruff via `uv run --project ./` (SDK), `./api` and `./mcp_server`, `uv-lock --check`, actionlint, zizmor, shellcheck, markdownlint, hadolint, TruffleHog, bandit, vulture, provider-cards snippet regeneration |
 | `ui/.pre-commit-config.yaml` (`orphan: true`) | `ui/` only | Prettier, ESLint (`--max-warnings 40`), `pnpm run typecheck`, `vitest related --run` |
 
 ```bash

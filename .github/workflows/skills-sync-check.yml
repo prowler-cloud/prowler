@@ -1,0 +1,50 @@
+name: 'Tools: Check Sync and Path References'
+
+on:
+  pull_request:
+    branches:
+      - 'master'
+      - 'v5.*'
+    paths:
+      - 'skills/**'
+      - 'AGENTS.md'
+      - 'ui/AGENTS.md'
+      - 'api/AGENTS.md'
+      - 'prowler/AGENTS.md'
+      - 'mcp_server/AGENTS.md'
+      - 'scripts/development/check_skills_sync.sh'
+      - 'scripts/development/check_skill_paths.py'
+      - '.github/workflows/skills-sync-check.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  check-skills-sync:
+    if: github.repository == 'prowler-cloud/prowler'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check AGENTS.md Auto-invoke tables are in sync
+        run: bash scripts/development/check_skills_sync.sh
+
+      - name: Check SKILL.md file path references exist
+        run: python3 scripts/development/check_skill_paths.py .

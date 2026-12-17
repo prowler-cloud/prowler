@@ -32,7 +32,7 @@ fi
 
 echo ""
 
-# Full setup requires uv for system hooks (pylint, bandit, vulture, trufflehog)
+# Full setup requires uv for system hooks (ruff, bandit, vulture, trufflehog)
 # These are installed as Python dev dependencies and used by local hooks in .pre-commit-config.yaml
 if command -v uv &>/dev/null && [ -f "pyproject.toml" ]; then
   if uv run prek --version &>/dev/null 2>&1; then
@@ -50,7 +50,7 @@ elif command -v prek &>/dev/null; then
   prek install --overwrite
   echo ""
   echo -e "${YELLOW}⚠️  Warning: Some hooks require Python tools installed via uv:${NC}"
-  echo -e "   pylint, bandit, vulture, trufflehog"
+  echo -e "   ruff, bandit, vulture, trufflehog"
   echo -e "   These hooks will be skipped unless you install them or run:"
   echo -e "   ${GREEN}uv sync${NC}"
 else
@@ -68,7 +68,7 @@ echo -e "${GREEN}✅ Git hooks successfully configured!${NC}"
 echo ""
 echo -e "${YELLOW}📋 Prek hook system:${NC}"
 echo -e "   • Prek manages all git hooks"
-echo -e "   • API files: Python checks (black, flake8, bandit, etc.)"
+echo -e "   • API files: Python checks (ruff, bandit, etc.)"
 echo -e "   • UI files: UI checks (TypeScript, ESLint, Claude Code validation)"
 echo ""
 echo -e "${GREEN}🎉 Setup complete!${NC}"

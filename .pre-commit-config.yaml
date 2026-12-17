@@ -108,21 +108,13 @@ repos:
         files: { glob: ["{prowler,tests,dashboard,util,scripts,docs/scripts}/**/*.py"] }
         priority: 20
 
-  - repo: https://github.com/pycqa/flake8
-    rev: 7.3.0
-    hooks:
-      - id: flake8
-        name: "SDK - flake8"
-        files: { glob: ["{prowler,tests,dashboard,util,scripts,docs/scripts}/**/*.py"] }
-        args: ["--ignore=E266,W503,E203,E501,W605"]
-        priority: 30
-
-  ## PYTHON — API + MCP Server (ruff)
+  ## PYTHON — SDK + API + MCP Server (ruff)
   # Run ruff through `uv run` against each project so prek uses the exact ruff
   # version pinned in that project's uv.lock — the same version GitHub Actions
   # runs via `uv run ruff`. This removes the drift between the local hooks and
-  # CI. api/ and mcp_server/ are separate uv projects, so they need separate
-  # hooks (each `uv run --project` resolves its own pinned ruff + config).
+  # CI. The SDK lives in the root project; api/ and mcp_server/ are separate
+  # uv projects, so they need separate hooks (each `uv run --project` resolves
+  # its own pinned ruff + config).
   - repo: local
     hooks:
       - id: ruff-check-api
@@ -149,6 +141,13 @@ repos:
         language: system
         files: { glob: ["mcp_server/**/*.py"] }
         priority: 20
+
+      - id: ruff-check-sdk
+        name: "SDK - ruff check"
+        entry: uv run --project ./ ruff check --fix
+        language: system
+        files: { glob: ["{prowler,tests,dashboard,util,scripts,docs/scripts}/**/*.py"] }
+        priority: 30
 
       - id: generate-provider-cards
         name: "Docs - regenerate provider cards snippet"
@@ -194,14 +193,6 @@ repos:
   ## LOCAL HOOKS
   - repo: local
     hooks:
-      - id: pylint
-        name: "SDK - pylint"
-        entry: pylint --disable=W,C,R,E -j 0 -rn -sn
-        language: system
-        types: [python]
-        files: { glob: ["{prowler,tests,dashboard,util,scripts,docs/scripts}/**/*.py"] }
-        priority: 30
-
       - id: trufflehog
         name: TruffleHog
         description: Detect secrets in your data.

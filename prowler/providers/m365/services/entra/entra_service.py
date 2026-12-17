@@ -2522,7 +2522,7 @@ class PlatformConditions(BaseModel):
 
     @validator("include_platforms", "exclude_platforms", pre=True)
     @classmethod
-    def normalize_platforms(cls, values):  # noqa: vulture
+    def normalize_platforms(cls, values):  # noqa
         if not values:
             return []
 
