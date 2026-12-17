@@ -1,0 +1,1 @@
+`etcd_client_cert_auth`, `etcd_peer_client_cert_auth`, `etcd_no_auto_tls` and `etcd_no_peer_auto_tls` checks now read the flag value, so `--client-cert-auth=false` no longer passes and `--auto-tls=false` no longer fails
