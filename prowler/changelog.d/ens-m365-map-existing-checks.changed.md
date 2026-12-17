@@ -1,0 +1,1 @@
+ENS RD 311/2022 compliance framework for the M365 provider now maps `admincenter_users_between_two_and_four_global_admins` to `op.acc.3.m365.admincenter.1` and `entra_conditional_access_trusted_named_location_exists` to `op.acc.6.r8.m365.entra.1`
