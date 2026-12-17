@@ -211,3 +211,57 @@ class Test_KMS_Service:
         target = next(k for k in kms.keys if k.id == key["KeyId"])
         assert target.policy is None
         assert target.policy_fetch_error == "RuntimeError"
+
+    # KeySpec supersedes the deprecated CustomerMasterKeySpec field.
+    @mock_aws
+    def test_describe_key_prefers_key_spec(self):
+        kms_client = client("kms", region_name=AWS_REGION_US_EAST_1)
+        key = kms_client.create_key()["KeyMetadata"]
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        kms = KMS(aws_provider)
+
+        regional_client = kms.regional_clients[AWS_REGION_US_EAST_1]
+        original_describe_key = regional_client.describe_key
+
+        def _describe_key(**kwargs):
+            response = original_describe_key(**kwargs)
+            metadata = dict(response["KeyMetadata"])
+            metadata["CustomerMasterKeySpec"] = "RSA_2048"
+            metadata["KeySpec"] = "ML_DSA_65"
+            metadata["KeyUsage"] = "SIGN_VERIFY"
+            response["KeyMetadata"] = metadata
+            return response
+
+        regional_client.describe_key = _describe_key
+        kms._describe_key()
+
+        target = next(k for k in kms.keys if k.id == key["KeyId"])
+        assert target.spec == "ML_DSA_65"
+        assert target.key_usage == "SIGN_VERIFY"
+
+    # Older DescribeKey responses only include CustomerMasterKeySpec.
+    @mock_aws
+    def test_describe_key_falls_back_to_customer_master_key_spec(self):
+        kms_client = client("kms", region_name=AWS_REGION_US_EAST_1)
+        key = kms_client.create_key()["KeyMetadata"]
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        kms = KMS(aws_provider)
+
+        regional_client = kms.regional_clients[AWS_REGION_US_EAST_1]
+        original_describe_key = regional_client.describe_key
+
+        def _describe_key(**kwargs):
+            response = original_describe_key(**kwargs)
+            metadata = dict(response["KeyMetadata"])
+            metadata.pop("KeySpec", None)
+            metadata["CustomerMasterKeySpec"] = "RSA_3072"
+            metadata["KeyUsage"] = "ENCRYPT_DECRYPT"
+            response["KeyMetadata"] = metadata
+            return response
+
+        regional_client.describe_key = _describe_key
+        kms._describe_key()
+
+        target = next(k for k in kms.keys if k.id == key["KeyId"])
+        assert target.spec == "RSA_3072"
+        assert target.key_usage == "ENCRYPT_DECRYPT"
