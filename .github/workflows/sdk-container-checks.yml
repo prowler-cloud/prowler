@@ -103,6 +103,9 @@ jobs:
             get.trivy.dev:443
             raw.githubusercontent.com:443
             releases.astral.sh:443
+            proxy.golang.org:443
+            storage.googleapis.com:443
+            sum.golang.org:443
 
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
