@@ -148,8 +148,8 @@ class Neptune(AWSService):
 
     def _describe_db_cluster_snapshot_attributes(self, regional_client):
         logger.info("NeptuneDB - Describe Cluster Snapshot Attributes...")
-        try:
-            for snapshot in self.db_cluster_snapshots:
+        for snapshot in self.db_cluster_snapshots:
+            try:
                 if snapshot.region == regional_client.region:
                     response = regional_client.describe_db_cluster_snapshot_attributes(
                         DBClusterSnapshotIdentifier=snapshot.id
@@ -157,19 +157,22 @@ class Neptune(AWSService):
                     for att in response["DBClusterSnapshotAttributes"]:
                         if "all" in att["AttributeValues"]:
                             snapshot.public = True
-        except ClientError as error:
-            if error.response["Error"]["Code"] == "DBClusterSnapshotNotFoundFault":
-                logger.warning(
-                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-                )
-            else:
+            except ClientError as error:
+                if error.response["Error"]["Code"] == "DBClusterSnapshotNotFoundFault":
+                    logger.warning(
+                        f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
+                    snapshot.attributes_error = True
+                    continue
                 logger.error(
                     f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
-        except Exception as error:
-            logger.error(
-                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+                snapshot.attributes_error = True
+            except Exception as error:
+                logger.error(
+                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
+                snapshot.attributes_error = True
 
 
 class Cluster(BaseModel):
@@ -195,6 +198,9 @@ class ClusterSnapshot(BaseModel):
     cluster_id: str
     arn: str
     public: bool = False
+    # True when the snapshot attributes could not be read, so public was
+    # never verified and must not be reported as a confirmed private result
+    attributes_error: bool = False
     encrypted: bool
     region: str
     tags: Optional[list] = []
