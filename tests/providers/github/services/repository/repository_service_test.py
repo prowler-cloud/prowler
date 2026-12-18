@@ -11,6 +11,7 @@ from prowler.providers.github.services.repository.repository_service import (
     Branch,
     Repo,
     Repository,
+    ruleset_pattern_matches,
 )
 from tests.providers.github.github_fixtures import set_mocked_github_provider
 
@@ -488,6 +489,28 @@ class Test_Repository_ErrorHandling:
                 repository_service._list_repositories()
 
 
+class Test_Ruleset_Pattern_Matches:
+    @pytest.mark.parametrize(
+        "pattern, ref, expected",
+        [
+            ("refs/heads/*", "refs/heads/main", True),
+            ("refs/heads/*", "refs/heads/release/1.0", False),
+            ("refs/heads/**/*", "refs/heads/main", True),
+            ("refs/heads/**/*", "refs/heads/release/1.0", True),
+            ("refs/heads/qa/*", "refs/heads/qa/foo", True),
+            ("refs/heads/qa/*", "refs/heads/qa/foo/bar", False),
+            ("refs/heads/qa/**/*", "refs/heads/qa/foo/bar/foobar/hello-world", True),
+            ("refs/heads/qa**/**/*", "refs/heads/qa-1/x", True),
+            ("refs/heads/release-[0-9]*", "refs/heads/release-1", True),
+            ("refs/heads/release-[0-9]*", "refs/heads/release-x", False),
+            ("refs/heads/v1.0", "refs/heads/v1x0", False),
+            ("refs/heads/main", "refs/heads/main", True),
+        ],
+    )
+    def test_matches_like_github(self, pattern, ref, expected):
+        assert ruleset_pattern_matches(pattern, ref) is expected
+
+
 class Test_Repository_BranchProtectionRulesets:
     def setup_method(self):
         self.repository_service = Repository.__new__(Repository)
@@ -680,6 +703,38 @@ class Test_Repository_BranchProtectionRulesets:
 
         assert repos[1].default_branch.dismiss_stale_reviews is True
         assert repos[1].default_branch.dismiss_stale_reviews_source == "ruleset"
+
+    def test_process_repository_matches_default_branch_with_double_star(self):
+        repo = self._build_repo(
+            branch_protected=False,
+            ruleset_details=[
+                self._build_pull_request_ruleset(
+                    enforcement="active", include=["refs/heads/**/*"]
+                )
+            ],
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.dismiss_stale_reviews is True
+        assert repos[1].default_branch.dismiss_stale_reviews_source == "ruleset"
+
+    def test_process_repository_star_does_not_cover_nested_default_branch(self):
+        repo = self._build_repo(
+            branch_protected=False,
+            ruleset_details=[
+                self._build_pull_request_ruleset(
+                    enforcement="active", include=["refs/heads/*"]
+                )
+            ],
+        )
+        repo.default_branch = "release/1.0"
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.dismiss_stale_reviews_source != "ruleset"
 
     def test_process_repository_marks_inactive_ruleset_as_fail_signal(self):
         repo = self._build_repo(
