@@ -2822,7 +2822,7 @@
       "Id": "8.3.7",
       "Description": "Ensure Public Network Access is Disabled",
       "Checks": [
-        "keyvault_private_endpoints"
+        "keyvault_public_network_access_disabled"
       ],
       "Attributes": [
         {
