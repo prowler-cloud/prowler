@@ -9,18 +9,19 @@
   "Severity": "critical",
   "ResourceType": "NotDefined",
   "ResourceGroup": "collaboration",
-  "Description": "**Microsoft 365 Teams** external access blocks conversation initiation from **unmanaged Teams accounts** when `AllowTeamsConsumerInbound=false`.",
+  "Description": "**Microsoft 365 Teams** external access blocks conversation initiation from **unmanaged Teams accounts** when the **Global (Org-wide default) external access policy** (`EnableTeamsConsumerInbound=false`) or, alternatively, the organization **Teams User Settings** (`AllowTeamsConsumerInbound=false`) disables it.",
   "Risk": "Permitting unmanaged externals to start chats enables **phishing**, **malware delivery**, and **social engineering**, leading to credential theft and data exfiltration. It also allows **user enumeration** and presence probing, aiding **account takeover** and lateral movement, impacting confidentiality and integrity.",
   "RelatedUrl": "",
   "AdditionalURLs": [
     "https://learn.microsoft.com/en-us/powershell/module/teams/set-cstenantfederationconfiguration?view=teams-ps",
+    "https://learn.microsoft.com/en-us/powershell/module/microsoftteams/get-csexternalaccesspolicy?view=teams-ps",
     "https://learn.microsoft.com/en-us/microsoftteams/trusted-organizations-external-meetings-chat",
     "https://learn.microsoft.com/en-us/entra/architecture/9-secure-access-teams-sharepoint",
     "https://learn.microsoft.com/en-us/microsoftteams/communicate-with-users-from-other-organizations"
   ],
   "Remediation": {
     "Code": {
-      "CLI": "Set-CsTenantFederationConfiguration -AllowTeamsConsumerInbound $false",
+      "CLI": "Set-CsExternalAccessPolicy -Identity Global -EnableTeamsConsumerInbound $false",
       "NativeIaC": "",
       "Other": "1. Sign in to the Teams admin center: https://admin.teams.microsoft.com/\n2. Go to Users > External access\n3. Under \"Teams accounts not managed by an organization\", clear the checkbox \"External users with Teams accounts not managed by an organization can contact users in my organization\"\n4. Click Save",
       "Terraform": ""

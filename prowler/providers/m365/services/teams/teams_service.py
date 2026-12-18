@@ -12,6 +12,7 @@ class Teams(M365Service):
         self.global_meeting_policy = None
         self.global_messaging_policy = None
         self.user_settings = None
+        self.external_access_policy = None
 
         if self.powershell:
             if self.powershell.connect_microsoft_teams():
@@ -19,6 +20,7 @@ class Teams(M365Service):
                 self.global_meeting_policy = self._get_global_meeting_policy()
                 self.global_messaging_policy = self._get_global_messaging_policy()
                 self.user_settings = self._get_user_settings()
+                self.external_access_policy = self._get_global_external_access_policy()
             self.powershell.close()
 
     def _get_teams_client_configuration(self):
@@ -129,6 +131,33 @@ class Teams(M365Service):
             )
         return user_settings
 
+    def _get_global_external_access_policy(self):
+        """Retrieve the Teams global external access policy.
+
+        Returns:
+            Optional[ExternalAccessPolicy]: The global external access policy
+                configuration, or None if retrieval fails or no policy is returned.
+        """
+        logger.info("M365 - Getting Teams global external access policy...")
+        external_access_policy = None
+        try:
+            policy = self.powershell.get_global_external_access_policy()
+            if policy:
+                external_access_policy = ExternalAccessPolicy(
+                    enable_federation_access=policy.get("EnableFederationAccess", True),
+                    enable_teams_consumer_access=policy.get(
+                        "EnableTeamsConsumerAccess", True
+                    ),
+                    enable_teams_consumer_inbound=policy.get(
+                        "EnableTeamsConsumerInbound", True
+                    ),
+                )
+        except Exception as error:
+            logger.error(
+                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+        return external_access_policy
+
 
 class CloudStorageSettings(BaseModel):
     allow_box: bool
@@ -166,3 +195,15 @@ class UserSettings(BaseModel):
     # Microsoft's service default for ExternalAccessWithTrialTenants is Blocked,
     # so an absent property is assumed to be in the default (secure) state.
     external_access_with_trial_tenants: str = "Blocked"
+
+
+class ExternalAccessPolicy(BaseModel):
+    """Teams global external access policy settings.
+
+    Defaults to permissive (True) to match Microsoft Teams service defaults
+    when properties are omitted from the response.
+    """
+
+    enable_federation_access: bool = True
+    enable_teams_consumer_access: bool = True
+    enable_teams_consumer_inbound: bool = True
