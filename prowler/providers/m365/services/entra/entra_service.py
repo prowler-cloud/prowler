@@ -269,332 +269,352 @@ class Entra(M365Service):
             raw_auth_flows_map = await self._get_raw_authentication_flows()
 
             for policy in conditional_access_policies_list.value:
-                conditional_access_policies[policy.id] = ConditionalAccessPolicy(
-                    id=policy.id,
-                    display_name=policy.display_name,
-                    conditions=Conditions(
-                        application_conditions=ApplicationsConditions(
-                            included_applications=[
-                                application
-                                for application in getattr(
-                                    policy.conditions.applications,
-                                    "include_applications",
-                                    [],
-                                )
-                            ],
-                            excluded_applications=[
-                                application
-                                for application in getattr(
-                                    policy.conditions.applications,
-                                    "exclude_applications",
-                                    [],
-                                )
-                            ],
-                            included_user_actions=[
-                                UserAction(user_action)
-                                for user_action in getattr(
-                                    policy.conditions.applications,
-                                    "include_user_actions",
-                                    [],
-                                )
-                            ],
-                        ),
-                        user_conditions=UsersConditions(
-                            included_groups=[
-                                group
-                                for group in getattr(
-                                    policy.conditions.users,
-                                    "include_groups",
-                                    [],
-                                )
-                            ],
-                            excluded_groups=[
-                                group
-                                for group in getattr(
-                                    policy.conditions.users,
-                                    "exclude_groups",
-                                    [],
-                                )
-                            ],
-                            included_users=[
-                                user
-                                for user in getattr(
-                                    policy.conditions.users,
-                                    "include_users",
-                                    [],
-                                )
-                            ],
-                            excluded_users=[
-                                user
-                                for user in getattr(
-                                    policy.conditions.users,
-                                    "exclude_users",
-                                    [],
-                                )
-                            ],
-                            included_roles=[
-                                role
-                                for role in getattr(
-                                    policy.conditions.users,
-                                    "include_roles",
-                                    [],
-                                )
-                            ],
-                            excluded_roles=[
-                                role
-                                for role in getattr(
-                                    policy.conditions.users,
-                                    "exclude_roles",
-                                    [],
-                                )
-                            ],
-                            included_guests_or_external_users=self._parse_guests_or_external_users(
-                                getattr(
-                                    policy.conditions.users,
-                                    "include_guests_or_external_users",
-                                    None,
-                                )
+                try:
+                    conditional_access_policies[policy.id] = ConditionalAccessPolicy(
+                        id=policy.id,
+                        display_name=policy.display_name,
+                        conditions=Conditions(
+                            application_conditions=ApplicationsConditions(
+                                included_applications=[
+                                    application
+                                    for application in getattr(
+                                        policy.conditions.applications,
+                                        "include_applications",
+                                        [],
+                                    )
+                                ],
+                                excluded_applications=[
+                                    application
+                                    for application in getattr(
+                                        policy.conditions.applications,
+                                        "exclude_applications",
+                                        [],
+                                    )
+                                ],
+                                included_user_actions=[
+                                    UserAction(user_action)
+                                    for user_action in getattr(
+                                        policy.conditions.applications,
+                                        "include_user_actions",
+                                        [],
+                                    )
+                                ],
                             ),
-                            excluded_guests_or_external_users=self._parse_guests_or_external_users(
-                                getattr(
-                                    policy.conditions.users,
-                                    "exclude_guests_or_external_users",
-                                    None,
-                                )
+                            user_conditions=UsersConditions(
+                                included_groups=[
+                                    group
+                                    for group in getattr(
+                                        policy.conditions.users,
+                                        "include_groups",
+                                        [],
+                                    )
+                                ],
+                                excluded_groups=[
+                                    group
+                                    for group in getattr(
+                                        policy.conditions.users,
+                                        "exclude_groups",
+                                        [],
+                                    )
+                                ],
+                                included_users=[
+                                    user
+                                    for user in getattr(
+                                        policy.conditions.users,
+                                        "include_users",
+                                        [],
+                                    )
+                                ],
+                                excluded_users=[
+                                    user
+                                    for user in getattr(
+                                        policy.conditions.users,
+                                        "exclude_users",
+                                        [],
+                                    )
+                                ],
+                                included_roles=[
+                                    role
+                                    for role in getattr(
+                                        policy.conditions.users,
+                                        "include_roles",
+                                        [],
+                                    )
+                                ],
+                                excluded_roles=[
+                                    role
+                                    for role in getattr(
+                                        policy.conditions.users,
+                                        "exclude_roles",
+                                        [],
+                                    )
+                                ],
+                                included_guests_or_external_users=self._parse_guests_or_external_users(
+                                    getattr(
+                                        policy.conditions.users,
+                                        "include_guests_or_external_users",
+                                        None,
+                                    )
+                                ),
+                                excluded_guests_or_external_users=self._parse_guests_or_external_users(
+                                    getattr(
+                                        policy.conditions.users,
+                                        "exclude_guests_or_external_users",
+                                        None,
+                                    )
+                                ),
                             ),
-                        ),
-                        client_app_types=[
-                            ClientAppType(client_app_type)
-                            for client_app_type in getattr(
-                                policy.conditions,
-                                "client_app_types",
-                                [],
-                            )
-                        ],
-                        user_risk_levels=[
-                            RiskLevel(risk_level)
-                            for risk_level in getattr(
-                                policy.conditions,
-                                "user_risk_levels",
-                                [],
-                            )
-                        ],
-                        sign_in_risk_levels=[
-                            RiskLevel(risk_level)
-                            for risk_level in getattr(
-                                policy.conditions,
-                                "sign_in_risk_levels",
-                                [],
-                            )
-                        ],
-                        # The MS Graph SDK deserializes insiderRiskLevels
-                        # as a list via get_collection_of_enum_values, so
-                        # we take the first element when present.
-                        insider_risk_levels=(
-                            InsiderRiskLevel(raw_insider_risk[0].value)
-                            if (
-                                raw_insider_risk := getattr(
+                            client_app_types=[
+                                ClientAppType(client_app_type)
+                                for client_app_type in getattr(
                                     policy.conditions,
-                                    "insider_risk_levels",
-                                    None,
-                                )
-                            )
-                            and raw_insider_risk
-                            else None
-                        ),
-                        platform_conditions=PlatformConditions(
-                            include_platforms=[
-                                platform
-                                for platform in (
-                                    getattr(
-                                        getattr(policy.conditions, "platforms", None),
-                                        "include_platforms",
-                                        [],
-                                    )
-                                    or []
-                                )
-                            ],
-                            exclude_platforms=[
-                                platform
-                                for platform in (
-                                    getattr(
-                                        getattr(policy.conditions, "platforms", None),
-                                        "exclude_platforms",
-                                        [],
-                                    )
-                                    or []
-                                )
-                            ],
-                        ),
-                        authentication_flows=self._parse_authentication_flows(
-                            raw_auth_flows_map.get(policy.id)
-                        ),
-                        locations=LocationsCondition(
-                            include_locations=list(
-                                getattr(
-                                    getattr(policy.conditions, "locations", None),
-                                    "include_locations",
+                                    "client_app_types",
                                     [],
                                 )
-                                or []
-                            ),
-                            exclude_locations=list(
-                                getattr(
-                                    getattr(policy.conditions, "locations", None),
-                                    "exclude_locations",
+                            ],
+                            user_risk_levels=[
+                                RiskLevel(risk_level)
+                                for risk_level in getattr(
+                                    policy.conditions,
+                                    "user_risk_levels",
                                     [],
                                 )
-                                or []
+                            ],
+                            sign_in_risk_levels=[
+                                RiskLevel(risk_level)
+                                for risk_level in getattr(
+                                    policy.conditions,
+                                    "sign_in_risk_levels",
+                                    [],
+                                )
+                            ],
+                            # The MS Graph SDK deserializes insiderRiskLevels
+                            # as a list via get_collection_of_enum_values, so
+                            # we take the first element when present.
+                            insider_risk_levels=(
+                                InsiderRiskLevel(raw_insider_risk[0].value)
+                                if (
+                                    raw_insider_risk := getattr(
+                                        policy.conditions,
+                                        "insider_risk_levels",
+                                        None,
+                                    )
+                                )
+                                and raw_insider_risk
+                                else None
                             ),
-                        ),
-                        device_conditions=DeviceConditions(
-                            device_filter_mode=(
-                                DeviceFilterMode(
-                                    getattr(
+                            platform_conditions=PlatformConditions(
+                                include_platforms=[
+                                    platform
+                                    for platform in (
                                         getattr(
                                             getattr(
-                                                policy.conditions,
-                                                "devices",
+                                                policy.conditions, "platforms", None
+                                            ),
+                                            "include_platforms",
+                                            [],
+                                        )
+                                        or []
+                                    )
+                                ],
+                                exclude_platforms=[
+                                    platform
+                                    for platform in (
+                                        getattr(
+                                            getattr(
+                                                policy.conditions, "platforms", None
+                                            ),
+                                            "exclude_platforms",
+                                            [],
+                                        )
+                                        or []
+                                    )
+                                ],
+                            ),
+                            authentication_flows=self._parse_authentication_flows(
+                                raw_auth_flows_map.get(policy.id)
+                            ),
+                            locations=LocationsCondition(
+                                include_locations=list(
+                                    getattr(
+                                        getattr(policy.conditions, "locations", None),
+                                        "include_locations",
+                                        [],
+                                    )
+                                    or []
+                                ),
+                                exclude_locations=list(
+                                    getattr(
+                                        getattr(policy.conditions, "locations", None),
+                                        "exclude_locations",
+                                        [],
+                                    )
+                                    or []
+                                ),
+                            ),
+                            device_conditions=DeviceConditions(
+                                device_filter_mode=(
+                                    DeviceFilterMode(
+                                        getattr(
+                                            getattr(
+                                                getattr(
+                                                    policy.conditions,
+                                                    "devices",
+                                                    None,
+                                                ),
+                                                "device_filter",
                                                 None,
                                             ),
+                                            "mode",
+                                            None,
+                                        )
+                                    )
+                                    if getattr(
+                                        getattr(policy.conditions, "devices", None),
+                                        "device_filter",
+                                        None,
+                                    )
+                                    and getattr(
+                                        getattr(
+                                            getattr(policy.conditions, "devices", None),
                                             "device_filter",
                                             None,
                                         ),
                                         "mode",
                                         None,
                                     )
-                                )
-                                if getattr(
-                                    getattr(policy.conditions, "devices", None),
-                                    "device_filter",
-                                    None,
-                                )
-                                and getattr(
-                                    getattr(
-                                        getattr(policy.conditions, "devices", None),
-                                        "device_filter",
-                                        None,
-                                    ),
-                                    "mode",
-                                    None,
-                                )
-                                else None
-                            ),
-                            device_filter_rule=(
-                                getattr(
-                                    getattr(
-                                        getattr(policy.conditions, "devices", None),
-                                        "device_filter",
-                                        None,
-                                    ),
-                                    "rule",
-                                    None,
-                                )
-                                if getattr(
-                                    getattr(policy.conditions, "devices", None),
-                                    "device_filter",
-                                    None,
-                                )
-                                else None
-                            ),
-                        ),
-                    ),
-                    grant_controls=GrantControls(
-                        built_in_controls=(
-                            [
-                                ConditionalAccessGrantControl(control.value)
-                                for control in getattr(
-                                    policy.grant_controls, "built_in_controls", {}
-                                )
-                            ]
-                            if policy.grant_controls
-                            else []
-                        ),
-                        operator=(
-                            GrantControlOperator(
-                                getattr(policy.grant_controls, "operator", "AND")
-                            )
-                        ),
-                        authentication_strength=(
-                            policy.grant_controls.authentication_strength.display_name
-                            if policy.grant_controls is not None
-                            and policy.grant_controls.authentication_strength
-                            is not None
-                            else None
-                        ),
-                    ),
-                    session_controls=SessionControls(
-                        persistent_browser=PersistentBrowser(
-                            is_enabled=(
-                                policy.session_controls.persistent_browser.is_enabled
-                                if policy.session_controls
-                                and policy.session_controls.persistent_browser
-                                else False
-                            ),
-                            mode=(
-                                policy.session_controls.persistent_browser.mode
-                                if policy.session_controls
-                                and policy.session_controls.persistent_browser
-                                else "always"
-                            ),
-                        ),
-                        sign_in_frequency=SignInFrequency(
-                            is_enabled=(
-                                policy.session_controls.sign_in_frequency.is_enabled
-                                if policy.session_controls
-                                and policy.session_controls.sign_in_frequency
-                                else False
-                            ),
-                            frequency=(
-                                policy.session_controls.sign_in_frequency.value
-                                if policy.session_controls
-                                and policy.session_controls.sign_in_frequency
-                                else None
-                            ),
-                            type=(
-                                SignInFrequencyType(
-                                    policy.session_controls.sign_in_frequency.type
-                                )
-                                if policy.session_controls
-                                and policy.session_controls.sign_in_frequency
-                                and policy.session_controls.sign_in_frequency.type
-                                else None
-                            ),
-                            interval=(
-                                SignInFrequencyInterval(
-                                    policy.session_controls.sign_in_frequency.frequency_interval
-                                )
-                                if policy.session_controls
-                                and policy.session_controls.sign_in_frequency
-                                else None
-                            ),
-                        ),
-                        application_enforced_restrictions=ApplicationEnforcedRestrictions(
-                            is_enabled=(
-                                policy.session_controls.application_enforced_restrictions.is_enabled
-                                if policy.session_controls
-                                and policy.session_controls.application_enforced_restrictions
-                                else False
-                            ),
-                        ),
-                        secure_sign_in_session_enabled=bool(
-                            getattr(
-                                getattr(
-                                    policy.session_controls,
-                                    "secure_sign_in_session",
-                                    None,
+                                    else None
                                 ),
-                                "is_enabled",
-                                False,
-                            )
-                            if policy.session_controls
-                            else False
+                                device_filter_rule=(
+                                    getattr(
+                                        getattr(
+                                            getattr(policy.conditions, "devices", None),
+                                            "device_filter",
+                                            None,
+                                        ),
+                                        "rule",
+                                        None,
+                                    )
+                                    if getattr(
+                                        getattr(policy.conditions, "devices", None),
+                                        "device_filter",
+                                        None,
+                                    )
+                                    else None
+                                ),
+                            ),
                         ),
-                    ),
-                    state=ConditionalAccessPolicyState(
-                        getattr(policy, "state", "disabled")
-                    ),
-                )
+                        grant_controls=GrantControls(
+                            built_in_controls=(
+                                [
+                                    ConditionalAccessGrantControl(
+                                        getattr(control, "value", None)
+                                    )
+                                    for control in (
+                                        getattr(
+                                            policy.grant_controls,
+                                            "built_in_controls",
+                                            [],
+                                        )
+                                        or []
+                                    )
+                                ]
+                                if policy.grant_controls
+                                else []
+                            ),
+                            operator=(
+                                GrantControlOperator(
+                                    getattr(policy.grant_controls, "operator", "AND")
+                                )
+                            ),
+                            authentication_strength=(
+                                policy.grant_controls.authentication_strength.display_name
+                                if policy.grant_controls is not None
+                                and policy.grant_controls.authentication_strength
+                                is not None
+                                else None
+                            ),
+                        ),
+                        session_controls=SessionControls(
+                            persistent_browser=PersistentBrowser(
+                                is_enabled=(
+                                    policy.session_controls.persistent_browser.is_enabled
+                                    if policy.session_controls
+                                    and policy.session_controls.persistent_browser
+                                    else False
+                                ),
+                                mode=(
+                                    policy.session_controls.persistent_browser.mode
+                                    if policy.session_controls
+                                    and policy.session_controls.persistent_browser
+                                    else "always"
+                                ),
+                            ),
+                            sign_in_frequency=SignInFrequency(
+                                is_enabled=(
+                                    policy.session_controls.sign_in_frequency.is_enabled
+                                    if policy.session_controls
+                                    and policy.session_controls.sign_in_frequency
+                                    else False
+                                ),
+                                frequency=(
+                                    policy.session_controls.sign_in_frequency.value
+                                    if policy.session_controls
+                                    and policy.session_controls.sign_in_frequency
+                                    else None
+                                ),
+                                type=(
+                                    SignInFrequencyType(
+                                        policy.session_controls.sign_in_frequency.type
+                                    )
+                                    if policy.session_controls
+                                    and policy.session_controls.sign_in_frequency
+                                    and policy.session_controls.sign_in_frequency.type
+                                    else None
+                                ),
+                                interval=(
+                                    SignInFrequencyInterval(
+                                        policy.session_controls.sign_in_frequency.frequency_interval
+                                    )
+                                    if policy.session_controls
+                                    and policy.session_controls.sign_in_frequency
+                                    else None
+                                ),
+                            ),
+                            application_enforced_restrictions=ApplicationEnforcedRestrictions(
+                                is_enabled=(
+                                    policy.session_controls.application_enforced_restrictions.is_enabled
+                                    if policy.session_controls
+                                    and policy.session_controls.application_enforced_restrictions
+                                    else False
+                                ),
+                            ),
+                            secure_sign_in_session_enabled=bool(
+                                getattr(
+                                    getattr(
+                                        policy.session_controls,
+                                        "secure_sign_in_session",
+                                        None,
+                                    ),
+                                    "is_enabled",
+                                    False,
+                                )
+                                if policy.session_controls
+                                else False
+                            ),
+                        ),
+                        state=ConditionalAccessPolicyState(
+                            getattr(policy, "state", "disabled")
+                        ),
+                    )
+                except Exception as policy_error:
+                    logger.error(
+                        f"Failed to parse Conditional Access policy "
+                        f"'{getattr(policy, 'display_name', '?')}' "
+                        f"(id={getattr(policy, 'id', '?')}): "
+                        f"{policy_error.__class__.__name__}: {policy_error}"
+                    )
+                    continue
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -2621,6 +2641,15 @@ class ConditionalAccessGrantControl(Enum):
     APPROVED_APPLICATION = "approvedApplication"
     COMPLIANT_APPLICATION = "compliantApplication"
     TERMS_OF_USE = "termsOfUse"
+    RISK_REMEDIATION = "riskRemediation"
+    UNKNOWN_FUTURE_VALUE = "unknownFutureValue"
+
+    @classmethod
+    def _missing_(cls, value):
+        logger.warning(
+            f"ConditionalAccessGrantControl._missing_: Unrecognized grant control value '{value}'"
+        )
+        return cls.UNKNOWN_FUTURE_VALUE
 
 
 class GrantControlOperator(Enum):
