@@ -1,0 +1,683 @@
+{
+  "framework": "CISA-SCuBA-EXO",
+  "name": "CISA SCuBA Microsoft 365 Secure Configuration Baseline - Exchange Online",
+  "version": "1.8.0",
+  "description": "CISA Secure Cloud Business Applications (SCuBA) M365 Secure Configuration Baseline for Exchange Online, version 1.8.0, published by the Cybersecurity and Infrastructure Security Agency (cisagov/ScubaGear, TLP:CLEAR). The baseline defines 40 policies (MS.EXO.*) grouped in 17 sections covering mail flow, anti-spam, anti-phishing, malware and attachment filtering, data loss prevention, mailbox auditing and audit logging. Each requirement keeps the baseline's policy ID, statement, criticality, rationale, NIST SP 800-53 Rev. 5 FedRAMP High mapping and last-modified date. Policies that Prowler cannot verify automatically are kept as manual requirements with no mapped check.",
+  "icon": "cisa",
+  "attributes_metadata": [
+    {
+      "key": "Section",
+      "label": "Section",
+      "type": "str",
+      "required": true,
+      "enum": [
+        "1. Automatic Forwarding to External Domains",
+        "2. Sender Policy Framework",
+        "3. DomainKeys Identified Mail",
+        "4. Domain-Based Message Authentication, Reporting, and Conformance (DMARC)",
+        "5. Simple Mail Transfer Protocol Authentication",
+        "6. Calendar and Contact Sharing",
+        "7. External Sender Warnings",
+        "8. Data Loss Prevention Solutions",
+        "9. Attachment File Type",
+        "10. Malware Scanning",
+        "11. Phishing Protections",
+        "12. IP Allow Lists",
+        "13. Mailbox Auditing",
+        "14. Inbound Anti-Spam Protections",
+        "15. Link Protection",
+        "16. Alerts",
+        "17. Audit Logging"
+      ],
+      "output_formats": {
+        "csv": true,
+        "ocsf": true
+      }
+    },
+    {
+      "key": "Criticality",
+      "label": "Criticality",
+      "type": "str",
+      "required": true,
+      "enum": [
+        "SHALL",
+        "SHOULD"
+      ],
+      "output_formats": {
+        "csv": true,
+        "ocsf": true
+      }
+    },
+    {
+      "key": "NIST80053",
+      "label": "NIST SP 800-53 Rev. 5",
+      "type": "str",
+      "output_formats": {
+        "csv": true,
+        "ocsf": true
+      }
+    },
+    {
+      "key": "LastModified",
+      "label": "Last Modified",
+      "type": "str",
+      "output_formats": {
+        "csv": true,
+        "ocsf": true
+      }
+    },
+    {
+      "key": "Rationale",
+      "label": "Rationale",
+      "type": "str",
+      "output_formats": {
+        "csv": true,
+        "ocsf": false
+      }
+    }
+  ],
+  "outputs": {
+    "table_config": {
+      "group_by": "Section"
+    }
+  },
+  "requirements": [
+    {
+      "id": "MS.EXO.1.1v2",
+      "description": "Automatic forwarding to external domains SHALL be disabled.",
+      "attributes": {
+        "Section": "1. Automatic Forwarding to External Domains",
+        "Criticality": "SHALL",
+        "NIST80053": "AC-4",
+        "LastModified": "March 2025",
+        "Rationale": "Adversaries can use automatic forwarding to gain persistent access to a victim's email. Disabling forwarding to external domains prevents this technique when the adversary is external to the organization but does not impede legitimate internal forwarding."
+      },
+      "checks": {
+        "m365": [
+          "defender_antispam_outbound_policy_forwarding_disabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.2.2v2",
+      "description": "An SPF policy SHALL be published for each domain that fails all non-approved senders.",
+      "attributes": {
+        "Section": "2. Sender Policy Framework",
+        "Criticality": "SHALL",
+        "NIST80053": "AC-2d",
+        "LastModified": "March 2024",
+        "Rationale": "An adversary may modify the `FROM` field of an email such that it appears to be a legitimate email sent by an agency, facilitating phishing attacks. Publishing an SPF policy for each agency domain mitigates forged `FROM` fields by providing a means for recipients to detect emails spoofed in this way.  SPF is required for FCEB departments and agencies by Binding Operational Directive (BOD) 18-01, \"Enhance Email and Web Security\"."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.3.1v1",
+      "description": "DKIM SHOULD be enabled for all domains.",
+      "attributes": {
+        "Section": "3. DomainKeys Identified Mail",
+        "Criticality": "SHOULD",
+        "NIST80053": "SC-8",
+        "LastModified": "June 2023",
+        "Rationale": "An adversary may modify the `FROM` field of an email such that it appears to be a legitimate email sent by an agency, facilitating phishing attacks. Enabling DKIM is another means for recipients to detect spoofed emails and verify the integrity of email content."
+      },
+      "checks": {
+        "m365": [
+          "defender_domain_dkim_enabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.4.1v1",
+      "description": "A DMARC policy SHALL be published for every second-level domain.",
+      "attributes": {
+        "Section": "4. Domain-Based Message Authentication, Reporting, and Conformance (DMARC)",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-8",
+        "LastModified": "June 2023",
+        "Rationale": "Without a DMARC policy available for each domain, recipients may improperly handle SPF and DKIM failures, possibly enabling spoofed emails to reach end users' mailboxes. Publishing DMARC records at the second-level domain protects the second-level domains and all subdomains."
+      },
+      "checks": {
+        "m365": [
+          "defender_domain_dmarc_records_published"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.4.2v1",
+      "description": "The DMARC message rejection option SHALL be p=reject.",
+      "attributes": {
+        "Section": "4. Domain-Based Message Authentication, Reporting, and Conformance (DMARC)",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-8",
+        "LastModified": "June 2023",
+        "Rationale": "Of the three policy options (i.e., none, quarantine, and reject), reject provides the strongest protection. Reject is the level of protection required by BOD 18-01 for FCEB departments and agencies."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.4.3v1",
+      "description": "The DMARC point of contact for aggregate reports SHALL include `reports@dmarc.cyber.dhs.gov`.",
+      "attributes": {
+        "Section": "4. Domain-Based Message Authentication, Reporting, and Conformance (DMARC)",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-4(5)",
+        "LastModified": "June 2023",
+        "Rationale": "Email spoofing attempts are not inherently visible to domain owners. DMARC provides a mechanism to receive reports of spoofing attempts. Including <reports@dmarc.cyber.dhs.gov> as a point of contact for these reports gives CISA insight into spoofing attempts and is required by BOD 18-01 for FCEB departments and agencies."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.4.4v1",
+      "description": "An agency point of contact SHOULD be included for aggregate and failure reports.",
+      "attributes": {
+        "Section": "4. Domain-Based Message Authentication, Reporting, and Conformance (DMARC)",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-4(5)",
+        "LastModified": "June 2023",
+        "Rationale": "Email spoofing attempts are not inherently visible to domain owners. DMARC provides a mechanism to receive reports of spoofing attempts. Including an agency point of contact gives the agency insight into attempts to spoof their domains."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.5.1v1",
+      "description": "SMTP AUTH SHALL be disabled.",
+      "attributes": {
+        "Section": "5. Simple Mail Transfer Protocol Authentication",
+        "Criticality": "SHALL",
+        "NIST80053": "CM-7",
+        "LastModified": "June 2023",
+        "Rationale": "SMTP AUTH is not used or needed by modern email clients. Therefore, disabling it as the global default conforms to the principle of least functionality."
+      },
+      "checks": {
+        "m365": [
+          "exchange_transport_config_smtp_auth_disabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.6.1v1",
+      "description": "Contact folders SHALL NOT be shared with all domains.",
+      "attributes": {
+        "Section": "6. Calendar and Contact Sharing",
+        "Criticality": "SHALL",
+        "NIST80053": "AC-3, SC-7(10)(a)",
+        "LastModified": "June 2023",
+        "Rationale": "Contact folders may contain information that should not be shared by default with all domains. Disabling sharing with all domains closes an avenue for data exfiltration while still allowing for specific legitimate use as needed."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.6.2v1",
+      "description": "Calendar details SHALL NOT be shared with all domains.",
+      "attributes": {
+        "Section": "6. Calendar and Contact Sharing",
+        "Criticality": "SHALL",
+        "NIST80053": "AC-3, SC-7(10)(a)",
+        "LastModified": "June 2023",
+        "Rationale": "Calendar details may contain information that should not be shared by default with all domains. Disabling sharing with all domains closes an avenue for data exfiltration while still allowing for legitimate use as needed."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.7.1v1",
+      "description": "External sender warnings SHALL be implemented.",
+      "attributes": {
+        "Section": "7. External Sender Warnings",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-8",
+        "LastModified": "June 2023",
+        "Rationale": "Alerting users when email originates from outside their organization can encourage them to exercise increased caution, especially if an email is one they expected from an internal sender."
+      },
+      "checks": {
+        "m365": [
+          "exchange_external_email_tagging_enabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.8.1v2",
+      "description": "A DLP solution SHALL be used.",
+      "attributes": {
+        "Section": "8. Data Loss Prevention Solutions",
+        "Criticality": "SHALL",
+        "NIST80053": "SC-7(10)",
+        "LastModified": "May 2024",
+        "Rationale": "Users may inadvertently disclose sensitive information to unauthorized individuals. A DLP solution may detect the presence of sensitive information in Exchange Online and block access to unauthorized entities."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.8.2v2",
+      "description": "The DLP solution SHALL protect personally identifiable information (PII) and sensitive information, as defined by the agency.",
+      "attributes": {
+        "Section": "8. Data Loss Prevention Solutions",
+        "Criticality": "SHALL",
+        "NIST80053": "SC-7(10)",
+        "LastModified": "May 2024",
+        "Rationale": "Users may inadvertently share sensitive information with others who should not have access to it. Data loss prevention (DLP) policies provide a way for agencies to detect and prevent unauthorized disclosures."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.8.3v1",
+      "description": "The selected DLP solution SHOULD offer services comparable to the native DLP solution offered by Microsoft.",
+      "attributes": {
+        "Section": "8. Data Loss Prevention Solutions",
+        "Criticality": "SHOULD",
+        "NIST80053": "SC-7(10)",
+        "LastModified": "May 2024",
+        "Rationale": "Any alternative DLP solution should be able to detect sensitive information in Exchange Online and block access to unauthorized entities."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.8.4v1",
+      "description": "At a minimum, the DLP solution SHALL restrict sharing credit card numbers, U.S. Individual Taxpayer Identification Numbers (ITIN), and U.S. Social Security numbers (SSN) via email.",
+      "attributes": {
+        "Section": "8. Data Loss Prevention Solutions",
+        "Criticality": "SHALL",
+        "NIST80053": "SC-7(10)",
+        "LastModified": "May 2024",
+        "Rationale": "Users may inadvertently share sensitive information with others who should not have access to it. Data loss prevention (DLP) policies provide a way for agencies to detect and prevent unauthorized disclosures."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.9.1v2",
+      "description": "Emails SHALL be filtered by attachment file types.",
+      "attributes": {
+        "Section": "9. Attachment File Type",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-3",
+        "LastModified": "May 2024",
+        "Rationale": "Malicious attachments often take the form of click-to-run files. Sharing high risk file types, when necessary, is better left to a means other than email; the dangers of allowing them to be sent over email outweigh any potential benefits. Filtering email attachments based on file types can prevent spread of malware distributed via click-to-run email attachments."
+      },
+      "checks": {
+        "m365": [
+          "defender_malware_policy_common_attachments_filter_enabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.9.2v1",
+      "description": "The attachment filter SHOULD attempt to determine the true file type and assess the file extension.",
+      "attributes": {
+        "Section": "9. Attachment File Type",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-3",
+        "LastModified": "June 2023",
+        "Rationale": "Users can change a file extension at the end of a file name (e.g., notepad.exe to notepad.txt) to obscure the actual file type. Verifying the file type and checking that this matches the designated file extension can help detect instances where the file extension was changed."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.9.3v2",
+      "description": "Disallowed file types SHALL be determined and enforced.",
+      "attributes": {
+        "Section": "9. Attachment File Type",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-3",
+        "LastModified": "May 2024",
+        "Rationale": "Malicious attachments often take the form of click-to-run files, though other file types can contain malicious content as well. As such, determining the full list of file types to block is left to each organization, to be made in accordance with their risk tolerance."
+      },
+      "checks": {
+        "m365": [
+          "defender_malware_policy_comprehensive_attachments_filter_applied"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.9.4v1",
+      "description": "If a third-party filtering solution is used, it SHOULD offer services comparable to Microsoft Defender's Common Attachment Filter.",
+      "attributes": {
+        "Section": "9. Attachment File Type",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-3",
+        "LastModified": "May 2024",
+        "Rationale": "Malicious attachments often take the form of click-to-run files. Sharing high risk file types, when necessary, is better left to a means other than email; the dangers of allowing them to be sent over email outweigh any potential benefits. Filtering email attachments based on file types can prevent spread of malware distributed via click-to-run email attachments."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.9.5v1",
+      "description": "At a minimum, click-to-run files SHOULD be blocked (e.g., .exe, .cmd, and .vbe).",
+      "attributes": {
+        "Section": "9. Attachment File Type",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-3",
+        "LastModified": "May 2024",
+        "Rationale": "Malicious attachments often take the form of click-to-run files. Blocking a list of common executable files helps mitigate the risk of adversarial exploitation."
+      },
+      "checks": {
+        "m365": [
+          "defender_malware_policy_comprehensive_attachments_filter_applied"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.10.1v1",
+      "description": "Emails SHALL be scanned for malware.",
+      "attributes": {
+        "Section": "10. Malware Scanning",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-3",
+        "LastModified": "June 2023",
+        "Rationale": "Threat actors can use email as a mechanism for delivering malware. In many cases, scanning can detect malware, reducing the risk for end users."
+      },
+      "checks": {
+        "m365": [
+          "defender_safe_attachments_policy_enabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.10.2v1",
+      "description": "Emails identified as containing malware SHALL be quarantined or dropped.",
+      "attributes": {
+        "Section": "10. Malware Scanning",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-3",
+        "LastModified": "June 2023",
+        "Rationale": "Email can be used as a mechanism for delivering malware. Preventing emails with known malware from reaching user mailboxes helps ensure users cannot interact with those emails."
+      },
+      "checks": {
+        "m365": [
+          "defender_safe_attachments_policy_enabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.10.3v1",
+      "description": "Email scanning SHALL be capable of reviewing emails after delivery.",
+      "attributes": {
+        "Section": "10. Malware Scanning",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-3",
+        "LastModified": "June 2023",
+        "Rationale": "As known malware signatures are updated, it is possible for an email to be retroactively identified as containing malware after delivery. Scanning emails can reduce the number of malware-infected emails in users' mailboxes."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.11.1v1",
+      "description": "Impersonation protection checks SHOULD be used.",
+      "attributes": {
+        "Section": "11. Phishing Protections",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-8",
+        "LastModified": "June 2023",
+        "Rationale": "Users might not be able to reliably identify phishing emails, especially if the `FROM` address is nearly indistinguishable from that of a known entity. By automatically identifying senders who appear to be impersonating known senders, the risk of a successful phishing attempt can be reduced."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.11.2v1",
+      "description": "User warnings, comparable to the user safety tips included with EOP, SHOULD be displayed.",
+      "attributes": {
+        "Section": "11. Phishing Protections",
+        "Criticality": "SHOULD",
+        "NIST80053": "AT-2b, SI-8",
+        "LastModified": "June 2023",
+        "Rationale": "Many tasks are better suited for automated processes, such as identifying unusual characters in the `FROM` address or identifying a first-time sender. User warnings can handle these tasks, reducing the burden on end users and the risk of successful phishing attempts."
+      },
+      "checks": {
+        "m365": [
+          "defender_antiphishing_policy_configured"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.11.3v1",
+      "description": "The phishing protection solution SHOULD include an AI-based phishing detection tool comparable to EOP Mailbox Intelligence.",
+      "attributes": {
+        "Section": "11. Phishing Protections",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-8",
+        "LastModified": "June 2023",
+        "Rationale": "Phishing attacks can result in unauthorized data disclosure and unauthorized access. Using AI-based phishing detection tools to improve the detection rate of phishing attempts helps reduce the risk of successful phishing attacks."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.12.1v1",
+      "description": "IP allow lists SHOULD NOT be created.",
+      "attributes": {
+        "Section": "12. IP Allow Lists",
+        "Criticality": "SHOULD",
+        "NIST80053": "AC-4",
+        "LastModified": "June 2023",
+        "Rationale": "Messages sent from IP addresses on an allow list bypass important security mechanisms, including spam filtering and sender authentication checks.  Avoiding use of IP allow lists prevents potential threats from circumventing security mechanisms."
+      },
+      "checks": {
+        "m365": [
+          "defender_antispam_connection_filter_policy_empty_ip_allowlist"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.12.2v1",
+      "description": "Safe lists SHOULD NOT be enabled.",
+      "attributes": {
+        "Section": "12. IP Allow Lists",
+        "Criticality": "SHOULD",
+        "NIST80053": "AC-4",
+        "LastModified": "June 2023",
+        "Rationale": "Messages sent from allowed safe list addresses bypass important security mechanisms, including spam filtering and sender authentication checks. Avoiding use of safe lists prevents potential threats from circumventing security mechanisms. While blocking all malicious senders is not feasible, blocking specific known, malicious IP addresses may reduce the threat from specific senders."
+      },
+      "checks": {
+        "m365": [
+          "defender_antispam_connection_filter_policy_safe_list_off"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.13.1v1",
+      "description": "Mailbox auditing SHALL be enabled.",
+      "attributes": {
+        "Section": "13. Mailbox Auditing",
+        "Criticality": "SHALL",
+        "NIST80053": "AU-12c",
+        "LastModified": "June 2023",
+        "Rationale": "Exchange Online user accounts can be compromised or misused. Enabling mailbox auditing provides a valuable source of information to detect and respond to mailbox misuse."
+      },
+      "checks": {
+        "m365": [
+          "exchange_organization_mailbox_auditing_enabled",
+          "exchange_user_mailbox_auditing_enabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.14.1v2",
+      "description": "A spam filter SHALL be enabled.",
+      "attributes": {
+        "Section": "14. Inbound Anti-Spam Protections",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-8",
+        "LastModified": "May 2024",
+        "Rationale": "Filtering out spam reduces user workload burden, prevents junk mail congestion, and reduces potentially malicious content exposure."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.14.2v1",
+      "description": "Spam and high confidence spam SHALL be moved to either the junk email folder or the quarantine folder.",
+      "attributes": {
+        "Section": "14. Inbound Anti-Spam Protections",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-8",
+        "LastModified": "June 2023",
+        "Rationale": "Moving spam messages to a separate junk or quarantine folder helps users filter out spam while still giving them the ability to review messages, as needed, in case a message is filtered incorrectly."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.14.3v1",
+      "description": "Allowed domains SHALL NOT be added to inbound anti-spam protection policies.",
+      "attributes": {
+        "Section": "14. Inbound Anti-Spam Protections",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-8",
+        "LastModified": "June 2023",
+        "Rationale": "Legitimate emails may be incorrectly filtered by spam protections. Adding allowed senders is an acceptable method of combating these false positives. However, allowing an entire domain, especially a common domain like office.com, provides for a large number of potentially unknown users to bypass spam protections."
+      },
+      "checks": {
+        "m365": [
+          "defender_antispam_policy_inbound_no_allowed_domains"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.14.4v1",
+      "description": "If a third-party party filtering solution is used, the solution SHOULD offer services comparable to the native spam filtering offered by Microsoft.",
+      "attributes": {
+        "Section": "14. Inbound Anti-Spam Protections",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-8",
+        "LastModified": "May 2024",
+        "Rationale": "Filtering out spam reduces user workload burden, prevents junk mail congestion, and reduces potentially malicious content exposure."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.15.1v1",
+      "description": "URL comparison with a block-list SHOULD be enabled.",
+      "attributes": {
+        "Section": "15. Link Protection",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-3",
+        "LastModified": "June 2023",
+        "Rationale": "Users may be directed to malicious websites via links in email. Blocking access to known, malicious URLs can prevent users from accessing known malicious websites."
+      },
+      "checks": {
+        "m365": [
+          "defender_safelinks_policy_enabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.15.2v1",
+      "description": "Direct download links SHOULD be scanned for malware.",
+      "attributes": {
+        "Section": "15. Link Protection",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-3",
+        "LastModified": "June 2023",
+        "Rationale": "URLs in emails may direct users to download and run malware. Scanning direct download links in real-time for known malware and blocking access can prevent users from infecting their devices."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.15.3v1",
+      "description": "User click tracking SHOULD be enabled.",
+      "attributes": {
+        "Section": "15. Link Protection",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-3, AU-12c",
+        "LastModified": "June 2023",
+        "Rationale": "Users may click on malicious links in emails, leading to compromise or unauthorized data disclosure. Enabling user click tracking lets agencies know if a malicious link may have been visited after the fact to help tailor a response to a potential incident."
+      },
+      "checks": {
+        "m365": [
+          "defender_safelinks_policy_enabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.16.1v1",
+      "description": "At a minimum, the following alerts SHALL be enabled: a. **Suspicious email sending patterns detected.** b. **Suspicious Connector Activity.** c. **Suspicious Email Forwarding Activity.** d. **Messages have been delayed.** e. **Tenant restricted from sending unprovisioned email.** f. **Tenant restricted from sending email.** g. **A potentially malicious URL click was detected.**",
+      "attributes": {
+        "Section": "16. Alerts",
+        "Criticality": "SHALL",
+        "NIST80053": "SI-4(5)",
+        "LastModified": "June 2023",
+        "Rationale": "Potentially malicious or service impacting events may go undetected without a means of detecting these events. Setting up a mechanism to alert administrators to events listed above draws attention to them to help minimize impact to users and the agency."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.16.2v1",
+      "description": "The alerts SHOULD be sent to a monitored address or incorporated into a security information and event management (SIEM) system.",
+      "attributes": {
+        "Section": "16. Alerts",
+        "Criticality": "SHOULD",
+        "NIST80053": "SI-4(12)",
+        "LastModified": "June 2023",
+        "Rationale": "Suspicious or malicious events, if not resolved promptly, may have a greater impact to users and the agency. Sending alerts to a monitored email address or SIEM system helps ensure these suspicious or malicious events are acted upon in a timely manner to limit overall impact."
+      },
+      "checks": {
+        "m365": []
+      }
+    },
+    {
+      "id": "MS.EXO.17.1v1",
+      "description": "Unified Audit logging SHALL be enabled.",
+      "attributes": {
+        "Section": "17. Audit Logging",
+        "Criticality": "SHALL",
+        "NIST80053": "AU-12",
+        "LastModified": "March 2025",
+        "Rationale": "Responding to incidents without detailed information about activities that took place slows response actions. Enabling Unified Audit logging helps ensure agencies have visibility into user actions. Furthermore, enabling the Unified Audit log is required for government agencies by OMB M-21-31."
+      },
+      "checks": {
+        "m365": [
+          "purview_audit_log_search_enabled"
+        ]
+      }
+    },
+    {
+      "id": "MS.EXO.17.3v1",
+      "description": "Audit logs SHALL be maintained for at least the minimum duration dictated by OMB M-21-31 (Appendix C).",
+      "attributes": {
+        "Section": "17. Audit Logging",
+        "Criticality": "SHALL",
+        "NIST80053": "AU-11",
+        "LastModified": "June 2023",
+        "Rationale": "Increased log retention time gives an agency the necessary visibility to investigate incidents that occurred some time ago. OMB M-21-13, Appendix C, Table 5 specifically calls out Unified Audit Logs in the Cloud Azure log category."
+      },
+      "checks": {
+        "m365": []
+      }
+    }
+  ]
+}

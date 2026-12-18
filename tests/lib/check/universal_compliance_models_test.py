@@ -1485,3 +1485,107 @@ class TestGdprAzureFramework:
     def test_appears_in_bulk_azure_frameworks(self):
         bulk = get_bulk_compliance_frameworks_universal("azure")
         assert "gdpr_azure" in bulk
+
+
+class TestCISASCuBAEXOFramework:
+    """Schema and content checks for the CISA SCuBA Exchange Online framework."""
+
+    EXPECTED_POLICY_IDS = frozenset(
+        {
+            "MS.EXO.1.1v2",
+            "MS.EXO.2.2v2",
+            "MS.EXO.3.1v1",
+            "MS.EXO.4.1v1",
+            "MS.EXO.4.2v1",
+            "MS.EXO.4.3v1",
+            "MS.EXO.4.4v1",
+            "MS.EXO.5.1v1",
+            "MS.EXO.6.1v1",
+            "MS.EXO.6.2v1",
+            "MS.EXO.7.1v1",
+            "MS.EXO.8.1v2",
+            "MS.EXO.8.2v2",
+            "MS.EXO.8.3v1",
+            "MS.EXO.8.4v1",
+            "MS.EXO.9.1v2",
+            "MS.EXO.9.2v1",
+            "MS.EXO.9.3v2",
+            "MS.EXO.9.4v1",
+            "MS.EXO.9.5v1",
+            "MS.EXO.10.1v1",
+            "MS.EXO.10.2v1",
+            "MS.EXO.10.3v1",
+            "MS.EXO.11.1v1",
+            "MS.EXO.11.2v1",
+            "MS.EXO.11.3v1",
+            "MS.EXO.12.1v1",
+            "MS.EXO.12.2v1",
+            "MS.EXO.13.1v1",
+            "MS.EXO.14.1v2",
+            "MS.EXO.14.2v1",
+            "MS.EXO.14.3v1",
+            "MS.EXO.14.4v1",
+            "MS.EXO.15.1v1",
+            "MS.EXO.15.2v1",
+            "MS.EXO.15.3v1",
+            "MS.EXO.16.1v1",
+            "MS.EXO.16.2v1",
+            "MS.EXO.17.1v1",
+            "MS.EXO.17.3v1",
+        }
+    )
+
+    @staticmethod
+    def _path():
+        base = os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "..",
+            "..",
+            "prowler",
+            "compliance",
+            "cisa_scuba_exo_1.8.0.json",
+        )
+        return os.path.normpath(base)
+
+    def test_loads_and_supports_m365(self):
+        fw = load_compliance_framework_universal(self._path())
+        assert fw is not None
+        assert fw.framework == "CISA-SCuBA-EXO"
+        assert fw.version == "1.8.0"
+        assert fw.get_providers() == ["m365"]
+        assert fw.supports_provider("m365")
+
+    def test_covers_all_baseline_policies(self):
+        fw = load_compliance_framework_universal(self._path())
+        ids = [req.id for req in fw.requirements]
+        assert len(ids) == len(set(ids))
+        assert set(ids) == self.EXPECTED_POLICY_IDS
+
+    def test_every_requirement_declares_m365(self):
+        fw = load_compliance_framework_universal(self._path())
+        missing = [req.id for req in fw.requirements if "m365" not in req.checks]
+        assert missing == []
+
+    def test_m365_check_ids_are_valid(self):
+        fw = load_compliance_framework_universal(self._path())
+        referenced = {
+            check for req in fw.requirements for check in req.checks.get("m365", [])
+        }
+        assert referenced, "expected at least one M365 check mapping"
+
+        available = set(CheckMetadata.get_bulk(provider="m365"))
+        assert (
+            referenced <= available
+        ), f"unknown M365 CheckIDs: {sorted(referenced - available)}"
+
+    def test_attribute_values_conform_to_enums(self):
+        fw = load_compliance_framework_universal(self._path())
+        metadata = {item.key: item for item in fw.attributes_metadata}
+        sections = set(metadata["Section"].enum)
+        assert len(sections) == 17
+        for req in fw.requirements:
+            assert req.attributes["Section"] in sections
+            assert req.attributes["Criticality"] in {"SHALL", "SHOULD"}
+            assert req.attributes["NIST80053"]
+            assert req.attributes["LastModified"]
