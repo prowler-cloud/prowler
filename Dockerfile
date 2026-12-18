@@ -2,8 +2,8 @@ ARG TRIVY_VERSION=0.77.0
 
 # Trivy is built from its release tag rather than downloaded: the 0.77.0 binary, the
 # latest release, embeds Go 1.27.4 and golang.org/x/net 0.62.0 (CVE-2026-97044, -97047,
-# -97048, -97049, -97050, -97053), fixed in Go 1.27.5 and x/net 0.64.0. The commit is
-# the v0.77.0 tag; go get checks the module against sum.golang.org.
+# -97048, -97049, -97050, -97053), fixed in Go 1.27.5 and x/net 0.64.0. The build fails
+# unless the tag still points at TRIVY_COMMIT; go get checks x/net against sum.golang.org.
 # Go back to the release binary once a Trivy release ships both fixes.
 FROM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS trivy-build
 
@@ -13,13 +13,16 @@ ARG TRIVY_XNET_VERSION=0.64.0
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 
 WORKDIR /src
-# -buildvcs=false: a stamped pseudo-version makes scanners match CVEs of old Trivy releases.
+# The x/net bump goes to a copy of go.mod outside the checkout: a clean tree at the tag is
+# what makes Go stamp the binary as trivy v0.77.0, so scanners still match Trivy's own CVEs.
 RUN git init -q && \
     git remote add origin https://github.com/aquasecurity/trivy.git && \
-    git fetch -q --depth 1 origin "${TRIVY_COMMIT}" && \
-    git checkout -q FETCH_HEAD && \
-    go get "golang.org/x/net@v${TRIVY_XNET_VERSION}" && \
-    go build -trimpath -buildvcs=false \
+    git fetch -q --depth 1 origin tag "v${TRIVY_VERSION}" && \
+    git checkout -q "v${TRIVY_VERSION}" && \
+    test "$(git rev-parse HEAD)" = "${TRIVY_COMMIT}" && \
+    cp go.mod go.sum /tmp/ && \
+    go get -modfile=/tmp/go.mod "golang.org/x/net@v${TRIVY_XNET_VERSION}" && \
+    go build -modfile=/tmp/go.mod -trimpath \
         -ldflags "-s -w -X github.com/aquasecurity/trivy/pkg/version/app.ver=${TRIVY_VERSION}" \
         -o /trivy ./cmd/trivy
 
