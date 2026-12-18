@@ -81,6 +81,13 @@ from tasks.jobs.attack_paths.config import get_cartography_ingestion_function
 logging.getLogger("cartography").setLevel(logging.ERROR)
 logging.getLogger("neo4j").propagate = False
 
+# The Prowler Private Cloud ECS updater reads this worker's log to tell whether an
+# Attack Paths scan is still running before it restarts the workers. It treats a task
+# as finished when it sees one of these messages, so keep their wording stable:
+#   "Attack Paths scan completed", "Attack Paths scan failed",
+#   "already in terminal state", "no longer in SCHEDULED state",
+#   "not supported for Attack Paths scans"
+# `test_attack_paths_updater_log_lines.py` fails when one of them is no longer logged.
 logger = get_task_logger(__name__)
 
 
@@ -109,6 +116,7 @@ def run(tenant_id: str, scan_id: str, task_id: str) -> dict[str, Any]:
         StateChoices.COMPLETED,
         StateChoices.CANCELLED,
     ):
+        # Log line matched by the Private Cloud ECS updater (see the note above `logger`)
         logger.warning(
             f"Attack Paths scan {attack_paths_scan.id} already in terminal "
             f"state {attack_paths_scan.state}; skipping execution"
@@ -125,6 +133,7 @@ def run(tenant_id: str, scan_id: str, task_id: str) -> dict[str, Any]:
                 attack_paths_scan, StateChoices.COMPLETED, ingestion_exceptions
             )
 
+        # Log line matched by the Private Cloud ECS updater (see the note above `logger`)
         logger.warning(
             f"Provider {prowler_api_provider.provider} is not supported for Attack Paths scans"
         )
@@ -177,6 +186,7 @@ def run(tenant_id: str, scan_id: str, task_id: str) -> dict[str, Any]:
     if not db_utils.starting_attack_paths_scan(
         attack_paths_scan, tenant_cartography_config
     ):
+        # Log line matched by the Private Cloud ECS updater (see the note above `logger`)
         logger.warning(
             f"Attack Paths scan {attack_paths_scan.id} no longer in SCHEDULED state; cleanup likely raced ahead"
         )
@@ -364,6 +374,7 @@ def run(tenant_id: str, scan_id: str, task_id: str) -> dict[str, Any]:
         db_utils.finish_attack_paths_scan(
             attack_paths_scan, StateChoices.COMPLETED, ingestion_exceptions
         )
+        # Log line matched by the Private Cloud ECS updater (see the note above `logger`)
         logger.info(
             f"Attack Paths scan completed in {time.perf_counter() - scan_t0:.3f}s "
             f"(state=completed, failed_syncs={len(ingestion_exceptions)})"
@@ -377,6 +388,7 @@ def run(tenant_id: str, scan_id: str, task_id: str) -> dict[str, Any]:
             and e.code == graph_database.DATABASE_NOT_FOUND_CODE
             and tmp_database_name in str(e)
         )
+        # Log line matched by the Private Cloud ECS updater (see the note above `logger`)
         if temporary_database_missing:
             logger.warning(exception_message)
         else:
