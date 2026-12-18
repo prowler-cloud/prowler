@@ -1,5 +1,5 @@
+import re
 from datetime import datetime
-from fnmatch import fnmatch
 from typing import Optional
 
 import github
@@ -11,6 +11,39 @@ from prowler.providers.github.lib.service.service import GithubService
 from prowler.providers.github.models import GithubAppIdentityInfo
 
 GITHUB_GRAPHQL_TIMEOUT = (10, 60)
+
+
+def ruleset_pattern_matches(pattern: str, ref: str) -> bool:
+    """Match a ruleset ref pattern the way GitHub does.
+
+    GitHub uses Ruby's File.fnmatch with File::FNM_PATHNAME: `*`, `?` and
+    `[...]` don't match `/`, and `**/` matches any number of directories.
+    Python's fnmatch lets `*` match `/` and has no `**/`.
+    """
+    regex = []
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i) and (i == 0 or pattern[i - 1] == "/"):
+            regex.append("(?:[^/]*/)*")
+            i += 3
+        elif pattern[i] == "*":
+            while i < len(pattern) and pattern[i] == "*":
+                i += 1
+            regex.append("[^/]*")
+        elif pattern[i] == "?":
+            regex.append("[^/]")
+            i += 1
+        elif pattern[i] == "[" and (end := pattern.find("]", i + 2)) != -1:
+            body = pattern[i + 1 : end].replace("\\", "\\\\")
+            if body[0] in "!^":
+                regex.append("[^/" + body[1:] + "]")
+            else:
+                regex.append("(?!/)[" + body + "]")
+            i = end + 1
+        else:
+            regex.append(re.escape(pattern[i]))
+            i += 1
+    return re.fullmatch("".join(regex), ref) is not None
 
 
 class Repository(GithubService):
@@ -176,7 +209,7 @@ class Repository(GithubService):
         if pattern in {"~ALL", "~DEFAULT_BRANCH"}:
             return True
 
-        return fnmatch(branch_ref, pattern)
+        return ruleset_pattern_matches(pattern, branch_ref)
 
     def _ruleset_targets_default_branch(
         self, ruleset: dict, default_branch: str
