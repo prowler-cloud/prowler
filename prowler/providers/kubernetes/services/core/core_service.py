@@ -84,19 +84,15 @@ class Core(KubernetesService):
                     else None
                 ),
                 env=(
-                    [
-                        {
-                            "name": env.name,
-                            "value": env.value,
-                            "value_from": (
-                                env.value_from.to_dict() if env.value_from else None
-                            ),
-                        }
-                        for env in container.env
-                    ]
+                    [{"name": env.name, "value": env.value} for env in container.env]
                     if container.env
                     else None
                 ),
+                has_secret_env=any(
+                    env.value_from and env.value_from.secret_key_ref
+                    for env in container.env or []
+                )
+                or any(source.secret_ref for source in container.env_from or []),
                 security_context=(
                     container.security_context.to_dict()
                     if container.security_context
@@ -197,6 +193,7 @@ class Container(BaseModel):
     command: Optional[List[str]]
     ports: Optional[List[dict]]
     env: Optional[List[dict]]
+    has_secret_env: bool = False
     security_context: dict
     resources: Optional[dict] = None
     liveness_probe: Optional[dict] = None
