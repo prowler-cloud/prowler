@@ -4,11 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { CreateTenantForm } from "./create-tenant-form";
 
-const mockUpdate = vi.fn();
-vi.mock("next-auth/react", () => ({
-  useSession: () => ({ update: mockUpdate }),
-}));
-
 vi.mock("@/auth.config", () => ({
   auth: vi.fn(),
 }));

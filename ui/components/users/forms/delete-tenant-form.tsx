@@ -1,6 +1,5 @@
 "use client";
 
-import { useSession } from "next-auth/react";
 import {
   Dispatch,
   FormEvent,
@@ -47,7 +46,6 @@ export const DeleteTenantForm = ({
 }: DeleteTenantFormProps) => {
   const [deleteState, deleteFormAction] = useActionState(deleteTenant, null);
 
-  const { update } = useSession();
   const { toast } = useToast();
   const [confirmName, setConfirmName] = useState("");
   const [targetTenantId, setTargetTenantId] = useState("");
@@ -120,7 +118,7 @@ export const DeleteTenantForm = ({
 
   // Handle active-tenant delete: call server action directly to avoid
   // React's RSC reconciliation unmounting this component before we can
-  // update the session with the new tokens.
+  // report the result and reload.
   const handleActiveTenantDelete = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -129,21 +127,13 @@ export const DeleteTenantForm = ({
     const result = await switchThenDeleteTenant(null, formData);
 
     if ("success" in result) {
-      await update({
-        accessToken: result.accessToken,
-        refreshToken: result.refreshToken,
-      });
       toast({
         title: "Organization deleted",
         description: "Switching to another organization.",
       });
       reloadPage();
-    } else if (result.accessToken) {
-      // Partial success: switch OK but delete failed — still update session
-      await update({
-        accessToken: result.accessToken,
-        refreshToken: result.refreshToken,
-      });
+    } else if (result.switched) {
+      // Partial success: the session already moved to the target tenant
       toast({
         variant: "destructive",
         title: "Switch succeeded but delete failed",
