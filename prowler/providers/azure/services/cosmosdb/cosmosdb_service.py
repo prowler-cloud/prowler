@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional
 
 from azure.mgmt.cosmosdb import CosmosDBManagementClient
@@ -64,6 +64,13 @@ class CosmosDB(AzureService):
                             minimal_tls_version=getattr(
                                 account, "minimal_tls_version", None
                             ),
+                            ip_rules=[
+                                ip_rule.ip_address_or_range
+                                for ip_rule in (
+                                    getattr(account, "ip_rules", None) or []
+                                )
+                                if ip_rule and ip_rule.ip_address_or_range
+                            ],
                         )
                     )
             except Exception as error:
@@ -95,3 +102,4 @@ class Account:
     backup_policy_type: Optional[str] = None
     public_network_access: Optional[str] = None
     minimal_tls_version: Optional[str] = None
+    ip_rules: List[str] = field(default_factory=list)

@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock, patch
 
+from azure.mgmt.cosmosdb.models import IpAddressOrRange
+
 from prowler.providers.azure.services.cosmosdb.cosmosdb_service import Account, CosmosDB
 from tests.providers.azure.azure_fixtures import (
     AZURE_SUBSCRIPTION_ID,
@@ -246,3 +248,55 @@ class Test_CosmosDB_get_accounts:
         mock_client.database_accounts.list_by_resource_group.assert_called_once_with(
             resource_group_name="RG"
         )
+
+    def test_get_accounts_collects_ip_rules(self):
+        mock_account = MagicMock()
+        mock_account.id = "account-id"
+        mock_account.name = "my-cosmos"
+        mock_account.private_endpoint_connections = []
+        mock_account.ip_rules = [
+            IpAddressOrRange(ip_address_or_range="203.0.113.10"),
+            IpAddressOrRange(ip_address_or_range="198.51.100.0/24"),
+        ]
+
+        mock_client = MagicMock()
+        mock_client.database_accounts.list.return_value = [mock_account]
+
+        with patch(
+            "prowler.providers.azure.services.cosmosdb.cosmosdb_service.CosmosDB._get_accounts",
+            return_value={},
+        ):
+            cosmosdb = CosmosDB(set_mocked_azure_provider())
+
+        cosmosdb.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        cosmosdb.resource_groups = None
+
+        result = cosmosdb._get_accounts()
+
+        assert result[AZURE_SUBSCRIPTION_ID][0].ip_rules == [
+            "203.0.113.10",
+            "198.51.100.0/24",
+        ]
+
+    def test_get_accounts_ip_rules_none(self):
+        mock_account = MagicMock()
+        mock_account.id = "account-id"
+        mock_account.name = "my-cosmos"
+        mock_account.private_endpoint_connections = []
+        mock_account.ip_rules = None
+
+        mock_client = MagicMock()
+        mock_client.database_accounts.list.return_value = [mock_account]
+
+        with patch(
+            "prowler.providers.azure.services.cosmosdb.cosmosdb_service.CosmosDB._get_accounts",
+            return_value={},
+        ):
+            cosmosdb = CosmosDB(set_mocked_azure_provider())
+
+        cosmosdb.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        cosmosdb.resource_groups = None
+
+        result = cosmosdb._get_accounts()
+
+        assert result[AZURE_SUBSCRIPTION_ID][0].ip_rules == []
