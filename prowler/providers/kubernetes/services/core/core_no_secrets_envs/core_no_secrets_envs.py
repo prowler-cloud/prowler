@@ -13,7 +13,10 @@ class core_no_secrets_envs(Check):
             )
 
             for container in pod.containers.values():
-                if "secretKeyRef" in str(container.env):
+                if any(
+                    (env.get("value_from") or {}).get("secret_key_ref")
+                    for env in container.env or []
+                ):
                     report.status = "FAIL"
                     report.status_extended = f"Pod {pod.name} contains secret environment variables in container {container.name}."
                     break
