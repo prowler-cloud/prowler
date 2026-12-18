@@ -165,6 +165,7 @@ jobs:
             pypi.org:443
             registry-1.docker.io:443
             release-assets.githubusercontent.com:443
+            storage.googleapis.com:443
             sts.amazonaws.com:443
             sts.us-east-1.amazonaws.com:443
             sum.golang.org:443

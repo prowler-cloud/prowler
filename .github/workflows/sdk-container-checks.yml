@@ -104,6 +104,7 @@ jobs:
             raw.githubusercontent.com:443
             releases.astral.sh:443
             proxy.golang.org:443
+            storage.googleapis.com:443
             sum.golang.org:443
 
       - name: Checkout repository
