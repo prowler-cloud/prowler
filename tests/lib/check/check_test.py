@@ -34,6 +34,7 @@ from prowler.providers.aws.aws_provider import AwsProvider
 from prowler.providers.aws.services.accessanalyzer.accessanalyzer_service import (
     Analyzer,
 )
+from prowler.providers.github.models import GithubAppIdentityInfo
 from tests.lib.check.fixtures.bulk_checks_metadata import test_bulk_checks_metadata
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_ARN,
@@ -1179,6 +1180,43 @@ class TestCheck:
         provider.mutelist.is_finding_muted.assert_called_once_with(
             subscription_id=subscription_id,
             subscription_name=subscription_name,
+            finding=finding,
+        )
+        assert findings[0].muted is True
+
+    def test_execute_github_mutelist_passes_finding_owner(self):
+        """Test that execute() passes the finding's owner for GitHub, even when
+        authenticated as a GitHub App whose identity has no account_name."""
+        org_name = "org_1"
+
+        finding = Mock()
+        finding.status = "PASS"
+        finding.muted = False
+        finding.owner = org_name
+
+        check = Mock()
+        check.CheckID = "github_test_check"
+        check.execute = Mock(return_value=[finding])
+
+        provider = mock.MagicMock()
+        provider.type = "github"
+        provider.identity = GithubAppIdentityInfo(
+            app_id="12345",
+            app_name="my-app",
+            installations=[org_name],
+        )
+        provider.mutelist.mutelist = {"Accounts": {org_name: {}}}
+        provider.mutelist.is_finding_muted = Mock(return_value=True)
+
+        findings = execute(
+            check=check,
+            global_provider=provider,
+            custom_checks_metadata=None,
+            output_options=None,
+        )
+
+        provider.mutelist.is_finding_muted.assert_called_once_with(
+            account_name=org_name,
             finding=finding,
         )
         assert findings[0].muted is True

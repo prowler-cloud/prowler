@@ -768,10 +768,6 @@ def execute(
                 )
             elif global_provider.type == "kubernetes":
                 is_finding_muted_args["cluster"] = global_provider.identity.cluster
-            elif global_provider.type == "github":
-                is_finding_muted_args["account_name"] = (
-                    global_provider.identity.account_name
-                )
             elif global_provider.type == "m365":
                 is_finding_muted_args["tenant_id"] = global_provider.identity.tenant_id
             elif global_provider.type == "mongodbatlas":
@@ -818,6 +814,8 @@ def execute(
             for finding in check_findings:
                 if global_provider.type == "cloudflare":
                     is_finding_muted_args["account_id"] = finding.account_id
+                if global_provider.type == "github":
+                    is_finding_muted_args["account_name"] = finding.owner
                 if global_provider.type == "azure":
                     is_finding_muted_args["subscription_id"] = finding.subscription
                     is_finding_muted_args["subscription_name"] = (
