@@ -20,6 +20,7 @@ from prowler.lib.check.models import Check, load_check_metadata
 from prowler.lib.check.utils import recover_checks_from_provider
 from prowler.lib.logger import logger
 from prowler.lib.outputs.outputs import report
+from prowler.lib.scan_filters.excluded_tags import apply_excluded_resources_filter
 from prowler.lib.utils.utils import open_file, parse_json_file, print_boxes
 from prowler.providers.common.builtin import (
     builtin_check_module,
@@ -758,6 +759,11 @@ def execute(
                 for finding in check_findings
                 if finding.status in output_options.status
             ]
+
+        # Drop findings for resources excluded with --excluded-tags
+        check_findings = apply_excluded_resources_filter(
+            check_findings, getattr(global_provider, "excluded_resources_filter", None)
+        )
 
         # Before returning the findings, we need to apply the mute list logic
         if hasattr(global_provider, "mutelist") and global_provider.mutelist.mutelist:
