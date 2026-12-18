@@ -221,6 +221,44 @@ class Test_ContainerRegistry_get_registries:
         assert registry_info.public_network_access
         assert registry_info.private_endpoint_connections == []
 
+    def test_get_container_registries_maps_anonymous_pull(self):
+        registries = []
+        for name, anonymous_pull_enabled in (
+            ("open-registry", True),
+            ("closed-registry", False),
+            ("unknown-registry", None),
+        ):
+            registry = Registry(location="westeurope", sku=Sku(name="Standard"))
+            registry.id = (
+                f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/{RESOURCE_GROUP}"
+                f"/providers/Microsoft.ContainerRegistry/registries/{name}"
+            )
+            registry.name = name
+            registry.login_server = f"{name}.azurecr.io"
+            # Azure omits the property for some registries, which the SDK
+            # deserializes as None.
+            registry.anonymous_pull_enabled = anonymous_pull_enabled
+            registries.append(registry)
+
+        mock_client = MagicMock()
+        mock_client.registries.list.return_value = registries
+        containerregistry_service = self._create_service(mock_client)
+
+        with patch.object(
+            containerregistry_service,
+            "_get_registry_monitor_settings",
+            return_value=[],
+        ):
+            result = containerregistry_service._get_container_registries()
+
+        mapped = {
+            registry_info.name: registry_info.anonymous_pull_enabled
+            for registry_info in result[AZURE_SUBSCRIPTION_ID].values()
+        }
+        assert mapped["open-registry"] is True
+        assert mapped["closed-registry"] is False
+        assert mapped["unknown-registry"] is None
+
     def test_get_container_registries_no_resource_groups(self):
         mock_client = MagicMock()
         mock_client.registries.list.return_value = []
