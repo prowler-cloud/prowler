@@ -470,6 +470,7 @@ class M365Provider(Provider):
                 client_secret=m365_credentials.get("client_secret", ""),
                 tenant_id=m365_credentials.get("tenant_id", ""),
                 certificate_content=m365_credentials.get("certificate_content", ""),
+                tenant_domain=identity.tenant_domain,
                 tenant_domains=identity.tenant_domains,
             )
         elif sp_env_auth:
@@ -480,6 +481,7 @@ class M365Provider(Provider):
                 client_id=client_id,
                 client_secret=client_secret,
                 tenant_id=tenant_id,
+                tenant_domain=identity.tenant_domain,
                 tenant_domains=identity.tenant_domains,
             )
 
@@ -496,6 +498,7 @@ class M365Provider(Provider):
                 client_id=client_id,
                 tenant_id=tenant_id,
                 certificate_content=certificate_content,
+                tenant_domain=identity.tenant_domain,
                 tenant_domains=identity.tenant_domains,
             )
 
