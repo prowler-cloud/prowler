@@ -84,7 +84,16 @@ class Core(KubernetesService):
                     else None
                 ),
                 env=(
-                    [{"name": env.name, "value": env.value} for env in container.env]
+                    [
+                        {
+                            "name": env.name,
+                            "value": env.value,
+                            "value_from": (
+                                env.value_from.to_dict() if env.value_from else None
+                            ),
+                        }
+                        for env in container.env
+                    ]
                     if container.env
                     else None
                 ),
