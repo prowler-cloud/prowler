@@ -1,3 +1,28 @@
+ARG TRIVY_VERSION=0.77.0
+
+# Trivy is built from its release tag rather than downloaded: the 0.77.0 binary, the
+# latest release, embeds Go 1.27.4 and golang.org/x/net 0.62.0 (CVE-2026-97044, -97047,
+# -97048, -97049, -97050, -97053), fixed in Go 1.27.5 and x/net 0.64.0. The commit is
+# the v0.77.0 tag; go get checks the module against sum.golang.org.
+# Go back to the release binary once a Trivy release ships both fixes.
+FROM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS trivy-build
+
+ARG TRIVY_VERSION
+ARG TRIVY_COMMIT=4443afacf0ed5869ea54462418ba06d9aaecdc0d
+ARG TRIVY_XNET_VERSION=0.64.0
+ENV GOTOOLCHAIN=local CGO_ENABLED=0
+
+WORKDIR /src
+# -buildvcs=false: a stamped pseudo-version makes scanners match CVEs of old Trivy releases.
+RUN git init -q && \
+    git remote add origin https://github.com/aquasecurity/trivy.git && \
+    git fetch -q --depth 1 origin "${TRIVY_COMMIT}" && \
+    git checkout -q FETCH_HEAD && \
+    go get "golang.org/x/net@v${TRIVY_XNET_VERSION}" && \
+    go build -trimpath -buildvcs=false \
+        -ldflags "-s -w -X github.com/aquasecurity/trivy/pkg/version/app.ver=${TRIVY_VERSION}" \
+        -o /trivy ./cmd/trivy
+
 FROM python:3.12.16-slim-trixie@sha256:8523d6abeb48ceae0b7240d30c5808fc26cb79c1a635bacdf19cf3baecfbec07 AS build
 
 LABEL maintainer="https://github.com/prowler-cloud/prowler"
@@ -8,15 +33,13 @@ ENV POWERSHELL_VERSION=${POWERSHELL_VERSION}
 # Opt out of PowerShell telemetry (Application Insights -> dc.services.visualstudio.com)
 ENV POWERSHELL_TELEMETRY_OPTOUT=1
 
-ARG TRIVY_VERSION=0.77.0
+ARG TRIVY_VERSION
 ENV TRIVY_VERSION=${TRIVY_VERSION}
 
 ARG ZIZMOR_VERSION=1.24.1
 ENV ZIZMOR_VERSION=${ZIZMOR_VERSION}
 
 # Pinned here, not fetched with the artefact: a compromised release ships its own checksum.
-ARG TRIVY_SHA256_AMD64=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
-ARG TRIVY_SHA256_ARM64=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
 ARG POWERSHELL_SHA256_AMD64=8c0150127a24e1d2058b725d205fde9c64217934f9ff7bb1b5e14ccc68a2d798
 ARG POWERSHELL_SHA256_ARM64=92e565d57588b625d3f086b94101bc5b1250cc22d07f50b02b1f7313fee7ebb0
 ARG ZIZMOR_SHA256_AMD64=a8000f3c683319a523d3b20df0e75457ba591f049cfcbfa98966631b56733c03
@@ -74,24 +97,9 @@ RUN ARCH=$(uname -m) && \
     rm /tmp/powershell.tar.gz
 
 # Install Trivy for IaC scanning
-RUN ARCH=$(uname -m) && \
-    if [ "$ARCH" = "x86_64" ]; then \
-        TRIVY_ARCH="Linux-64bit" ; \
-    elif [ "$ARCH" = "aarch64" ]; then \
-        TRIVY_ARCH="Linux-ARM64" ; \
-    else \
-        echo "Unsupported architecture for Trivy: $ARCH" && exit 1 ; \
-    fi && \
-    wget --progress=dot:giga "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_${TRIVY_ARCH}.tar.gz" -O /tmp/trivy.tar.gz && \
-    if [ "$ARCH" = "x86_64" ]; then EXPECT="$TRIVY_SHA256_AMD64" ; else EXPECT="$TRIVY_SHA256_ARM64" ; fi && \
-    echo "$EXPECT  /tmp/trivy.tar.gz" > /tmp/trivy.sha256 && \
-    sha256sum -c /tmp/trivy.sha256 && rm /tmp/trivy.sha256 && \
-    tar zxf /tmp/trivy.tar.gz -C /tmp && \
-    mv /tmp/trivy /usr/local/bin/trivy && \
-    chmod +x /usr/local/bin/trivy && \
-    rm /tmp/trivy.tar.gz && \
-    # Create trivy cache directory with proper permissions
-    mkdir -p /tmp/.cache/trivy && \
+COPY --from=trivy-build /trivy /usr/local/bin/trivy
+# Create trivy cache directory with proper permissions
+RUN mkdir -p /tmp/.cache/trivy && \
     chmod 777 /tmp/.cache/trivy
 
 # Install zizmor for GitHub Actions workflow scanning
