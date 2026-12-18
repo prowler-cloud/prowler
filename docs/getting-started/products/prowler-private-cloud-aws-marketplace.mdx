@@ -134,7 +134,9 @@ The installation runs in the customer's AWS account, in the chosen Region. Users
     * **Lighthouse AI:** whether to turn it on. Leave it off in the Regions where it is not available.
     * **Portal access:** who can open the portal, from anywhere or only from an IP range.
 
-    Leave the optional fields and the version as they are, acknowledge the Identity and Access Management (IAM) capabilities, and create the stack. The installation takes about 35 minutes.
+    Under **Automatic updates - optional**, **Share update status with Prowler** defaults to `true`. To opt out, set it to `false` before creating the stack. See [what it shares](#update-status-shared-with-prowler).
+
+    Leave the other optional fields and the version as they are, acknowledge the Identity and Access Management (IAM) capabilities, and create the stack. The installation takes about 35 minutes.
   </Step>
 
   <Step title="Confirm the Notification Email">
@@ -203,6 +205,12 @@ New Prowler releases install automatically every night. Settings chosen at launc
     To turn it off, delete its provider in the portal's Lighthouse AI settings.
   </Accordion>
 </AccordionGroup>
+
+### Update Status Shared with Prowler
+
+<VersionBadge version="5.55.0" />
+
+On AWS Marketplace, each scheduled update check lets Prowler see that your installation is up to date and help if an update fails. It identifies your AWS account, the product version and the update status. It never includes findings, scan data or logs. To turn it off, set "Share update status with Prowler" to false, at launch or later with a stack update. Updates keep working, and an update still downloads its templates from Prowler with your account.
 
 ## Uninstall
 
