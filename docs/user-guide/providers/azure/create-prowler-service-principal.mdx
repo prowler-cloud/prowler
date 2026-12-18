@@ -80,7 +80,7 @@ The script is a single Bash file that only calls the Azure CLI. It uses the clou
 Every role and permission the identity gets is read-only. To leave a permission out, delete it from the list at the top of the script.
 
 <Warning>
-`ProwlerRole` lets the identity read values that may contain secrets. `Microsoft.Web/sites/host/listkeys/action` returns the host and master keys of Function Apps. `Microsoft.Web/sites/config/list/Action` returns the app settings and connection strings, in clear text, of every App Service app in the scope. Neither action modifies a resource, but a Function App master key or a connection string read this way can be used to change that app or its data. Use `--skip-custom-role` to leave the role out; the [checks requiring `ProwlerRole`](/user-guide/providers/azure/authentication#checks-requiring-prowlerrole) will not run.
+`ProwlerRole` lets the identity read values that may contain secrets. `Microsoft.Web/sites/host/listkeys/action` returns the host and master keys of Function Apps. `Microsoft.Web/sites/config/list/Action` returns the app settings and connection strings, in clear text, of every App Service app in the scope. Neither action modifies a resource, but a Function App master key or a connection string read this way can be used to change that app or its data. Use `--skip-custom-role` to leave the role out; the [checks requiring `ProwlerRole`](/user-guide/providers/azure/authentication#checks-requiring-prowlerrole) then produce no findings.
 </Warning>
 
 ### Required Roles
