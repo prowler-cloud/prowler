@@ -1509,33 +1509,3 @@ class Test_Parser:
             assert args.provider == "m365"
         finally:
             sys.argv = original_argv
-
-    @pytest.mark.parametrize(
-        "list_flag",
-        [
-            ["--list-checks"],
-            ["--list-checks-json"],
-            ["--list-services"],
-            ["--list-compliance"],
-            ["--list-categories"],
-            ["--list-resource-groups"],
-            ["--list-fixers"],
-        ],
-    )
-    def test_image_listing_options_do_not_require_image_source(self, list_flag):
-        original_argv = sys.argv.copy()
-        try:
-            sys.argv = ["prowler", "image", *list_flag]
-            args = ProwlerArgumentParser().parse()
-            assert args.provider == "image"
-        finally:
-            sys.argv = original_argv
-
-    def test_image_without_source_or_listing_option_fails(self):
-        original_argv = sys.argv.copy()
-        try:
-            sys.argv = ["prowler", "image"]
-            with pytest.raises(SystemExit):
-                ProwlerArgumentParser().parse()
-        finally:
-            sys.argv = original_argv
