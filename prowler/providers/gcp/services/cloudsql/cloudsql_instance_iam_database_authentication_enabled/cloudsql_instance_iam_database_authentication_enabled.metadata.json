@@ -1,0 +1,36 @@
+{
+  "Provider": "gcp",
+  "CheckID": "cloudsql_instance_iam_database_authentication_enabled",
+  "CheckTitle": "Cloud SQL instance has IAM database authentication enabled",
+  "CheckType": [],
+  "ServiceName": "cloudsql",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "sqladmin.googleapis.com/Instance",
+  "Description": "Checks that supported Cloud SQL for PostgreSQL and MySQL instances have the engine-specific IAM database authentication flag set to `on`.",
+  "Risk": "Without IAM database authentication, database clients cannot use short-lived IAM tokens for database logins and may rely on long-lived passwords that can be exposed or reused.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://cloud.google.com/sql/docs/postgres/create-edit-iam-instances",
+    "https://cloud.google.com/sql/docs/mysql/create-edit-iam-instances"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "",
+      "Other": "In Google Cloud Console, open the Cloud SQL instance and edit its database flags. Set `cloudsql.iam_authentication` for PostgreSQL or `cloudsql_iam_authentication` for MySQL to `on`, preserve existing flags, and save.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Enable the flag for the database engine, create IAM database users with least privilege, and verify that clients can connect using IAM authentication before migrating away from password-based logins.",
+      "Url": "https://hub.prowler.com/check/cloudsql_instance_iam_database_authentication_enabled"
+    }
+  },
+  "Categories": [
+    "identity-access"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "A passing result confirms only the instance flag, not that IAM database users are configured, clients use IAM tokens, or password-based logins are disabled."
+}
