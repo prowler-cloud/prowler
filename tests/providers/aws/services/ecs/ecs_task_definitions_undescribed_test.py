@@ -142,6 +142,10 @@ def test_partial_parse_leaves_task_definition_undescribed():
             "ecs_task_definitions_no_environment_secrets",
         ),
         (
+            "ecs_task_definitions_no_host_docker_socket_mount",
+            "ecs_task_definitions_no_host_docker_socket_mount",
+        ),
+        (
             "ecs_task_definitions_no_privileged_containers",
             "ecs_task_definitions_no_privileged_containers",
         ),
