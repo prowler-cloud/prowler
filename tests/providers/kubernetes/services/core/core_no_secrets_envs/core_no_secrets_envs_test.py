@@ -32,9 +32,9 @@ FIELD_ENV = client.V1EnvVar(
 LITERAL_ENV = client.V1EnvVar(name="LOG_LEVEL", value="info")
 
 
-def run_with_env(env):
+def run_with_env(env, env_from=None):
     containers = Core._build_containers(
-        [client.V1Container(name="app", image="nginx:1.25", env=env)]
+        [client.V1Container(name="app", image="nginx:1.25", env=env, env_from=env_from)]
     )
     pod = make_pod(containers=containers)
     return run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
@@ -102,3 +102,40 @@ class TestCoreNoSecretsEnvs:
         assert result[0].status_extended == (
             "Pod test-pod does not contain any secret environment variables."
         )
+
+    def test_env_from_secret_fails(self):
+        result = run_with_env(
+            None,
+            env_from=[
+                client.V1EnvFromSource(
+                    config_map_ref=client.V1ConfigMapEnvSource(name="app")
+                ),
+                client.V1EnvFromSource(secret_ref=client.V1SecretEnvSource(name="db")),
+            ],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "Pod test-pod contains secret environment variables in container app."
+        )
+
+    def test_env_from_config_map_passes(self):
+        result = run_with_env(
+            None,
+            env_from=[
+                client.V1EnvFromSource(
+                    config_map_ref=client.V1ConfigMapEnvSource(name="app")
+                )
+            ],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+
+    def test_secret_names_are_not_stored(self):
+        containers = Core._build_containers(
+            [client.V1Container(name="app", image="nginx:1.25", env=[SECRET_ENV])]
+        )
+
+        assert containers["app"].env == [{"name": "DB_PASSWORD", "value": None}]
