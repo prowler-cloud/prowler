@@ -435,87 +435,96 @@ class Repository(GithubService):
         logger.info("Repository - Listing Repositories...")
         repos = {}
         try:
-            for client in self.clients:
-                if (
-                    self.provider.repositories
-                    or self.provider.organizations
-                    or (
-                        isinstance(self.provider.identity, GithubAppIdentityInfo)
-                        and self.provider.identity.installations
+            if (
+                self.provider.repositories
+                or self.provider.organizations
+                or (
+                    isinstance(self.provider.identity, GithubAppIdentityInfo)
+                    and self.provider.identity.installations
+                )
+            ):
+                if self.provider.repositories:
+                    qualified_repos = []
+                    for repo_name in self.provider.repositories:
+                        if self._validate_repository_format(repo_name):
+                            qualified_repos.append(repo_name)
+                        elif self.provider.organizations:
+                            for org_name in self.provider.organizations:
+                                qualified_repos.append(f"{org_name}/{repo_name}")
+                        else:
+                            logger.warning(
+                                f"Repository name '{repo_name}' should be in 'owner/repo-name' format. Skipping."
+                            )
+
+                    logger.info(
+                        f"Filtering for specific repositories: {qualified_repos}"
                     )
-                ):
-                    if self.provider.repositories:
-                        qualified_repos = []
-                        for repo_name in self.provider.repositories:
-                            if self._validate_repository_format(repo_name):
-                                qualified_repos.append(repo_name)
-                            elif self.provider.organizations:
-                                for org_name in self.provider.organizations:
-                                    qualified_repos.append(f"{org_name}/{repo_name}")
-                            else:
-                                logger.warning(
-                                    f"Repository name '{repo_name}' should be in 'owner/repo-name' format. Skipping."
-                                )
+                    for repo_name in qualified_repos:
+                        client = self._get_client_for_owner(repo_name.split("/")[0])
+                        if not client:
+                            continue
+                        try:
+                            repo = client.get_repo(repo_name)
+                            self._process_repository(repo, repos)
+                        except github.RateLimitExceededException:
+                            # Rate limits are transient and must not leave the
+                            # scan running with an incomplete repository set
+                            raise
+                        except Exception as error:
+                            self._handle_github_api_error(
+                                error, "accessing repository", repo_name
+                            )
 
-                        logger.info(
-                            f"Filtering for specific repositories: {qualified_repos}"
-                        )
-                        for repo_name in qualified_repos:
-                            try:
-                                repo = client.get_repo(repo_name)
+                elif self.provider.organizations:
+                    logger.info(
+                        f"Filtering for repositories in organizations: {self.provider.organizations}"
+                    )
+                    for org_name in self.provider.organizations:
+                        client = self._get_client_for_owner(org_name)
+                        if not client:
+                            continue
+                        try:
+                            repos_list, _ = self._get_repositories_from_owner(
+                                client, org_name
+                            )
+                            for repo in repos_list:
                                 self._process_repository(repo, repos)
-                            except github.RateLimitExceededException:
-                                # Rate limits are transient and must not leave the
-                                # scan running with an incomplete repository set
-                                raise
-                            except Exception as error:
-                                self._handle_github_api_error(
-                                    error, "accessing repository", repo_name
-                                )
-
-                    elif self.provider.organizations:
-                        logger.info(
-                            f"Filtering for repositories in organizations: {self.provider.organizations}"
-                        )
-                        for org_name in self.provider.organizations:
-                            try:
-                                repos_list, _ = self._get_repositories_from_owner(
-                                    client, org_name
-                                )
-                                for repo in repos_list:
-                                    self._process_repository(repo, repos)
-                            except github.RateLimitExceededException:
-                                # Rate limits are transient and must not leave the
-                                # scan running with an incomplete repository set
-                                raise
-                            except Exception as error:
-                                self._handle_github_api_error(
-                                    error, "processing organization", org_name
-                                )
-                    elif (
-                        isinstance(self.provider.identity, GithubAppIdentityInfo)
-                        and self.provider.identity.installations
-                        and not self.provider.repositories
-                    ):
-                        logger.info(
-                            f"Filtering for repositories in the organizations or accounts that the GitHub App is installed in: {', '.join(self.provider.identity.installations)}"
-                        )
-                        for org_name in self.provider.identity.installations:
-                            try:
-                                repos_list, _ = self._get_repositories_from_owner(
-                                    client, org_name
-                                )
-                                for repo in repos_list:
-                                    self._process_repository(repo, repos)
-                            except github.RateLimitExceededException:
-                                # Rate limits are transient and must not leave the
-                                # scan running with an incomplete repository set
-                                raise
-                            except Exception as error:
-                                self._handle_github_api_error(
-                                    error, "processing organization", org_name
-                                )
-                else:
+                        except github.RateLimitExceededException:
+                            # Rate limits are transient and must not leave the
+                            # scan running with an incomplete repository set
+                            raise
+                        except Exception as error:
+                            self._handle_github_api_error(
+                                error, "processing organization", org_name
+                            )
+                elif (
+                    isinstance(self.provider.identity, GithubAppIdentityInfo)
+                    and self.provider.identity.installations
+                    and not self.provider.repositories
+                ):
+                    logger.info(
+                        f"Filtering for repositories in the organizations or accounts that the GitHub App is installed in: {', '.join(self.provider.identity.installations)}"
+                    )
+                    for org_name in self.provider.identity.installations:
+                        client = self._get_client_for_owner(org_name)
+                        if not client:
+                            continue
+                        try:
+                            repos_list, _ = self._get_repositories_from_owner(
+                                client, org_name
+                            )
+                            for repo in repos_list:
+                                self._process_repository(repo, repos)
+                        except github.RateLimitExceededException:
+                            # Rate limits are transient and must not leave the
+                            # scan running with an incomplete repository set
+                            raise
+                        except Exception as error:
+                            self._handle_github_api_error(
+                                error, "processing organization", org_name
+                            )
+            else:
+                for client in self.clients:
                     logger.info(
                         "No repository or organization specified, discovering accessible repositories via GraphQL API..."
                     )
