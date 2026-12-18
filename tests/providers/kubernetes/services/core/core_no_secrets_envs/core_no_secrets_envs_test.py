@@ -1,0 +1,79 @@
+import pytest
+
+from kubernetes import client
+from prowler.providers.kubernetes.services.core.core_service import Core
+from tests.providers.kubernetes.services.core.conftest import (
+    make_core_client,
+    make_pod,
+    run_check,
+)
+
+MODULE = "prowler.providers.kubernetes.services.core.core_no_secrets_envs.core_no_secrets_envs"
+CLASS = "core_no_secrets_envs"
+
+SECRET_ENV = client.V1EnvVar(
+    name="DB_PASSWORD",
+    value_from=client.V1EnvVarSource(
+        secret_key_ref=client.V1SecretKeySelector(name="db", key="password")
+    ),
+)
+CONFIG_MAP_ENV = client.V1EnvVar(
+    name="MODE",
+    value_from=client.V1EnvVarSource(
+        config_map_key_ref=client.V1ConfigMapKeySelector(name="app", key="mode")
+    ),
+)
+FIELD_ENV = client.V1EnvVar(
+    name="POD_IP",
+    value_from=client.V1EnvVarSource(
+        field_ref=client.V1ObjectFieldSelector(field_path="status.podIP")
+    ),
+)
+LITERAL_ENV = client.V1EnvVar(name="LOG_LEVEL", value="info")
+
+
+def run_with_env(env):
+    containers = Core._build_containers(
+        [client.V1Container(name="app", image="nginx:1.25", env=env)]
+    )
+    pod = make_pod(containers=containers)
+    return run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
+
+
+class TestCoreNoSecretsEnvs:
+    def test_no_resources(self):
+        assert run_check(MODULE, CLASS, make_core_client({})) == []
+
+    @pytest.mark.parametrize(
+        "env",
+        [
+            pytest.param([SECRET_ENV], id="only-secret"),
+            pytest.param([LITERAL_ENV, SECRET_ENV], id="secret-after-literal"),
+        ],
+    )
+    def test_secret_key_ref_fails(self, env):
+        result = run_with_env(env)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "Pod test-pod contains secret environment variables in container app."
+        )
+
+    @pytest.mark.parametrize(
+        "env",
+        [
+            pytest.param(None, id="no-env"),
+            pytest.param([LITERAL_ENV], id="literal"),
+            pytest.param([CONFIG_MAP_ENV], id="config-map"),
+            pytest.param([FIELD_ENV], id="field-ref"),
+        ],
+    )
+    def test_env_without_secret_passes(self, env):
+        result = run_with_env(env)
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert result[0].status_extended == (
+            "Pod test-pod does not contain any secret environment variables."
+        )
