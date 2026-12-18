@@ -61,6 +61,31 @@ class TestCoreNoSecretsEnvs:
         )
 
     @pytest.mark.parametrize(
+        ("container_group", "container_type"),
+        [
+            pytest.param("init_containers", client.V1Container, id="init"),
+            pytest.param(
+                "ephemeral_containers", client.V1EphemeralContainer, id="ephemeral"
+            ),
+        ],
+    )
+    def test_secret_key_ref_in_other_containers_fails(
+        self, container_group, container_type
+    ):
+        containers = Core._build_containers(
+            [container_type(name="extra", image="busybox:1.36", env=[SECRET_ENV])]
+        )
+        pod = make_pod(**{container_group: containers})
+
+        result = run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "Pod test-pod contains secret environment variables in container extra."
+        )
+
+    @pytest.mark.parametrize(
         "env",
         [
             pytest.param(None, id="no-env"),
