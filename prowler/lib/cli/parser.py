@@ -199,10 +199,15 @@ Detailed documentation at https://docs.prowler.com
         if args.provider != "dashboard" and (args.only_logs or args.list_checks_json):
             args.no_banner = True
 
+        # Listing options only read provider metadata and never scan, so the
+        # provider scan arguments do not need to be validated
+        is_listing = any(getattr(args, option, None) for option in self.list_options)
+
         # Extra validation for provider arguments
-        valid, message = validate_provider_arguments(args)
-        if not valid:
-            self.parser.error(f"{args.provider}: {message}")
+        if not is_listing:
+            valid, message = validate_provider_arguments(args)
+            if not valid:
+                self.parser.error(f"{args.provider}: {message}")
 
         asff_is_valid, asff_error = validate_asff_usage(
             args.provider, getattr(args, "output_formats", None)
@@ -453,6 +458,7 @@ Detailed documentation at https://docs.prowler.com
             action="store_true",
             help="List fixers available for the provider",
         )
+        self.list_options = [action.dest for action in list_group._group_actions]
 
     def __init_mutelist_parser__(self):
         mutelist_subparser = self.common_providers_parser.add_argument_group("Mutelist")

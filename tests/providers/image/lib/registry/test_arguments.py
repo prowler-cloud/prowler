@@ -1,5 +1,4 @@
 from argparse import Namespace
-import pytest
 
 from prowler.providers.image.lib.arguments.arguments import validate_arguments
 
@@ -222,35 +221,3 @@ class TestValidateArguments:
         )
         ok, _ = validate_arguments(args)
         assert ok
-
-
-class TestValidateArgumentsListingOptions:
-    @pytest.mark.parametrize(
-        "list_option",
-        [
-            "list_checks",
-            "list_checks_json",
-            "list_services",
-            "list_compliance",
-            "list_compliance_requirements",
-            "list_categories",
-            "list_resource_groups",
-            "list_fixer",
-        ],
-    )
-    def test_listing_does_not_require_image_source(self, list_option):
-        args = Namespace(
-            images=[],
-            image_list_file=None,
-            registry=None,
-            image_filter=None,
-            tag_filter=None,
-            max_images=0,
-            registry_insecure=False,
-            registry_list_images=False,
-        )
-        setattr(
-            args, list_option, ["cis_1.0"] if "requirements" in list_option else True
-        )
-        ok, msg = validate_arguments(args)
-        assert ok, msg

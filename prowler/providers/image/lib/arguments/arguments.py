@@ -131,24 +131,8 @@ def init_parser(self):
     )
 
 
-LISTING_OPTIONS = [
-    "list_checks",
-    "list_checks_json",
-    "list_services",
-    "list_compliance",
-    "list_compliance_requirements",
-    "list_categories",
-    "list_resource_groups",
-    "list_fixer",
-]
-
-
 def validate_arguments(arguments):
     """Validate Image provider arguments."""
-    # Listing options only inspect the provider metadata and never scan images
-    if any(getattr(arguments, option, None) for option in LISTING_OPTIONS):
-        return (True, "")
-
     images = getattr(arguments, "images", [])
     image_list_file = getattr(arguments, "image_list_file", None)
     registry = getattr(arguments, "registry", None)
