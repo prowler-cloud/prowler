@@ -41,6 +41,12 @@ class AppSync(AWSService):
                             authentication_type=api.get(
                                 "authenticationType", "API_KEY"
                             ),
+                            additional_authentication_types=[
+                                provider.get("authenticationType", "")
+                                for provider in api.get(
+                                    "additionalAuthenticationProviders", []
+                                )
+                            ],
                             tags=[api.get("tags", {})],
                         )
 
@@ -58,4 +64,5 @@ class GraphqlApi(BaseModel):
     type: str
     field_log_level: str
     authentication_type: str
+    additional_authentication_types: list = []
     tags: Optional[list] = []
