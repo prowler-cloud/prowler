@@ -137,6 +137,10 @@
           "dns_record_proxied",
           "zone_firewall_blocking_rules_configured",
           "zone_waf_enabled"
+        ],
+        "alibabacloud": [
+          "ecs_securitygroup_restrict_rdp_internet",
+          "ecs_securitygroup_restrict_ssh_internet"
         ]
       }
     },
@@ -153,7 +157,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -175,7 +180,12 @@
           "network_rdp_internet_access_restricted",
           "network_ssh_internet_access_restricted"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "ecs_securitygroup_restrict_rdp_internet",
+          "ecs_securitygroup_restrict_ssh_internet",
+          "cs_kubernetes_private_cluster_enabled"
+        ]
       }
     },
     {
@@ -197,7 +207,13 @@
           "network_http_internet_access_restricted",
           "storage_account_public_network_access_disabled"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "ecs_securitygroup_restrict_rdp_internet",
+          "ecs_securitygroup_restrict_ssh_internet",
+          "oss_bucket_not_publicly_accessible",
+          "rds_instance_no_public_access_whitelist"
+        ]
       }
     },
     {
@@ -213,7 +229,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -229,7 +246,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -245,7 +263,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -264,7 +283,10 @@
           "entra_policy_guest_users_access_restrictions",
           "entra_policy_guest_invite_only_for_admin_roles"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "ram_user_console_access_unused"
+        ]
       }
     },
     {
@@ -282,7 +304,8 @@
         "azure": [
           "entra_security_defaults_enabled"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -298,7 +321,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -314,7 +338,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -336,7 +361,12 @@
           "storage_ensure_minimum_tls_version_12",
           "keyvault_rbac_enabled"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "oss_bucket_not_publicly_accessible",
+          "oss_bucket_secure_transport_enabled",
+          "rds_instance_ssl_enabled"
+        ]
       }
     },
     {
@@ -352,7 +382,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -368,7 +399,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -384,7 +416,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -400,7 +433,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -419,7 +453,11 @@
           "defender_ensure_system_updates_are_applied",
           "defender_auto_provisioning_vulnerabilty_assessments_machines_on"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "ecs_instance_latest_os_patches_applied",
+          "securitycenter_vulnerability_scan_enabled"
+        ]
       }
     },
     {
@@ -435,7 +473,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -454,7 +493,8 @@
           "entra_security_defaults_enabled",
           "storage_default_to_entra_authorization_enabled"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -470,7 +510,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     },
     {
@@ -492,7 +533,10 @@
           "entra_conditional_access_policy_require_mfa_for_management_api",
           "entra_user_with_vm_access_has_mfa"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "ram_user_mfa_enabled_console_access"
+        ]
       }
     },
     {
@@ -512,7 +556,11 @@
           "iam_role_user_access_admin_restricted",
           "iam_subscription_roles_owner_custom_not_created"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "ram_no_root_access_key",
+          "ram_policy_no_administrative_privileges"
+        ]
       }
     },
     {
@@ -531,7 +579,10 @@
           "entra_global_admin_in_less_than_five_users",
           "iam_role_user_access_admin_restricted"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "ram_user_console_access_unused"
+        ]
       }
     },
     {
@@ -552,6 +603,10 @@
         ],
         "cloudflare": [
           "zone_rate_limiting_enabled"
+        ],
+        "alibabacloud": [
+          "ram_password_policy_max_login_attempts",
+          "ram_user_mfa_enabled_console_access"
         ]
       }
     },
@@ -572,7 +627,11 @@
           "entra_privileged_user_has_mfa",
           "entra_non_privileged_user_has_mfa"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "ram_password_policy_minimum_length",
+          "ram_user_mfa_enabled_console_access"
+        ]
       }
     },
     {
@@ -592,7 +651,11 @@
           "defender_ensure_wdatp_is_enabled",
           "defender_ensure_defender_for_server_is_on"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "ecs_instance_endpoint_protection_installed",
+          "securitycenter_all_assets_agent_installed"
+        ]
       }
     },
     {
@@ -612,7 +675,11 @@
           "defender_ensure_defender_for_server_is_on",
           "defender_ensure_defender_for_storage_is_on"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": [
+          "securitycenter_all_assets_agent_installed",
+          "securitycenter_advanced_or_enterprise_edition"
+        ]
       }
     },
     {
@@ -628,7 +695,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "alibabacloud": []
       }
     }
   ]
