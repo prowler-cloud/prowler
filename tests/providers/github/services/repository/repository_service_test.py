@@ -1,3 +1,4 @@
+import time
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
@@ -505,10 +506,22 @@ class Test_Ruleset_Pattern_Matches:
             ("refs/heads/release-[0-9]*", "refs/heads/release-x", False),
             ("refs/heads/v1.0", "refs/heads/v1x0", False),
             ("refs/heads/main", "refs/heads/main", True),
+            ("refs/heads/[]a]", "refs/heads/a", False),
+            ("refs/heads/release-[!-a]", "refs/heads/release-1", True),
+            ("refs/heads/release-[!-a]", "refs/heads/release--", False),
+            ("refs/heads/release-[0-9", "refs/heads/release-1", False),
         ],
     )
     def test_matches_like_github(self, pattern, ref, expected):
         assert ruleset_pattern_matches(pattern, ref) is expected
+
+    def test_many_wildcards_do_not_backtrack_exponentially(self):
+        pattern = "refs/heads/" + "*a" * 40 + "b"
+        ref = "refs/heads/" + "a" * 80
+
+        start = time.perf_counter()
+        assert ruleset_pattern_matches(pattern, ref) is False
+        assert time.perf_counter() - start < 1
 
 
 class Test_Repository_BranchProtectionRulesets:
