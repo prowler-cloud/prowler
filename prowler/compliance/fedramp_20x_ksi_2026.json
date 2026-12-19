@@ -348,6 +348,7 @@
       "checks": {
         "aws": [
           "awslambda_function_using_supported_runtimes",
+          "cloudformation_stack_cdktoolkit_bootstrap_version",
           "ec2_instance_with_outdated_ami",
           "ecs_service_fargate_latest_platform_version",
           "eks_cluster_uses_a_supported_version",
@@ -525,6 +526,7 @@
           "autoscaling_group_elb_health_check_enabled",
           "autoscaling_group_multiple_az",
           "autoscaling_group_multiple_instance_types",
+          "awslambda_function_no_dead_letter_queue",
           "awslambda_function_vpc_multi_az",
           "cloudfront_distributions_multiple_origin_failover_configured",
           "directconnect_connection_redundancy",
@@ -1711,6 +1713,7 @@
           "codeartifact_packages_external_public_publishing_disabled",
           "codebuild_project_user_controlled_buildspec",
           "codebuild_project_uses_allowed_github_organizations",
+          "codebuild_project_webhook_filters_use_anchored_patterns",
           "ecr_registry_enhanced_scanning_enabled",
           "ecr_registry_scan_images_on_push_enabled",
           "ecr_repositories_not_publicly_accessible",
