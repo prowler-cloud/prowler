@@ -788,6 +788,34 @@ class Test_AgentCore_Browser_Recording_Unknown:
         assert browser.recording_enabled is False
 
     @mock_aws
+    def test_browser_detail_access_denied(self):
+        """A failed GetBrowser leaves the recording destination unknown."""
+        listing = self._browser_with("omit")
+
+        def deny_browser(client, operation_name, kwargs):
+            if operation_name == "GetBrowser":
+                raise ClientError(
+                    {"Error": {"Code": "AccessDeniedException"}}, operation_name
+                )
+            return listing(client, operation_name, kwargs)
+
+        ac = _collect_targets(deny_browser)
+        browser = next(iter(ac.browsers.values()))
+        assert browser.detail_retrieved is False
+        assert browser.recording_bucket is None
+
+    @mock_aws
+    def test_recording_destination(self):
+        """Use the bucket from GetBrowser, without the object key prefix."""
+        recording = {
+            "enabled": True,
+            "s3Location": {"bucket": "recordings", "prefix": "sessions/"},
+        }
+        ac = _collect_targets(self._browser_with(recording))
+        browser = next(iter(ac.browsers.values()))
+        assert browser.recording_bucket == "recordings"
+
+    @mock_aws
     def test_an_explicit_enabled_flag_is_honoured(self):
         """And a stated value is read through unchanged."""
         for stated in (True, False):

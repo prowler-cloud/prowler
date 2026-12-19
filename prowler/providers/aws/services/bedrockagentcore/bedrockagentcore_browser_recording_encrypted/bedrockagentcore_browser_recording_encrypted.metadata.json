@@ -1,0 +1,40 @@
+{
+  "Provider": "aws",
+  "CheckID": "bedrockagentcore_browser_recording_encrypted",
+  "CheckTitle": "Amazon Bedrock AgentCore browser recording bucket uses an explicit AWS KMS key for default encryption",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "bedrockagentcore",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "Other",
+  "ResourceGroup": "ai_ml",
+  "Description": "For each **Amazon Bedrock AgentCore browser** with recording enabled, the destination **S3 bucket** is evaluated for default encryption using `aws:kms` or `aws:kms:dsse` with an explicit `KMSMasterKeyID`. The check covers the bucket default only. Individual objects can have different encryption settings.",
+  "Risk": "Browser recordings can contain sensitive page content. Without an explicit **KMS key** in the bucket default, new recordings can use a different key than intended, limiting the ability to enforce a dedicated key policy and audit access to the recordings.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/browser-session-recording.html",
+    "https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws s3api put-bucket-encryption --bucket <example_bucket_name> --server-side-encryption-configuration '{\"Rules\":[{\"ApplyServerSideEncryptionByDefault\":{\"SSEAlgorithm\":\"aws:kms\",\"KMSMasterKeyID\":\"<example_key_arn>\"}}]}'",
+      "NativeIaC": "```yaml\nResources:\n  RecordingBucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      BucketEncryption:\n        ServerSideEncryptionConfiguration:\n          - ServerSideEncryptionByDefault:\n              SSEAlgorithm: aws:kms\n              KMSMasterKeyID: <example_key_arn>  # Explicit KMS key for recording encryption\n```",
+      "Other": "1. Open the recording bucket in Amazon S3.\n2. Under Properties, edit Default encryption.\n3. Select SSE-KMS or DSSE-KMS and choose the intended KMS key.\n4. Save changes.",
+      "Terraform": "```hcl\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"recordings\" {\n  bucket = \"<example_bucket_name>\"\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm     = \"aws:kms\"\n      kms_master_key_id = \"<example_key_arn>\"  # Explicit KMS key for recording encryption\n    }\n  }\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Set the recording bucket default to **SSE-KMS** or **DSSE-KMS** with an explicit key in the bucket Region. Verify that the recording role can use that key. Review existing recordings separately because a new default applies only to new writes.",
+      "Url": "https://hub.prowler.com/check/bedrockagentcore_browser_recording_encrypted"
+    }
+  },
+  "Categories": [
+    "encryption",
+    "gen-ai"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}

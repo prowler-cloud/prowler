@@ -275,6 +275,25 @@ class Test_S3_Service:
         assert s3.buckets[bucket_arn].name == bucket_name
         assert s3.buckets[bucket_arn].region == AWS_REGION_US_EAST_1
         assert s3.buckets[bucket_arn].encryption == "aws:kms"
+        assert s3.buckets[bucket_arn].kms_key_id == "12345678"
+
+    @mock_aws
+    def test_get_bucket_encryption_access_denied(self):
+        """A failed lookup leaves both the algorithm and the key unknown."""
+        client("s3").create_bucket(Bucket="recordings")
+
+        def deny_encryption(api_client, operation_name, kwargs):
+            if operation_name == "GetBucketEncryption":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDenied"}}, operation_name
+                )
+            return orig(api_client, operation_name, kwargs)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=deny_encryption):
+            s3 = S3(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+        bucket = s3.buckets["arn:aws:s3:::recordings"]
+        assert bucket.encryption is None
+        assert bucket.kms_key_id is None
 
     # Test S3 Get Bucket Ownership Controls
     @mock_aws

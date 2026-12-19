@@ -415,8 +415,7 @@ class BedrockAgentCore(AWSService):
         Args:
             browser: The ``AgentCoreBrowser`` to enrich in place.
 
-        Leaves ``detail_retrieved`` False when the call fails, which is what lets a check report
-        MANUAL instead of asserting that session recording is off.
+        Leaves ``detail_retrieved`` False on failure so checks can skip this browser.
         """
         logger.info("Bedrock AgentCore - Getting Browser...")
         try:
@@ -432,6 +431,8 @@ class BedrockAgentCore(AWSService):
             browser.recording_enabled = (
                 recording.get("enabled") if recording is not None else False
             )
+            if recording:
+                browser.recording_bucket = recording.get("s3Location", {}).get("bucket")
             browser.execution_role_arn = browser_info.get("executionRoleArn")
             browser.detail_retrieved = True
         except Exception as error:
@@ -655,6 +656,7 @@ class AgentCoreBrowser(BaseModel):
     # flag: it is an optional member with no documented default, so it is unknown
     # rather than false. An absent recording block is a definite "not recording".
     recording_enabled: Optional[bool] = None
+    recording_bucket: Optional[str] = None
     execution_role_arn: Optional[str] = None
     # False when the Get* call failed (AccessDenied, throttle), so an absent
     # field means "unknown" rather than "not configured".
