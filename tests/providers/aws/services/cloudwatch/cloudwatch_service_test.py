@@ -11,6 +11,8 @@ from prowler.providers.aws.services.cloudwatch.cloudwatch_service import (
     CloudWatch,
     LogGroup,
     Logs,
+    _metric_reference,
+    _watched_metric_ids,
 )
 from prowler.providers.aws.services.cloudwatch.lib.metric_filters import (
     build_metric_filter_pattern,
@@ -753,3 +755,262 @@ class Test_build_metric_filter_pattern:
         assert logs.log_groups_unavailable is True
         assert logs.log_groups is None
         assert logs.all_log_groups is None
+
+
+class _FakeAlarmsPaginator:
+    def __init__(self, pages=None, error=None):
+        self.pages = pages or []
+        self.error = error
+
+    def paginate(self):
+        if self.error:
+            raise self.error
+        return self.pages
+
+
+class _FakeCloudWatchAlarmsClient:
+    def __init__(self, pages=None, error=None, region=AWS_REGION_US_EAST_1):
+        self.region = region
+        self.paginator = _FakeAlarmsPaginator(pages, error)
+
+    def get_paginator(self, name):
+        assert name == "describe_alarms"
+        return self.paginator
+
+
+def _cloudwatch_for_alarms(audit_resources=None):
+    cloudwatch = CloudWatch.__new__(CloudWatch)
+    cloudwatch.all_metric_alarms = []
+    cloudwatch.metric_alarms = []
+    cloudwatch.metric_alarms_scan_errors = {}
+    cloudwatch.metric_alarms_scanned_regions = set()
+    cloudwatch.metric_alarms_unavailable = False
+    cloudwatch.audit_resources = audit_resources or []
+    return cloudwatch
+
+
+def _metric_stat_query(query_id, namespace, name, dimensions=None, account_id=None):
+    query = {
+        "Id": query_id,
+        "MetricStat": {
+            "Metric": {
+                "Namespace": namespace,
+                "MetricName": name,
+                "Dimensions": dimensions or [],
+            },
+            "Period": 60,
+            "Stat": "Sum",
+        },
+    }
+    if account_id:
+        query["AccountId"] = account_id
+    return query
+
+
+class Test_watched_metric_ids:
+    def test_only_returned_operands_are_watched(self):
+        queries = [
+            _metric_stat_query("m1", "AWS/Bedrock/Agents", "InvocationCount"),
+            _not_returned(
+                _metric_stat_query("m2", "AWS/Bedrock/Agents", "InvocationThrottles")
+            ),
+            {"Id": "e1", "Expression": "m1", "ReturnData": True},
+        ]
+
+        assert _watched_metric_ids(queries) == {"m1"}
+
+    def test_expression_chain_is_followed(self):
+        queries = [
+            _metric_stat_query("m1", "AWS/Bedrock/Agents", "InvocationCount"),
+            {"Id": "e1", "Expression": "m1", "ReturnData": False},
+            {"Id": "e2", "Expression": "e1", "ReturnData": True},
+        ]
+
+        assert _watched_metric_ids(queries) == {"m1"}
+
+    def test_return_data_defaults_to_true(self):
+        queries = [
+            _metric_stat_query("m1", "AWS/Bedrock/Agents", "InvocationCount"),
+            {"Id": "e1", "Expression": "m1"},
+        ]
+
+        assert _watched_metric_ids(queries) == {"m1"}
+
+    def test_unreferenced_metric_is_not_watched(self):
+        queries = [
+            _metric_stat_query("m1", "AWS/Bedrock/Agents", "InvocationCount"),
+            _not_returned(
+                _metric_stat_query("m2", "AWS/Bedrock/Agents", "InvocationThrottles")
+            ),
+            {"Id": "e1", "Expression": "m1", "ReturnData": True},
+        ]
+
+        assert _watched_metric_ids(queries) == {"m1"}
+
+    def test_metrics_call_expands_all_metric_queries(self):
+        queries = [
+            _metric_stat_query("m1", "AWS/Bedrock/Agents", "InvocationCount"),
+            _metric_stat_query("m2", "AWS/Bedrock/Agents", "InvocationThrottles"),
+            {"Id": "e1", "Expression": "METRICS()", "ReturnData": True},
+        ]
+
+        assert _watched_metric_ids(queries) == {"m1", "m2"}
+
+    def test_metrics_call_search_narrows_expansion(self):
+        queries = [
+            _not_returned(
+                _metric_stat_query("m1", "AWS/Bedrock/Agents", "InvocationCount")
+            ),
+            _not_returned(
+                _metric_stat_query("m2", "AWS/Bedrock/Agents", "InvocationThrottles")
+            ),
+            {"Id": "e1", "Expression": 'METRICS("m2")', "ReturnData": True},
+        ]
+
+        assert _watched_metric_ids(queries) == {"m2"}
+
+    def test_quoted_label_is_not_a_query_reference(self):
+        queries = [
+            _not_returned(
+                _metric_stat_query("m1", "AWS/Bedrock/Agents", "InvocationCount")
+            ),
+            _not_returned(
+                _metric_stat_query("m2", "AWS/Bedrock/Agents", "InvocationThrottles")
+            ),
+            {"Id": "e1", "Expression": '"m2" + m1', "ReturnData": True},
+        ]
+
+        assert _watched_metric_ids(queries) == {"m1"}
+
+    def test_empty_queries(self):
+        assert _watched_metric_ids([]) == set()
+
+
+class Test_metric_reference:
+    def test_dimensions_are_sorted_and_account_kept(self):
+        metric = {
+            "Namespace": "AWS/Bedrock/Agents",
+            "MetricName": "InvocationCount",
+            "Dimensions": [
+                {"Name": "B", "Value": "2"},
+                {"Name": "A", "Value": "1"},
+            ],
+        }
+
+        assert _metric_reference(metric, "111122223333") == (
+            "AWS/Bedrock/Agents",
+            "InvocationCount",
+            (("A", "1"), ("B", "2")),
+            "111122223333",
+        )
+
+    def test_missing_name_or_namespace_is_none(self):
+        assert _metric_reference({"Namespace": "AWS/Bedrock/Agents"}) is None
+        assert _metric_reference({"MetricName": "InvocationCount"}) is None
+
+
+class Test_CloudWatch_Alarms_Inventory:
+    def test_direct_metric_reference(self):
+        cloudwatch = _cloudwatch_for_alarms()
+        alarm = {
+            "AlarmArn": "arn:aws:cloudwatch:us-east-1:123456789012:alarm:direct",
+            "AlarmName": "direct",
+            "Namespace": "AWS/Bedrock/Agents",
+            "MetricName": "InvocationCount",
+            "Dimensions": [{"Name": "Agent", "Value": "agent-id"}],
+            "ActionsEnabled": True,
+        }
+
+        cloudwatch._describe_alarms(
+            _FakeCloudWatchAlarmsClient([{"MetricAlarms": [alarm]}])
+        )
+
+        assert len(cloudwatch.metric_alarms) == 1
+        metric_alarm = cloudwatch.metric_alarms[0]
+        assert metric_alarm.metric == "InvocationCount"
+        assert metric_alarm.name_space == "AWS/Bedrock/Agents"
+        assert metric_alarm.namespaces == ["AWS/Bedrock/Agents"]
+        assert metric_alarm.metric_references[0].namespace == "AWS/Bedrock/Agents"
+        assert metric_alarm.metric_references[0].dimensions == {"Agent": "agent-id"}
+
+    def test_metric_math_operands_and_cross_account(self):
+        cloudwatch = _cloudwatch_for_alarms()
+        alarm = {
+            "AlarmArn": "arn:aws:cloudwatch:us-east-1:123456789012:alarm:math",
+            "AlarmName": "math",
+            "ActionsEnabled": True,
+            "Metrics": [
+                _metric_stat_query(
+                    "m1",
+                    "AWS/Bedrock/Agents",
+                    "InvocationCount",
+                    account_id="111122223333",
+                ),
+                _not_returned(_metric_stat_query("m2", "AWS/Lambda", "Invocations")),
+                {"Id": "e1", "Expression": "m1", "ReturnData": True},
+            ],
+        }
+
+        cloudwatch._describe_alarms(
+            _FakeCloudWatchAlarmsClient([{"MetricAlarms": [alarm]}])
+        )
+
+        metric_alarm = cloudwatch.metric_alarms[0]
+        assert metric_alarm.metric is None
+        assert metric_alarm.name_space is None
+        assert metric_alarm.namespaces == ["AWS/Bedrock/Agents"]
+        assert len(metric_alarm.metric_references) == 1
+        assert metric_alarm.metric_references[0].account_id == "111122223333"
+
+    def test_unfiltered_inventory_keeps_excluded_alarms(self):
+        kept_arn = (
+            f"arn:aws:cloudwatch:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:alarm:kept"
+        )
+        excluded_arn = f"arn:aws:cloudwatch:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:alarm:excluded"
+        cloudwatch = _cloudwatch_for_alarms([kept_arn])
+        alarms = [
+            {
+                "AlarmArn": arn,
+                "AlarmName": arn.rsplit(":", 1)[1],
+                "ActionsEnabled": True,
+                "Metrics": [
+                    _metric_stat_query("m1", "AWS/Bedrock/Agents", "InvocationCount")
+                ],
+            }
+            for arn in (kept_arn, excluded_arn)
+        ]
+
+        cloudwatch._describe_alarms(
+            _FakeCloudWatchAlarmsClient([{"MetricAlarms": alarms}])
+        )
+
+        assert len(cloudwatch.all_metric_alarms) == 2
+        assert [alarm.arn for alarm in cloudwatch.metric_alarms] == [kept_arn]
+
+    def test_scanned_region_is_recorded(self):
+        cloudwatch = _cloudwatch_for_alarms()
+
+        cloudwatch._describe_alarms(_FakeCloudWatchAlarmsClient([]))
+
+        assert cloudwatch.metric_alarms_scanned_regions == {AWS_REGION_US_EAST_1}
+        assert cloudwatch.metric_alarms_scan_errors == {}
+
+    def test_scan_error_is_recorded(self):
+        cloudwatch = _cloudwatch_for_alarms()
+        error = ClientError(
+            {"Error": {"Code": "AccessDenied", "Message": "denied"}},
+            "DescribeAlarms",
+        )
+
+        cloudwatch._describe_alarms(_FakeCloudWatchAlarmsClient(error=error))
+
+        assert cloudwatch.metric_alarms_scanned_regions == set()
+        assert cloudwatch.metric_alarms_scan_errors == {
+            AWS_REGION_US_EAST_1: "AccessDenied"
+        }
+        assert cloudwatch.metric_alarms_unavailable
+
+
+def _not_returned(query):
+    query["ReturnData"] = False
+    return query
