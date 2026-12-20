@@ -1,0 +1,1 @@
+Kubernetes `core_minimize_containers_added_capabilities` and `core_minimize_containers_capabilities_assigned` checks now also evaluate init and ephemeral containers
