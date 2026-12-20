@@ -1,0 +1,41 @@
+{
+  "Provider": "aws",
+  "CheckID": "networkfirewall_policy_active_threat_defense_enabled",
+  "CheckTitle": "Classic Network Firewall policy has AWS Active Threat Defense in blocking mode",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices/Network Reachability"
+  ],
+  "ServiceName": "networkfirewall",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "AwsNetworkFirewallFirewall",
+  "ResourceGroup": "network",
+  "Description": "Classic Network Firewall policies reference the AWS managed AttackInfrastructure stateful rule group without an alert-only override. The group uses continuously updated AWS threat intelligence. Next Generation policies are outside the scope of this check.",
+  "Risk": "Without the managed threat defense group in blocking mode, known malicious infrastructure may remain reachable unless other controls block it, increasing exposure to malware communications and data exfiltration.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/network-firewall/latest/developerguide/aws-managed-rule-groups-atd.html",
+    "https://docs.aws.amazon.com/network-firewall/latest/developerguide/nwfw-using-managed-rule-groups-console.html",
+    "https://docs.aws.amazon.com/network-firewall/latest/APIReference/API_StatefulRuleGroupOverride.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "",
+      "Other": "1. Open the Network Firewall console and select the Classic firewall policy.\n2. In Stateful rule groups, add the AWS managed AttackInfrastructure group that matches the policy rule evaluation order.\n3. Make sure Run in alert mode is disabled for the group after validating it against expected traffic.\n4. Save the policy.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Use AWS managed threat intelligence as a defense-in-depth control. Test the managed rule group against expected traffic before enforcing it and monitor firewall logs for unexpected matches.",
+      "Url": "https://hub.prowler.com/check/networkfirewall_policy_active_threat_defense_enabled"
+    }
+  },
+  "Categories": [
+    "threat-detection",
+    "trust-boundaries"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}
