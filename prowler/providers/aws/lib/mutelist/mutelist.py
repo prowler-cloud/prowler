@@ -2,7 +2,6 @@ import re
 
 import yaml
 from boto3 import Session
-from boto3.dynamodb.conditions import Attr
 
 from prowler.lib.check.models import Check_Report_AWS
 from prowler.lib.logger import logger
@@ -18,30 +17,30 @@ class AWSMutelist(Mutelist):
         session: Session = None,
         aws_account_id: str = "",
     ) -> "AWSMutelist":
-        self._mutelist = mutelist_content
-        self._mutelist_file_path = mutelist_path
-        if mutelist_path:
-            # Mutelist from S3 URI
-            if re.search("^s3://([^/]+)/(.*?([^/]+))$", self._mutelist_file_path):
-                self._mutelist = self.get_mutelist_file_from_s3(session)
-            # Mutelist from Lambda Function ARN
-            elif re.search(r"^arn:(\w+):lambda:", self._mutelist_file_path):
-                self._mutelist = self.get_mutelist_file_from_lambda(
-                    session,
-                )
-            # Mutelist from DynamoDB ARN
-            elif re.search(
-                r"^arn:aws(-cn|-us-gov)?:dynamodb:[a-z]{2}-[a-z-]+-[1-9]{1}:[0-9]{12}:table\/[a-zA-Z0-9._-]+$",
-                self._mutelist_file_path,
-            ):
-                self._mutelist = self.get_mutelist_file_from_dynamodb(
-                    session,
-                    aws_account_id,
-                )
-            else:
-                self.get_mutelist_file_from_local_file(mutelist_path)
-        if self._mutelist:
-            self._mutelist = self.validate_mutelist(self._mutelist)
+        self._session = session
+        self._aws_account_id = aws_account_id
+        super().__init__(
+            mutelist_path=mutelist_path or "",
+            mutelist_content=mutelist_content,
+        )
+
+    def get_mutelist_from_path(self, mutelist_path: str) -> dict:
+        # Mutelist from S3 URI
+        if re.search("^s3://([^/]+)/(.*?([^/]+))$", mutelist_path):
+            return self.get_mutelist_file_from_s3(self._session)
+        # Mutelist from Lambda Function ARN
+        if re.search(r"^arn:(\w+):lambda:", mutelist_path):
+            return self.get_mutelist_file_from_lambda(self._session)
+        # Mutelist from DynamoDB ARN or local file
+        return super().get_mutelist_from_path(mutelist_path)
+
+    def get_mutelist_file_from_dynamodb(
+        self, aws_session=None, aws_account: str = None
+    ) -> dict:
+        return super().get_mutelist_file_from_dynamodb(
+            aws_session or self._session,
+            aws_account or self._aws_account_id,
+        )
 
     def is_finding_muted(
         self,
@@ -82,54 +81,6 @@ class AWSMutelist(Mutelist):
             mutelist = yaml.safe_load(lambda_payload)["Mutelist"]
 
             return mutelist
-        except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__} -- {error}[{error.__traceback__.tb_lineno}]"
-            )
-            return {}
-
-    def get_mutelist_file_from_dynamodb(
-        self, aws_session: Session = None, aws_account: str = None
-    ):
-        try:
-            mutelist = {"Accounts": {}}
-            table_region = self._mutelist_file_path.split(":")[3]
-            dynamodb_resource = aws_session.resource(
-                "dynamodb", region_name=table_region
-            )
-            dynamo_table = dynamodb_resource.Table(
-                self._mutelist_file_path.split("/")[1]
-            )
-            response = dynamo_table.scan(
-                FilterExpression=Attr("Accounts").is_in([aws_account, "*"])
-            )
-            dynamodb_items = response["Items"]
-            # Paginate through all results
-            while "LastEvaluatedKey" in dynamodb_items:
-                response = dynamo_table.scan(
-                    ExclusiveStartKey=response["LastEvaluatedKey"],
-                    FilterExpression=Attr("Accounts").is_in([aws_account, "*"]),
-                )
-                dynamodb_items.update(response["Items"])
-            for item in dynamodb_items:
-                # Create mutelist for every item
-                mutelist["Accounts"][item["Accounts"]] = {
-                    "Checks": {
-                        item["Checks"]: {
-                            "Regions": item["Regions"],
-                            "Resources": item["Resources"],
-                        }
-                    }
-                }
-                if "Tags" in item:
-                    mutelist["Accounts"][item["Accounts"]]["Checks"][item["Checks"]][
-                        "Tags"
-                    ] = item["Tags"]
-                if "Exceptions" in item:
-                    mutelist["Accounts"][item["Accounts"]]["Checks"][item["Checks"]][
-                        "Exceptions"
-                    ] = item["Exceptions"]
-                return mutelist
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__} -- {error}[{error.__traceback__.tb_lineno}]"

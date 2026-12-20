@@ -460,7 +460,7 @@ Detailed documentation at https://docs.prowler.com
             "--mutelist-file",
             "-w",
             nargs="?",
-            help="Path for mutelist YAML file. See example prowler/config/<provider>_mutelist.yaml for reference and format. For AWS provider, it also accepts AWS DynamoDB Table, Lambda ARNs or S3 URIs, see more in https://docs.prowler.com/user-guide/cli/tutorials/mutelist",
+            help="Path for mutelist YAML file. See example prowler/config/<provider>_mutelist.yaml for reference and format. It also accepts AWS DynamoDB Table ARNs for every provider, and AWS Lambda ARNs or S3 URIs for the AWS provider, see more in https://docs.prowler.com/user-guide/cli/tutorials/mutelist",
         )
 
     def __init_config_parser__(self):
