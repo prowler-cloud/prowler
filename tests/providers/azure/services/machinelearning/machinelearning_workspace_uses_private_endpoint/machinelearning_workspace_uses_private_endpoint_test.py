@@ -46,6 +46,10 @@ def run_check(workspaces):
             "prowler.providers.common.provider.Provider.get_global_provider",
             return_value=set_mocked_azure_provider(),
         ),
+        mock.patch(
+            "prowler.providers.azure.services.machinelearning.machinelearning_service.MachineLearning._get_workspaces",
+            return_value={},
+        ),
         mock.patch(f"{CHECK_PATH}.machinelearning_client", new=machinelearning_client),
     ):
         from prowler.providers.azure.services.machinelearning.machinelearning_workspace_uses_private_endpoint.machinelearning_workspace_uses_private_endpoint import (

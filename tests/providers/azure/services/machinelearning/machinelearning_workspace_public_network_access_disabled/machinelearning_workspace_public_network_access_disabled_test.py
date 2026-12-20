@@ -22,12 +22,14 @@ def build_workspace(
     kind="Hub",
     public_network_access=True,
     private_endpoint_connection_statuses=None,
+    tags=None,
 ) -> Workspace:
     return Workspace(
         id=workspace_id,
         name=workspace_id.split("/")[-1],
         location="eastus",
         kind=kind,
+        tags=tags or {},
         public_network_access=public_network_access,
         private_endpoint_connection_statuses=private_endpoint_connection_statuses or [],
     )
@@ -44,6 +46,10 @@ def run_check(workspaces):
             "prowler.providers.common.provider.Provider.get_global_provider",
             return_value=set_mocked_azure_provider(),
         ),
+        mock.patch(
+            "prowler.providers.azure.services.machinelearning.machinelearning_service.MachineLearning._get_workspaces",
+            return_value={},
+        ),
         mock.patch(f"{CHECK_PATH}.machinelearning_client", new=machinelearning_client),
     ):
         from prowler.providers.azure.services.machinelearning.machinelearning_workspace_public_network_access_disabled.machinelearning_workspace_public_network_access_disabled import (
@@ -58,12 +64,19 @@ class Test_machinelearning_workspace_public_network_access_disabled:
         assert run_check({}) == []
 
     def test_public_network_access_enabled(self):
-        result = run_check({AZURE_SUBSCRIPTION_ID: {WORKSPACE_ID: build_workspace()}})
+        result = run_check(
+            {
+                AZURE_SUBSCRIPTION_ID: {
+                    WORKSPACE_ID: build_workspace(tags={"env": "prod"})
+                }
+            }
+        )
         assert len(result) == 1
         assert result[0].status == "FAIL"
         assert (
             result[0].status_extended == f"{PREFIX} has public network access enabled."
         )
+        assert result[0].resource_tags == {"env": "prod"}
         assert result[0].subscription == AZURE_SUBSCRIPTION_ID
         assert result[0].resource_id == WORKSPACE_ID
         assert result[0].resource_name == "hub1"

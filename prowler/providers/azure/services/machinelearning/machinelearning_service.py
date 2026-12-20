@@ -25,11 +25,24 @@ class MachineLearning(AzureService):
     """
 
     def __init__(self, provider: AzureProvider):
+        """Initialize the Machine Learning service and read every workspace.
+
+        Args:
+            provider: The Azure provider with the credentials and subscriptions to audit.
+        """
         super().__init__(ResourceManagementClient, provider)
+        # Subscriptions whose workspaces could not be listed.
+        self.workspaces_lookup_failed: set[str] = set()
+        # IDs of listed workspaces that could not be read.
+        self.workspace_reads_failed: set[str] = set()
         self.workspaces = self._get_workspaces()
 
     def _get_workspaces(self) -> dict[str, dict[str, "Workspace"]]:
         """Get Machine Learning workspaces for every audited subscription.
+
+        A subscription whose listing fails is added to
+        `workspaces_lookup_failed`, and a workspace whose read fails is added to
+        `workspace_reads_failed`. Neither gets workspaces in the result.
 
         Returns:
             Workspaces keyed by subscription ID, then by workspace resource ID.
@@ -51,6 +64,7 @@ class MachineLearning(AzureService):
                 logger.error(
                     f"Subscription ID: {subscription} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
+                self.workspaces_lookup_failed.add(subscription)
                 continue
             for listed_workspace in listed_workspaces:
                 try:
@@ -64,6 +78,7 @@ class MachineLearning(AzureService):
                     logger.error(
                         f"Subscription ID: {subscription} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
+                    self.workspace_reads_failed.add(listed_workspace.id)
         return workspaces
 
     @staticmethod
@@ -85,6 +100,7 @@ class MachineLearning(AzureService):
             name=resource.name,
             location=resource.location,
             kind=resource.kind or "",
+            tags=resource.tags or {},
             public_network_access=(
                 (properties.get("publicNetworkAccess") or "").lower() != "disabled"
             ),
@@ -122,6 +138,7 @@ class Workspace(BaseModel):
     name: str
     location: str
     kind: str
+    tags: dict = {}
     public_network_access: bool
     private_endpoint_connection_statuses: list[str] = []
     # Set on hub-based projects, which are reached through their hub's

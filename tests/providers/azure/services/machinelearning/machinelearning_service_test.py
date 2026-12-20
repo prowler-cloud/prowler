@@ -24,7 +24,9 @@ WORKSPACE_ID = f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/{RESOURCE
 TYPE_FILTER = f"resourceType eq '{WORKSPACE_RESOURCE_TYPE}'"
 
 
-def build_workspace_resource(workspace_id=WORKSPACE_ID, kind="Hub", properties=None):
+def build_workspace_resource(
+    workspace_id=WORKSPACE_ID, kind="Hub", properties=None, tags=None
+):
     return GenericResource.deserialize(
         {
             "id": workspace_id,
@@ -32,6 +34,7 @@ def build_workspace_resource(workspace_id=WORKSPACE_ID, kind="Hub", properties=N
             "type": WORKSPACE_RESOURCE_TYPE,
             "location": "eastus",
             "kind": kind,
+            "tags": tags,
             "properties": properties if properties is not None else {},
         }
     )
@@ -76,6 +79,7 @@ class Test_MachineLearning_Service:
     def test_workspace_mapped(self):
         client = build_client(
             build_workspace_resource(
+                tags={"env": "prod"},
                 properties={
                     "publicNetworkAccess": "Disabled",
                     "hubResourceId": "hub-id",
@@ -84,11 +88,12 @@ class Test_MachineLearning_Service:
                         build_private_endpoint_connection("Pending"),
                         {"properties": None},
                     ],
-                }
+                },
             )
         )
 
-        result = build_service(client)._get_workspaces()
+        service = build_service(client)
+        result = service._get_workspaces()
 
         client.resources.list.assert_called_once_with(filter=TYPE_FILTER)
         client.resources.get_by_id.assert_called_once_with(
@@ -99,10 +104,13 @@ class Test_MachineLearning_Service:
             name="hub1",
             location="eastus",
             kind="Hub",
+            tags={"env": "prod"},
             public_network_access=False,
             private_endpoint_connection_statuses=["Approved", "Pending"],
             hub_resource_id="hub-id",
         )
+        assert service.workspaces_lookup_failed == set()
+        assert service.workspace_reads_failed == set()
 
     def test_missing_settings_count_as_public_without_private_endpoints(self):
         client = build_client(build_workspace_resource(kind=None))
@@ -112,6 +120,7 @@ class Test_MachineLearning_Service:
         ]
 
         assert workspace.kind == ""
+        assert workspace.tags == {}
         assert workspace.public_network_access is True
         assert workspace.private_endpoint_connection_statuses == []
         assert workspace.hub_resource_id is None
@@ -159,9 +168,11 @@ class Test_MachineLearning_Service:
         client = MagicMock()
         client.resources.list.side_effect = Exception("forbidden")
 
-        result = build_service(client)._get_workspaces()
+        service = build_service(client)
+        result = service._get_workspaces()
 
         assert result == {AZURE_SUBSCRIPTION_ID: {}}
+        assert service.workspaces_lookup_failed == {AZURE_SUBSCRIPTION_ID}
 
     def test_one_unreadable_workspace_does_not_drop_others(self):
         other_id = WORKSPACE_ID.replace("hub1", "project1")
@@ -178,6 +189,8 @@ class Test_MachineLearning_Service:
 
         client.resources.get_by_id.side_effect = get_by_id
 
-        result = build_service(client)._get_workspaces()
+        service = build_service(client)
+        result = service._get_workspaces()
 
         assert list(result[AZURE_SUBSCRIPTION_ID]) == [other_id]
+        assert service.workspace_reads_failed == {WORKSPACE_ID}

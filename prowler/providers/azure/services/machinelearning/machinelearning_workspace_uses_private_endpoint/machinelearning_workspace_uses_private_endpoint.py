@@ -33,7 +33,8 @@ class machinelearning_workspace_uses_private_endpoint(Check):
         Only an approved connection carries traffic. A hub-based project is
         reached through its hub's private endpoint, so it also passes when its
         hub has an approved connection. A project with no approved connection
-        of its own whose hub was not scanned gets no finding.
+        of its own whose hub was not scanned or could not be read gets no
+        finding.
 
         Returns:
             One finding per workspace, except those projects.
