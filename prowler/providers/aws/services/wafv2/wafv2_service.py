@@ -15,10 +15,12 @@ class WAFv2(AWSService):
         region = "us-east-1" if provider.identity.partition == "aws" else None
         super().__init__(__class__.__name__, provider, region=region)
         self.web_acls = {}
+        self._rule_groups_cache = {}
         if self.audited_partition == "aws":
             self._list_web_acls_global()
         self.__threading_call__(self._list_web_acls_regional)
         self.__threading_call__(self._get_web_acl, self.web_acls.values())
+        self.__threading_call__(self._get_rule_groups, self.web_acls.values())
         self.__threading_call__(
             self._list_resources_for_web_acl, self.web_acls.values()
         )
@@ -159,50 +161,30 @@ class WAFv2(AWSService):
             )
 
             try:
-                rules = get_web_acl.get("WebACL", {}).get("Rules", [])
-                for rule in rules:
-                    managed_statement = rule.get("Statement", {}).get(
-                        "ManagedRuleGroupStatement"
+                web_acl = get_web_acl.get("WebACL")
+                if web_acl is None:
+                    logger.error(
+                        f"{acl.region} -- GetWebACL returned no WebACL for {acl.arn}"
                     )
-                    new_rule = Rule(
-                        name=rule.get("Name", ""),
-                        cloudwatch_metrics_enabled=rule.get("VisibilityConfig", {}).get(
-                            "CloudWatchMetricsEnabled", False
-                        ),
-                        managed_rule_group=(
-                            ManagedRuleGroup(
-                                vendor_name=managed_statement.get("VendorName", ""),
-                                name=managed_statement.get("Name", ""),
-                                version=managed_statement.get("Version", ""),
-                            )
-                            if managed_statement
-                            else None
-                        ),
-                    )
-                    if (
-                        rule.get("Statement", {})
-                        .get("RuleGroupReferenceStatement", {})
-                        .get("ARN")
-                    ):
+                    return
+
+                for rule in web_acl.get("Rules", []):
+                    new_rule = self._build_rule(rule, rule.get("Statement", {}))
+                    if new_rule.rule_group_reference:
                         acl.rule_groups.append(new_rule)
                     else:
                         acl.rules.append(new_rule)
 
-                firewall_manager_managed_rg = get_web_acl.get("WebACL", {}).get(
+                firewall_manager_managed_rg = web_acl.get(
                     "PreProcessFirewallManagerRuleGroups", []
-                ) + get_web_acl.get("WebACL", {}).get(
-                    "PostProcessFirewallManagerRuleGroups", []
-                )
+                ) + web_acl.get("PostProcessFirewallManagerRuleGroups", [])
 
                 for rule in firewall_manager_managed_rg:
                     acl.rule_groups.append(
-                        Rule(
-                            name=rule.get("Name", ""),
-                            cloudwatch_metrics_enabled=rule.get(
-                                "VisibilityConfig", {}
-                            ).get("CloudWatchMetricsEnabled", False),
-                        )
+                        self._build_rule(rule, rule.get("FirewallManagerStatement", {}))
                     )
+
+                acl.rules_retrieved = True
 
             except Exception as error:
                 logger.error(
@@ -213,6 +195,106 @@ class WAFv2(AWSService):
             logger.error(
                 f"{acl.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
+
+    @staticmethod
+    def _contains_xss_match(statement: dict) -> bool:
+        """Check whether a statement is, or ANDs/ORs in, an XssMatchStatement.
+
+        Args:
+            statement: WAFv2 statement dictionary.
+
+        Returns:
+            True if an XssMatchStatement is reachable through And/Or statements only.
+        """
+        if "XssMatchStatement" in statement:
+            return True
+        for key in ("AndStatement", "OrStatement"):
+            if any(
+                WAFv2._contains_xss_match(nested)
+                for nested in (statement.get(key) or {}).get("Statements", [])
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _rule_action_overrides(statement: dict) -> dict[str, str]:
+        """Map each overridden rule of a rule group statement to the action it uses."""
+        return {
+            override["Name"]: next(iter(override.get("ActionToUse") or {}), "")
+            for override in statement.get("RuleActionOverrides") or []
+        }
+
+    @staticmethod
+    def _excluded_rules(statement: dict) -> list[str]:
+        """Names of the rules a rule group statement switches to Count with ExcludedRules."""
+        return [rule["Name"] for rule in statement.get("ExcludedRules") or []]
+
+    @staticmethod
+    def _build_rule(rule: dict, statement: dict) -> "Rule":
+        """Build a Rule model from a WAFv2 rule and its statement.
+
+        Args:
+            rule: Rule dictionary from GetWebACL or GetRuleGroup.
+            statement: Statement to inspect (FirewallManagerStatement for Firewall Manager groups).
+
+        Returns:
+            The parsed Rule.
+        """
+        managed_statement = statement.get("ManagedRuleGroupStatement")
+        reference_statement = statement.get("RuleGroupReferenceStatement") or {}
+        reference = None
+        if reference_statement.get("ARN"):
+            reference = RuleGroupReference(
+                arn=reference_statement["ARN"],
+                rule_action_overrides=WAFv2._rule_action_overrides(reference_statement),
+                excluded_rules=WAFv2._excluded_rules(reference_statement),
+            )
+        return Rule(
+            name=rule.get("Name", ""),
+            cloudwatch_metrics_enabled=rule.get("VisibilityConfig", {}).get(
+                "CloudWatchMetricsEnabled", False
+            ),
+            managed_rule_group=(
+                ManagedRuleGroup(
+                    vendor_name=managed_statement.get("VendorName", ""),
+                    name=managed_statement.get("Name", ""),
+                    version=managed_statement.get("Version", ""),
+                    rule_action_overrides=WAFv2._rule_action_overrides(
+                        managed_statement
+                    ),
+                    excluded_rules=WAFv2._excluded_rules(managed_statement),
+                )
+                if managed_statement
+                else None
+            ),
+            overridden_to_count="Count" in (rule.get("OverrideAction") or {}),
+            action=next(iter(rule.get("Action") or {}), ""),
+            xss_match_statement=WAFv2._contains_xss_match(statement),
+            rule_group_reference=reference,
+        )
+
+    def _get_rule_groups(self, acl):
+        """Read the rules of every custom rule group referenced by the Web ACL."""
+        logger.info("WAFv2 - Getting Rule Groups...")
+        for rule in acl.rule_groups:
+            reference = rule.rule_group_reference
+            if not reference:
+                continue
+            try:
+                if reference.arn not in self._rule_groups_cache:
+                    rule_group = self._get_client_for_web_acl(acl).get_rule_group(
+                        ARN=reference.arn
+                    )
+                    self._rule_groups_cache[reference.arn] = [
+                        self._build_rule(group_rule, group_rule.get("Statement", {}))
+                        for group_rule in rule_group["RuleGroup"].get("Rules", [])
+                    ]
+                reference.rules = self._rule_groups_cache[reference.arn]
+                reference.rules_retrieved = True
+            except Exception as error:
+                logger.error(
+                    f"{acl.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
     def _list_tags(self, resource: any):
         logger.info("WAFv2 - Listing tags...")
@@ -242,6 +324,22 @@ class ManagedRuleGroup(BaseModel):
     vendor_name: str
     name: str
     version: str = ""
+    # Rules of the group whose action is overridden, mapped to the action used
+    # (Count, Block, Allow, Captcha or Challenge).
+    rule_action_overrides: dict[str, str] = {}
+    # Rules of the group switched to Count through the legacy ExcludedRules.
+    excluded_rules: list[str] = []
+
+
+class RuleGroupReference(BaseModel):
+    """Customer rule group referenced by a Web ACL rule, read with GetRuleGroup."""
+
+    arn: str
+    rule_action_overrides: dict[str, str] = {}
+    excluded_rules: list[str] = []
+    rules: list["Rule"] = []
+    # False until GetRuleGroup succeeds: empty rules on an unread group are unknown.
+    rules_retrieved: bool = False
 
 
 class Rule(BaseModel):
@@ -250,6 +348,18 @@ class Rule(BaseModel):
     name: str
     cloudwatch_metrics_enabled: bool = False
     managed_rule_group: Optional[ManagedRuleGroup] = None
+    # True when OverrideAction is Count: the referenced rule group only counts
+    # the requests it matches instead of applying its rule actions.
+    overridden_to_count: bool = False
+    # Action of a rule with its own statement (Block, Allow, Count, Captcha or Challenge).
+    action: str = ""
+    # True when the statement holds an XssMatchStatement, directly or inside
+    # And/Or statements; one inside a NotStatement does not count.
+    xss_match_statement: bool = False
+    rule_group_reference: Optional[RuleGroupReference] = None
+
+
+RuleGroupReference.update_forward_refs()
 
 
 class WebAclv2(BaseModel):
@@ -266,3 +376,5 @@ class WebAclv2(BaseModel):
     scope: Scope = Scope.REGIONAL
     rules: list[Rule] = []
     rule_groups: list[Rule] = []
+    # False until GetWebACL is read and parsed: empty rules on an unread ACL are unknown.
+    rules_retrieved: bool = False
