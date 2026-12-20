@@ -15,12 +15,11 @@ class WAFv2(AWSService):
         region = "us-east-1" if provider.identity.partition == "aws" else None
         super().__init__(__class__.__name__, provider, region=region)
         self.web_acls = {}
-        self._rule_groups_cache = {}
         if self.audited_partition == "aws":
             self._list_web_acls_global()
         self.__threading_call__(self._list_web_acls_regional)
         self.__threading_call__(self._get_web_acl, self.web_acls.values())
-        self.__threading_call__(self._get_rule_groups, self.web_acls.values())
+        self._get_rule_groups()
         self.__threading_call__(
             self._list_resources_for_web_acl, self.web_acls.values()
         )
@@ -273,28 +272,40 @@ class WAFv2(AWSService):
             rule_group_reference=reference,
         )
 
-    def _get_rule_groups(self, acl):
-        """Read the rules of every custom rule group referenced by the Web ACL."""
-        logger.info("WAFv2 - Getting Rule Groups...")
-        for rule in acl.rule_groups:
-            reference = rule.rule_group_reference
-            if not reference:
-                continue
-            try:
-                if reference.arn not in self._rule_groups_cache:
-                    rule_group = self._get_client_for_web_acl(acl).get_rule_group(
-                        ARN=reference.arn
-                    )
-                    self._rule_groups_cache[reference.arn] = [
-                        self._build_rule(group_rule, group_rule.get("Statement", {}))
-                        for group_rule in rule_group["RuleGroup"].get("Rules", [])
-                    ]
-                reference.rules = self._rule_groups_cache[reference.arn]
+    def _get_rule_groups(self):
+        """Read every referenced customer rule group once, however many Web ACLs reference it."""
+        references = {}
+        for acl in self.web_acls.values():
+            for rule in acl.rule_groups:
+                reference = rule.rule_group_reference
+                if reference:
+                    references.setdefault(reference.arn, (acl, []))[1].append(reference)
+        self.__threading_call__(self._get_rule_group, list(references.values()))
+
+    def _get_rule_group(self, group_references):
+        """Read one customer rule group and share its rules with every reference to it.
+
+        Args:
+            group_references: A Web ACL referencing the rule group, and every
+                RuleGroupReference that points to the same rule group ARN.
+        """
+        logger.info("WAFv2 - Getting Rule Group...")
+        acl, references = group_references
+        try:
+            rule_group = self._get_client_for_web_acl(acl).get_rule_group(
+                ARN=references[0].arn
+            )
+            rules = [
+                self._build_rule(group_rule, group_rule.get("Statement", {}))
+                for group_rule in rule_group["RuleGroup"].get("Rules", [])
+            ]
+            for reference in references:
+                reference.rules = rules
                 reference.rules_retrieved = True
-            except Exception as error:
-                logger.error(
-                    f"{acl.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-                )
+        except Exception as error:
+            logger.error(
+                f"{acl.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
 
     def _list_tags(self, resource: any):
         logger.info("WAFv2 - Listing tags...")

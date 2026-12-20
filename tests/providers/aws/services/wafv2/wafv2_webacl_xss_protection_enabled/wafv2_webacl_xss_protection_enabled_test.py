@@ -51,6 +51,7 @@ def _common_rule_set(
     overrides=None,
     excluded=None,
     overridden_to_count=False,
+    version="",
 ):
     return Rule(
         name=f"{vendor}-{name}",
@@ -58,6 +59,7 @@ def _common_rule_set(
         managed_rule_group=ManagedRuleGroup(
             vendor_name=vendor,
             name=name,
+            version=version,
             rule_action_overrides=overrides or {},
             excluded_rules=excluded or [],
         ),
@@ -173,6 +175,22 @@ class Test_wafv2_webacl_xss_protection_enabled:
             f"{PASS_PREFIX} managed rule group AWS/AWSManagedRulesCommonRuleSet (CrossSiteScripting_URIPATH).",
         )
 
+    @pytest.mark.parametrize("version", ["Version_1.24", "Version_2.0"])
+    def test_common_rule_set_header_xss_rule_active_from_version_1_24(self, version):
+        rule = _common_rule_set(excluded=XSS_RULES, version=version)
+        _assert_single(
+            _run_check([_web_acl([rule])]),
+            "PASS",
+            f"{PASS_PREFIX} managed rule group AWS/AWSManagedRulesCommonRuleSet (CrossSiteScripting_HEADER).",
+        )
+
+    @pytest.mark.parametrize("version", ["", "Version_1.23", "Version_1.9"])
+    def test_common_rule_set_header_xss_rule_not_counted_before_version_1_24(
+        self, version
+    ):
+        rule = _common_rule_set(excluded=XSS_RULES, version=version)
+        _assert_single(_run_check([_web_acl([rule])]), "FAIL", FAIL_MESSAGE)
+
     def test_common_rule_set_override_to_block_stays_active(self):
         rule = _common_rule_set(
             excluded=XSS_RULES[1:], overrides={XSS_RULES[0]: "Block"}
@@ -242,6 +260,12 @@ class Test_wafv2_webacl_xss_protection_enabled:
     def test_unretrieved_rule_group_without_other_protection(self):
         group = _custom_group([], retrieved=False)
         assert _run_check([_web_acl(rule_groups=[group])]) == []
+
+    def test_unretrieved_rule_group_overridden_to_count_fails(self):
+        group = _custom_group([], retrieved=False, overridden_to_count=True)
+        _assert_single(
+            _run_check([_web_acl(rule_groups=[group])]), "FAIL", FAIL_MESSAGE
+        )
 
     def test_unretrieved_rule_group_with_custom_xss_rule(self):
         group = _custom_group([], retrieved=False)

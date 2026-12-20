@@ -12,7 +12,7 @@
   "Severity": "high",
   "ResourceType": "AwsWafv2WebAcl",
   "ResourceGroup": "network",
-  "Description": "**WAFv2 Web ACLs** are evaluated for an enabled rule that blocks **cross-site scripting (XSS)** requests: a custom rule with an `XssMatchStatement` set to `Block`, an active XSS rule of the **AWS Core rule set** (`CrossSiteScripting_BODY`, `_COOKIE`, `_QUERYARGUMENTS` or `_URIPATH`), or a customer rule group containing such a rule. Web ACLs whose rules cannot be read are skipped.",
+  "Description": "**WAFv2 Web ACLs** are evaluated for an enabled rule that blocks **cross-site scripting (XSS)** requests: a custom rule with an `XssMatchStatement` set to `Block`, an active XSS rule of the **AWS Core rule set** (`CrossSiteScripting_BODY`, `_COOKIE`, `_QUERYARGUMENTS`, `_URIPATH`, or `_HEADER` from version 1.24), or a customer rule group containing such a rule.",
   "Risk": "Without an enforced XSS rule, requests carrying script payloads in the body, cookies, query string or URI reach the application unfiltered. Injected scripts run in victims' browsers, enabling **session hijacking**, credential theft and unauthorized actions, which compromises **confidentiality** and **integrity**. Rules left in Count mode, excluded or overridden only log the attack.",
   "RelatedUrl": "",
   "AdditionalURLs": [
@@ -39,5 +39,5 @@
     "wafv2_webacl_with_rules",
     "wafv2_webacl_managed_rule_groups_enabled"
   ],
-  "Notes": "Customer rule groups are read with GetRuleGroup. A Web ACL without visible XSS protection that references a rule group Prowler could not read produces no finding, since the protection cannot be determined."
+  "Notes": "Web ACLs whose rules cannot be read produce no finding. Customer rule groups are read with GetRuleGroup. A Web ACL without visible XSS protection that references a rule group that could not be read and is not in Count mode produces no finding, since the protection cannot be determined. CrossSiteScripting_HEADER is only counted when the Web ACL pins Core rule set version 1.24 or later. Rule priority is not evaluated: a Block rule is credited even if an earlier Allow rule matches the same requests."
 }

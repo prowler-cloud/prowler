@@ -1,3 +1,4 @@
+import re
 from typing import Optional
 
 from prowler.lib.check.models import Check, Check_Report_AWS
@@ -12,6 +13,9 @@ COMMON_RULE_SET_XSS_RULES = (
     "CrossSiteScripting_QUERYARGUMENTS",
     "CrossSiteScripting_URIPATH",
 )
+# Added in static version 1.24 of the Core rule set; earlier versions do not have it.
+COMMON_RULE_SET_HEADER_XSS_RULE = "CrossSiteScripting_HEADER"
+COMMON_RULE_SET_HEADER_XSS_MIN_VERSION = (1, 24)
 
 
 class wafv2_webacl_xss_protection_enabled(Check):
@@ -24,7 +28,7 @@ class wafv2_webacl_xss_protection_enabled(Check):
     that could not be read, because their protection cannot be determined.
     """
 
-    def execute(self):
+    def execute(self) -> list[Check_Report_AWS]:
         """Execute the check for every WAFv2 Web ACL.
 
         Returns:
@@ -49,9 +53,10 @@ class wafv2_webacl_xss_protection_enabled(Check):
             elif any(
                 rule.rule_group_reference
                 and not rule.rule_group_reference.rules_retrieved
+                and not rule.overridden_to_count
                 for rule in rules
             ):
-                # A rule group we could not read may hold the protection.
+                # A rule group we could not read, and that is not in Count mode, may hold the protection.
                 continue
             else:
                 report.status = "FAIL"
@@ -83,9 +88,14 @@ class wafv2_webacl_xss_protection_enabled(Check):
             and managed.vendor_name == "AWS"
             and managed.name == "AWSManagedRulesCommonRuleSet"
         ):
+            xss_rules = COMMON_RULE_SET_XSS_RULES
+            if wafv2_webacl_xss_protection_enabled._has_header_xss_rule(
+                managed.version
+            ):
+                xss_rules += (COMMON_RULE_SET_HEADER_XSS_RULE,)
             active = [
                 xss_rule
-                for xss_rule in COMMON_RULE_SET_XSS_RULES
+                for xss_rule in xss_rules
                 if xss_rule not in managed.excluded_rules
                 and managed.rule_action_overrides.get(xss_rule, "Block") == "Block"
             ]
@@ -104,3 +114,20 @@ class wafv2_webacl_xss_protection_enabled(Check):
                     return f"rule group {group.arn}"
 
         return None
+
+    @staticmethod
+    def _has_header_xss_rule(version: str) -> bool:
+        """Check whether a pinned Core rule set version includes CrossSiteScripting_HEADER.
+
+        Args:
+            version: The Version of the ManagedRuleGroupStatement, such as "Version_1.24".
+
+        Returns:
+            bool: True for Version_1.24 or later. False when no version is pinned,
+            because the default version AWS applies is not known here.
+        """
+        match = re.fullmatch(r"Version_(\d+)\.(\d+)", version)
+        return bool(match) and (
+            tuple(int(part) for part in match.groups())
+            >= COMMON_RULE_SET_HEADER_XSS_MIN_VERSION
+        )
