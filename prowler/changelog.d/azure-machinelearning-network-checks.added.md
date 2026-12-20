@@ -1,0 +1,1 @@
+Azure Machine Learning service for Azure provider, including the `machinelearning_workspace_public_network_access_disabled` and `machinelearning_workspace_uses_private_endpoint` checks

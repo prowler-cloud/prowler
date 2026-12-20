@@ -1151,6 +1151,8 @@
         "databricks_workspace_vnet_injection_enabled",
         "keyvault_access_only_through_private_endpoints",
         "keyvault_private_endpoints",
+        "machinelearning_workspace_public_network_access_disabled",
+        "machinelearning_workspace_uses_private_endpoint",
         "network_application_gateway_waf_enabled",
         "network_http_internet_access_restricted",
         "network_rdp_internet_access_restricted",

@@ -1,0 +1,38 @@
+{
+  "Provider": "azure",
+  "CheckID": "machinelearning_workspace_uses_private_endpoint",
+  "CheckTitle": "Machine Learning workspace has an approved private endpoint connection",
+  "CheckType": [],
+  "ServiceName": "machinelearning",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "microsoft.machinelearningservices/workspaces",
+  "ResourceGroup": "ai_ml",
+  "Description": "**Azure Machine Learning workspaces**, including **AI Foundry hubs**, can be reached through a **private endpoint** (Azure Private Link) in your virtual network. Hub-based projects use their hub's private endpoint. Only `Approved` connections carry traffic. `Pending`, `Rejected`, `Disconnected` and `Timeout` connections do not.",
+  "Risk": "Without an approved private endpoint, the workspace can only be reached over its public endpoint:\n- **Exposure**: public access usually has to stay on, so leaked tokens work from anywhere the workspace allows\n- **Confidentiality**: data, model and prompt traffic crosses the internet\n- **Control**: the traffic bypasses your VNet, so its NSGs and firewalls cannot filter it",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/azure/machine-learning/how-to-configure-private-link?view=azureml-api-2",
+    "https://learn.microsoft.com/en-us/security/benchmark/azure/baselines/machine-learning-service-security-baseline"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "az network private-endpoint create --name <private_endpoint_name> --resource-group <resource_group> --vnet-name <vnet_name> --subnet <subnet_name> --private-connection-resource-id <workspace_resource_id> --group-id amlworkspace --connection-name <connection_name>",
+      "NativeIaC": "```bicep\n// Private endpoint for an Azure Machine Learning workspace\nresource privateEndpoint 'Microsoft.Network/privateEndpoints@2023-11-01' = {\n  name: '<example_resource_name>'\n  location: '<location>'\n  properties: {\n    subnet: { id: '<subnet_id>' }\n    privateLinkServiceConnections: [\n      {\n        name: '<example_resource_name>'\n        properties: {\n          privateLinkServiceId: '<workspace_resource_id>'\n          groupIds: [ 'amlworkspace' ] // CRITICAL: connects the workspace through the private endpoint\n        }\n      }\n    ]\n  }\n}\n```",
+      "Other": "1. In the Azure portal, open the Azure Machine Learning workspace or AI Foundry hub (for a hub-based project, open its hub)\n2. Go to Settings > Networking and select the Private endpoint connections tab\n3. Click + Private endpoint, select amlworkspace as the target sub-resource, choose the virtual network and subnet, and enable private DNS integration\n4. Approve the connection if it shows Pending",
+      "Terraform": "```hcl\nresource \"azurerm_private_endpoint\" \"<example_resource_name>\" {\n  name                = \"<example_resource_name>\"\n  location            = \"<location>\"\n  resource_group_name = \"<resource_group>\"\n  subnet_id           = azurerm_subnet.<example_resource_name>.id\n\n  private_service_connection {\n    name                           = \"<example_resource_name>\"\n    private_connection_resource_id = azurerm_machine_learning_workspace.<example_resource_name>.id\n    subresource_names              = [\"amlworkspace\"] # CRITICAL: connects the workspace through the private endpoint\n    is_manual_connection           = false\n  }\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Connect workspaces to your virtual network through an **approved private endpoint** with **private DNS** integration, then disable **public network access** so the private endpoint is the only way in. For a hub-based project, create the endpoint on its hub.",
+      "Url": "https://hub.prowler.com/check/machinelearning_workspace_uses_private_endpoint"
+    }
+  },
+  "Categories": [
+    "internet-exposed",
+    "gen-ai"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}
