@@ -1,1 +1,1 @@
-`wafv2_webacl_xss_protection_enabled` check for AWS provider, verifying that each WAFv2 Web ACL has an enabled rule that blocks cross-site scripting (XSS) requests, which requires the new `wafv2:GetRuleGroup` permission
+`wafv2_webacl_xss_protection_enabled` check for AWS provider, verifying that each WAFv2 Web ACL has an enabled rule that blocks cross-site scripting (XSS) requests, which requires the new `wafv2:GetRuleGroup` and `wafv2:ListAvailableManagedRuleGroupVersions` permissions

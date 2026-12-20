@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import botocore
+import pytest
 from boto3 import client, resource
 from moto import mock_aws
 
@@ -496,7 +497,7 @@ def _xss_web_acl(rules, fms_pre=None, fms_post=None):
     }
 
 
-def _patch_xss_api(get_web_acl, get_rule_group=None):
+def _patch_xss_api(get_web_acl, get_rule_group=None, default_version_response=None):
     """Return a _make_api_call replacement serving a fixed ACL and rule group."""
 
     def mock_make_api_call(self, operation_name, kwarg):
@@ -517,9 +518,15 @@ def _patch_xss_api(get_web_acl, get_rule_group=None):
                 raise get_rule_group
             mock_make_api_call.rule_group_calls.append(kwarg)
             return get_rule_group
+        if operation_name == "ListAvailableManagedRuleGroupVersions":
+            mock_make_api_call.version_calls.append(kwarg)
+            if isinstance(default_version_response, Exception):
+                raise default_version_response
+            return default_version_response or {"Versions": []}
         return orig(self, operation_name, kwarg)
 
     mock_make_api_call.rule_group_calls = []
+    mock_make_api_call.version_calls = []
     return mock_make_api_call
 
 
@@ -700,6 +707,78 @@ class Test_WAFv2_XSS_Collection:
         assert acl.rules_retrieved is True
         assert reference.rules_retrieved is False
         assert reference.rules == []
+
+    @mock_aws
+    def test_unpinned_managed_rule_group_resolves_default_version_once(self):
+        def crs(name, priority, version=None):
+            statement = {"VendorName": "AWS", "Name": "AWSManagedRulesCommonRuleSet"}
+            if version:
+                statement["Version"] = version
+            return {
+                "Name": name,
+                "Priority": priority,
+                "Statement": {"ManagedRuleGroupStatement": statement},
+                "OverrideAction": {"None": {}},
+                "VisibilityConfig": VISIBILITY,
+            }
+
+        rules = [crs("crs-a", 1), crs("crs-b", 2), crs("crs-pinned", 3, "Version_1.24")]
+        mock_call = _patch_xss_api(
+            _xss_web_acl(rules),
+            default_version_response={
+                "CurrentDefaultVersion": "Version_1.23_PLUS_RC_COUNT"
+            },
+        )
+        acl = self._collect(mock_call).web_acls[XSS_ACL_ARN]
+
+        assert mock_call.version_calls == [
+            {
+                "VendorName": "AWS",
+                "Name": "AWSManagedRulesCommonRuleSet",
+                "Scope": "REGIONAL",
+                "Limit": 1,
+            }
+        ]
+        unpinned_a, unpinned_b, pinned = (rule.managed_rule_group for rule in acl.rules)
+        assert unpinned_a.effective_version == "Version_1.23_PLUS_RC_COUNT"
+        assert unpinned_b.effective_version == "Version_1.23_PLUS_RC_COUNT"
+        assert pinned.effective_version == "Version_1.24"
+
+    @pytest.mark.parametrize(
+        "response, expected",
+        [
+            ({"Versions": []}, ""),
+            (
+                botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                    "ListAvailableManagedRuleGroupVersions",
+                ),
+                None,
+            ),
+        ],
+    )
+    @mock_aws
+    def test_default_version_unversioned_or_unreadable(self, response, expected):
+        rules = [
+            {
+                "Name": "crs",
+                "Priority": 1,
+                "Statement": {
+                    "ManagedRuleGroupStatement": {
+                        "VendorName": "AWS",
+                        "Name": "AWSManagedRulesCommonRuleSet",
+                    }
+                },
+                "OverrideAction": {"None": {}},
+                "VisibilityConfig": VISIBILITY,
+            }
+        ]
+        mock_call = _patch_xss_api(
+            _xss_web_acl(rules), default_version_response=response
+        )
+        acl = self._collect(mock_call).web_acls[XSS_ACL_ARN]
+
+        assert acl.rules[0].managed_rule_group.effective_version == expected
 
     @mock_aws
     def test_get_web_acl_failure_leaves_rules_unretrieved(self):

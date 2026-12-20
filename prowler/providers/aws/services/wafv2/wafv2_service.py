@@ -20,6 +20,7 @@ class WAFv2(AWSService):
         self.__threading_call__(self._list_web_acls_regional)
         self.__threading_call__(self._get_web_acl, self.web_acls.values())
         self._get_rule_groups()
+        self._get_default_managed_rule_group_versions()
         self.__threading_call__(
             self._list_resources_for_web_acl, self.web_acls.values()
         )
@@ -258,6 +259,7 @@ class WAFv2(AWSService):
                     vendor_name=managed_statement.get("VendorName", ""),
                     name=managed_statement.get("Name", ""),
                     version=managed_statement.get("Version", ""),
+                    effective_version=managed_statement.get("Version") or None,
                     rule_action_overrides=WAFv2._rule_action_overrides(
                         managed_statement
                     ),
@@ -307,6 +309,46 @@ class WAFv2(AWSService):
                 f"{acl.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def _get_default_managed_rule_group_versions(self):
+        """Resolve the default version of every managed rule group used without a pinned version."""
+        groups = {}
+        for acl in self.web_acls.values():
+            for rule in acl.rules + acl.rule_groups:
+                managed = rule.managed_rule_group
+                if managed and not managed.version:
+                    key = (managed.vendor_name, managed.name, acl.scope, acl.region)
+                    groups.setdefault(key, (acl, []))[1].append(managed)
+        self.__threading_call__(
+            self._get_default_managed_rule_group_version, list(groups.values())
+        )
+
+    def _get_default_managed_rule_group_version(self, group):
+        """Read a managed rule group's current default version and record it on every use.
+
+        Args:
+            group: A Web ACL using the managed rule group, and every unpinned
+                ManagedRuleGroup with the same vendor, name, scope and region.
+        """
+        logger.info("WAFv2 - Getting Managed Rule Group Default Version...")
+        acl, managed_groups = group
+        try:
+            response = self._get_client_for_web_acl(
+                acl
+            ).list_available_managed_rule_group_versions(
+                VendorName=managed_groups[0].vendor_name,
+                Name=managed_groups[0].name,
+                Scope=acl.scope.value,
+                Limit=1,
+            )
+            # Unversioned rule groups have no CurrentDefaultVersion.
+            default_version = response.get("CurrentDefaultVersion", "")
+            for managed in managed_groups:
+                managed.effective_version = default_version
+        except Exception as error:
+            logger.error(
+                f"{acl.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
     def _list_tags(self, resource: any):
         logger.info("WAFv2 - Listing tags...")
         try:
@@ -340,6 +382,9 @@ class ManagedRuleGroup(BaseModel):
     rule_action_overrides: dict[str, str] = {}
     # Rules of the group switched to Count through the legacy ExcludedRules.
     excluded_rules: list[str] = []
+    # The pinned version, or the vendor's current default when none is pinned
+    # ("" for unversioned groups); None when the default could not be read.
+    effective_version: Optional[str] = None
 
 
 class RuleGroupReference(BaseModel):

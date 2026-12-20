@@ -24,9 +24,7 @@ XSS_RULES = [
     "CrossSiteScripting_QUERYARGUMENTS",
     "CrossSiteScripting_URIPATH",
 ]
-PASS_PREFIX = (
-    "AWS WAFv2 Web ACL test-acl blocks cross-site scripting (XSS) requests through:"
-)
+PASS_PREFIX = "AWS WAFv2 Web ACL test-acl has enabled rules that block cross-site scripting (XSS) requests:"
 FAIL_MESSAGE = "AWS WAFv2 Web ACL test-acl does not have any enabled rule that blocks cross-site scripting (XSS) requests."
 
 
@@ -52,6 +50,7 @@ def _common_rule_set(
     excluded=None,
     overridden_to_count=False,
     version="",
+    effective_version="Version_1.23",
 ):
     return Rule(
         name=f"{vendor}-{name}",
@@ -60,6 +59,7 @@ def _common_rule_set(
             vendor_name=vendor,
             name=name,
             version=version,
+            effective_version=version or effective_version,
             rule_action_overrides=overrides or {},
             excluded_rules=excluded or [],
         ),
@@ -175,21 +175,62 @@ class Test_wafv2_webacl_xss_protection_enabled:
             f"{PASS_PREFIX} managed rule group AWS/AWSManagedRulesCommonRuleSet (CrossSiteScripting_URIPATH).",
         )
 
-    @pytest.mark.parametrize("version", ["Version_1.24", "Version_2.0"])
-    def test_common_rule_set_header_xss_rule_active_from_version_1_24(self, version):
-        rule = _common_rule_set(excluded=XSS_RULES, version=version)
+    @pytest.mark.parametrize(
+        "version, effective_version",
+        [
+            ("Version_1.24", None),
+            ("Version_2.0", None),
+            ("", "Version_1.24"),
+        ],
+    )
+    def test_common_rule_set_header_xss_rule_active_from_version_1_24(
+        self, version, effective_version
+    ):
+        rule = _common_rule_set(
+            excluded=XSS_RULES, version=version, effective_version=effective_version
+        )
         _assert_single(
             _run_check([_web_acl([rule])]),
             "PASS",
             f"{PASS_PREFIX} managed rule group AWS/AWSManagedRulesCommonRuleSet (CrossSiteScripting_HEADER).",
         )
 
-    @pytest.mark.parametrize("version", ["", "Version_1.23", "Version_1.9"])
-    def test_common_rule_set_header_xss_rule_not_counted_before_version_1_24(
-        self, version
+    @pytest.mark.parametrize(
+        "version, effective_version",
+        [
+            ("Version_1.23", None),
+            ("Version_1.9", None),
+            ("", "Version_1.23_PLUS_RC_COUNT"),
+            ("", ""),
+        ],
+    )
+    def test_common_rule_set_header_xss_rule_not_blocking_before_version_1_24(
+        self, version, effective_version
     ):
-        rule = _common_rule_set(excluded=XSS_RULES, version=version)
+        rule = _common_rule_set(
+            excluded=XSS_RULES, version=version, effective_version=effective_version
+        )
         _assert_single(_run_check([_web_acl([rule])]), "FAIL", FAIL_MESSAGE)
+
+    def test_common_rule_set_unresolved_version_with_only_header_left(self):
+        rule = _common_rule_set(excluded=XSS_RULES, effective_version=None)
+        assert _run_check([_web_acl([rule])]) == []
+
+    def test_common_rule_set_unresolved_version_with_header_disabled(self):
+        rule = _common_rule_set(
+            excluded=XSS_RULES,
+            overrides={"CrossSiteScripting_HEADER": "Count"},
+            effective_version=None,
+        )
+        _assert_single(_run_check([_web_acl([rule])]), "FAIL", FAIL_MESSAGE)
+
+    def test_common_rule_set_unresolved_version_with_other_xss_rules(self):
+        rule = _common_rule_set(effective_version=None)
+        _assert_single(
+            _run_check([_web_acl([rule])]),
+            "PASS",
+            f"{PASS_PREFIX} managed rule group AWS/AWSManagedRulesCommonRuleSet ({', '.join(XSS_RULES)}).",
+        )
 
     def test_common_rule_set_override_to_block_stays_active(self):
         rule = _common_rule_set(
