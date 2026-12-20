@@ -518,7 +518,12 @@ def is_policy_public(
         trusted_accounts.add(source_account)
 
     if policy:
-        for statement in policy.get("Statement", []):
+        statements = policy.get("Statement", [])
+        # IAM allows "Statement" to be a single object instead of a list
+        if not isinstance(statements, list):
+            statements = [statements]
+
+        for statement in statements:
             # Only check allow statements
             if statement["Effect"] == "Allow":
                 has_public_access = has_public_principal(statement)
