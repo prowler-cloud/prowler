@@ -944,14 +944,15 @@ class AzureProvider(Provider):
         This method checks for the presence of the following environment variables:
         - AZURE_CLIENT_ID: Azure client ID
         - AZURE_TENANT_ID: Azure tenant ID
-        - AZURE_CLIENT_SECRET: Azure client secret
+        - AZURE_CLIENT_SECRET: Azure client secret, or AZURE_CLIENT_CERTIFICATE_PATH: path to a
+          PEM certificate (with private key) for certificate-based authentication
 
         If any of the environment variables is missing, it logs a critical error and exits the program.
         """
         logger.info(
             "Azure provider: checking service principal environment variables  ..."
         )
-        for env_var in ["AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_CLIENT_SECRET"]:
+        for env_var in ["AZURE_CLIENT_ID", "AZURE_TENANT_ID"]:
             if not getenv(env_var):
                 logger.critical(
                     f"Azure provider: Missing environment variable {env_var} needed to authenticate against Azure"
@@ -960,6 +961,16 @@ class AzureProvider(Provider):
                     file=os.path.basename(__file__),
                     message=f"Missing environment variable {env_var} required to authenticate.",
                 )
+        if not getenv("AZURE_CLIENT_SECRET") and not getenv(
+            "AZURE_CLIENT_CERTIFICATE_PATH"
+        ):
+            logger.critical(
+                "Azure provider: Missing environment variable AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH needed to authenticate against Azure"
+            )
+            raise AzureEnvironmentVariableError(
+                file=os.path.basename(__file__),
+                message="Missing environment variable AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH required to authenticate.",
+            )
 
     def setup_identity(
         self,

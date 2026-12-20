@@ -1,4 +1,5 @@
 import asyncio
+import os
 from argparse import Namespace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -23,6 +24,7 @@ from prowler.config.config import (
 from prowler.providers.azure.azure_provider import AzureProvider
 from prowler.providers.azure.exceptions.exceptions import (
     AzureBrowserAuthNoTenantIDError,
+    AzureEnvironmentVariableError,
     AzureHTTPResponseError,
     AzureInvalidProviderIdError,
     AzureNoAuthenticationMethodError,
@@ -1501,3 +1503,54 @@ class TestAzureProviderSetupIdentityEventLoop:
         assert isinstance(identity, AzureIdentityInfo)
         assert identity.subscriptions == {sub_id: "Sub"}
         graph_client.domains.get.assert_awaited_once()
+
+
+class TestAzureProviderServicePrincipalEnvVars:
+    def test_certificate_path_without_secret_is_accepted(self):
+        with patch.dict(
+            os.environ,
+            {
+                "AZURE_CLIENT_ID": "client_id",
+                "AZURE_TENANT_ID": "tenant_id",
+                "AZURE_CLIENT_CERTIFICATE_PATH": "/path/to/cert.pem",
+            },
+            clear=True,
+        ):
+            AzureProvider.check_service_principal_creds_env_vars()
+
+    def test_secret_without_certificate_is_accepted(self):
+        with patch.dict(
+            os.environ,
+            {
+                "AZURE_CLIENT_ID": "client_id",
+                "AZURE_TENANT_ID": "tenant_id",
+                "AZURE_CLIENT_SECRET": "secret",
+            },
+            clear=True,
+        ):
+            AzureProvider.check_service_principal_creds_env_vars()
+
+    def test_missing_secret_and_certificate_raises(self):
+        with patch.dict(
+            os.environ,
+            {"AZURE_CLIENT_ID": "client_id", "AZURE_TENANT_ID": "tenant_id"},
+            clear=True,
+        ):
+            with pytest.raises(AzureEnvironmentVariableError) as exception:
+                AzureProvider.check_service_principal_creds_env_vars()
+        assert "AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH" in str(
+            exception.value
+        )
+
+    def test_missing_client_id_raises(self):
+        with patch.dict(
+            os.environ,
+            {
+                "AZURE_TENANT_ID": "tenant_id",
+                "AZURE_CLIENT_CERTIFICATE_PATH": "/path/to/cert.pem",
+            },
+            clear=True,
+        ):
+            with pytest.raises(AzureEnvironmentVariableError) as exception:
+                AzureProvider.check_service_principal_creds_env_vars()
+        assert "AZURE_CLIENT_ID" in str(exception.value)

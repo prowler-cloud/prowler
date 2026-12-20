@@ -1,0 +1,1 @@
+Azure and Microsoft 365 `--sp-env-auth` environment check now accepts `AZURE_CLIENT_CERTIFICATE_PATH` as an alternative to `AZURE_CLIENT_SECRET`, enabling certificate-based service principal authentication

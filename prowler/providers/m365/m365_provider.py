@@ -985,14 +985,15 @@ class M365Provider(Provider):
         This method checks for the presence of the following environment variables:
         - AZURE_CLIENT_ID: Azure client ID
         - AZURE_TENANT_ID: Azure tenant ID
-        - AZURE_CLIENT_SECRET: Azure client secret
+        - AZURE_CLIENT_SECRET: Azure client secret, or AZURE_CLIENT_CERTIFICATE_PATH: path to a
+          PEM certificate (with private key) for certificate-based authentication
 
         If any of the environment variables is missing, it logs a critical error and exits the program.
         """
         logger.info(
             "M365 provider: checking service principal environment variables  ..."
         )
-        for env_var in ["AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_CLIENT_SECRET"]:
+        for env_var in ["AZURE_CLIENT_ID", "AZURE_TENANT_ID"]:
             if not getenv(env_var):
                 logger.critical(
                     f"M365 provider: Missing environment variable {env_var} needed to authenticate against M365."
@@ -1001,6 +1002,16 @@ class M365Provider(Provider):
                     file=os.path.basename(__file__),
                     message=f"Missing environment variable {env_var} required to authenticate.",
                 )
+        if not getenv("AZURE_CLIENT_SECRET") and not getenv(
+            "AZURE_CLIENT_CERTIFICATE_PATH"
+        ):
+            logger.critical(
+                "M365 provider: Missing environment variable AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH needed to authenticate against M365"
+            )
+            raise M365EnvironmentVariableError(
+                file=os.path.basename(__file__),
+                message="Missing environment variable AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH required to authenticate.",
+            )
 
     @staticmethod
     def check_certificate_creds_env_vars(check_certificate_content: bool):
