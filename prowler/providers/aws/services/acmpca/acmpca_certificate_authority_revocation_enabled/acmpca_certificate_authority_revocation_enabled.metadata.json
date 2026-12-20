@@ -1,0 +1,41 @@
+{
+  "Provider": "aws",
+  "CheckID": "acmpca_certificate_authority_revocation_enabled",
+  "CheckTitle": "AWS Private CA certificate authorities have certificate revocation (CRL or OCSP) enabled",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "acmpca",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "AwsAcmPcaCertificateAuthority",
+  "ResourceGroup": "security",
+  "Description": "**AWS Private Certificate Authorities (Private CAs)** are assessed for a **certificate revocation mechanism**: a certificate revocation list (**CRL**), the Online Certificate Status Protocol (**OCSP**), or both. CAs in short-lived certificate mode are treated as compliant because their certificates expire within days.",
+  "Risk": "Without CRL or OCSP, relying parties cannot learn that a certificate was revoked. A leaked or compromised certificate, such as an mTLS client certificate, stays trusted until it expires, which for general-purpose CAs can be months or years, letting attackers keep impersonating the workload or client it was issued to.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/privateca/latest/userguide/revocation-setup.html",
+    "https://docs.aws.amazon.com/privateca/latest/userguide/crl-planning.html",
+    "https://docs.aws.amazon.com/privateca/latest/userguide/ocsp-customize.html",
+    "https://docs.aws.amazon.com/privateca/latest/APIReference/API_RevocationConfiguration.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws acm-pca update-certificate-authority --certificate-authority-arn <ca_arn> --revocation-configuration '{\"OcspConfiguration\":{\"Enabled\":true}}'",
+      "NativeIaC": "```yaml\nResources:\n  <example_resource_name>:\n    Type: AWS::ACMPCA::CertificateAuthority\n    Properties:\n      Type: SUBORDINATE\n      KeyAlgorithm: RSA_2048\n      SigningAlgorithm: SHA256WITHRSA\n      Subject:\n        CommonName: example-ca\n      RevocationConfiguration:\n        OcspConfiguration:\n          Enabled: true  # FIX: publish revocation status via OCSP\n```",
+      "Other": "1. Open the AWS Private CA console\n2. Select the certificate authority\n3. Choose Actions > Configure revocation\n4. Enable OCSP and/or CRL distribution (for CRLs, choose an S3 bucket the CA can write to)\n5. Save changes",
+      "Terraform": "```hcl\nresource \"aws_acmpca_certificate_authority\" \"<example_resource_name>\" {\n  type = \"SUBORDINATE\"\n  certificate_authority_configuration {\n    key_algorithm     = \"RSA_2048\"\n    signing_algorithm = \"SHA256WITHRSA\"\n    subject {\n      common_name = \"example-ca\"\n    }\n  }\n  revocation_configuration {\n    ocsp_configuration {\n      enabled = true # FIX: publish revocation status via OCSP\n    }\n  }\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Enable **OCSP**, a **CRL**, or both on every general-purpose Private CA so that compromised certificates can be revoked. Revocation is not instantaneous: CRL and OCSP updates take time to propagate and clients may cache responses. Make sure clients and servers that validate these certificates are configured to check revocation status.",
+      "Url": "https://hub.prowler.com/check/acmpca_certificate_authority_revocation_enabled"
+    }
+  },
+  "Categories": [
+    "encryption"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "CAs in SHORT_LIVED_CERTIFICATE usage mode PASS without a revocation mechanism because their certificates are valid for at most seven days."
+}

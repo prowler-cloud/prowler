@@ -1,6 +1,6 @@
 {
   "Framework": "CIS",
-  "Name": "CIS Kubernetes Benchmark v2.0.1",
+  "Name": "CIS Kubernetes Benchmark v2.1.0",
   "Version": "2.0.1",
   "Provider": "Kubernetes",
   "Description": "This CIS Kubernetes Benchmark provides prescriptive guidance for establishing a secure configuration posture for Kubernetes v1.34 - v1.35",
@@ -105,7 +105,7 @@
           "RemediationProcedure": "Run the below command (based on the file location on your system) on the Control Plane node. For example,  ``` chmod 600 /etc/kubernetes/manifests/kube-scheduler.yaml ```",
           "AuditProcedure": "Run the below command (based on the file location on your system) on the Control Plane node. For example,  ``` stat -c %a /etc/kubernetes/manifests/kube-scheduler.yaml ```  Verify that the permissions are `600` or more restrictive.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kube-scheduler/",
+          "References": "https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/",
           "DefaultValue": "By default, `kube-scheduler.yaml` file has permissions of `640`."
         }
       ]
@@ -126,7 +126,7 @@
           "RemediationProcedure": "Run the below command (based on the file location on your system) on the Control Plane node. For example,  ``` chown root:root /etc/kubernetes/manifests/kube-scheduler.yaml ```",
           "AuditProcedure": "Run the below command (based on the file location on your system) on the Control Plane node. For example,  ``` stat -c %U:%G /etc/kubernetes/manifests/kube-scheduler.yaml ```  Verify that the ownership is set to `root:root`.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kube-scheduler/",
+          "References": "https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/",
           "DefaultValue": "By default, `kube-scheduler.yaml` file ownership is set to `root:root`."
         }
       ]
@@ -147,7 +147,7 @@
           "RemediationProcedure": "Run the below command (based on the file location on your system) on the Control Plane node. For example,  ``` chmod 600 /etc/kubernetes/manifests/etcd.yaml ```",
           "AuditProcedure": "Run the below command (based on the file location on your system) on the Control Plane node. For example,  ``` stat -c %a /etc/kubernetes/manifests/etcd.yaml ```  Verify that the permissions are `600` or more restrictive.",
           "AdditionalInformation": "",
-          "References": "https://coreos.com/etcd:https://kubernetes.io/docs/admin/etcd/",
+          "References": "https://kubernetes.io/docs/concepts/architecture/#etcd:https://etcd.io/docs/",
           "DefaultValue": "By default, `/etc/kubernetes/manifests/etcd.yaml` file has permissions of `640`."
         }
       ]
@@ -168,7 +168,7 @@
           "RemediationProcedure": "Run the below command (based on the file location on your system) on the Control Plane node. For example,  ``` chown root:root /etc/kubernetes/manifests/etcd.yaml ```",
           "AuditProcedure": "Run the below command (based on the file location on your system) on the Control Plane node. For example,  ``` stat -c %U:%G /etc/kubernetes/manifests/etcd.yaml ```  Verify that the ownership is set to `root:root`.",
           "AdditionalInformation": "",
-          "References": "https://coreos.com/etcd:https://kubernetes.io/docs/admin/etcd/",
+          "References": "https://etcd.io/docs/:https://kubernetes.io/docs/concepts/architecture/#etcd",
           "DefaultValue": "By default, `/etc/kubernetes/manifests/etcd.yaml` file ownership is set to `root:root`."
         }
       ]
@@ -448,23 +448,21 @@
     },
     {
       "Id": "1.2.1",
-      "Description": "Ensure that the --anonymous-auth argument is set to false",
-      "Checks": [
-        "apiserver_anonymous_requests"
-      ],
+      "Description": "Ensure that anonymous requests to the API server are restricted",
+      "Checks": [],
       "Attributes": [
         {
           "Section": "1 Control Plane Components",
           "SubSection": "1.2 API Server",
           "Profile": "Level 1",
           "AssessmentStatus": "Manual",
-          "Description": "Disable anonymous requests to the API server.",
-          "RationaleStatement": "When enabled, requests that are not rejected by other configured authentication methods are treated as anonymous requests. These requests are then served by the API server. You should rely on authentication to authorize access and disallow anonymous requests.  If you are using RBAC authorization, it is generally considered reasonable to allow anonymous access to the API Server for health checks and discovery purposes, and hence this recommendation is not scored. However, you should consider whether anonymous discovery is an acceptable risk for your purposes.",
-          "ImpactStatement": "Anonymous requests will be rejected.",
-          "RemediationProcedure": "Edit the API server pod specification file `/etc/kubernetes/manifests/kube-apiserver.yaml` on the Control Plane node and set the below parameter.  ``` --anonymous-auth=false ```",
-          "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--anonymous-auth` argument is set to `false`.  Alternative Audit Method  ``` kubectl get pod -nkube-system -lcomponent=kube-apiserver -o=jsonpath='{range .items[*]}{.spec.containers[*].command} {\\}{end}' | grep '--anonymous-auth' | grep -i false ```  If the exit code is '1', then the control isn't present / failed",
+          "Description": "Disable anonymous requests to the API server entirely, or restrict anonymous authentication to only the specific endpoints that require it using the structured authentication configuration.",
+          "RationaleStatement": "When enabled, requests that are not rejected by other configured authentication methods are treated as anonymous requests, mapped to the system:anonymous user in the system:unauthenticated group. These requests are then served by the API server subject to authorization checks. Any misconfiguration that grants permissions to system:anonymous or system:unauthenticated (such as a ClusterRoleBinding to cluster-admin) immediately exposes the affected API surface to unauthenticated attackers. If your cluster does not require anonymous access to any endpoint, set --anonymous-auth=false to disable it entirely.  However, many clusters require anonymous access to specific endpoints such as the health check paths (/healthz, /livez, /readyz) used by load balancers. For these clusters, use of the configurable anonymous authentication endpoints via the AuthenticationConfiguration file provides an option for limited anonymous paths. Operators can restrict anonymous authentication to an explicit allowlist of URL paths, so that even if a dangerous ClusterRoleBinding exists for system:anonymous, it has no effect on endpoints outside the allowlist.",
+          "ImpactStatement": "Disabling anonymous authentication entirely may break health check probes from load balancers unless those systems are configured to authenticate. Restricting anonymous auth to specific paths via AuthenticationConfiguration avoids this issue while still limiting the attack surface.",
+          "RemediationProcedure": "Option 1 — Structured authentication configuration  Add an anonymous section to the AuthenticationConfiguration file to restrict anonymous access to only required endpoints:  ``` {apiVersion: apiserver.config.k8s.io/v1beta1, kind: AuthenticationConfiguration, anonymous: {enabled: true, conditions: [{path: /healthz}, {path: /livez}, {path: /readyz}]}} ```  Start the API server with --authentication-config pointing to this file. Remove the --anonymous-auth flag if present.  Option 2 — Disable anonymous authentication entirely:  Edit the API server pod specification file `/etc/kubernetes/manifests/kube-apiserver.yaml` on the control plane node and set:  ``` --anonymous-auth=false ```  Ensure load balancer health checks and any bootstrap processes authenticate to the API server.",
+          "AuditProcedure": "Determine which anonymous authentication mode is in use:  ``` # Check for structured authentication configuration ```  ``` AUTH_CONFIG=$(ps -ef | grep kube-apiserver | grep -oP '(?<=--authentication-config[= ])\\S+') ```  ``` # Check for the --anonymous-auth flag ```  ``` ANON_AUTH=$(ps -ef | grep kube-apiserver | grep -oP '(?<=--anonymous-auth[= ])\\S+') ```  If --authentication-config is set  Inspect the file for anonymous auth restrictions:  ``` cat \"$AUTH_CONFIG\" | grep -A 10 \"anonymous:\" ```  Verify one of:  - enabled: false — anonymous auth is fully disabled, or  - enabled: true with a conditions list restricting access to only required paths  A correctly restricted configuration:  ``` anonymous: {enabled: true, conditions: [{path: /healthz}, {path: /livez}, {path: /readyz}]} ```  If no anonymous section exists in the config file, anonymous authentication is unrestricted — this is a finding.  If the --anonymous-auth flag is used  Verify the flag is set to false:  ``` ps -ef | grep kube-apiserver | grep -- '--anonymous-auth=false' ```  If neither --authentication-config with anonymous restrictions nor --anonymous-auth=false is configured, anonymous authentication is unrestricted across all API paths, and will be granted based on the authorization configuration in the cluster.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kube-apiserver/:https://kubernetes.io/docs/admin/authentication/#anonymous-requests",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/authentication/#anonymous-requests:https://kubernetes.io/docs/reference/access-authn-authz/authentication/#using-authentication-configuration",
           "DefaultValue": "By default, anonymous access is enabled."
         }
       ]
@@ -485,9 +483,9 @@
           "RationaleStatement": "The token-based authentication utilizes static tokens to authenticate requests to the apiserver. The tokens are stored in clear-text in a file on the apiserver, and cannot be revoked or rotated without restarting the apiserver. Hence, do not use static token-based authentication.",
           "ImpactStatement": "You will have to configure and use alternate authentication mechanisms such as certificates. Static token based authentication could not be used.",
           "RemediationProcedure": "Follow the documentation and configure alternate mechanisms for authentication. Then, edit the API server pod specification file `/etc/kubernetes/manifests/kube-apiserver.yaml` on the master node and remove the `--token-auth-file=<filename>` parameter.",
-          "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--token-auth-file` argument does not exist.  Alternative Audit Method  ``` kubectl get pod -nkube-system -lcomponent=kube-apiserver -o=jsonpath='{range .items[*]}{.spec.containers[*].command} {\\}{end}' | grep '--token-auth-file' | grep -i false ```  If the exit code is '1', then the control isn't present / failed",
+          "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--token-auth-file` argument does not exist.  Alternative Audit Method  ``` kubectl get pod -nkube-system -lcomponent=kube-apiserver -o=jsonpath='{range .items[*]}{.spec.containers[*].command} {\"\\n\"}{end}' | grep '\\--token-auth-file' | grep -i false ```  If the exit code is '1', then the control isn't present / failed",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/authentication/#static-token-file:https://kubernetes.io/docs/admin/kube-apiserver/",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/authentication/#static-token-file:https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/",
           "DefaultValue": "By default, `--token-auth-file` argument is not set."
         }
       ]
@@ -510,7 +508,7 @@
           "RemediationProcedure": "Edit the API server pod specification file `/etc/kubernetes/manifests/kube-apiserver.yaml` on the master node and append the Kubernetes API server flag --enable-admission-plugins with the DenyServiceExternalIPs plugin. Note, the Kubernetes API server flag --enable-admission-plugins takes a comma-delimited list of admission control plugins to be enabled, even if they are in the list of plugins enabled by default.  ``` kube-apiserver --enable-admission-plugins=DenyServiceExternalIPs ```",
           "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `DenyServiceExternalIPs' argument exist as a string value in --enable-admission-plugins.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/:https://kubernetes.io/docs/admin/kube-apiserver/",
+          "References": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/",
           "DefaultValue": "By default, --enable-admission-plugins=DenyServiceExternalIP argument is not set, and the use of externalIPs is authorized."
         }
       ]
@@ -531,9 +529,9 @@
           "RationaleStatement": "The apiserver, by default, does not authenticate itself to the kubelet's HTTPS endpoints. The requests from the apiserver are treated anonymously. You should set up certificate-based kubelet authentication to ensure that the apiserver authenticates itself to kubelets when submitting requests.",
           "ImpactStatement": "You require TLS to be configured on apiserver as well as kubelets.",
           "RemediationProcedure": "Follow the Kubernetes documentation and set up the TLS connection between the apiserver and kubelets. Then, edit API server pod specification file `/etc/kubernetes/manifests/kube-apiserver.yaml` on the Control Plane node and set the kubelet client certificate and key parameters as below.  ``` --kubelet-client-certificate=<path/to/client-certificate-file> --kubelet-client-key=<path/to/client-key-file> ```",
-          "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--kubelet-client-certificate` and `--kubelet-client-key` arguments exist and they are set as appropriate.  Alternative Audit  ``` kubectl get pod -nkube-system -lcomponent=kube-apiserver -o=jsonpath='{range .items[*]}{.spec.containers[*].command} {\\}{end}' | grep '--kubelet-client-certificate' | grep -i false ```  If the exit code is '1', then the control isn't present / failed",
+          "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--kubelet-client-certificate` and `--kubelet-client-key` arguments exist and they are set as appropriate.  Alternative Audit  ``` kubectl get pod -nkube-system -lcomponent=kube-apiserver -o=jsonpath='{range .items[*]}{.spec.containers[*].command} {\"\\n\"}{end}' | grep '--kubelet-client-certificate' | grep -i false ```  If the exit code is '1', then the control isn't present / failed",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kube-apiserver/:https://kubernetes.io/docs/admin/kubelet-authentication-authorization/:https://kubernetes.io/docs/concepts/cluster-administration/master-node-communication/#apiserver---kubelet",
+          "References": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/:https://kubernetes.io/docs/admin/kubelet-authentication-authorization/:https://kubernetes.io/docs/concepts/cluster-administration/master-node-communication/#apiserver---kubelet",
           "DefaultValue": "By default, certificate-based kubelet authentication is not set."
         }
       ]
@@ -554,9 +552,9 @@
           "RationaleStatement": "The connections from the apiserver to the kubelet are used for fetching logs for pods, attaching (through kubectl) to running pods, and using the kubelet’s port-forwarding functionality. These connections terminate at the kubelet’s HTTPS endpoint. By default, the apiserver does not verify the kubelet’s serving certificate, which makes the connection subject to man-in-the-middle attacks, and unsafe to run over untrusted and/or public networks.",
           "ImpactStatement": "You require TLS to be configured on apiserver as well as kubelets.",
           "RemediationProcedure": "Follow the Kubernetes documentation and setup the TLS connection between the apiserver and kubelets. Then, edit the API server pod specification file `/etc/kubernetes/manifests/kube-apiserver.yaml` on the Control Plane node and set the `--kubelet-certificate-authority` parameter to the path to the cert file for the certificate authority.  ``` --kubelet-certificate-authority=<ca-string> ```",
-          "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--kubelet-certificate-authority` argument exists and is set as appropriate.  Alternative Audit  ``` kubectl get pod -nkube-system -lcomponent=kube-apiserver -o=jsonpath='{range .items[]}{.spec.containers[].command} {\\}{end}' | grep '--kubelet-certificate-authority' | grep -i false ```  If the exit code is '1', then the control isn't present / failed",
+          "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--kubelet-certificate-authority` argument exists and is set as appropriate.  Alternative Audit  ``` kubectl get pod -nkube-system -lcomponent=kube-apiserver -o=jsonpath='{range .items[*]}{.spec.containers[*].command} {\"\\n\"}{end}' | grep '--kubelet-certificate-authority' | grep -i false ```  If the exit code is '1', then the control isn't present / failed",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kube-apiserver/:https://kubernetes.io/docs/admin/kubelet-authentication-authorization/:https://kubernetes.io/docs/concepts/cluster-administration/master-node-communication/#apiserver---kubelet",
+          "References": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/",
           "DefaultValue": "By default, `--kubelet-certificate-authority` argument is not set."
         }
       ]
@@ -579,7 +577,7 @@
           "RemediationProcedure": "Edit the API server pod specification file `/etc/kubernetes/manifests/kube-apiserver.yaml` on the Control Plane node and set the `--authorization-mode` parameter to values other than `AlwaysAllow`. One such example could be as below.  ``` --authorization-mode=RBAC ```",
           "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--authorization-mode` argument exists and is not set to `AlwaysAllow`.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/:https://kubernetes.io/docs/admin/authorization/",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/authorization/",
           "DefaultValue": "By default, `AlwaysAllow` is not enabled."
         }
       ]
@@ -602,7 +600,7 @@
           "RemediationProcedure": "Edit the API server pod specification file `/etc/kubernetes/manifests/kube-apiserver.yaml` on the Control Plane node and set the `--authorization-mode` parameter to a value that includes `Node`.  ``` --authorization-mode=Node,RBAC ```",
           "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--authorization-mode` argument exists and is set to a value to include `Node`.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kube-apiserver/:https://kubernetes.io/docs/admin/authorization/node/:https://github.com/kubernetes/kubernetes/pull/46076:https://acotten.com/post/kube17-security",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/node/",
           "DefaultValue": "By default, `Node` authorization is not enabled."
         }
       ]
@@ -863,7 +861,7 @@
           "RemediationProcedure": "Edit the API server pod specification file `/etc/kubernetes/manifests/kube-apiserver.yaml` on the Control Plane node and set the `--audit-log-maxbackup` parameter to 10 or to an appropriate value.  ``` --audit-log-maxbackup=10 ```",
           "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--audit-log-maxbackup` argument is set to `10` or as appropriate.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/:https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/:https://github.com/kubernetes/enhancements/issues/22",
+          "References": "https://kubernetes.io/docs/admin/kube-apiserver/",
           "DefaultValue": "By default, auditing is not enabled."
         }
       ],
@@ -1127,8 +1125,8 @@
           "Description": "Ensure that the API server is configured to only use strong cryptographic ciphers.",
           "RationaleStatement": "TLS ciphers have had a number of known vulnerabilities and weaknesses, which can reduce the protection provided by them. By default Kubernetes supports a number of TLS cipher suites including some that have security concerns, weakening the protection provided.",
           "ImpactStatement": "API server clients that cannot support modern cryptographic ciphers will not be able to make connections to the API server.",
-          "RemediationProcedure": "Edit the API server pod specification file /etc/kubernetes/manifests/kube-apiserver.yaml on the Control Plane node and set the below parameter.  ``` --tls-cipher-suites=TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256. ```",
-          "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that the `--tls-cipher-suites` argument returns a value that is in this list  `TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256`.",
+          "RemediationProcedure": "Edit the API server pod specification file /etc/kubernetes/manifests/kube-apiserver.yaml on the Control Plane node and set the below parameter with this full set of values or the cipher suite that your org is specifically utilizing.  ``` --tls-cipher-suites=TLS_AES_128_GCM_SHA256,TLS_AES_256_GCM_SHA384,TLS_CHACHA20_POLY1305_SHA256,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 ```",
+          "AuditProcedure": "Run the following command on the Control Plane node:  ``` ps -ef | grep kube-apiserver ```  Verify that `--tls-cipher-suites` argument returns a value that is in this list `TLS_AES_128_GCM_SHA256,TLS_AES_256_GCM_SHA384,TLS_CHACHA20_POLY1305_SHA256,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256`",
           "AdditionalInformation": "Insecure values: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_RC4_128_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_RC4_128_SHA.",
           "References": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/:https://github.com/ssllabs/research/wiki/SSL-and-TLS-Deployment-Best-Practices#23-use-secure-cipher-suites",
           "DefaultValue": "By default the Kubernetes API server supports a wide range of TLS ciphers"
@@ -1857,6 +1855,27 @@
       ]
     },
     {
+      "Id": "4.1.11",
+      "Description": "Ensure that the kubelet drop-in configuration directory and files have restrictive permissions",
+      "Checks": [],
+      "Attributes": [
+        {
+          "Section": "4 Worker Nodes",
+          "SubSection": "4.1 Worker Node Configuration Files",
+          "Profile": "Level 1",
+          "AssessmentStatus": "Automated",
+          "Description": "If the kubelet is configured with a drop-in configuration directory (--config-dir), ensure the directory and all .conf files within it have ownership set to root:root with permissions 755 for the directory and 644 for the files.",
+          "RationaleStatement": "The kubelet drop-in configuration directory (typically /etc/kubernetes/kubelet.conf.d) allows partial configuration files to override any field in the kubelet configuration, including security-critical settings such as authentication.anonymous.enabled, authorization.mode, authentication.x509.clientCAFile, featureGates, and readOnlyPort. A process or user that can write to this directory can reconfigure the kubelet to disable authentication, weaken authorization, or enable dangerous features. The kubelet processes drop-in files in alphanumeric order on startup, and a later file overrides earlier settings.",
+          "ImpactStatement": "Restricting permissions on the drop-in directory may require updating deployment tooling (e.g., Ansible, Puppet, kubeadm hooks) that writes kubelet configuration snippets. Processes that currently create or modify drop-in files will need to run as root.",
+          "RemediationProcedure": "``` # Set directory permissions ```  ``` chown root:root /etc/kubernetes/kubelet.conf.d; chmod 755 /etc/kubernetes/kubelet.conf.d ```  ``` # Set file permissions ```  ``` chown root:root /etc/kubernetes/kubelet.conf.d/*.conf; chmod 644 /etc/kubernetes/kubelet.conf.d/*.conf ```",
+          "AuditProcedure": "First, determine if the kubelet is using a drop-in configuration directory:  ``` ps -ef | grep kubelet | grep -- --config-dir ```  If --config-dir is set, check directory permissions and ownership:  ``` CONFIG_DIR=$(ps -ef | grep kubelet | grep -oP '(?<=--config-dir[= ])\\S+'); if [ -n \"$CONFIG_DIR\" ] && [ -d \"$CONFIG_DIR\" ]; then stat -c '%a %U:%G %n' \"$CONFIG_DIR\"; find \"$CONFIG_DIR\" -name \"*.conf\" -exec stat -c '%a %U:%G %n' {} \\; ; fi ```  Verify the directory is owned by root:root with permissions no more permissive than 755, and all .conf files are owned by root:root with permissions no more permissive than 644.",
+          "AdditionalInformation": "",
+          "References": "https://kubernetes.io/docs/tasks/administer-cluster/kubelet-config-file/#kubelet-conf-d",
+          "DefaultValue": "By default, the kubelet does not use a drop-in configuration directory (--config-dir is empty). When kubeadm or other provisioning tools create this directory, the default permissions depend on the tool and umask in use."
+        }
+      ]
+    },
+    {
       "Id": "4.2.1",
       "Description": "Ensure that the --anonymous-auth argument is set to false",
       "Checks": [
@@ -1874,7 +1893,7 @@
           "RemediationProcedure": "If using a Kubelet config file, edit the file to set `authentication: anonymous: enabled` to `false`.   If using executable arguments, edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and set the below parameter in `KUBELET_SYSTEM_PODS_ARGS` variable.  ``` --anonymous-auth=false ```  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "If using a Kubelet configuration file, check that there is an entry for `authentication: anonymous: enabled` set to `false`.   Run the following command on each node:  ``` ps -ef | grep kubelet ```  Verify that the `--anonymous-auth` argument is set to `false`.   This executable argument may be omitted, provided there is a corresponding entry set to `false` in the Kubelet config file.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kubelet/:https://kubernetes.io/docs/admin/kubelet-authentication-authorization/#kubelet-authentication",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/",
           "DefaultValue": "By default, anonymous access is enabled."
         }
       ]
@@ -1897,7 +1916,7 @@
           "RemediationProcedure": "If using a Kubelet config file, edit the file to set `authorization: mode` to `Webhook`.   If using executable arguments, edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and set the below parameter in `KUBELET_AUTHZ_ARGS` variable.  ``` --authorization-mode=Webhook ```  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "Run the following command on each node:  ``` ps -ef | grep kubelet ```  If the `--authorization-mode` argument is present check that it is not set to `AlwaysAllow`. If it is not present check that there is a Kubelet config file specified by `--config`, and that file sets `authorization: mode` to something other than `AlwaysAllow`.  It is also possible to review the running configuration of a Kubelet via the `/configz` endpoint on the Kubelet API port (typically `10250/TCP`). Accessing these with appropriate credentials will provide details of the Kubelet's configuration.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kubelet/:https://kubernetes.io/docs/admin/kubelet-authentication-authorization/#kubelet-authentication",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/",
           "DefaultValue": "By default, `--authorization-mode` argument is set to `AlwaysAllow`."
         }
       ]
@@ -1920,7 +1939,7 @@
           "RemediationProcedure": "If using a Kubelet config file, edit the file to set `authentication: x509: clientCAFile` to the location of the client CA file.   If using command line arguments, edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and set the below parameter in `KUBELET_AUTHZ_ARGS` variable.  ``` --client-ca-file=<path/to/client-ca-file> ```  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "Run the following command on each node:  ``` ps -ef | grep kubelet ```  Verify that the `--client-ca-file` argument exists and is set to the location of the client certificate authority file.  If the `--client-ca-file` argument is not present, check that there is a Kubelet config file specified by `--config`, and that the file sets `authentication: x509: clientCAFile` to the location of the client certificate authority file.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kubelet/:https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet-authentication-authorization/",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/",
           "DefaultValue": "By default, `--client-ca-file` argument is not set."
         }
       ]
@@ -1943,7 +1962,7 @@
           "RemediationProcedure": "If using a Kubelet config file, edit the file to set `readOnlyPort` to `0`.  If using command line arguments, edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and set the below parameter in `KUBELET_SYSTEM_PODS_ARGS` variable.  ``` --read-only-port=0 ```  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "Run the following command on each node:  ``` ps -ef | grep kubelet ```  Verify that the `--read-only-port` argument exists and is set to `0`.  If the `--read-only-port` argument is not present, check that there is a Kubelet config file specified by `--config`. Check that if there is a `readOnlyPort` entry in the file, it is set to `0`.",
           "AdditionalInformation": "https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/",
-          "References": "https://kubernetes.io/docs/admin/kubelet/:https://github.com/kubernetes/kubernetes/blob/6cedc0853faa118df0ba3d41b48b993422ad3df6/staging/src/k8s.io/kubelet/config/v1beta1/types.go#L142",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/",
           "DefaultValue": ""
         }
       ]
@@ -1966,7 +1985,7 @@
           "RemediationProcedure": "If using a Kubelet config file, edit the file to set `streamingConnectionIdleTimeout` to a value other than 0.   If using command line arguments, edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and set the below parameter in `KUBELET_SYSTEM_PODS_ARGS` variable.  ``` --streaming-connection-idle-timeout=5m ```  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "Run the following command on each node:  ``` ps -ef | grep kubelet ```  Verify that the `--streaming-connection-idle-timeout` argument is not set to `0`.  If the argument is not present, and there is a Kubelet config file specified by `--config`, check that it does not set `streamingConnectionIdleTimeout` to 0.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kubelet/:https://github.com/kubernetes/kubernetes/pull/18552",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/:https://github.com/kubernetes/kubernetes/pull/18552",
           "DefaultValue": "By default, `--streaming-connection-idle-timeout` is set to 4 hours."
         }
       ]
@@ -1989,7 +2008,7 @@
           "RemediationProcedure": "If using a Kubelet config file, edit the file to set `makeIPTablesUtilChains: true`.  If using command line arguments, edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and remove the `--make-iptables-util-chains` argument from the `KUBELET_SYSTEM_PODS_ARGS` variable.  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "Run the following command on each node:  ``` ps -ef | grep kubelet ```  Verify that if the `--make-iptables-util-chains` argument exists then it is set to `true`.  If the `--make-iptables-util-chains` argument does not exist, and there is a Kubelet config file specified by `--config`, verify that the file does not set `makeIPTablesUtilChains` to `false`.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kubelet/",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/",
           "DefaultValue": "By default, `--make-iptables-util-chains` argument is set to `true`."
         }
       ]
@@ -2010,7 +2029,7 @@
           "RemediationProcedure": "Edit the kubelet service file `/etc/systemd/system/kubelet.service.d/10-kubeadm.conf` on each worker node and remove the `--hostname-override` argument from the `KUBELET_SYSTEM_PODS_ARGS` variable.  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "Run the following command on each node:  ``` ps -ef | grep kubelet ```  Verify that `--hostname-override` argument does not exist.  **Note** This setting is not configurable via the Kubelet config file.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kubelet/:https://github.com/kubernetes/kubernetes/issues/22063",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/:https://github.com/kubernetes/kubernetes/issues/22063",
           "DefaultValue": "By default, `--hostname-override` argument is not set."
         }
       ]
@@ -2033,7 +2052,7 @@
           "RemediationProcedure": "If using a Kubelet config file, edit the file to set `eventRecordQPS:` to an appropriate level.  If using command line arguments, edit the kubelet service file `/etc/systemd/system/kubelet.service.d/10-kubeadm.conf` on each worker node and set the below parameter in `KUBELET_ARGS` variable.  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "Run the following command on each node:  ``` sudo grep eventRecordQPS /etc/systemd/system/kubelet.service.d/10-kubeadm.conf ``` or If using command line arguments, kubelet service file is located /etc/systemd/system/kubelet.service.d/10-kubelet-args.conf  ``` sudo grep eventRecordQPS /etc/systemd/system/kubelet.service.d/10-kubelet-args.conf ```  Review the value set for the argument and determine whether this has been set to an appropriate level for the cluster.  If the argument does not exist, check that there is a Kubelet config file specified by `--config` and review the value in this location.  If using command line arguments",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/admin/kubelet/:https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/apis/kubeletconfig/v1beta1/types.go",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/:https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/apis/kubeletconfig/v1beta1/types.go",
           "DefaultValue": "By default, eventRecordQPS argument is set to `5`."
         }
       ]
@@ -2079,7 +2098,7 @@
           "RemediationProcedure": "If using a Kubelet config file, edit the file to add the line `rotateCertificates: true` or remove it altogether to use the default value.  If using command line arguments, edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and remove `--rotate-certificates=false` argument from the `KUBELET_CERTIFICATE_ARGS` variable or set --rotate-certificates=true .  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "Run the following command on each node:  ``` ps -ef | grep kubelet ```  Verify that the `RotateKubeletServerCertificate` argument is not present, or is set to `true`.  If the RotateKubeletServerCertificate argument is not present, verify that if there is a Kubelet config file specified by `--config`, that file does not contain `RotateKubeletServerCertificate: false`.",
           "AdditionalInformation": "",
-          "References": "https://github.com/kubernetes/kubernetes/pull/41912:https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet-tls-bootstrapping/#kubelet-configuration:https://kubernetes.io/docs/imported/release/notes/:https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/",
+          "References": "https://github.com/kubernetes/kubernetes/pull/41912",
           "DefaultValue": "By default, kubelet client certificate rotation is enabled."
         }
       ]
@@ -2100,7 +2119,7 @@
           "RemediationProcedure": "Edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and set the below parameter in `KUBELET_CERTIFICATE_ARGS` variable.  ``` --feature-gates=RotateKubeletServerCertificate=true ```  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
           "AuditProcedure": "Ignore this check if serverTLSBootstrap is true in the kubelet config file or if the --rotate-server-certificates parameter is set on kubelet  Run the following command on each node:  ``` ps -ef | grep kubelet ```  Verify that `RotateKubeletServerCertificate` argument exists and is set to `true`.",
           "AdditionalInformation": "",
-          "References": "https://github.com/kubernetes/kubernetes/pull/45059:https://kubernetes.io/docs/admin/kubelet-tls-bootstrapping/#kubelet-configuration",
+          "References": "https://github.com/kubernetes/kubernetes/pull/45059",
           "DefaultValue": "By default, kubelet server certificate rotation is enabled."
         }
       ]
@@ -2120,8 +2139,8 @@
           "Description": "Ensure that the Kubelet is configured to only use strong cryptographic ciphers.",
           "RationaleStatement": "TLS ciphers have had a number of known vulnerabilities and weaknesses, which can reduce the protection provided by them. By default Kubernetes supports a number of TLS ciphersuites including some that have security concerns, weakening the protection provided.",
           "ImpactStatement": "Kubelet clients that cannot support modern cryptographic ciphers will not be able to make connections to the Kubelet API.",
-          "RemediationProcedure": "If using a Kubelet config file, edit the file to set `tlsCipherSuites:` to `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_128_GCM_SHA256` or to a subset of these values.   If using executable arguments, edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and set the `--tls-cipher-suites` parameter as follows, or to a subset of these values.   ```  --tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_256_GCM_SHA384,TLS_RSA_WITH_AES_128_GCM_SHA256 ```  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
-          "AuditProcedure": "The set of cryptographic ciphers currently considered secure is the following:   - `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256` - `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` - `TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305` - `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384` - `TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305` - `TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384` - `TLS_RSA_WITH_AES_256_GCM_SHA384` - `TLS_RSA_WITH_AES_128_GCM_SHA256`  Run the following command on each node:  ``` ps -ef | grep kubelet ```  If the `--tls-cipher-suites` argument is present, ensure it only contains values included in this set.   If it is not present check that there is a Kubelet config file specified by `--config`, and that file sets `tlsCipherSuites:` to only include values from this set.",
+          "RemediationProcedure": "If using a Kubelet config file, edit the file to set `tlsCipherSuites:` to `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384` or to a subset of these values.   If using executable arguments, edit the kubelet service file `/etc/kubernetes/kubelet.conf` on each worker node and set the `--tls-cipher-suites` parameter as follows, or to a subset of these values.   ```  --tls-cipher-suites=TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384 ```  Based on your system, restart the `kubelet` service. For example:  ``` systemctl daemon-reload systemctl restart kubelet.service ```",
+          "AuditProcedure": "The set of cryptographic ciphers currently considered secure is the following:   - `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256` - `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` - `TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305` - `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384` - `TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305` - `TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384`  Run the following command on each node:  ``` ps -ef | grep kubelet ```  If the `--tls-cipher-suites` argument is present, ensure it only contains values included in this set.   If it is not present check that there is a Kubelet config file specified by `--config`, and that file sets `tlsCipherSuites:` to only include values from this set.",
           "AdditionalInformation": "The list chosen above should be fine for modern clients. It's essentially the list from the Mozilla Modern cipher option with the ciphersuites supporting CBC mode removed, as CBC has traditionally had a lot of issues",
           "References": "",
           "DefaultValue": "By default the Kubernetes API server supports a wide range of TLS ciphers"
@@ -2161,7 +2180,7 @@
           "RemediationProcedure": "Decide on an appropriate level for this parameter and set it, either via the `--pod-max-pids` command line parameter or the `PodPidsLimit` configuration file setting.",
           "AuditProcedure": "Review the Kubelet's start-up parameters for the value of `--pod-max-pids`, and check the Kubelet configuration file for the `PodPidsLimit` . If neither of these values is set, then there is no limit in place.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/concepts/policy/pid-limiting/#pod-pid-limits",
+          "References": "",
           "DefaultValue": "By default the number of PIDs is not limited."
         }
       ]
@@ -2182,7 +2201,7 @@
           "RemediationProcedure": "Set the parameter, either via the `--seccomp-default` command line parameter or the `seccompDefault` configuration file setting.",
           "AuditProcedure": "Review the Kubelet's start-up parameters for the value of `--seccomp-default`, and check the Kubelet configuration file for the `seccompDefault` . If neither of these values is set, then the seccomp profile is not in use.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/tutorials/security/seccomp/#enable-the-use-of-runtimedefault-as-the-default-seccomp-profile-for-all-workloads",
+          "References": "https://kubernetes.io/docs/tutorials/security/seccomp/",
           "DefaultValue": "By default the seccomp profile is not enabled."
         }
       ]
@@ -2419,7 +2438,7 @@
           "SubSection": "5.1 RBAC and Service Accounts",
           "Profile": "Level 1",
           "AssessmentStatus": "Manual",
-          "Description": "Users with access to the `Proxy` sub-resource of `Node` objects automatically have permissions to use the kubelet API, which may allow for privilege escalation or bypass cluster security controls such as audit logs.  The kubelet provides an API which includes rights to execute commands in any container running on the node. Access to this API is covered by permissions to the main Kubernetes API via the `node` object. The proxy sub-resource specifically allows wide ranging access to the kubelet API.  Direct access to the kubelet API bypasses controls like audit logging (there is no audit log of kubelet API access) and admission control.",
+          "Description": "Users with access to the `proxy` sub-resource of `node` objects automatically have permissions to use the kubelet API, which may allow for privilege escalation or bypass cluster security controls such as audit logs.  The kubelet provides an API which includes rights to execute commands in any container running on the node. Access to this API is covered by permissions to the main Kubernetes API via the `node` object. The proxy sub-resource specifically allows wide ranging access to the kubelet API.  Direct access to the kubelet API bypasses controls like audit logging (there is no audit log of kubelet API access) and admission control.",
           "RationaleStatement": "The ability to use the `proxy` sub-resource of `node` objects opens up possibilities for privilege escalation and should be restricted, where possible.",
           "ImpactStatement": "",
           "RemediationProcedure": "Where possible, remove access to the `proxy` sub-resource of `node` objects.",
@@ -2500,6 +2519,27 @@
       ]
     },
     {
+      "Id": "5.1.14",
+      "Description": "Ensure that access to the Kubelet API uses fine-grained subresources instead of nodes/proxy where possible",
+      "Checks": [],
+      "Attributes": [
+        {
+          "Section": "5 Policies",
+          "SubSection": "5.1 RBAC and Service Accounts",
+          "Profile": "Level 2",
+          "AssessmentStatus": "Manual",
+          "Description": "Where principals require access to specific Kubelet API endpoints such as /healthz, /pods, or /configz, use the fine-grained RBAC subresources nodes/healthz, nodes/pods, and nodes/configz instead of granting nodes/proxy access.",
+          "RationaleStatement": "The nodes/proxy subresource grants access to all Kubelet API endpoints that do not have a dedicated subresource, including dangerous endpoints which allow arbitrary command execution in containers on the node. Prior to Kubernetes v1.36, agents that only needed to check node health or list running pods were forced to use nodes/proxy, granting them unnecessary access to these dangerous endpoints. Kubernetes v1.36 introduced fine-grained subresources (nodes/healthz, nodes/pods, nodes/configz) that allow access to specific Kubelet API endpoints without granting access to command execution endpoints. Granting nodes/proxy to monitoring agents, health checkers, or other principals that do not require exec access violates the principle of least privilege and increases the blast radius if a service account token is compromised.",
+          "ImpactStatement": "Principals that currently rely on nodes/proxy to access /healthz, /pods, or /configz endpoints will need their RBAC bindings updated. During mixed-version rollouts where some kubelets are running versions prior to v1.36, both the fine-grained subresource and nodes/proxy may need to be granted temporarily to avoid access failures.",
+          "RemediationProcedure": "For each principal that does not require access to command execution endpoints, create a ClusterRole granting only the required fine-grained subresources.",
+          "AuditProcedure": "Review all ClusterRoleBindings and RoleBindings that grant access to the nodes/proxy subresource. For each principal identified, determine whether it requires access to /exec, /attach, /run, or /debug endpoints. If it does not, it should be using fine-grained subresources instead of nodes/proxy.",
+          "AdditionalInformation": "",
+          "References": "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/#fine-grained-authorization:https://kubernetes.io/docs/concepts/security/rbac-good-practices/:https://github.com/kubernetes/enhancements/issues/2862",
+          "DefaultValue": ""
+        }
+      ]
+    },
+    {
       "Id": "5.2.1",
       "Description": "Ensure that the cluster has at least one active policy control mechanism in place",
       "Checks": [],
@@ -2536,7 +2576,7 @@
           "RationaleStatement": "Privileged containers have access to all Linux Kernel capabilities and devices. A container running with full privileges can do almost everything that the host can do. This flag exists to allow special use-cases, like manipulating the network stack and accessing devices.   There should be at least one admission control policy defined which does not permit privileged containers.   If you need to run privileged containers, this should be defined in a separate policy and you should carefully check to ensure that only limited service accounts and users are given permission to use that policy.",
           "ImpactStatement": "Pods defined with `spec.containers[].securityContext.privileged: true`, `spec.initContainers[].securityContext.privileged: true` and `spec.ephemeralContainers[].securityContext.privileged: true` will not be permitted.",
           "RemediationProcedure": "Add policies to each namespace in the cluster which has user workloads to restrict the admission of privileged containers.",
-          "AuditProcedure": "Run the following command: `kubectl get pods -A -o=jsonpath='{range .items[*]}{@.metadata.name}: {@..securityContext}{end}'`It will produce an inventory of all the privileged use on the cluster, if any (please, refer to a sample below). Further grepping can be done to automate each specific violation detection. calico-kube-controllers-57b57c56f-jtmk4: {} << No Elevated Privileges calico-node-c4xv4: {} {privileged:true} {privileged:true} {privileged:true} {privileged:true} << Violates 5.2.2 dashboard-metrics-scraper-7bc864c59-2m2xw: {seccompProfile:{type:RuntimeDefault}} {allowPrivilegeEscalation:false,readOnlyRootFilesystem:true,runAsGroup:2001,runAsUser:1001}",
+          "AuditProcedure": "Run the following command:  ``` get pods -A -o=jsonpath=$'{range .items[*]}{@.metadata.name}: {@..securityContext}\\n{end}' ```  It will produce an inventory of all the privileged use on the cluster, if any (please, refer to a sample below). Further grepping can be done to automate each specific violation detection. calico-kube-controllers-57b57c56f-jtmk4: {} << No Elevated Privileges calico-node-c4xv4: {} {\"privileged\":true} {\"privileged\":true} {\"privileged\":true} {\"privileged\":true} << Violates 5.2.2 dashboard-metrics-scraper-7bc864c59-2m2xw: {\"seccompProfile\":{\"type\":\"RuntimeDefault\"}} {\"allowPrivilegeEscalation\":false,\"readOnlyRootFilesystem\":true,\"runAsGroup\":2001,\"runAsUser\":1001}",
           "AdditionalInformation": "",
           "References": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
           "DefaultValue": "By default, there are no restrictions on the creation of privileged containers."
@@ -2559,7 +2599,7 @@
           "RationaleStatement": "A container running in the host's PID namespace can inspect processes running outside the container. If the container also has access to ptrace capabilities this can be used to escalate privileges outside of the container.  There should be at least one admission control policy defined which does not permit containers to share the host PID namespace.  If you need to run containers which require hostPID, this should be defined in a separate policy and you should carefully check to ensure that only limited service accounts and users are given permission to use that policy.",
           "ImpactStatement": "Pods defined with `spec.hostPID: true` will not be permitted unless they are run under a specific policy.",
           "RemediationProcedure": "Configure the Admission Controller to restrict the admission of `hostPID` containers.",
-          "AuditProcedure": "Fetch hostPID from each pod with  `get pods -A -o=jsonpath='{range .items[*]}{@.metadata.name}: {@.spec.hostPID}{end}'`",
+          "AuditProcedure": "Fetch hostPID from each pod with  `get pods -A -o=jsonpath=$'{range .items[*]}{@.metadata.name}: {@.spec.hostPID}\\n{end}'`",
           "AdditionalInformation": "",
           "References": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
           "DefaultValue": "By default, there are no restrictions on the creation of `hostPID` containers."
@@ -2582,7 +2622,7 @@
           "RationaleStatement": "A container running in the host's IPC namespace can use IPC to interact with processes outside the container.  There should be at least one admission control policy defined which does not permit containers to share the host IPC namespace.  If you need to run containers which require hostIPC, this should be defined in a separate policy and you should carefully check to ensure that only limited service accounts and users are given permission to use that policy.",
           "ImpactStatement": "Pods defined with `spec.hostIPC: true` will not be permitted unless they are run under a specific policy.",
           "RemediationProcedure": "Add policies to each namespace in the cluster which has user workloads to restrict the admission of `hostIPC` containers.",
-          "AuditProcedure": "Fetch hostIPC from each pod with  `get pods -A -o=jsonpath='{range .items[*]}{@.metadata.name}: {@.spec.hostIPC}{end}'`",
+          "AuditProcedure": "To fetch hostIPC from each pod.  ``` get pods -A -o=jsonpath=$'{range .items[*]}{@.metadata.name}: {@.spec.hostIPC}\\n{end}' ```",
           "AdditionalInformation": "",
           "References": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
           "DefaultValue": "By default, there are no restrictions on the creation of `hostIPC` containers."
@@ -2605,7 +2645,7 @@
           "RationaleStatement": "A container running in the host's network namespace could access the local loopback device, and could access network traffic to and from other pods.  There should be at least one admission control policy defined which does not permit containers to share the host network namespace.  If you need to run containers which require access to the host's network namespaces, this should be defined in a separate policy and you should carefully check to ensure that only limited service accounts and users are given permission to use that policy.",
           "ImpactStatement": "Pods defined with `spec.hostNetwork: true` will not be permitted unless they are run under a specific policy.",
           "RemediationProcedure": "Add policies to each namespace in the cluster which has user workloads to restrict the admission of `hostNetwork` containers.",
-          "AuditProcedure": "Fetch hostNetwork from each pod with `get pods -A -o=jsonpath='{range .items[*]}{@.metadata.name}: {@.spec.hostNetwork}{end}'`",
+          "AuditProcedure": "To fetch hostNetwork from each pod.  ``` get pods -A -o=jsonpath=$'{range .items[*]}{@.metadata.name}: {@.spec.hostNetwork}\\n{end}' ```",
           "AdditionalInformation": "",
           "References": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
           "DefaultValue": "By default, there are no restrictions on the creation of `hostNetwork` containers."
@@ -2628,7 +2668,7 @@
           "RationaleStatement": "A container running with the `allowPrivilegeEscalation` flag set to `true` may have processes that can gain more privileges than their parent.  There should be at least one admission control policy defined which does not permit containers to allow privilege escalation. The option exists (and is defaulted to true) to permit setuid binaries to run.   If you have need to run containers which use setuid binaries or require privilege escalation, this should be defined in a separate policy and you should carefully check to ensure that only limited service accounts and users are given permission to use that policy.",
           "ImpactStatement": "Pods defined with `securityContext: allowPrivilegeEscalation: true` will not be permitted unless they are run under a specific policy.",
           "RemediationProcedure": "Add policies to each namespace in the cluster which has user workloads to restrict the admission of containers with `securityContext: allowPrivilegeEscalation: true`",
-          "AuditProcedure": "List the policies in use for each namespace in the cluster, ensure that each policy disallows the admission of containers which allow privilege escalation. To fetch a list of pods which `allowPrivilegeEscalation` run this command: `get pods -A -o=jsonpath='{range .items[*]}{@.metadata.name}: {@..securityContext}{end}'`",
+          "AuditProcedure": "List the policies in use for each namespace in the cluster, ensure that each policy disallows the admission of containers which allow privilege escalation. To fetch a list of pods which `allowPrivilegeEscalation` run this command :- `get pods -A -o=jsonpath=$'{range .items[*]}{@.metadata.name}: {@..securityContext}\\n{end}'`",
           "AdditionalInformation": "",
           "References": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
           "DefaultValue": "By default, there are no restrictions on contained process ability to escalate privileges, within the context of the container."
@@ -2648,12 +2688,12 @@
           "Profile": "Level 2",
           "AssessmentStatus": "Manual",
           "Description": "Do not generally permit containers to be run as the root user.",
-          "RationaleStatement": "Containers may run as any Linux user. Containers which run as the root user, whilst constrained by Container Runtime security features still have a escalated likelihood of container breakout.  Ideally, all containers should run as a defined non-UID 0 user.  There should be at least one admission control policy defined which does not permit root containers.  If you need to run root containers, this should be defined in a separate policy and you should carefully check to ensure that only limited service accounts and users are given permission to use that policy.",
+          "RationaleStatement": "Containers may run as any Linux user. Containers which run as the root user, whilst constrained by Container Runtime security features still have an escalated likelihood of container breakout. There are two approaches to mitigating this risk:  1. Run as a non-root user. Configure containers to run as a defined non-UID 0 user by setting MustRunAsNonRoot or MustRunAs with a range of UIDs not including 0 in an admission control policy.  2. Use user namespaces. From Kubernetes v1.36, pods may set hostUsers: false to enable Linux user namespaces. This maps UID 0 inside the container to an unprivileged user on the host, so that even if a container runs as root internally, it does not have root privileges on the host. This mitigates the severity of container breakout vulnerabilities and neutralises host-level capabilities.  Either approach is a valid way to prevent containers from running as the real root user on the host. Where workloads require running as root inside the container, user namespaces are the preferred mitigation. Ideally, both controls should be used together where possible. There should be at least one admission control policy defined which either does not permit root containers or requires the use of user namespaces. If you need to run root containers without user namespaces, this should be defined in a separate policy and you should carefully check to ensure that only limited service accounts and users are given permission to use that policy.",
           "ImpactStatement": "Pods with containers which run as the root user will not be permitted.",
-          "RemediationProcedure": "Create a policy for each namespace in the cluster, ensuring that either `MustRunAsNonRoot` or `MustRunAs` with the range of UIDs not including 0, is set.",
-          "AuditProcedure": "List the policies in use for each namespace in the cluster, ensure that each policy restricts the use of root containers by setting `MustRunAsNonRoot` or `MustRunAs` with the range of UIDs not including 0.",
+          "RemediationProcedure": "Create a policy for each namespace in the cluster, ensuring that either MustRunAsNonRoot or MustRunAs with the range of UIDs not including 0, is set. Alternatively, require pods to set hostUsers: false to enable user namespaces. User namespaces require Linux kernel 6.3+ and a compatible container runtime (containerd 2.0+ or CRI-O 1.25+).",
+          "AuditProcedure": "List the policies in use for each namespace in the cluster, ensure that each policy either restricts the use of root containers by setting MustRunAsNonRoot or MustRunAs with the range of UIDs not including 0, or requires pods to set hostUsers: false to enable user namespaces.",
           "AdditionalInformation": "",
-          "References": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+          "References": "https://kubernetes.io/docs/concepts/security/pod-security-standards/:https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/",
           "DefaultValue": "By default, there are no restrictions on the use of root containers and if a User is not specified in the image, the container will run as root."
         }
       ]
@@ -2772,6 +2812,27 @@
       ]
     },
     {
+      "Id": "5.2.13",
+      "Description": "Minimize the admission of containers which have unmasked procmounts",
+      "Checks": [],
+      "Attributes": [
+        {
+          "Section": "5 Policies",
+          "SubSection": "5.2 Pod Security Standards",
+          "Profile": "Level 1",
+          "AssessmentStatus": "Manual",
+          "Description": "Do not generally permit containers which require the use of unmasked proc mounts",
+          "RationaleStatement": "By default containers mask parts of the /proc filesystem which are mounted into the running container, to reduce the risk of container breakout. Kubernetes provides an option for proc to be mounted inside the container without masking to support specific use cases.",
+          "ImpactStatement": "Pods defined with unmasked procMount settings in either the container, initContainer or ephemeralContainer sections will not be permitted.",
+          "RemediationProcedure": "Add policies to each namespace in the cluster which has user workloads to restrict the admission of containers which have unmasked procMount sections.",
+          "AuditProcedure": "List the policies in use for each namespace in the cluster, ensure that each policy disallows the admission of containers which have unmasked procMount sections.",
+          "AdditionalInformation": "",
+          "References": "https://kubernetes.io/docs/concepts/security/pod-security-standards/:https://github.com/kubernetes/enhancements/tree/master/keps/sig-node/4265-proc-mount",
+          "DefaultValue": "By default, there are no restrictions on the use of unmasked procMounts."
+        }
+      ]
+    },
+    {
       "Id": "5.3.1",
       "Description": "Ensure that the CNI in use supports Network Policies",
       "Checks": [],
@@ -2829,7 +2890,7 @@
           "RationaleStatement": "It is reasonably common for application code to log out its environment (particularly in the event of an error). This will include any secret values passed in as environment variables, so secrets can easily be exposed to any user or entity who has access to the logs.",
           "ImpactStatement": "Application code which expects to read secrets in the form of environment variables would need modification",
           "RemediationProcedure": "If possible, rewrite application code to read secrets from mounted secret files, rather than from environment variables.",
-          "AuditProcedure": "Run the following command to find references to objects which use environment variables defined from secrets.  ``` kubectl get all -o jsonpath='{range .items[?(@..secretKeyRef)]}{.kind}{@.metadata.name}{end}' -A ```",
+          "AuditProcedure": "Run the following command to find references to objects which use environment variables defined from secrets.  ``` kubectl get all -o jsonpath='{range .items[?(@..secretKeyRef)]} {.kind} {.metadata.name} {\"\\n\"}{end}' -A ```",
           "AdditionalInformation": "Mounting secrets as volumes has the additional benefit that secret values can be updated without restarting the pod",
           "References": "https://kubernetes.io/docs/concepts/configuration/secret/#using-secrets",
           "DefaultValue": "By default, secrets are not defined"

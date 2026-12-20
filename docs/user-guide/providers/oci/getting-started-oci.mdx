@@ -186,10 +186,10 @@ prowler oci --service identity network
 
 #### Compliance Frameworks
 
-Run CIS OCI Foundations Benchmark v3.0:
+Run CIS OCI Foundations Benchmark v3.1:
 
 ```bash
-prowler oci --compliance cis_3.0_oci
+prowler oci --compliance cis_3.1_oraclecloud
 ```
 
 ### Required Permissions
@@ -291,7 +291,7 @@ Full security assessment with CIS compliance:
 
 ```bash
 prowler oci \
-  --compliance cis_3.0_oci \
+  --compliance cis_3.1_oraclecloud \
   --output-formats json html \
   --output-directory ./oci-assessment-$(date +%Y%m%d)
 ```

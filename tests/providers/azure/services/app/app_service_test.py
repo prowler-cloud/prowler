@@ -591,6 +591,56 @@ class Test_App_get_functions:
             resource_group_name="RG"
         )
 
+    def test_get_functions_sets_remote_debugging_enabled(self):
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_azure_provider(),
+            ),
+            patch(
+                "prowler.providers.azure.services.monitor.monitor_service.Monitor",
+                new=MagicMock(),
+            ),
+        ):
+            from prowler.providers.azure.services.app.app_service import App
+
+        mock_client = MagicMock()
+        mock_function = MagicMock()
+        mock_function.id = "/subscriptions/resource_id"
+        mock_function.name = "functionapp-1"
+        mock_function.location = "West Europe"
+        mock_function.kind = "functionapp"
+        mock_function.resource_group = RESOURCE_GROUP
+        mock_function.identity = None
+        mock_function.public_network_access = "Enabled"
+        mock_function.virtual_network_subnet_id = ""
+        mock_function.https_only = True
+        mock_client.web_apps.list.return_value = [mock_function]
+
+        app = object.__new__(App)
+        app.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        app.resource_groups = None
+        app._get_function_host_keys = MagicMock(return_value=None)
+        app._list_application_settings = MagicMock(
+            return_value=MagicMock(properties={})
+        )
+        app._get_function_config = MagicMock(
+            return_value=SiteConfigResource(remote_debugging_enabled=True)
+        )
+
+        result = app._get_functions()
+
+        function = result[AZURE_SUBSCRIPTION_ID][mock_function.id]
+        assert function.remote_debugging_enabled is True
+
+        # Configuration could not be retrieved: the value stays unknown
+        app._get_function_config = MagicMock(return_value=None)
+
+        result = app._get_functions()
+
+        function = result[AZURE_SUBSCRIPTION_ID][mock_function.id]
+        assert function.remote_debugging_enabled is None
+
     def test_get_functions_sets_https_only(self):
         with (
             patch(
@@ -634,4 +684,43 @@ class Test_App_get_functions:
         assert function.https_only is True
         app._get_function_host_keys.assert_called_once_with(
             AZURE_SUBSCRIPTION_ID, RESOURCE_GROUP, "functionapp-1"
+        )
+
+    def test_get_apps_sets_remote_debugging_enabled(self):
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_azure_provider(),
+            ),
+            patch(
+                "prowler.providers.azure.services.monitor.monitor_service.Monitor",
+                new=MagicMock(),
+            ),
+        ):
+            from prowler.providers.azure.services.app.app_service import App
+
+        mock_client = MagicMock()
+        mock_app = MagicMock()
+        mock_app.id = "/subscriptions/resource_id"
+        mock_app.name = "app-1"
+        mock_app.location = "West Europe"
+        mock_app.kind = "app"
+        mock_app.resource_group = RESOURCE_GROUP
+        mock_app.https_only = True
+        mock_client.web_apps.list.return_value = [mock_app]
+        mock_client.web_apps.get_configuration.return_value = SiteConfigResource(
+            remote_debugging_enabled=True
+        )
+
+        app = object.__new__(App)
+        app.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        app.resource_groups = None
+        app._get_app_monitor_settings = MagicMock(return_value=[])
+
+        result = app._get_apps()
+
+        web_app = result[AZURE_SUBSCRIPTION_ID][mock_app.id]
+        assert web_app.configurations.remote_debugging_enabled is True
+        mock_client.web_apps.get_configuration.assert_called_once_with(
+            resource_group_name=RESOURCE_GROUP, name="app-1"
         )

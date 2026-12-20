@@ -1,0 +1,40 @@
+{
+  "Provider": "aws",
+  "CheckID": "cloudfront_distributions_security_headers_enforced",
+  "CheckTitle": "CloudFront distributions enforce HSTS, X-Content-Type-Options and X-Frame-Options security headers on all cache behaviors",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "cloudfront",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "AwsCloudFrontDistribution",
+  "ResourceGroup": "network",
+  "Description": "**CloudFront distributions** are assessed for a **response headers policy** on every cache behavior that adds the `Strict-Transport-Security`, `X-Content-Type-Options` and `X-Frame-Options` security headers. Both custom and AWS-managed policies are evaluated.",
+  "Risk": "Without these headers, browsers may accept downgraded HTTP connections (**SSL stripping**), interpret responses as a different content type (**MIME sniffing**) and render pages inside attacker-controlled frames (**clickjacking**). Missing security headers are a common penetration test finding.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/modifying-response-headers.html",
+    "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-response-headers-policies.html",
+    "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws cloudfront update-distribution --id <distribution_id> --if-match <etag> --distribution-config file://config.json  # set DefaultCacheBehavior.ResponseHeadersPolicyId (and each CacheBehaviors item) to a policy with security headers, e.g. Managed-SecurityHeadersPolicy",
+      "NativeIaC": "```yaml\nResources:\n  <example_resource_name>:\n    Type: AWS::CloudFront::ResponseHeadersPolicy\n    Properties:\n      ResponseHeadersPolicyConfig:\n        Name: security-headers\n        SecurityHeadersConfig:\n          StrictTransportSecurity:\n            AccessControlMaxAgeSec: 31536000\n            IncludeSubdomains: true\n            Override: true\n          ContentTypeOptions:\n            Override: true\n          FrameOptions:\n            FrameOption: DENY\n            Override: true\n# Attach it with ResponseHeadersPolicyId on DefaultCacheBehavior and every CacheBehaviors item\n```",
+      "Other": "1. Open the CloudFront console and select the distribution\n2. On the Behaviors tab, edit each behavior\n3. Under Response headers policy, choose Managed-SecurityHeadersPolicy or a custom policy that sets HSTS, X-Content-Type-Options and X-Frame-Options\n4. Save changes and repeat for every behavior",
+      "Terraform": "```hcl\nresource \"aws_cloudfront_response_headers_policy\" \"<example_resource_name>\" {\n  name = \"security-headers\"\n  security_headers_config {\n    strict_transport_security {\n      access_control_max_age_sec = 31536000\n      include_subdomains         = true\n      override                   = true\n    }\n    content_type_options {\n      override = true\n    }\n    frame_options {\n      frame_option = \"DENY\"\n      override     = true\n    }\n  }\n}\n# Reference it with response_headers_policy_id in default_cache_behavior and every ordered_cache_behavior\n```"
+    },
+    "Recommendation": {
+      "Text": "Attach a response headers policy that sets **HSTS**, **X-Content-Type-Options** and **X-Frame-Options** to every cache behavior, using `Managed-SecurityHeadersPolicy` or a custom policy. If headers are added by the origin, CloudFront Functions or Lambda@Edge, this check cannot see them; verify the responses and mute the finding.",
+      "Url": "https://hub.prowler.com/check/cloudfront_distributions_security_headers_enforced"
+    }
+  },
+  "Categories": [
+    "internet-exposed"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Headers set by the origin, CloudFront Functions or Lambda@Edge are not evaluated."
+}

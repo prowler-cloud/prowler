@@ -4,6 +4,40 @@ All notable changes to the **Prowler API** are documented in this file.
 
 <!-- changelog: release notes start -->
 
+## [1.56.0] (Prowler v5.55.0)
+
+### 🐞 Fixed
+
+- `named cursor isn't valid anymore` warning logged by the worker after every full-scope scan, caused by the ephemeral resource reset leaving its scan cursor open past its transaction [(#13653)](https://github.com/prowler-cloud/prowler/pull/13653)
+- `GET /api/v1/resources` search now matches partial names and identifiers, by term prefix and by substring on `uid` and `name` [(#13768)](https://github.com/prowler-cloud/prowler/pull/13768)
+
+### 🔐 Security
+
+- OpenSSL to 3.5.10-1~deb13u1 in the API container image, patching CVE-2026-107494 and CVE-2026-124709 [(#13674)](https://github.com/prowler-cloud/prowler/pull/13674)
+- PowerShell from 7.6.10 to 7.6.11 (.NET runtime 10.0.16) and Trivy from 0.76.2 to 0.77.0 in the API container image, patching CVE-2026-128145, CVE-2026-133285 and CVE-2026-116591 [(#13771)](https://github.com/prowler-cloud/prowler/pull/13771)
+
+---
+
+## [1.55.0] (Prowler v5.54.0)
+
+### 🔄 Changed
+
+- Attack Paths stale scan cleanup now waits 24 hours by default instead of 16 before failing a scan on a responsive worker, giving scans of very large accounts more time to finish [(#13635)](https://github.com/prowler-cloud/prowler/pull/13635)
+
+---
+
+## [1.54.0] (Prowler v5.53.0)
+
+### 🐞 Fixed
+
+- Attack Paths `ecr:image_layers` sync no longer fails on every AWS scan with `'ECR' object does not support the asynchronous context manager protocol`; the aioboto3 session is now built from the scan credentials instead of the sync botocore session [(#13550)](https://github.com/prowler-cloud/prowler/pull/13550)
+
+### 🔐 Security
+
+- libzstd1 to 1.5.7+dfsg-1+deb13u1 in the API container image, patching CVE-2026-124851 [(#13551)](https://github.com/prowler-cloud/prowler/pull/13551)
+
+---
+
 ## [1.53.0] (Prowler v5.52.0)
 
 ### 🐞 Fixed

@@ -4,6 +4,182 @@ description: "New features and improvements in each Prowler release"
 rss: true
 ---
 
+<Update label="v5.55.0" description="December 11, 2026">
+  ### 📋 Compliance — HIPAA and SOC 2 for Microsoft 365
+
+  - **HIPAA** (`hipaa_m365`) covers the 36 requirements of the HIPAA Security Rule safeguards in 164.308, 164.310 and 164.312, the same set as the AWS, Azure and Google Cloud frameworks. 24 of them are evaluated by 92 existing Microsoft 365 checks across Microsoft Entra ID, Conditional Access, Defender for Office 365, Exchange Online, Purview, SharePoint, Teams, Intune and Defender XDR. The other 12, such as risk analysis, contingency planning and business associate contracts, have no check that verifies them and are left to manual review.
+  - **SOC 2** (`soc2_m365`) covers 28 Trust Services Criteria, the same set as the AWS, Azure and Google Cloud frameworks. 19 of them are evaluated by 103 existing Microsoft 365 checks, and the other 9 are left to manual review.
+
+  Microsoft 365 now has 12 compliance frameworks. Run them with `prowler m365 --compliance hipaa_m365` or `prowler m365 --compliance soc2_m365`, or open them in the Compliance view of Prowler Cloud. See the [Compliance](/user-guide/compliance/tutorials/compliance) guide and the full catalog at [Prowler Hub](https://hub.prowler.com/compliance).
+
+  ### 🧱 Prowler Cloud — Databricks Integration
+
+  Prowler Cloud ships the findings of every completed scan to a Delta table in your Databricks Unity Catalog. The integration writes the findings as OCSF JSON rows through a SQL warehouse, authenticates with OAuth machine-to-machine credentials or a personal access token, and works for every provider, including those installed from Prowler Registry. A retried shipment replaces the rows of that scan instead of duplicating them. Set it up from the Integrations page, or with the new `prowler_create_databricks_integration` tool of Prowler MCP. The Databricks integration is available on paid plans.
+
+  ### ☁️ Azure and Microsoft 365 — One-Command Setup with Azure Cloud Shell
+
+  The Prowler Cloud and Prowler Private Cloud connect forms for an Azure subscription, an Azure organization and a Microsoft 365 tenant show a "Set up with Azure Cloud Shell" panel. Its command creates a read-only app for Prowler in the Microsoft Entra tenant, grants its permissions and prints the Tenant ID, Client ID and client secret to enter in the form, instead of creating the app registration by hand across several portal pages. An optional checkbox also adds `ProwlerRole`, which the Function App checks need. Deleting the provider or the Azure organization shows the matching command that removes the app, its consent and its role assignments. See [Connecting Azure and Microsoft 365 With Azure Cloud Shell](/user-guide/tutorials/prowler-cloud-azure-m365-cloud-shell).
+
+  ### 🕸️ Attack Paths — From the Graph to the Resource
+
+  - The node details panel of an Attack Paths query has a **View Resource** link that opens the matching resource in Resources, searching by its ARN.
+  - Resource search matches partial names and identifiers: every term is matched as a prefix, and terms of three or more characters also match anywhere in the resource UID and name. Searching for `AWSReserved` now finds `AWSReservedSSO_AdministratorAccess_1a2b`, and a short term no longer buries the resource under every match of its provider. `GET /api/v1/resources` and `GET /api/v1/resources/latest` behave the same way.
+
+  See the [Attack Paths](/user-guide/tutorials/prowler-app-attack-paths) guide and the queries at [Prowler Hub](https://hub.prowler.com/attack-paths).
+
+  ### 🔐 IaC — Private Repositories on Any Git Host
+
+  IaC repository scans authenticate against any Git host over HTTPS, such as a self-hosted GitLab, Gitea or Bitbucket, instead of only `github.com`. Before, the username and personal access token or the OAuth app token were dropped for other hosts, so the clone ran anonymously and the scan of a private repository failed. The `GITHUB_USERNAME`, `GITHUB_PERSONAL_ACCESS_TOKEN` and `GITHUB_OAUTH_APP_TOKEN` environment variables are only sent to `github.com`, so a GitHub token is never sent to another host. See [IaC Authentication](/user-guide/providers/iac/authentication).
+
+  ### 🛠️ Improvements and Fixes
+
+  - The Microsoft 365 checks `exchange_user_mailbox_auditing_enabled`, `exchange_shared_mailbox_sign_in_disabled` and `exchange_mailbox_primary_smtp_uses_custom_domain` wait up to 300 seconds for their Exchange Online mailbox query instead of 10, so they no longer return no findings when that query is slow.
+  - SOC 2 requirement `cc_a_1_1` in the AWS, Azure and Google Cloud frameworks is named A1.1 instead of carrying the A1.2 text.
+  - The Image provider reads its private network allowlist from `PROWLER_ALLOWED_PRIVATE_NETWORKS`, the variable the IaC, Kubernetes and OpenStack providers already use. `PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS` is deprecated: it is still read and added to the allowlist.
+  - The scan worker no longer logs a `named cursor isn't valid anymore` warning after every full-scope scan.
+  - The container images patch CVE-2026-107494 and CVE-2026-124709 with OpenSSL 3.5.10 (API and SDK), CVE-2026-128145, CVE-2026-133285 and CVE-2026-116591 with PowerShell 7.6.11 (.NET runtime 10.0.16) and Trivy 0.77.0 (API and SDK), and CVE-2026-140044 and GHSA-ghv9-86vm-4v8m with Node.js 24.24.0, updated busybox packages and `cross-spawn` 7.1.2 (UI and MCP Server).
+  - **Prowler Cloud:** AWS accounts migrated from ProwlerPro connect and scan again through their existing `ProwlerProSaaSScanRole`, instead of failing every scan with `AccessDenied`.
+  - **Prowler Cloud:** cross-account compliance PDF reports generate again, instead of failing once any workspace had installed a Prowler Registry artifact.
+  - **Prowler Cloud:** the Registry page confirms an install, and the provider wizard offers its provider type, again for tenants with more than ten installed artifacts.
+  - **Prowler Cloud:** Prowler Registry artifacts with third-party dependencies install again on air-gapped Prowler Private Cloud.
+  - **Prowler Cloud:** Prowler Private Cloud billing through AWS Marketplace no longer bills the same accounts twice after a re-install, holds the units of a new installation for 48 hours while it cannot read its agreement so none are sent inside the free trial, and keeps the hourly subscription check running after a failure. Reading the units already on the AWS bill needs `ce:GetCostAndUsage` on the API task role.
+
+  See the [full release notes on GitHub](https://github.com/prowler-cloud/prowler/releases/tag/5.55.0) for the complete list of changes.
+</Update>
+
+<Update label="v5.54.0" description="December 4, 2026">
+  ### 📋 Compliance — CIS Benchmark Updates
+
+  - **CIS AWS Foundations Benchmark 7.0** follows v7.1.0 and goes from 70 to 94 requirements. It adds 3.1.5 for S3, 3.2.5 for RDS deletion protection and a new "Machine Learning" section with 22 Amazon Bedrock recommendations on identity and access management, guardrails and content safety, storage, logging and networking. Five of the new requirements are evaluated by existing RDS and Bedrock checks, and the rest are left to manual review.
+  - **CIS Kubernetes 2.0.1** follows v2.1.0, with the new requirements 4.1.11, 5.1.14 and 5.2.13. Requirement 1.2.1 now accepts an `AuthenticationConfiguration` that restricts anonymous access and is left to manual review, so `apiserver_anonymous_requests` no longer counts toward it.
+  - **CIS Oracle Cloud 3.1** is re-synced with the v3.1.2 text, and requirement 3.1 moves from Level 2 to Level 1, which changes the results of scans filtered by profile level.
+  - **CIS Google Cloud 5.0** follows v5.0.1, with requirement 1.6 retitled.
+  - **CIS Azure 3.0** maps the new `app_function_remote_debugging_disabled` check to requirement 9.12. Contributed by @pouria-l. Thank you!
+
+  The compliance IDs stay the same, so saved filters and existing scan results keep working. Results stored before this release keep the previous number of requirements.
+
+  See the [Compliance](/user-guide/compliance/tutorials/compliance) guide and the full catalog at [Prowler Hub](https://hub.prowler.com/compliance).
+
+  ### 🆕 New Checks for AWS and Azure
+
+  - `acmpca_certificate_authority_revocation_enabled` verifies that AWS Private CA certificate authorities have certificate revocation enabled through a certificate revocation list (CRL) or the Online Certificate Status Protocol (OCSP), and `cloudfront_distributions_security_headers_enforced` verifies that every CloudFront cache behavior has a response headers policy that sets `Strict-Transport-Security`, `X-Content-Type-Options` and `X-Frame-Options`. Contributed by @MAqibS. Thank you!
+  - `sagemaker_feature_group_offline_store_encrypted_with_cmk` verifies that SageMaker Feature Group offline stores set a KMS key. The SageMaker service now collects Feature Groups. Contributed by @cvas22. Thank you!
+  - `app_remote_debugging_disabled` and `app_function_remote_debugging_disabled` verify that Azure App Service web apps and Function apps have remote debugging disabled, and `postgresql_flexible_server_public_network_access_disabled` verifies that Azure Database for PostgreSQL flexible servers have public network access disabled. Contributed by @pouria-l. Thank you!
+
+  Explore all checks at [Prowler Hub](https://hub.prowler.com/check).
+
+  ### ☁️ Azure — Bleu Sovereign Cloud
+
+  `--azure-region AzureBleuCloud` scans tenants in Bleu, the French sovereign cloud built on Microsoft Azure, through its own Microsoft Entra ID authority, Azure Resource Manager, Microsoft Graph and Log Analytics endpoints, without passing each endpoint through `AzureCustom`. See [Using Non-Default Azure Regions](/user-guide/providers/azure/use-non-default-cloud). Contributed by @alexkm-bleucloud. Thank you!
+
+  ### 🛠️ Improvements and Fixes
+
+  - `aks_network_policy_enabled` no longer passes AKS clusters whose network policy is `none`. Contributed by @odiumuniverse. Thank you!
+  - `acmpca_certificate_authority_pqc_key_algorithm` and `acmpca_certificate_authority_revocation_enabled` skip certificate authorities in `EXPIRED` or `FAILED` status, which cannot issue certificates. Contributed by @MAqibS. Thank you!
+  - CloudFront configuration and tag collection continues after an API error on one distribution, and Directory Service log subscription collection continues after an API error on one directory, so the other resources of the Region keep their data. Contributed by @leela-padala. Thank you!
+  - Universal compliance frameworks with non-ASCII characters load on Windows. Contributed by @goranai. Thank you!
+  - The C5 compliance framework description for AWS, Azure and Google Cloud describes the BSI criteria catalogue instead of quoting the NIS2 Directive. Contributed by @pouria-l. Thank you!
+  - Attack Paths scans in Prowler App have 24 hours to finish instead of 16 before the stale scan cleanup fails them, which gives scans of very large accounts time to complete. `ATTACK_PATHS_SCAN_STALE_THRESHOLD_MINUTES` still overrides the limit.
+  - **Prowler Cloud:** scheduled scans no longer run for organizations whose trial has expired or whose subscription is cancelled.
+  - **Prowler Cloud:** alert digest emails load their sample of affected resources in milliseconds instead of minutes on large organizations.
+  - **Prowler Cloud:** the Registry page reports the expired trial instead of a server error, and report downloads and the other paid features unlock for trials of a paid plan.
+
+  ### 🙌 External Contributors
+
+  Thank you to our community contributors for this release!
+
+  - @pouria-l: App Service and Function app remote debugging and PostgreSQL public network access checks, the CIS Azure 3.0 mapping and the C5 description ([#13614](https://github.com/prowler-cloud/prowler/pull/13614), [#13633](https://github.com/prowler-cloud/prowler/pull/13633), [#13616](https://github.com/prowler-cloud/prowler/pull/13616), [#13640](https://github.com/prowler-cloud/prowler/pull/13640), [#13663](https://github.com/prowler-cloud/prowler/pull/13663))
+  - @MAqibS: AWS Private CA revocation and CloudFront security headers checks, and inactive certificate authorities skipped ([#13609](https://github.com/prowler-cloud/prowler/pull/13609), [#13610](https://github.com/prowler-cloud/prowler/pull/13610), [#13629](https://github.com/prowler-cloud/prowler/pull/13629))
+  - @leela-padala: CloudFront and Directory Service collection after API errors ([#13593](https://github.com/prowler-cloud/prowler/pull/13593), [#13600](https://github.com/prowler-cloud/prowler/pull/13600))
+  - @cvas22: SageMaker Feature Group offline store CMK check ([#13166](https://github.com/prowler-cloud/prowler/pull/13166))
+  - @alexkm-bleucloud: Bleu sovereign cloud for the Azure provider ([#13236](https://github.com/prowler-cloud/prowler/pull/13236))
+  - @odiumuniverse: AKS network policy `none` ([#13594](https://github.com/prowler-cloud/prowler/pull/13594))
+  - @goranai: universal compliance frameworks read as UTF-8 ([#13625](https://github.com/prowler-cloud/prowler/pull/13625))
+
+  See the [full release notes on GitHub](https://github.com/prowler-cloud/prowler/releases/tag/5.54.0) for the complete list of changes.
+</Update>
+
+<Update label="v5.53.0" description="November 27, 2026">
+  ### 🤖 AI Security — Model Vendors, Cloud AI Services and AI Frameworks
+
+  <Note>
+  This feature is available exclusively in **Prowler Cloud** and **Prowler Private Cloud** with a [subscription](https://prowler.com/pricing).
+  </Note>
+
+  A new **AI Security** page, right below Overview, brings together every AI check that Prowler runs, whatever provider it belongs to. It covers two layers of the AI stack: the model vendors (Claude, OpenAI and ChatGPT organizations) and the cloud AI services (Amazon Bedrock and Amazon Bedrock AgentCore, Azure AI services and Azure OpenAI, and Vertex AI).
+
+  - Three key figures summarize the latest scans of the AI providers: the percentage of passing findings, the failed findings by severity and the failed findings that were not in the previous scan.
+  - **Your AI stack** lists each provider type of both layers with its failed findings by severity and the services that have them, and a click opens those findings. Rows without results say why: not connected, no completed scan yet, or no AI services found.
+  - **Compliance frameworks** shows the AI frameworks installed in the organization, aggregated across every compatible provider type: OWASP Top 10 for LLM Applications 2025, OWASP Top 10 for Agentic Applications 2026, OWASP MCP Top 10 2025, NIST AI RMF 1.0, ISO/IEC 42001:2023 and the EU AI Act. The section loads in its own card, so the rest of the page does not wait for it.
+  - **Top risks** lists up to six failed AI checks ranked by severity, then by new and changed failures.
+  - The Claude, OpenAI and ChatGPT providers and the six frameworks are distributed through the **Prowler Registry**, which is now enabled in Prowler Cloud. Organizations on a paid plan install them from the **Registry** page without a Registry key of their own, and a model vendor that is not installed yet shows "Install from Registry" instead of "Add Provider".
+  - Providers installed from the Registry show their icon on Scans, Findings, Compliance and the filters, and cross-provider Compliance no longer reports "No scanned providers" when only a Registry provider was scanned.
+
+  See the [AI Security](/user-guide/tutorials/prowler-cloud-ai-security) guide.
+
+  ### 📈 Posture Change Report
+
+  <Note>
+  This feature is available exclusively in **Prowler Cloud** and **Prowler Private Cloud** with a [subscription](https://prowler.com/pricing).
+  </Note>
+
+  A new PDF report explains how the security posture of one provider changed between two dates, in English or Spanish. It is generated from "Custom Scans and Reports" on the Providers page, or through `POST /api/v1/posture-change-reports`.
+
+  - It covers failed findings by severity day by day, the inventory and scan coverage, the ThreatScore pillars, every compliance framework the scans evaluated with the latest CIS benchmark first, and the exploitability issues of the final scan.
+  - Every sentence comes from fixed rules over the figures stored after each scan, so generating the same report twice over the same data returns the same text.
+  - When every complete scan of the period finished on the same day, each scan is its own data point, so a scan, fix and re-scan session is shown as a comparison.
+
+  See the [Posture Change Report](/user-guide/tutorials/prowler-cloud-posture-change-report) guide.
+
+  ### 📄 Compliance PDF Reports — New Design and Resource Evidence
+
+  <Note>
+  This feature is available exclusively in **Prowler Cloud** and **Prowler Private Cloud** with a [subscription](https://prowler.com/pricing).
+  </Note>
+
+  - The ENS, ThreatScore, NIS2, CSA CCM and CIS compliance PDF reports, and the cross-provider and cross-account ones, have a new design shared by all of them.
+  - Every report ends with a **Resource evidence** appendix with the configuration of the affected resources, the same data as the Evidence tab of a finding, and each finding references its entry. Values such as Lambda environment variables or EC2 user data can be part of that configuration, so review a report before sharing it outside the organization.
+  - The ENS report no longer shows zero failed findings for every requirement, and the per-scan CSA CCM report is generated again for AWS, Azure, Google Cloud, Oracle Cloud and Alibaba Cloud.
+
+  ### ☁️ Azure — Custom Clouds
+
+  - A new `AzureCustom` region, with `--azure-authority-host`, `--azure-resource-manager-endpoint`, `--azure-graph-endpoint` and `--azure-logs-endpoint`, scans Azure clouds that have no built-in entry, such as private, sovereign or air-gapped clouds. See [Scanning a Custom Azure Cloud](/user-guide/providers/azure/use-non-default-cloud#scanning-a-custom-azure-cloud).
+  - Microsoft Graph lookups for the Azure identity go to the Graph endpoint of the selected cloud, so scans of Azure China and Azure US Government resolve the tenant domain. Contributed by @alexkm-bleucloud. Thank you!
+  - **Prowler Private Cloud:** a deployment sets the cloud its Azure and Microsoft 365 providers sign in to with `PROWLER_AZURE_REGION` (`AzureCloud`, `AzureUSGovernment`, `AzureChinaCloud` or `AzureCustom`) and `PROWLER_M365_REGION` (`M365Global`, `M365USGovernment`, `M365China` or `M365Custom`), for connection tests and scans. A custom cloud takes its endpoints from `PROWLER_AZURE_AUTHORITY_HOST`, `PROWLER_AZURE_RESOURCE_MANAGER_ENDPOINT`, `PROWLER_AZURE_GRAPH_ENDPOINT` and `PROWLER_AZURE_LOGS_ENDPOINT`. Unset keeps the commercial clouds, and a value Prowler does not accept for `PROWLER_AZURE_REGION` stops the API at startup with the allowed list.
+
+  ### 🆕 New Check for AWS
+
+  `iam_role_github_oidc_trust_subject_restricted` verifies that IAM roles trusting the GitHub Actions OIDC provider restrict the token subject to specific repository owners, and fails on missing, wildcard or otherwise permissive conditions. The new `iam_github_oidc_allowed_owners` option limits the accepted owners; see the [configuration file](/user-guide/cli/tutorials/configuration_file) reference. Contributed by @FinalSunFlower. Thank you!
+
+  Explore all checks at [Prowler Hub](https://hub.prowler.com/check).
+
+  ### 🏷️ Prowler Local Server — Premium Capabilities
+
+  Prowler Local Server now shows which capabilities come with Prowler Cloud and Prowler Private Cloud: a **Premium** section in the sidebar, a badge that opens the upgrade dialog and a page that compares the three editions. Exploitability issues and Realtime open a preview page instead of a 404, and the Configuration section keeps only open source items. Nothing that works in Local Server is blocked or removed. See [Premium capabilities](/getting-started/products/prowler-app#premium-capabilities).
+
+  ### 🛠️ Improvements and Fixes
+
+  - `codeartifact_packages_external_public_publishing_disabled` findings no longer embed every package of the repository, which made scans of large CodeArtifact repositories quadratic in time and memory.
+  - The Attack Paths `ecr:image_layers` sync no longer fails on every AWS scan in Prowler App.
+  - **Prowler Cloud:** Prowler Realtime detections that an automatic fix resolves and a re-check confirms show as "Fixed and verified" instead of staying a violation, and go back to violation if the fix is reverted. The Realtime detections tool of the MCP Server can filter by the new status.
+  - **Prowler Cloud:** muting a finding from its triage status uses the triage note as the mute rule reason. See [Findings Triage](/user-guide/tutorials/prowler-app-findings-triage).
+  - **Prowler Cloud:** users provisioned through the Partner Portal are registered as alert recipients, and existing partner-managed organizations are backfilled.
+
+  ### 🔐 Security Updates
+
+  - `libzstd1` upgraded to 1.5.7+dfsg-1+deb13u1 in the SDK and API container images.
+  - `libssl3` and `libcrypto3` upgraded to 3.5.9-r1 in the MCP Server and Prowler App container images, and Node.js to 24.22.3 in the Prowler App one.
+
+  ### 🙌 External Contributors
+
+  Thank you to our community contributors for this release!
+
+  - @FinalSunFlower: GitHub Actions OIDC trust subject check ([#12867](https://github.com/prowler-cloud/prowler/pull/12867))
+  - @alexkm-bleucloud: per-cloud Microsoft Graph endpoints for the Azure identity lookup ([#13243](https://github.com/prowler-cloud/prowler/pull/13243))
+
+  See the [full release notes on GitHub](https://github.com/prowler-cloud/prowler/releases/tag/5.53.0) for the complete list of changes.
+</Update>
+
 <Update label="v5.52.0" description="November 23, 2026">
   ### ☁️ Microsoft 365 — Sovereign and Custom Clouds
 

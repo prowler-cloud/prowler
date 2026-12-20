@@ -4,6 +4,22 @@ All notable changes to the **Prowler MCP Server** are documented in this file.
 
 <!-- changelog: release notes start -->
 
+## [0.13.6] (Prowler v5.55.0)
+
+### 🔐 Security
+
+- busybox, busybox-binsh and ssl_client to 1.37.0-r31 in the MCP Server container image, patching CVE-2026-140044 [(#13770)](https://github.com/prowler-cloud/prowler/pull/13770)
+
+---
+
+## [0.13.5] (Prowler v5.53.0)
+
+### 🔐 Security
+
+- libssl3 and libcrypto3 to 3.5.9-r1 in the MCP Server container image, patching CVE-2026-88823, CVE-2026-95691, CVE-2026-95692 and CVE-2026-107496 [(#13553)](https://github.com/prowler-cloud/prowler/pull/13553)
+
+---
+
 ## [0.13.4] (Prowler v5.51.0)
 
 ### 🔐 Security
