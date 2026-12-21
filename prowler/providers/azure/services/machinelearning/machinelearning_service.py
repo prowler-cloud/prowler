@@ -1,8 +1,12 @@
 from functools import partial
 from typing import Optional
 
+from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.resource import ResourceManagementClient
-from azure.mgmt.resource.resources.models import GenericResource
+from azure.mgmt.resource.resources.models import (
+    GenericResource,
+    GenericResourceExpanded,
+)
 from pydantic.v1 import BaseModel
 
 from prowler.lib.logger import logger
@@ -11,8 +15,8 @@ from prowler.providers.azure.lib.service.service import AzureService
 
 WORKSPACE_RESOURCE_TYPE = "Microsoft.MachineLearningServices/workspaces"
 # Workspaces are read through the generic ARM API because the GA
-# azure-mgmt-machinelearningservices SDK targets API 2020-08-01, which has no
-# public network access or other current workspace settings. 2024-04-01 is the
+# azure-mgmt-machinelearningservices SDK targets API 2020-08-01, whose workspace
+# model has no publicNetworkAccess, kind or hubResourceId. 2024-04-01 is the
 # first stable version with hubResourceId.
 WORKSPACE_API_VERSION = "2024-04-01"
 
@@ -31,7 +35,7 @@ class MachineLearning(AzureService):
             provider: The Azure provider with the credentials and subscriptions to audit.
         """
         super().__init__(ResourceManagementClient, provider)
-        # Subscriptions whose workspaces could not be listed.
+        # Subscriptions whose workspaces could not be listed completely.
         self.workspaces_lookup_failed: set[str] = set()
         # IDs of listed workspaces that could not be read.
         self.workspace_reads_failed: set[str] = set()
@@ -40,9 +44,10 @@ class MachineLearning(AzureService):
     def _get_workspaces(self) -> dict[str, dict[str, "Workspace"]]:
         """Get Machine Learning workspaces for every audited subscription.
 
-        A subscription whose listing fails is added to
-        `workspaces_lookup_failed`, and a workspace whose read fails is added to
-        `workspace_reads_failed`. Neither gets workspaces in the result.
+        A subscription is added to `workspaces_lookup_failed` when its listing,
+        or the listing of an existing scoped resource group, fails. A workspace
+        whose read fails is added to `workspace_reads_failed` and left out of
+        the result.
 
         Returns:
             Workspaces keyed by subscription ID, then by workspace resource ID.
@@ -57,7 +62,7 @@ class MachineLearning(AzureService):
                     subscription,
                     partial(client.resources.list, filter=type_filter),
                     partial(
-                        client.resources.list_by_resource_group, filter=type_filter
+                        self._list_resource_group, subscription, client, type_filter
                     ),
                 )
             except Exception as error:
@@ -80,6 +85,40 @@ class MachineLearning(AzureService):
                     )
                     self.workspace_reads_failed.add(listed_workspace.id)
         return workspaces
+
+    def _list_resource_group(
+        self,
+        subscription: str,
+        client: ResourceManagementClient,
+        type_filter: str,
+        resource_group_name: str,
+    ) -> list[GenericResourceExpanded]:
+        """List the workspaces in one scoped resource group.
+
+        `list_with_rg_scope` logs and skips a resource group whose listing
+        fails, so the subscription is recorded here before the error reaches it.
+        A resource group that no longer exists is not a failed lookup.
+
+        Args:
+            subscription: Subscription ID the resource group belongs to.
+            client: Resource management client of that subscription.
+            type_filter: ARM filter that selects workspaces.
+            resource_group_name: Resource group to list.
+
+        Returns:
+            The workspaces in the resource group.
+        """
+        try:
+            return list(
+                client.resources.list_by_resource_group(
+                    resource_group_name=resource_group_name, filter=type_filter
+                )
+            )
+        except ResourceNotFoundError:
+            raise
+        except Exception:
+            self.workspaces_lookup_failed.add(subscription)
+            raise
 
     @staticmethod
     def _to_workspace(resource: GenericResource) -> "Workspace":

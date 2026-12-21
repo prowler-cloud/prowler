@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock, patch
 
+from azure.core.exceptions import ResourceNotFoundError
 from azure.mgmt.resource.resources.models import (
     GenericResource,
     GenericResourceExpanded,
@@ -47,6 +48,13 @@ def build_private_endpoint_connection(status):
             "privateLinkServiceConnectionState": {"status": status},
         }
     }
+
+
+def failing_pager():
+    # The SDK sends the request when the pager is iterated, not when it is created.
+    pager = MagicMock()
+    pager.__iter__.side_effect = Exception("forbidden")
+    return pager
 
 
 def build_client(*resources):
@@ -166,13 +174,51 @@ class Test_MachineLearning_Service:
 
     def test_list_failure_leaves_subscription_empty(self):
         client = MagicMock()
-        client.resources.list.side_effect = Exception("forbidden")
+        client.resources.list.return_value = failing_pager()
 
         service = build_service(client)
         result = service._get_workspaces()
 
         assert result == {AZURE_SUBSCRIPTION_ID: {}}
         assert service.workspaces_lookup_failed == {AZURE_SUBSCRIPTION_ID}
+
+    def test_list_failure_does_not_drop_other_subscriptions(self):
+        failing_client = MagicMock()
+        failing_client.resources.list.return_value = failing_pager()
+
+        service = build_service(failing_client)
+        service.clients["other-subscription"] = build_client(build_workspace_resource())
+        result = service._get_workspaces()
+
+        assert result[AZURE_SUBSCRIPTION_ID] == {}
+        assert list(result["other-subscription"]) == [WORKSPACE_ID]
+        assert service.workspaces_lookup_failed == {AZURE_SUBSCRIPTION_ID}
+
+    def test_failed_resource_group_is_recorded_and_others_kept(self):
+        client = build_client(build_workspace_resource())
+        listed = client.resources.list_by_resource_group.return_value
+        client.resources.list_by_resource_group.side_effect = [
+            failing_pager(),
+            listed,
+        ]
+
+        service = build_service(
+            client, {AZURE_SUBSCRIPTION_ID: ["other-rg", RESOURCE_GROUP]}
+        )
+        result = service._get_workspaces()
+
+        assert list(result[AZURE_SUBSCRIPTION_ID]) == [WORKSPACE_ID]
+        assert service.workspaces_lookup_failed == {AZURE_SUBSCRIPTION_ID}
+
+    def test_missing_resource_group_is_not_a_failed_lookup(self):
+        client = MagicMock()
+        client.resources.list_by_resource_group.side_effect = ResourceNotFoundError()
+
+        service = build_service(client, {AZURE_SUBSCRIPTION_ID: [RESOURCE_GROUP]})
+        result = service._get_workspaces()
+
+        assert result == {AZURE_SUBSCRIPTION_ID: {}}
+        assert service.workspaces_lookup_failed == set()
 
     def test_one_unreadable_workspace_does_not_drop_others(self):
         other_id = WORKSPACE_ID.replace("hub1", "project1")
