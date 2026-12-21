@@ -20,7 +20,7 @@
     "Code": {
       "CLI": "",
       "NativeIaC": "",
-      "Other": "1. Sign in to the Google **Admin console** at https://admin.google.com\n2. Navigate to **Security** > **Authentication** > **2-Step Verification**\n3. Select the appropriate group with **ALL ADMIN ROLES** (create this group if needed)\n4. Under **Methods**, select **Only security key**\n5. Under **2-Step Verification policy suspension grace period**, select **1 day**\n6. Under **Security codes**, select **Don't allow users to generate security codes**\n7. Click **Save**",
+      "Other": "1. Sign in to the Google **Admin console** at https://admin.google.com\n2. Navigate to **Security** > **Authentication** > **2-Step Verification**\n3. Ensure the **top-level (domain-wide) organizational unit** is selected so the policy applies across the domain\n4. Check **Allow users to turn on 2-Step Verification** and set **Enforcement** to **On** (or **On from** a scheduled date)\n5. Under **Methods**, select **Only security key**\n6. Under **2-Step Verification policy suspension grace period**, select **1 day** (or less)\n7. Under **Security codes**, select **Don't allow users to generate security codes**\n8. Click **Save**, then review any group or sub-organizational unit overrides in the Admin console so each override meets or exceeds these required settings; update or remove any weaker override, while compliant overrides may remain",
       "Terraform": ""
     },
     "Recommendation": {
