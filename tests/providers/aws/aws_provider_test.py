@@ -1732,6 +1732,34 @@ aws:
         assert error.value is REGION_DISABLED_ERROR
         assert sts_client.assume_role.call_count == 2
 
+    def test_sts_call_retries_in_an_excluded_first_region_of_a_declared_partition(
+        self, monkeypatch
+    ):
+        monkeypatch.setenv("PROWLER_AWS_PARTITION", "aws")
+        attempted_regions = []
+
+        def create_sts_session(session, aws_region):
+            attempted_regions.append(aws_region)
+            sts_client = mock.MagicMock()
+            if aws_region != AWS_REGION_US_EAST_1:
+                sts_client.assume_role.side_effect = REGION_DISABLED_ERROR
+            return sts_client
+
+        with patch(
+            "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+            new=create_sts_session,
+        ):
+            answering_region, _ = AwsProvider.sts_call_with_partition_failover(
+                session.Session(),
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+                {AWS_REGION_US_EAST_1},
+            )
+
+        assert answering_region == AWS_REGION_US_EAST_1
+        assert attempted_regions[0] == AWS_REGION_EU_WEST_1
+        assert attempted_regions.count(AWS_REGION_US_EAST_1) == 1
+
     def test_validate_credentials_falls_back_to_the_next_partition_region(
         self, monkeypatch
     ):
