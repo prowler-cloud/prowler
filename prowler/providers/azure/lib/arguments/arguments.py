@@ -1,5 +1,6 @@
 from argparse import ArgumentTypeError, Namespace
 
+from prowler.lib.scan_filters.excluded_tags import add_excluded_tags_argument
 from prowler.providers.azure.lib.regions.regions import AZURE_CUSTOM_CLOUD
 
 
@@ -81,6 +82,8 @@ def init_parser(self):
         dest="resource_groups",
         help="Azure Resource Group names to scope the scan to specific groups.",
     )
+    # Excluded Tags
+    add_excluded_tags_argument(azure_parser, tag_name="Azure tags")
 
 
 def validate_azure_region(region):
