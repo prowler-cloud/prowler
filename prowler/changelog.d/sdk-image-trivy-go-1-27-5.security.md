@@ -1,0 +1,1 @@
+Trivy 0.77.0 in the SDK container image is now built from its release tag with Go 1.27.5 and `golang.org/x/net` 0.64.0, patching CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053
