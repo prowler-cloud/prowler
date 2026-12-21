@@ -298,11 +298,23 @@ class Test_entra_privileged_user_has_mfa:
             from prowler.providers.azure.services.entra.entra_privileged_user_has_mfa.entra_privileged_user_has_mfa import (
                 entra_privileged_user_has_mfa,
             )
-            from prowler.providers.azure.services.entra.entra_service import User
+            from prowler.providers.azure.services.entra.entra_service import (
+                DirectoryRole,
+                User,
+            )
 
             user = User(id=str(uuid4()), name="foo", is_mfa_capable=False)
             entra_client.users = {DOMAIN: {f"foo@{DOMAIN}": user}}
-            entra_client.directory_roles = {DOMAIN: {}}
+            # Privileged member: without the MANUAL short-circuit this user
+            # would also produce a per-user FAIL, so the single-finding
+            # assertion below proves per-user evaluation is suppressed.
+            entra_client.directory_roles = {
+                DOMAIN: {
+                    "Global Administrator": DirectoryRole(
+                        id=str(uuid4()), members=[user]
+                    )
+                }
+            }
 
             result = entra_privileged_user_has_mfa().execute()
 

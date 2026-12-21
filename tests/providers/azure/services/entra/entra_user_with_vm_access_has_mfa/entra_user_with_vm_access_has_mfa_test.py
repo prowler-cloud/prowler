@@ -396,10 +396,29 @@ class Test_iam_assignment_priviledge_access_vm_has_mfa:
                 entra_user_with_vm_access_has_mfa,
             )
             from prowler.providers.azure.services.entra.entra_service import User
+            from prowler.providers.azure.services.iam.iam_service import (
+                RoleAssignment,
+            )
 
-            user = User(id=str(uuid4()), name="foo", is_mfa_capable=False)
+            user_id = str(uuid4())
+            user = User(id=user_id, name="foo", is_mfa_capable=False)
             entra_client.users = {DOMAIN: {f"foo@{DOMAIN}": user}}
-            iam_client.role_assignments = {}
+            # VM-access assignment: without the MANUAL short-circuit this
+            # user would also produce a per-user FAIL, so the
+            # single-finding assertion below proves suppression.
+            role_assignment_id = str(uuid4())
+            iam_client.role_assignments = {
+                AZURE_SUBSCRIPTION_ID: {
+                    role_assignment_id: RoleAssignment(
+                        id=role_assignment_id,
+                        name="test",
+                        scope=AZURE_SUBSCRIPTION_ID,
+                        role_id=VIRTUAL_MACHINE_ADMINISTRATOR_LOGIN_ROLE_ID,
+                        agent_type="User",
+                        agent_id=user_id,
+                    )
+                }
+            }
 
             result = entra_user_with_vm_access_has_mfa().execute()
 
