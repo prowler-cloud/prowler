@@ -835,9 +835,9 @@
     "section": "devDependencies",
     "name": "eslint-plugin-import-x",
     "from": "4.16.2",
-    "to": "4.16.2",
+    "to": "4.19.1",
     "strategy": "installed",
-    "generatedAt": "2026-05-13T15:02:04.867Z"
+    "generatedAt": "2026-12-21T11:10:26.162Z"
   },
   {
     "section": "devDependencies",
