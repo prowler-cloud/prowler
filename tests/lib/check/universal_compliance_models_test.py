@@ -954,7 +954,8 @@ class TestCyberEssentialsFramework:
         assert fw is not None
         assert fw.framework == "Cyber-Essentials"
         assert fw.version == "3.3"
-        assert fw.get_providers() == ["azure", "cloudflare"]
+        assert fw.get_providers() == ["aws", "azure", "cloudflare"]
+        assert fw.supports_provider("aws")
         assert fw.supports_provider("azure")
         assert fw.supports_provider("cloudflare")
 
@@ -981,6 +982,23 @@ class TestCyberEssentialsFramework:
         assert (
             referenced <= available
         ), f"unknown Cloudflare CheckIDs: {sorted(referenced - available)}"
+
+    def test_every_requirement_declares_aws(self):
+        fw = load_compliance_framework_universal(self._path())
+        missing = [req.id for req in fw.requirements if "aws" not in req.checks]
+        assert missing == []
+
+    def test_aws_check_ids_are_valid(self):
+        fw = load_compliance_framework_universal(self._path())
+        referenced = {
+            check for req in fw.requirements for check in req.checks.get("aws", [])
+        }
+        assert referenced, "expected at least one AWS check mapping"
+
+        available = set(CheckMetadata.get_bulk(provider="aws"))
+        assert (
+            referenced <= available
+        ), f"unknown AWS CheckIDs: {sorted(referenced - available)}"
 
     def test_covers_all_five_themes(self):
         fw = load_compliance_framework_universal(self._path())
