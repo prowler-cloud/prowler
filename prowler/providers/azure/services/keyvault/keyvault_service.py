@@ -113,7 +113,18 @@ class KeyVault(AzureService):
                         False,
                     ),
                     private_endpoint_connections=[
-                        PrivateEndpointConnection(id=conn.id)
+                        PrivateEndpointConnection(
+                            id=getattr(conn, "id", None) or "",
+                            status=getattr(
+                                getattr(
+                                    conn,
+                                    "private_link_service_connection_state",
+                                    None,
+                                ),
+                                "status",
+                                None,
+                            ),
+                        )
                         for conn in (
                             getattr(
                                 keyvault_properties,
@@ -132,12 +143,17 @@ class KeyVault(AzureService):
                         False,
                     ),
                     public_network_access_disabled=(
-                        getattr(
-                            keyvault_properties,
-                            "public_network_access",
-                            "Enabled",
+                        (
+                            getattr(
+                                keyvault_properties,
+                                "public_network_access",
+                                None,
+                            )
+                            or ""
                         )
-                        == "Disabled"
+                        .strip()
+                        .lower()
+                        == "disabled"
                     ),
                 ),
                 keys=keys,
@@ -354,6 +370,7 @@ class Secret:
 @dataclass
 class PrivateEndpointConnection:
     id: str
+    status: Optional[str] = None
 
 
 @dataclass

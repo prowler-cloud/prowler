@@ -1,0 +1,38 @@
+{
+  "Provider": "azure",
+  "CheckID": "keyvault_public_network_access_disabled",
+  "CheckTitle": "Key Vault has public network access disabled",
+  "CheckType": [],
+  "ServiceName": "keyvault",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "microsoft.keyvault/vaults",
+  "ResourceGroup": "security",
+  "Description": "**Azure Key Vaults** with **public network access** disabled cannot be reached from public networks. Setting `publicNetworkAccess` to `Disabled` removes the public endpoint and restricts access to private endpoints or trusted Azure services.",
+  "Risk": "Leaving **public network access** enabled exposes the Key Vault endpoint to the **public Internet**, increasing the attack surface for credential stuffing, token replay, or misconfigured firewall allowlists.\n\nThis can lead to unauthorized secret retrieval or key misuse, compromising **confidentiality** and **integrity**.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/azure/key-vault/general/network-security",
+    "https://learn.microsoft.com/en-us/azure/key-vault/general/private-link-service"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "az keyvault update --resource-group <resource_group> --name <vault_name> --public-network-access Disabled",
+      "NativeIaC": "```bicep\n// Disable public network access on an Azure Key Vault\nresource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {\n  name: '<example_resource_name>'\n  location: '<location>'\n  properties: {\n    tenantId: '<tenant_id>'\n    sku: {\n      name: 'standard'\n      family: 'A'\n    }\n    publicNetworkAccess: 'Disabled' // Critical: disables public network access to the vault\n  }\n}\n```",
+      "Other": "1. In the Azure portal, go to Key vaults and select your vault\n2. Under Settings, open Networking\n3. Under Firewalls and virtual networks, select Disable public access\n4. Click Apply",
+      "Terraform": "```hcl\nresource \"azurerm_key_vault\" \"<example_resource_name>\" {\n  name                = \"<example_resource_name>\"\n  location            = \"<location>\"\n  resource_group_name = \"<example_resource_name>\"\n  tenant_id           = \"<tenant_id>\"\n  sku_name            = \"standard\"\n\n  public_network_access_enabled = false # Critical: disables public network access\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Disable **public network access** on each Key Vault and connect through **private endpoints** or trusted Azure services only. Validate private connectivity and DNS resolution before disabling public access, and pair with **least privilege** RBAC and logging for **defense in depth**.",
+      "Url": "https://hub.prowler.com/check/keyvault_public_network_access_disabled"
+    }
+  },
+  "Categories": [
+    "internet-exposed",
+    "trust-boundaries"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "This check evaluates the Key Vault publicNetworkAccess property regardless of whether private endpoints are configured. Private endpoint connectivity is evaluated by keyvault_private_endpoints."
+}
