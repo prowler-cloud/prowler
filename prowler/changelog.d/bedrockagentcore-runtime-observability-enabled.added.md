@@ -1,0 +1,1 @@
+`bedrockagentcore_runtime_observability_enabled` check for AWS provider, verifying that each Bedrock AgentCore runtime delivers application logs and traces, with CloudWatch Logs delivery source and delivery inventory added to the Logs service

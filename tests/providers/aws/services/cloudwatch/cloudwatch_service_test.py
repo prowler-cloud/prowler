@@ -753,3 +753,215 @@ class Test_build_metric_filter_pattern:
         assert logs.log_groups_unavailable is True
         assert logs.log_groups is None
         assert logs.all_log_groups is None
+
+
+OBSERVABILITY_CHECK = "bedrockagentcore_runtime_observability_enabled"
+RUNTIME_ARN = f"arn:aws:bedrock-agentcore:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:runtime/runtime-12345"
+SOURCE_ARN = f"arn:aws:logs:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:delivery-source:runtime-logs"
+DELIVERY_ARN = (
+    f"arn:aws:logs:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:delivery:abcd1234"
+)
+DESTINATION_ARN = f"arn:aws:logs:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:delivery-destination:runtime-logs-dest"
+
+
+def _deliveries_api(describe_sources=None, describe_deliveries=None):
+    """Answer the two delivery calls with the given handlers; defer the rest to Moto.
+
+    Moto's PutDeliverySource rejects bedrock-agentcore resource ARNs, so these
+    tests return raw DescribeDeliverySources and DescribeDeliveries responses.
+    """
+
+    def mock_make_api_call(self, operation_name, kwarg):
+        if operation_name == "DescribeDeliverySources" and describe_sources:
+            return describe_sources(kwarg)
+        if operation_name == "DescribeDeliveries" and describe_deliveries:
+            return describe_deliveries(kwarg)
+        return make_api_call(self, operation_name, kwarg)
+
+    return mock_make_api_call
+
+
+def _access_denied(operation_name):
+    def handler(_kwarg):
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+            operation_name,
+        )
+
+    return handler
+
+
+class Test_Logs_Deliveries:
+    @mock_aws
+    def test_deliveries_not_collected_without_the_check(self):
+        calls = []
+
+        def record(kwarg):
+            calls.append(kwarg)
+            return {"deliverySources": [], "deliveries": []}
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=_deliveries_api(record, record),
+        ):
+            logs = Logs(aws_provider)
+
+        assert calls == []
+        assert logs.delivery_sources == {}
+        assert logs.deliveries == {}
+
+    @mock_aws
+    def test_describe_delivery_sources_and_deliveries(self):
+        def describe_sources(_kwarg):
+            return {
+                "deliverySources": [
+                    {
+                        "name": "runtime-logs",
+                        "arn": SOURCE_ARN,
+                        "resourceArns": [RUNTIME_ARN],
+                        "service": "bedrock-agentcore",
+                        "logType": "APPLICATION_LOGS",
+                    }
+                ]
+            }
+
+        def describe_deliveries(_kwarg):
+            return {
+                "deliveries": [
+                    {
+                        "id": "abcd1234",
+                        "arn": DELIVERY_ARN,
+                        "deliverySourceName": "runtime-logs",
+                        "deliveryDestinationArn": DESTINATION_ARN,
+                        "deliveryDestinationType": "CWL",
+                    }
+                ]
+            }
+
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_US_EAST_1], expected_checks=[OBSERVABILITY_CHECK]
+        )
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=_deliveries_api(describe_sources, describe_deliveries),
+        ):
+            logs = Logs(aws_provider)
+
+        source = logs.delivery_sources[SOURCE_ARN]
+        assert source.name == "runtime-logs"
+        assert source.resource_arns == [RUNTIME_ARN]
+        assert source.service == "bedrock-agentcore"
+        assert source.log_type == "APPLICATION_LOGS"
+        assert source.region == AWS_REGION_US_EAST_1
+
+        delivery = logs.deliveries[DELIVERY_ARN]
+        assert delivery.id == "abcd1234"
+        assert delivery.delivery_source_name == "runtime-logs"
+        assert delivery.delivery_destination_arn == DESTINATION_ARN
+        assert delivery.delivery_destination_type == "CWL"
+        assert delivery.region == AWS_REGION_US_EAST_1
+
+        assert logs.delivery_sources_scan_errors == {}
+        assert logs.deliveries_scan_errors == {}
+
+    @mock_aws
+    def test_delivery_pages_are_all_collected(self):
+        def describe_sources(kwarg):
+            if kwarg.get("nextToken") == "page-2":
+                return {
+                    "deliverySources": [
+                        {
+                            "name": "second",
+                            "arn": f"{SOURCE_ARN}-2",
+                            "logType": "TRACES",
+                        }
+                    ]
+                }
+            return {
+                "deliverySources": [
+                    {"name": "first", "arn": SOURCE_ARN, "logType": "APPLICATION_LOGS"}
+                ],
+                "nextToken": "page-2",
+            }
+
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_US_EAST_1], expected_checks=[OBSERVABILITY_CHECK]
+        )
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=_deliveries_api(describe_sources),
+        ):
+            logs = Logs(aws_provider)
+
+        assert sorted(source.name for source in logs.delivery_sources.values()) == [
+            "first",
+            "second",
+        ]
+
+    @mock_aws
+    def test_empty_delivery_inventory_has_no_errors(self):
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_US_EAST_1], expected_checks=[OBSERVABILITY_CHECK]
+        )
+        logs = Logs(aws_provider)
+
+        assert logs.delivery_sources == {}
+        assert logs.deliveries == {}
+        assert logs.delivery_sources_scan_errors == {}
+        assert logs.deliveries_scan_errors == {}
+
+    @mock_aws
+    def test_delivery_sources_access_denied_is_recorded_per_region(self):
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_US_EAST_1], expected_checks=[OBSERVABILITY_CHECK]
+        )
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=_deliveries_api(
+                describe_sources=_access_denied("DescribeDeliverySources")
+            ),
+        ):
+            logs = Logs(aws_provider)
+
+        assert logs.delivery_sources_scan_errors == {
+            AWS_REGION_US_EAST_1: "AccessDeniedException"
+        }
+        assert logs.deliveries_scan_errors == {}
+
+    @mock_aws
+    def test_deliveries_access_denied_is_recorded_per_region(self):
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_US_EAST_1], expected_checks=[OBSERVABILITY_CHECK]
+        )
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=_deliveries_api(
+                describe_deliveries=_access_denied("DescribeDeliveries")
+            ),
+        ):
+            logs = Logs(aws_provider)
+
+        assert logs.deliveries_scan_errors == {
+            AWS_REGION_US_EAST_1: "AccessDeniedException"
+        }
+        assert logs.delivery_sources_scan_errors == {}
+
+    @mock_aws
+    def test_unexpected_delivery_errors_are_recorded(self):
+        def boom(_kwarg):
+            raise RuntimeError("unexpected")
+
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_US_EAST_1], expected_checks=[OBSERVABILITY_CHECK]
+        )
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=_deliveries_api(boom, boom),
+        ):
+            logs = Logs(aws_provider)
+
+        assert logs.delivery_sources_scan_errors == {
+            AWS_REGION_US_EAST_1: "RuntimeError"
+        }
+        assert logs.deliveries_scan_errors == {AWS_REGION_US_EAST_1: "RuntimeError"}
