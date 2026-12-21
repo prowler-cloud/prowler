@@ -217,6 +217,41 @@ vulnerabilities:
       - "pkg:npm/follow-redirects@1.16.0"
     expired_at: 2027-01-31
 
+  # Go standard library and golang.org/x/net findings in the Trivy 0.77.0 binary that
+  # api/Dockerfile installs: the latest release, built with go1.27.4 and x/net 0.62.0
+  # (checked 2026-12-21 on the scan of the API image). Fixed in Go 1.27.5 and x/net 0.64.0,
+  # which no Trivy release carries yet, so there is nothing to upgrade to. They are
+  # resource-exhaustion or header-handling bugs in server-side or proxy code paths, plus
+  # one for an HTTP client behind an https:// proxy sending plain-http requests
+  # (CVE-2026-97053, only reachable if a registry is contacted over plain http through
+  # such a proxy). The API only runs `trivy` as a client for IaC scans and never
+  # `trivy server`, so no HTTP listener exists. The purls are pinned to the shipped
+  # versions so the entries stop matching on the next Trivy bump. The root Dockerfile
+  # already builds Trivy from source with the fixes, so only the API image needs these.
+  # Remove them once api/Dockerfile ships a Trivy built with Go >= 1.27.5 and
+  # x/net >= 0.64.0.
+  - id: CVE-2026-97044
+    purls:
+      - "pkg:golang/stdlib@v1.27.4"
+      - "pkg:golang/golang.org/x/net@v0.62.0"
+    expired_at: 2027-01-15
+  - id: CVE-2026-97048
+    purls:
+      - "pkg:golang/stdlib@v1.27.4"
+    expired_at: 2027-01-15
+  - id: CVE-2026-97049
+    purls:
+      - "pkg:golang/stdlib@v1.27.4"
+    expired_at: 2027-01-15
+  - id: CVE-2026-97050
+    purls:
+      - "pkg:golang/stdlib@v1.27.4"
+    expired_at: 2027-01-15
+  - id: CVE-2026-97053
+    purls:
+      - "pkg:golang/stdlib@v1.27.4"
+    expired_at: 2027-01-15
+
   # Unlike the manifest entries above, this DLL ships in the image:
   # ExchangeOnlineManagement/3.10.1/netCore/System.Security.Cryptography.Pkcs.dll. It is a
   # DoS in CMS/PKCS parsing; Prowler only feeds it the tenant's own certificate. 3.10.1 is
