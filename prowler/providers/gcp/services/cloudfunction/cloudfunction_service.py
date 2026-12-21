@@ -86,12 +86,17 @@ class CloudFunction(GCPService):
         service, so a `run.googleapis.com` v2 client is required.
         """
         if any(f.environment == "GEN_2" for f in self.functions):
-            self._run_client = discovery.build(
-                "run",
-                "v2",
-                credentials=self.credentials,
-                num_retries=DEFAULT_RETRY_ATTEMPTS,
-            )
+            try:
+                self._run_client = discovery.build(
+                    "run",
+                    "v2",
+                    credentials=self.credentials,
+                    num_retries=DEFAULT_RETRY_ATTEMPTS,
+                )
+            except Exception as error:
+                logger.error(
+                    f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
         self.__threading_call__(self._get_function_iam_policy, self.functions)
 
     def _get_function_iam_policy(self, function: "Function") -> None:
@@ -99,10 +104,13 @@ class CloudFunction(GCPService):
 
         Cloud Functions gen2 delegates invocation IAM to its backing Cloud Run
         service, so the binding is queried via the Run API. Gen1 functions are
-        queried through the Cloud Functions API directly.
+        queried through the Cloud Functions API directly. Leaves
+        `publicly_accessible` as `None` when the IAM policy cannot be read.
         """
         try:
             if function.environment == "GEN_2" and function.service:
+                if self._run_client is None:
+                    return
                 response = (
                     self._run_client.projects()
                     .locations()
@@ -124,11 +132,13 @@ class CloudFunction(GCPService):
                         num_retries=DEFAULT_RETRY_ATTEMPTS,
                     )
                 )
+            is_public = False
             for binding in response.get("bindings", []):
                 members = binding.get("members", [])
                 if "allUsers" in members or "allAuthenticatedUsers" in members:
-                    function.publicly_accessible = True
+                    is_public = True
                     break
+            function.publicly_accessible = is_public
         except Exception as error:
             logger.error(
                 f"{function.location} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -146,4 +156,4 @@ class Function(BaseModel):
     environment: str = "GEN_1"
     service: Optional[str] = None
     vpc_connector: Optional[str] = None
-    publicly_accessible: bool = False
+    publicly_accessible: Optional[bool] = None

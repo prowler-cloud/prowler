@@ -17,8 +17,9 @@ class cloudfunction_function_not_publicly_accessible(Check):
 
         Returns:
             A list of `Check_Report_GCP` findings, one per active Cloud
-            Function. Status is `FAIL` when the function is invokable by
-            `allUsers` or `allAuthenticatedUsers` and `PASS` otherwise.
+            Function. Status is `MANUAL` when the IAM policy could not be read,
+            `FAIL` when the function is invokable by `allUsers` or
+            `allAuthenticatedUsers`, and `PASS` otherwise.
         """
         findings = []
         for function in cloudfunction_client.functions:
@@ -29,7 +30,13 @@ class cloudfunction_function_not_publicly_accessible(Check):
                 resource=function,
                 resource_id=function.name,
             )
-            if function.publicly_accessible:
+            if function.publicly_accessible is None:
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"Cloud Function {function.name} IAM policy could not be read, "
+                    "so its public access is unknown."
+                )
+            elif function.publicly_accessible:
                 report.status = "FAIL"
                 report.status_extended = (
                     f"Cloud Function {function.name} is publicly invocable "
