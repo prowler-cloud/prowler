@@ -1370,7 +1370,8 @@ class AwsProvider(Provider):
         reason is retried once, in the first region that
         get_botocore_partition_regions gives for that region's partition, even when
         no partition is declared or that region is excluded from the scan: in the
-        commercial and China partitions STS is always active there.
+        commercial and China partitions STS is always active there. A call refused
+        by that first region itself is not retried.
 
         Args:
             session (Session): The AWS session object.

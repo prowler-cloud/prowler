@@ -1701,6 +1701,32 @@ aws:
         # Credential refreshes start from the region that answered
         assert assumed_role_info.sts_region == answering_region
 
+    def test_sts_call_is_not_retried_after_an_error_other_than_a_deactivated_region(
+        self, monkeypatch
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        access_denied = botocore.exceptions.ClientError(
+            {"Error": {"Code": "AccessDenied", "Message": "test"}}, "AssumeRole"
+        )
+        sts_client = mock.MagicMock()
+        sts_client.assume_role.side_effect = access_denied
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                return_value=sts_client,
+            ) as create_sts_session,
+            raises(botocore.exceptions.ClientError) as error,
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                session.Session(),
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        assert error.value is access_denied
+        assert create_sts_session.call_count == 1
+
     def test_sts_call_is_not_retried_when_the_first_region_is_the_deactivated_one(
         self, monkeypatch
     ):

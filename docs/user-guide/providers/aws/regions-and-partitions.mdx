@@ -41,11 +41,11 @@ A region configured for the session still wins when it belongs to the declared p
 
 When no configured region says which one to prefer, the first region of the partition is tried, and up to two more follow if it cannot be reached. A network that routes to only one region of its partition therefore works without having to declare which one that is. Only a connection failure moves on to the next region: a credential error is reported from the first, since it would be the same everywhere. A region excluded from the scan is tried last, so it is avoided whenever another region of the partition answers.
 
-An STS call to a region where the account has deactivated STS is retried once, in the first region of that region's partition: `us-east-1`, `cn-north-1` in China or `us-gov-east-1` in GovCloud. This happens with or without a declared partition, and also when that first region is excluded from the scan: only the STS call goes there. AWS does not allow deactivating STS in `us-east-1` and `cn-north-1`, as listed in [AWS STS Regions and endpoints](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_region-endpoints.html). If that first region gives no answer, the error reported is the deactivated one: activate STS in the region named in the warning that precedes it.
-
 <Note>
 Set it wherever the scan runs. For deployments that scan from containers, that means the environment of the containers doing the scanning, not only the one accepting the request.
 </Note>
+
+An STS call to a region where the account has deactivated STS is retried once, in the first region of that region's partition: `us-east-1`, `cn-north-1` in China or `us-gov-east-1` in GovCloud. A call refused by that first region itself is not retried. This happens with or without a declared partition, and also when that first region is excluded from the scan: only the STS call goes there. AWS does not allow deactivating STS in `us-east-1` and `cn-north-1`, as listed in [AWS STS Regions and endpoints](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_region-endpoints.html). If that first region gives no answer, the error reported is the deactivated one: activate STS in the region that refused. Running with `--log-level WARNING` shows it, in the line starting with `STS is deactivated in`.
 
 ### Scanning Specific Regions
 
