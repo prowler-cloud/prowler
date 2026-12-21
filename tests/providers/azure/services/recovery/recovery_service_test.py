@@ -2,6 +2,12 @@ from types import SimpleNamespace
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
+from azure.mgmt.recoveryservices.models import (
+    ImmutabilitySettings,
+    SecuritySettings,
+    Vault,
+    VaultProperties,
+)
 from azure.mgmt.recoveryservicesbackup.activestamp.models import (
     AzureIaaSVMProtectionPolicy,
     AzureVmWorkloadProtectionPolicy,
@@ -271,3 +277,82 @@ class Test_RecoveryBackup_Service:
         )
 
         assert RecoveryBackup._get_backup_policy_retention_days(policy) == 7
+
+
+class Test_Recovery_vault_immutability_state:
+    @staticmethod
+    def _get_vaults_with(vault_details=None, get_error=None):
+        listed_vault = MagicMock()
+        listed_vault.id = VAULT_ID
+        listed_vault.name = "test-vault"
+        listed_vault.location = "eastus"
+
+        mock_client = MagicMock()
+        mock_client.vaults = MagicMock()
+        mock_client.vaults.list_by_subscription_id.return_value = [listed_vault]
+        if get_error:
+            mock_client.vaults.get.side_effect = get_error
+        else:
+            mock_client.vaults.get.return_value = vault_details
+
+        with (
+            patch(
+                "prowler.providers.azure.services.recovery.recovery_service.Recovery._get_vaults",
+                return_value={},
+            ),
+            patch(
+                "prowler.providers.azure.services.recovery.recovery_service.RecoveryBackup",
+            ),
+        ):
+            recovery = Recovery(set_mocked_azure_provider())
+
+        recovery.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        recovery.resource_groups = None
+
+        return recovery._get_vaults(), mock_client
+
+    def test_immutability_state_read_from_vault_get(self):
+        vault_details = Vault(
+            location="eastus",
+            properties=VaultProperties(
+                security_settings=SecuritySettings(
+                    immutability_settings=ImmutabilitySettings(state="Unlocked")
+                )
+            ),
+        )
+
+        vaults, mock_client = self._get_vaults_with(vault_details=vault_details)
+
+        mock_client.vaults.get.assert_called_once_with(
+            resource_group_name="rg1", vault_name="test-vault"
+        )
+        assert vaults[AZURE_SUBSCRIPTION_ID][VAULT_ID].immutability_state == "Unlocked"
+
+    def test_immutability_state_disabled_when_never_configured(self):
+        vault_details = Vault(
+            location="eastus",
+            properties=VaultProperties(
+                security_settings=SecuritySettings(immutability_settings=None)
+            ),
+        )
+
+        vaults, _ = self._get_vaults_with(vault_details=vault_details)
+
+        assert vaults[AZURE_SUBSCRIPTION_ID][VAULT_ID].immutability_state == "Disabled"
+
+    def test_immutability_state_none_without_security_settings(self):
+        vault_details = Vault(
+            location="eastus",
+            properties=VaultProperties(security_settings=None),
+        )
+
+        vaults, _ = self._get_vaults_with(vault_details=vault_details)
+
+        assert vaults[AZURE_SUBSCRIPTION_ID][VAULT_ID].immutability_state is None
+
+    def test_immutability_state_none_when_vault_get_fails(self):
+        vaults, _ = self._get_vaults_with(get_error=Exception("AuthorizationFailed"))
+
+        vault = vaults[AZURE_SUBSCRIPTION_ID][VAULT_ID]
+        assert vault.name == "test-vault"
+        assert vault.immutability_state is None
