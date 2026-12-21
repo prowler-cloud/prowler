@@ -210,7 +210,7 @@ New Prowler releases install automatically every night. Settings chosen at launc
 
 <VersionBadge version="5.55.0" />
 
-On AWS Marketplace, each scheduled update check lets Prowler see that your installation is up to date and help if an update fails. It identifies your AWS account, the product version and the update status. It never includes findings, scan data or logs. To turn it off, set "Share update status with Prowler" to false, at launch or later with a stack update. Updates keep working, and an update still downloads its templates from Prowler with your account.
+On AWS Marketplace, each scheduled update check lets Prowler see that your installation is up to date and help if an update fails. It identifies your AWS account, the product version, the update mode and the update status. It never includes findings, scan data or logs. Prowler keeps this update-status record for 90 days. To turn it off, set "Share update status with Prowler" to false, at launch or later with a stack update. Updates keep working. When an update is installed, CloudFormation still downloads its templates from Prowler with your AWS account.
 
 ## Uninstall
 
