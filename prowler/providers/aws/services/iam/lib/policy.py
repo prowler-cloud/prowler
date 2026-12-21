@@ -1035,7 +1035,8 @@ def check_admin_access(policy: dict) -> bool:
             statements = [statements]
 
         for statement in statements:
-            if statement.get("Resource") in [
+            resource = statement.get("Resource")
+            if resource in [
                 "*",
                 ["*"],
                 ["*/*"],
@@ -1055,6 +1056,14 @@ def check_admin_access(policy: dict) -> bool:
                 elif effect == "Deny":
                     process_actions(effect, actions, denied_actions)
                     process_actions(effect, not_actions, denied_not_actions)
+            elif (
+                statement.get("Effect") == "Allow"
+                and _get_patterns_from_standard_value(resource) & {"*", "*/*", "*:*"}
+                and _get_patterns_from_standard_value(statement.get("Action"))
+                & {"*", "*:*"}
+            ):
+                # Every action on a list of resources that includes a wildcard
+                return True
 
         # If there is only NotAction, it allows the rest of the actions
         if not allowed_actions and allowed_not_actions:
@@ -1066,9 +1075,8 @@ def check_admin_access(policy: dict) -> bool:
                 # Since it is an invalid NotAction, it allows all AWS actions
                 allowed_actions.add("*")
 
-        if "*" in allowed_actions:
-            return True
-        return False
+        # "*:*" allows every action, the same as "*"
+        return bool(allowed_actions & {"*", "*:*"})
 
 
 def check_invalid_not_actions(not_actions):
