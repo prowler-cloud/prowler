@@ -1,5 +1,6 @@
 import os
 from typing import Union
+from weakref import WeakValueDictionary
 
 from colorama import Fore, Style
 from kubernetes.client import ApiClient, Configuration
@@ -29,6 +30,7 @@ from prowler.providers.kubernetes.exceptions.exceptions import (
     KubernetesSetUpSessionError,
     KubernetesTimeoutError,
 )
+from prowler.providers.kubernetes.lib.exec_auth import expiring_token_loader
 from prowler.providers.kubernetes.lib.mutelist.mutelist import KubernetesMutelist
 from prowler.providers.kubernetes.models import (
     KubernetesIdentityInfo,
@@ -59,6 +61,8 @@ class KubernetesProvider(Provider):
         print_credentials: Prints the Kubernetes credentials.
     """
 
+    # Track identity without keeping sessions or credentials alive.
+    _instances: WeakValueDictionary[int, "KubernetesProvider"] = WeakValueDictionary()
     _type: str = "kubernetes"
     sdk_only: bool = False
     _session: KubernetesSession
@@ -197,7 +201,30 @@ class KubernetesProvider(Provider):
                 mutelist_path=mutelist_path,
             )
 
+        self._initial_session = self._session_identity()
+        KubernetesProvider._instances[id(self)] = self
         Provider.set_global_provider(self)
+
+    def _session_identity(self) -> tuple[int, str | None, str, str]:
+        """Identify the Kubernetes endpoint without retaining the API client."""
+        api_client = self.session.api_client
+        config = getattr(api_client, "configuration", None)
+        return (
+            id(api_client),
+            config.host if config is not None else None,
+            self.identity.context,
+            self.identity.cluster,
+        )
+
+    def has_unique_session(self) -> bool:
+        """Check that the global provider still identifies one original session."""
+        instances = KubernetesProvider._instances
+        return (
+            Provider.get_global_provider() is self
+            and len(instances) == 1
+            and instances.get(id(self)) is self
+            and self._initial_session == self._session_identity()
+        )
 
     @property
     def type(self):
@@ -653,8 +680,19 @@ class KubernetesProvider(Provider):
                 f"Namespace: {Fore.YELLOW}{self.get_pod_current_namespace()}{Style.RESET_ALL}",
             ]
         else:
-            roles = self.get_context_user_roles()
-            roles_str = ", ".join(roles) if roles else "No associated Roles"
+            # The optional role display runs before the NetworkPolicy collection
+            # deadline. Avoid a credential refresh just to render the banner.
+            coverage = self.audit_config.get("network_policy_coverage")
+            if (
+                isinstance(coverage, dict)
+                and coverage.get("enabled") is True
+                and expiring_token_loader(self.session.api_client.configuration)
+                is not None
+            ):
+                roles_str = "Not queried (expiring credentials)"
+            else:
+                roles = self.get_context_user_roles()
+                roles_str = ", ".join(roles) if roles else "No associated Roles"
             report_lines = [
                 f"Kubernetes Cluster: {Fore.YELLOW}{self._identity.cluster}{Style.RESET_ALL}",
                 f"User: {Fore.YELLOW}{self._identity.user}{Style.RESET_ALL}",
