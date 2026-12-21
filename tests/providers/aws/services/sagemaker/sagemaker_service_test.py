@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import botocore
+import pytest
 
 from prowler.providers.aws.services.sagemaker.sagemaker_service import (
     Model,
@@ -607,15 +608,22 @@ class Test_SageMaker_Service:
             )
             assert sagemaker.data_quality_job_definitions[0].detail_retrieved is True
 
-    def test_describe_data_quality_job_definition_unencrypted(self):
+    @pytest.mark.parametrize(
+        "config",
+        [
+            {"NetworkConfig": {"EnableInterContainerTrafficEncryption": False}},
+            {"NetworkConfig": {}},
+            {},
+        ],
+        ids=["disabled", "missing-flag", "missing-network-config"],
+    )
+    def test_describe_data_quality_job_definition_unencrypted(self, config):
         def mock_unencrypted(self, operation_name, kwarg):
             if operation_name == "DescribeDataQualityJobDefinition":
                 return {
                     "JobDefinitionName": test_data_quality_job,
                     "JobDefinitionArn": test_arn_data_quality_job,
-                    "NetworkConfig": {
-                        "EnableInterContainerTrafficEncryption": False,
-                    },
+                    **config,
                 }
             return mock_make_api_call(self, operation_name, kwarg)
 

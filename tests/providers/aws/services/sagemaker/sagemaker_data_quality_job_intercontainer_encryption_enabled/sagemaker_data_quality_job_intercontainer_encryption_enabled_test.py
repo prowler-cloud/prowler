@@ -19,7 +19,7 @@ test_arn_data_quality_job = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCO
 
 class Test_sagemaker_data_quality_job_intercontainer_encryption_enabled:
     def test_no_data_quality_jobs(self):
-        sagemaker_client = mock.MagicMock
+        sagemaker_client = mock.MagicMock()
         sagemaker_client.data_quality_job_definitions = []
         sagemaker_client.data_quality_job_definitions_scan_errors = {}
 
@@ -44,7 +44,7 @@ class Test_sagemaker_data_quality_job_intercontainer_encryption_enabled:
             assert len(result) == 0
 
     def test_data_quality_job_encryption_enabled(self):
-        sagemaker_client = mock.MagicMock
+        sagemaker_client = mock.MagicMock()
         sagemaker_client.data_quality_job_definitions = [
             DataQualityJobDefinition(
                 name=test_data_quality_job,
@@ -85,7 +85,7 @@ class Test_sagemaker_data_quality_job_intercontainer_encryption_enabled:
             assert result[0].region == AWS_REGION_EU_WEST_1
 
     def test_data_quality_job_encryption_disabled(self):
-        sagemaker_client = mock.MagicMock
+        sagemaker_client = mock.MagicMock()
         sagemaker_client.data_quality_job_definitions = [
             DataQualityJobDefinition(
                 name=test_data_quality_job,
@@ -126,7 +126,7 @@ class Test_sagemaker_data_quality_job_intercontainer_encryption_enabled:
             assert result[0].region == AWS_REGION_EU_WEST_1
 
     def test_data_quality_job_details_not_retrieved(self):
-        sagemaker_client = mock.MagicMock
+        sagemaker_client = mock.MagicMock()
         sagemaker_client.data_quality_job_definitions = [
             DataQualityJobDefinition(
                 name=test_data_quality_job,
@@ -159,7 +159,7 @@ class Test_sagemaker_data_quality_job_intercontainer_encryption_enabled:
             assert result == []
 
     def test_data_quality_job_scan_error(self):
-        sagemaker_client = mock.MagicMock
+        sagemaker_client = mock.MagicMock()
         sagemaker_client.data_quality_job_definitions = []
         sagemaker_client.data_quality_job_definitions_scan_errors = {
             AWS_REGION_EU_WEST_1: "AccessDeniedException"
