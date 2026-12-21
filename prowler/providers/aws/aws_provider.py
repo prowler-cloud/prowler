@@ -1357,7 +1357,7 @@ class AwsProvider(Provider):
         excluded_regions: set[str] | None = None,
     ) -> tuple[str, Any]:
         """
-        Run a bootstrap STS call, moving on when a region does not serve it.
+        Run a bootstrap STS call, moving on when a region cannot be reached.
 
         Bootstrap calls happen before anything is known about the credentials, so
         the region they go to is a guess whenever none was configured. On a network
@@ -1365,10 +1365,11 @@ class AwsProvider(Provider):
         remaining regions of the partition declared in PROWLER_AWS_PARTITION are the
         ones worth trying.
 
-        An account can also deactivate STS in a region. The first region that
-        get_botocore_partition_regions gives for the partition is then also tried,
-        even when no partition is declared: in the commercial and China partitions
-        STS is always active there.
+        An account can also deactivate STS in a region. A call refused for that
+        reason is retried once, in the first region that
+        get_botocore_partition_regions gives for that region's partition, even when
+        no partition is declared or that region is excluded from the scan: in the
+        commercial and China partitions STS is always active there.
 
         Args:
             session (Session): The AWS session object.
@@ -1383,45 +1384,65 @@ class AwsProvider(Provider):
                 returned.
 
         Raises:
-            Exception: Whatever the operation raises, or the error of the last
-                region when none served the call. A deactivated region is reported
-                over a later connection error.
+            Exception: Whatever the operation raises, or the last connection error
+                when no region could be reached. The error of a deactivated region
+                when its retry could not be reached.
         """
-        candidate_regions = get_partition_bootstrap_candidates(
+
+        def call_sts_in(region: str) -> tuple[str, Any]:
+            try:
+                sts_client = AwsProvider.create_sts_session(session, region)
+                return region, operation(sts_client)
+            except ClientError as deactivated:
+                first_region = next(
+                    (
+                        partition_regions[0]
+                        for partition_regions in get_botocore_partition_regions().values()
+                        if region in partition_regions
+                    ),
+                    region,
+                )
+                if (
+                    deactivated.response["Error"]["Code"] != "RegionDisabledException"
+                    or first_region == region
+                ):
+                    raise
+                logger.warning(
+                    f"{deactivated.__class__.__name__}[{deactivated.__traceback__.tb_lineno}]: {deactivated}"
+                )
+                try:
+                    sts_client = AwsProvider.create_sts_session(session, first_region)
+                    return first_region, operation(sts_client)
+                except (
+                    EndpointConnectionError,
+                    ConnectTimeoutError,
+                    ReadTimeoutError,
+                ) as unreachable:
+                    logger.warning(
+                        f"{unreachable.__class__.__name__}[{unreachable.__traceback__.tb_lineno}]: {unreachable}"
+                    )
+                    # Activating STS in the region that refused is what the user can fix
+                    raise deactivated from unreachable
+
+        *fallback_regions, last_region = get_partition_bootstrap_candidates(
             aws_region, session.region_name, excluded_regions
         )
 
-        deactivated_error = None
-        # The list can grow while it is walked
-        for candidate_region in candidate_regions:
+        for candidate_region in fallback_regions:
             try:
-                sts_client = AwsProvider.create_sts_session(session, candidate_region)
-                return candidate_region, operation(sts_client)
+                return call_sts_in(candidate_region)
             # The credentials are not at fault, so the next region is worth trying
             except (
                 EndpointConnectionError,
                 ConnectTimeoutError,
                 ReadTimeoutError,
             ) as unreachable:
-                region_error = unreachable
-            except ClientError as client_error:
-                if client_error.response["Error"]["Code"] != "RegionDisabledException":
-                    raise
-                region_error = deactivated_error = client_error
-                for partition_regions in get_botocore_partition_regions().values():
-                    if (
-                        candidate_region in partition_regions
-                        and partition_regions[0] not in candidate_regions
-                    ):
-                        candidate_regions.append(partition_regions[0])
+                logger.warning(
+                    f"{unreachable.__class__.__name__}[{unreachable.__traceback__.tb_lineno}]: {unreachable}"
+                )
 
-            # Nothing is left to try after the last region, so its error is the answer,
-            # unless activating STS in an earlier one is what would fix it
-            if candidate_region == candidate_regions[-1]:
-                raise deactivated_error or region_error
-            logger.warning(
-                f"{region_error.__class__.__name__}[{region_error.__traceback__.tb_lineno}]: {region_error}"
-            )
+        # Nothing is left to try after the last region, so its error is the answer
+        return call_sts_in(last_region)
 
     @staticmethod
     def validate_credentials(
