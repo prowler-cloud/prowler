@@ -184,11 +184,7 @@
         "cloudflare": [],
         "gcp": [
           "compute_firewall_rdp_access_from_the_internet_allowed",
-          "compute_firewall_ssh_access_from_the_internet_allowed",
-          "cloudstorage_bucket_public_access",
-          "cloudstorage_uses_vpc_service_controls",
-          "kms_key_not_publicly_accessible",
-          "secretmanager_secret_not_publicly_accessible"
+          "compute_firewall_ssh_access_from_the_internet_allowed"
         ]
       }
     },
@@ -215,9 +211,7 @@
         "gcp": [
           "compute_firewall_rdp_access_from_the_internet_allowed",
           "compute_firewall_ssh_access_from_the_internet_allowed",
-          "cloudsql_instance_public_access",
-          "cloudstorage_bucket_public_access",
-          "cloudfunction_function_not_publicly_accessible"
+          "cloudsql_instance_public_access"
         ]
       }
     },
@@ -289,9 +283,7 @@
           "entra_policy_guest_invite_only_for_admin_roles"
         ],
         "cloudflare": [],
-        "gcp": [
-          "iam_service_account_unused"
-        ]
+        "gcp": []
       }
     },
     {
@@ -369,8 +361,6 @@
         "cloudflare": [],
         "gcp": [
           "cloudstorage_bucket_public_access",
-          "cloudstorage_bucket_uniform_bucket_level_access",
-          "cloudsql_instance_ssl_connections",
           "bigquery_dataset_public_access",
           "cloudfunction_function_not_publicly_accessible",
           "kms_key_not_publicly_accessible",
@@ -463,11 +453,7 @@
           "defender_auto_provisioning_vulnerabilty_assessments_machines_on"
         ],
         "cloudflare": [],
-        "gcp": [
-          "artifacts_container_analysis_enabled",
-          "gcr_container_scanning_enabled",
-          "compute_instance_emerging_threat_image"
-        ]
+        "gcp": []
       }
     },
     {
@@ -505,9 +491,7 @@
         ],
         "cloudflare": [],
         "gcp": [
-          "iam_sa_no_user_managed_keys",
-          "apikeys_key_exists",
-          "iam_workload_identity_pool_provider_attribute_condition"
+          "compute_project_os_login_enabled"
         ]
       }
     },
@@ -571,12 +555,7 @@
           "iam_subscription_roles_owner_custom_not_created"
         ],
         "cloudflare": [],
-        "gcp": [
-          "iam_sa_no_administrative_privileges",
-          "iam_role_kms_enforce_separation_of_duties",
-          "iam_role_sa_enforce_separation_of_duties",
-          "iam_no_service_roles_at_project_level"
-        ]
+        "gcp": []
       }
     },
     {
@@ -596,12 +575,7 @@
           "iam_role_user_access_admin_restricted"
         ],
         "cloudflare": [],
-        "gcp": [
-          "iam_sa_no_administrative_privileges",
-          "iam_no_service_roles_at_project_level",
-          "iam_service_account_unused",
-          "iam_sa_user_managed_key_unused"
-        ]
+        "gcp": []
       }
     },
     {
@@ -623,9 +597,7 @@
         "cloudflare": [
           "zone_rate_limiting_enabled"
         ],
-        "gcp": [
-          "compute_project_os_login_2fa_enabled"
-        ]
+        "gcp": []
       }
     },
     {
