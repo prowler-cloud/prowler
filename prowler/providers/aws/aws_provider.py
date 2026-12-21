@@ -9,6 +9,7 @@ from boto3.session import Session
 from botocore.config import Config
 from botocore.credentials import RefreshableCredentials
 from botocore.exceptions import (
+    BotoCoreError,
     ClientError,
     ConnectTimeoutError,
     EndpointConnectionError,
@@ -1386,7 +1387,7 @@ class AwsProvider(Provider):
         Raises:
             Exception: Whatever the operation raises, or the last connection error
                 when no region could be reached. The error of a deactivated region
-                when its retry could not be reached.
+                when its retry got no answer from AWS.
         """
 
         def call_sts_in(region: str) -> tuple[str, Any]:
@@ -1403,7 +1404,8 @@ class AwsProvider(Provider):
                     region,
                 )
                 if (
-                    deactivated.response["Error"]["Code"] != "RegionDisabledException"
+                    deactivated.response.get("Error", {}).get("Code")
+                    != "RegionDisabledException"
                     or first_region == region
                 ):
                     raise
@@ -1413,15 +1415,12 @@ class AwsProvider(Provider):
                 try:
                     sts_client = AwsProvider.create_sts_session(session, first_region)
                     return first_region, operation(sts_client)
-                except (
-                    EndpointConnectionError,
-                    ConnectTimeoutError,
-                    ReadTimeoutError,
-                ) as unreachable:
+                # Any failure that is not an answer from AWS: activating STS in the
+                # region that refused is what the user can fix
+                except BotoCoreError as unreachable:
                     logger.warning(
                         f"{unreachable.__class__.__name__}[{unreachable.__traceback__.tb_lineno}]: {unreachable}"
                     )
-                    # Activating STS in the region that refused is what the user can fix
                     raise deactivated from unreachable
 
         *fallback_regions, last_region = get_partition_bootstrap_candidates(

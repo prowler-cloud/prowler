@@ -1670,17 +1670,17 @@ aws:
         ) == [AWS_REGION_GOV_CLOUD_US_EAST_1, AWS_REGION_GOV_CLOUD_US_WEST_1]
 
     @pytest.mark.parametrize(
-        "declared_partition, region, answering_region",
+        "region, answering_region",
         [
-            ("", AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1),
-            ("", AWS_REGION_CN_NORTHWEST_1, AWS_REGION_CN_NORTH_1),
-            ("", AWS_REGION_GOV_CLOUD_US_WEST_1, AWS_REGION_GOV_CLOUD_US_EAST_1),
+            (AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1),
+            (AWS_REGION_CN_NORTHWEST_1, AWS_REGION_CN_NORTH_1),
+            (AWS_REGION_GOV_CLOUD_US_WEST_1, AWS_REGION_GOV_CLOUD_US_EAST_1),
         ],
     )
     def test_assume_role_moves_on_when_sts_is_deactivated_in_the_region(
-        self, monkeypatch, declared_partition, region, answering_region
+        self, monkeypatch, region, answering_region
     ):
-        monkeypatch.setenv("PROWLER_AWS_PARTITION", declared_partition)
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
         attempted_regions = []
         assumed_role_info = AWSAssumeRoleInfo(
             role_arn=ARN(f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/test-role"),
@@ -1701,7 +1701,7 @@ aws:
         # Credential refreshes start from the region that answered
         assert assumed_role_info.sts_region == answering_region
 
-    def test_sts_call_reports_the_deactivated_region_when_the_next_is_unreachable(
+    def test_sts_call_reports_the_deactivated_region_when_the_retry_gets_no_answer(
         self, monkeypatch
     ):
         monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
@@ -1709,8 +1709,9 @@ aws:
         deactivated_error = region_disabled_error()
         sts_client.assume_role.side_effect = [
             deactivated_error,
-            botocore.exceptions.EndpointConnectionError(
-                endpoint_url=f"https://sts.{AWS_REGION_US_EAST_1}.amazonaws.com"
+            botocore.exceptions.SSLError(
+                endpoint_url=f"https://sts.{AWS_REGION_US_EAST_1}.amazonaws.com",
+                error="test",
             ),
         ]
 
