@@ -50,6 +50,13 @@ def mock_make_api_call_agentcore(self, operation_name, kwarg):
             "authorizerConfiguration": {
                 "customJWTAuthorizer": {"allowedClients": ["client-1"]}
             },
+            "policyEngineConfiguration": {
+                "arn": (
+                    f"arn:aws:bedrock-agentcore:{AWS_REGION_US_EAST_1}:"
+                    f"{AWS_ACCOUNT_NUMBER}:policy-engine/pe-123"
+                ),
+                "mode": "ENFORCE",
+            },
         }
     if operation_name == "ListAgentRuntimes":
         return {
@@ -175,6 +182,11 @@ class Test_Bedrock_AgentCore_Service:
         assert gateway.arn.endswith(f":gateway/{GATEWAY_ID}")
         assert gateway.authorizer_type == "CUSTOM_JWT"
         assert gateway.custom_jwt_allowed_clients == ["client-1"]
+        assert gateway.policy_engine_arn == (
+            f"arn:aws:bedrock-agentcore:{AWS_REGION_US_EAST_1}:"
+            f"{AWS_ACCOUNT_NUMBER}:policy-engine/pe-123"
+        )
+        assert gateway.policy_engine_mode == "ENFORCE"
 
         assert len(ac.agent_runtimes) == 1
         runtime = next(iter(ac.agent_runtimes.values()))
@@ -642,6 +654,8 @@ class Test_AgentCore_Gateway_Targets:
         # has none, which a check may report on. Without it, "none" and "unreadable" look identical.
         assert gateway.targets_listed is True
         assert gateway.targets_error is None
+        assert gateway.policy_engine_arn is None
+        assert gateway.policy_engine_mode is None
         assert ac.gateway_targets == {}
 
     @mock_aws

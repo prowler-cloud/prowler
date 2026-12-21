@@ -1,0 +1,40 @@
+{
+  "Provider": "aws",
+  "CheckID": "bedrockagentcore_gateway_policy_engine_enforce_mode_enabled",
+  "CheckTitle": "Amazon Bedrock AgentCore gateway has a Policy Engine attached in ENFORCE mode",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "bedrockagentcore",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "Other",
+  "ResourceGroup": "ai_ml",
+  "Description": "**Amazon Bedrock AgentCore gateways** are evaluated for an attached **Policy Engine** configured in `ENFORCE` mode (`policyEngineConfiguration.mode == \"ENFORCE\"`). When no policy engine is attached or the mode is set to `LOG_ONLY`, Cedar tool-access policies do not block unauthorized agent tool calls.",
+  "Risk": "Without a **Policy Engine in ENFORCE mode**, an AgentCore gateway allows tool invocations without active policy enforcement, increasing the risk of **unauthorized tool execution, privilege escalation, and prompt-injected data exfiltration**.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy.html",
+    "https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_GetGateway.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws bedrock-agentcore-control update-gateway --gateway-identifier <example_gateway_id> --name <example_gateway_name> --role-arn <example_role_arn> --protocol-type MCP --authorizer-type <example_authorizer_type> --policy-engine-configuration '{\"arn\":\"<example_policy_engine_arn>\",\"mode\":\"ENFORCE\"}'",
+      "NativeIaC": "```yaml\nResources:\n  AgentCoreGateway:\n    Type: AWS::BedrockAgentCore::Gateway\n    Properties:\n      Name: <example_resource_name>\n      RoleArn: <example_role_arn>\n      ProtocolType: MCP\n      AuthorizerType: CUSTOM_JWT\n      PolicyEngineConfiguration:\n        Arn: <example_policy_engine_arn>\n        Mode: ENFORCE # Critical: enforces attached Cedar tool policies\n```",
+      "Other": "1. Open the Amazon Bedrock AgentCore console\n2. Navigate to Gateways and select the gateway\n3. Under Policy engine, attach a Policy Engine and set the mode to ENFORCE\n4. Save the gateway configuration",
+      "Terraform": "```hcl\nresource \"aws_bedrockagentcore_gateway\" \"example\" {\n  name            = \"<example_resource_name>\"\n  role_arn        = \"<example_role_arn>\"\n  protocol_type   = \"MCP\"\n  authorizer_type = \"CUSTOM_JWT\"\n\n  # Critical: attach a Policy Engine in ENFORCE mode\n  policy_engine_configuration {\n    arn  = \"<example_policy_engine_arn>\"\n    mode = \"ENFORCE\"\n  }\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Attach an **AgentCore Policy Engine** configured in **ENFORCE** mode to every Bedrock AgentCore gateway so unauthorized tool invocations are blocked before reaching downstream targets.",
+      "Url": "https://hub.prowler.com/check/bedrockagentcore_gateway_policy_engine_enforce_mode_enabled"
+    }
+  },
+  "Categories": [
+    "trust-boundaries",
+    "gen-ai"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}
