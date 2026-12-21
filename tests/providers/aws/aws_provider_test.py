@@ -1750,15 +1750,20 @@ aws:
 
         assert attempted_regions == [AWS_REGION_GOV_CLOUD_US_EAST_1]
 
+    @pytest.mark.parametrize(
+        "no_answer",
+        [botocore.exceptions.SSLError, botocore.exceptions.EndpointConnectionError],
+    )
     def test_sts_call_reports_the_deactivated_region_when_the_retry_gets_no_answer(
-        self, monkeypatch
+        self, monkeypatch, no_answer
     ):
-        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        # A declared partition leaves more regions to walk, and none of them is tried
+        monkeypatch.setenv("PROWLER_AWS_PARTITION", "aws")
         sts_client = mock.MagicMock()
         deactivated_error = region_disabled_error()
         sts_client.assume_role.side_effect = [
             deactivated_error,
-            botocore.exceptions.SSLError(
+            no_answer(
                 endpoint_url=f"https://sts.{AWS_REGION_US_EAST_1}.amazonaws.com",
                 error="test",
             ),
@@ -1778,6 +1783,7 @@ aws:
             )
 
         assert error.value is deactivated_error
+        assert sts_client.assume_role.call_count == 2
         assert sts_client.assume_role.call_count == 2
 
     def test_sts_call_retries_in_an_excluded_first_region_of_a_declared_partition(
