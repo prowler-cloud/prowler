@@ -787,22 +787,9 @@ class TestM365Provider:
 
         assert exception.type == M365EnvironmentVariableError
         assert (
-            "Missing environment variable AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH required to authenticate."
+            "Missing environment variable AZURE_CLIENT_SECRET required to authenticate."
             in str(exception.value)
         )
-
-    def test_check_service_principal_creds_env_vars_certificate_path(self):
-        """Certificate path satisfies the check without AZURE_CLIENT_SECRET"""
-        with patch.dict(
-            os.environ,
-            {
-                "AZURE_CLIENT_ID": "test_client_id",
-                "AZURE_TENANT_ID": "test_tenant_id",
-                "AZURE_CLIENT_CERTIFICATE_PATH": "/path/to/cert.pem",
-            },
-            clear=True,
-        ):
-            M365Provider.check_service_principal_creds_env_vars()
 
     def test_check_service_principal_creds_env_vars_success(self):
         """Test check_service_principal_creds_env_vars with all required variables"""

@@ -947,7 +947,8 @@ class AzureProvider(Provider):
         - AZURE_CLIENT_SECRET: Azure client secret, or AZURE_CLIENT_CERTIFICATE_PATH: path to a
           PEM certificate (with private key) for certificate-based authentication
 
-        If any of the environment variables is missing, it logs a critical error and exits the program.
+        If any of the environment variables is missing, or AZURE_CLIENT_SECRET is set but empty,
+        it logs a critical error and raises AzureEnvironmentVariableError.
         """
         logger.info(
             "Azure provider: checking service principal environment variables  ..."
@@ -961,9 +962,19 @@ class AzureProvider(Provider):
                     file=os.path.basename(__file__),
                     message=f"Missing environment variable {env_var} required to authenticate.",
                 )
-        if not getenv("AZURE_CLIENT_SECRET") and not getenv(
-            "AZURE_CLIENT_CERTIFICATE_PATH"
-        ):
+        # azure-identity picks secret authentication whenever AZURE_CLIENT_SECRET is
+        # defined, even if it is empty, and then fails; a blank secret must be unset
+        # for certificate-based authentication to be used.
+        client_secret = getenv("AZURE_CLIENT_SECRET")
+        if client_secret is not None and not client_secret.strip():
+            logger.critical(
+                "Azure provider: Environment variable AZURE_CLIENT_SECRET is set but empty"
+            )
+            raise AzureEnvironmentVariableError(
+                file=os.path.basename(__file__),
+                message="Environment variable AZURE_CLIENT_SECRET is set but empty. Set it to the client secret, or unset it to use certificate-based authentication with AZURE_CLIENT_CERTIFICATE_PATH.",
+            )
+        if not client_secret and not getenv("AZURE_CLIENT_CERTIFICATE_PATH"):
             logger.critical(
                 "Azure provider: Missing environment variable AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH needed to authenticate against Azure"
             )

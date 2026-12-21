@@ -1542,6 +1542,51 @@ class TestAzureProviderServicePrincipalEnvVars:
             exception.value
         )
 
+    def test_certificate_and_secret_are_accepted(self):
+        with patch.dict(
+            os.environ,
+            {
+                "AZURE_CLIENT_ID": "client_id",
+                "AZURE_TENANT_ID": "tenant_id",
+                "AZURE_CLIENT_SECRET": "secret",
+                "AZURE_CLIENT_CERTIFICATE_PATH": "/path/to/cert.pem",
+            },
+            clear=True,
+        ):
+            AzureProvider.check_service_principal_creds_env_vars()
+
+    @pytest.mark.parametrize("blank_secret", ["", "   "])
+    def test_blank_secret_with_certificate_raises(self, blank_secret):
+        with patch.dict(
+            os.environ,
+            {
+                "AZURE_CLIENT_ID": "client_id",
+                "AZURE_TENANT_ID": "tenant_id",
+                "AZURE_CLIENT_SECRET": blank_secret,
+                "AZURE_CLIENT_CERTIFICATE_PATH": "/path/to/cert.pem",
+            },
+            clear=True,
+        ):
+            with pytest.raises(AzureEnvironmentVariableError) as exception:
+                AzureProvider.check_service_principal_creds_env_vars()
+            assert os.environ["AZURE_CLIENT_SECRET"] == blank_secret
+        assert "AZURE_CLIENT_SECRET is set but empty" in str(exception.value)
+        assert "unset it" in str(exception.value)
+
+    def test_blank_secret_without_certificate_raises(self):
+        with patch.dict(
+            os.environ,
+            {
+                "AZURE_CLIENT_ID": "client_id",
+                "AZURE_TENANT_ID": "tenant_id",
+                "AZURE_CLIENT_SECRET": "",
+            },
+            clear=True,
+        ):
+            with pytest.raises(AzureEnvironmentVariableError) as exception:
+                AzureProvider.check_service_principal_creds_env_vars()
+        assert "AZURE_CLIENT_SECRET is set but empty" in str(exception.value)
+
     def test_missing_client_id_raises(self):
         with patch.dict(
             os.environ,
