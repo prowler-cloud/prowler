@@ -25,6 +25,22 @@ class entra_privileged_user_has_mfa(Check):
                 findings.append(report)
                 continue
 
+            if tenant_domain in entra_client.mfa_registration_errors:
+                report = Check_Report_Azure(metadata=self.metadata(), resource={})
+                report.subscription = f"Tenant: {tenant_domain}"
+                report.resource_name = tenant_domain
+                report.resource_id = entra_client.tenant_ids[0]
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"Cannot evaluate MFA for the tenant's privileged users for tenant {tenant_domain}: "
+                    f"Microsoft Graph did not return MFA registration details "
+                    f"({entra_client.mfa_registration_errors[tenant_domain]}). "
+                    f"Verify that the scanning application has the "
+                    f"AuditLog.Read.All permission."
+                )
+                findings.append(report)
+                continue
+
             for user_domain_name, user in users.items():
                 if is_privileged_user(
                     user, entra_client.directory_roles[tenant_domain]

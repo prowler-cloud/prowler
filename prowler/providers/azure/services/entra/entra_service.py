@@ -51,6 +51,13 @@ class Entra(AzureService):
         # has no users, so the user-based checks report MANUAL instead of
         # evaluating it.
         self.users_retrieval_errors: dict[str, str] = {}
+        # Tenants (keyed by domain) whose MFA registration details could not
+        # be retrieved, mapped to the reason. Microsoft Graph rejects the
+        # userRegistrationDetails request with a 403 when the application
+        # lacks AuditLog.Read.All; without the details every user defaults
+        # to is_mfa_capable=False, so the MFA checks report MANUAL instead
+        # of a FAIL per user.
+        self.mfa_registration_errors: dict[str, str] = {}
         # Get users first alone because it is a dependency for other attributes
         self.users = loop.run_until_complete(self._get_users())
 
@@ -151,7 +158,9 @@ class Entra(AzureService):
                             f"{tenant} -- {retry_error.__class__.__name__}[{retry_error.__traceback__.tb_lineno}]: {retry_error}"
                         )
                         continue
-                registration_details = await self._get_user_registration_details(client)
+                registration_details = await self._get_user_registration_details(
+                    tenant, client
+                )
 
                 try:
                     while users_response:
@@ -220,7 +229,16 @@ class Entra(AzureService):
             parts.append(str(code))
         return " ".join(parts)
 
-    async def _get_user_registration_details(self, client):
+    async def _get_user_registration_details(self, tenant, client):
+        """Retrieve MFA registration details for one tenant.
+
+        Any failure (a 403 when the application lacks ``AuditLog.Read.All``,
+        throttling, 5xx, network), including a failure on a later page of
+        the paginated response, is recorded in
+        ``self.mfa_registration_errors``: users missing from a failed or
+        partial response would otherwise default to ``is_mfa_capable=False``
+        and be reported as not having MFA.
+        """
         registration_details = {}
         try:
             registration_builder = (
@@ -242,7 +260,9 @@ class Entra(AzureService):
                 ).get()
 
         except Exception as error:
+            self.mfa_registration_errors[tenant] = self._describe_graph_error(error)
             logger.error(
+                f"{tenant} -- MFA registration details unavailable: "
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
