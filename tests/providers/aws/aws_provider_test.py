@@ -1774,8 +1774,16 @@ aws:
 
         assert error.value is access_denied
 
-    def test_sts_call_is_not_retried_when_the_first_region_is_the_deactivated_one(
-        self, monkeypatch
+    @pytest.mark.parametrize(
+        "region",
+        [
+            AWS_REGION_GOV_CLOUD_US_EAST_1,
+            # A region the installed botocore does not know has no first region
+            "xx-new-1",
+        ],
+    )
+    def test_sts_call_is_not_retried_when_the_deactivated_region_has_no_other_first_region(
+        self, monkeypatch, region
     ):
         monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
         attempted_regions = []
@@ -1783,19 +1791,17 @@ aws:
         with (
             patch(
                 "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
-                new=sts_deactivated_in(
-                    AWS_REGION_GOV_CLOUD_US_EAST_1, attempted_regions
-                ),
+                new=sts_deactivated_in(region, attempted_regions),
             ),
             raises(botocore.exceptions.ClientError),
         ):
             AwsProvider.sts_call_with_partition_failover(
                 session.Session(),
-                AWS_REGION_GOV_CLOUD_US_EAST_1,
+                region,
                 lambda sts_client: sts_client.assume_role(),
             )
 
-        assert attempted_regions == [AWS_REGION_GOV_CLOUD_US_EAST_1]
+        assert attempted_regions == [region]
 
     @pytest.mark.parametrize(
         "no_answer",
