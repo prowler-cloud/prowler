@@ -1,0 +1,1 @@
+Patched pins for `ws`, `dompurify`, `fast-xml-parser`, `terser`, `semver`, `glob`, `minimatch`, `@hono/node-server` and `katex`, and `eslint-plugin-import-x` 4.19.1, closing 14 open npm advisories in the UI
