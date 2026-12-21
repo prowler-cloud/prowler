@@ -1,0 +1,1 @@
+Azure Entra MFA checks now report a tenant-level `MANUAL` finding naming the missing `AuditLog.Read.All` permission when Microsoft Graph refuses to return MFA registration details, instead of a `FAIL` for every user
