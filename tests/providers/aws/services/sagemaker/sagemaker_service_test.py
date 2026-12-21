@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import botocore
+import pytest
 
 from prowler.providers.aws.services.sagemaker.sagemaker_service import (
     Model,
@@ -439,12 +440,14 @@ class Test_SageMaker_Service:
                 is True
             )
 
-    def test_describe_hyper_parameter_tuning_jobs_unencrypted(self):
+    @pytest.mark.parametrize("extra_fields", [{}, {"VolumeKmsKeyId": kms_key_id}])
+    def test_describe_hyper_parameter_tuning_jobs_unencrypted(self, extra_fields):
         def mock_unencrypted(self, operation_name, kwarg):
             if operation_name == "DescribeHyperParameterTuningJob":
                 return {
                     "TrainingJobDefinition": {
                         "ResourceConfig": {},
+                        **extra_fields,
                     },
                 }
             return mock_make_api_call(self, operation_name, kwarg)
@@ -710,7 +713,15 @@ class Test_SageMaker_Service:
             sagemaker = SageMaker(aws_provider)
             assert sagemaker.sagemaker_model_registries == []
 
-    def test_list_hyper_parameter_tuning_jobs_partial_error(self):
+    @pytest.mark.parametrize(
+        "error_code",
+        [
+            "AccessDeniedException",
+            "ValidationException",
+            "UnsupportedOperationException",
+        ],
+    )
+    def test_list_hyper_parameter_tuning_jobs_partial_error(self, error_code):
         tokens = []
 
         def mock_partial_error(self, operation_name, kwarg):
@@ -741,8 +752,8 @@ class Test_SageMaker_Service:
                 raise botocore.exceptions.ClientError(
                     {
                         "Error": {
-                            "Code": "AccessDeniedException",
-                            "Message": "Access Denied",
+                            "Code": error_code,
+                            "Message": "Failed to list next page",
                         }
                     },
                     operation_name,
@@ -760,7 +771,7 @@ class Test_SageMaker_Service:
         assert job.arn == test_arn_tuning_job
         assert job.region == AWS_REGION_EU_WEST_1
         assert sagemaker.sagemaker_hyperparameter_tuning_jobs_scan_errors == {
-            AWS_REGION_EU_WEST_1: "AccessDeniedException"
+            AWS_REGION_EU_WEST_1: error_code
         }
 
     def test_list_hyper_parameter_tuning_jobs_error(self):

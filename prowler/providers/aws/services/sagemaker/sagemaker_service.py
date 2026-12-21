@@ -253,10 +253,10 @@ class SageMaker(AWSService):
                         )
         except ClientError as error:
             code = error.response["Error"].get("Code", error.__class__.__name__)
-            if code not in ("ValidationException", "UnsupportedOperationException"):
-                self.sagemaker_hyperparameter_tuning_jobs_scan_errors[
-                    regional_client.region
-                ] = code
+            # A failure on a later page invalidates the region's partial inventory.
+            self.sagemaker_hyperparameter_tuning_jobs_scan_errors[
+                regional_client.region
+            ] = code
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -296,11 +296,9 @@ class SageMaker(AWSService):
                     tuning_resource_config = definition.get(
                         "HyperParameterTuningResourceConfig", {}
                     )
-                    kms_key_id = (
-                        resource_config.get("VolumeKmsKeyId")
-                        or tuning_resource_config.get("VolumeKmsKeyId")
-                        or definition.get("VolumeKmsKeyId")
-                    )
+                    kms_key_id = resource_config.get(
+                        "VolumeKmsKeyId"
+                    ) or tuning_resource_config.get("VolumeKmsKeyId")
                     if not kms_key_id:
                         all_encrypted = False
                         break
