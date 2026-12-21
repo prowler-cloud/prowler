@@ -774,6 +774,33 @@ class Test_SageMaker_Service:
             AWS_REGION_EU_WEST_1: error_code
         }
 
+    def test_list_hyper_parameter_tuning_jobs_timeout(self):
+        client = MagicMock(region=AWS_REGION_EU_WEST_1)
+        client.get_paginator.return_value.paginate.side_effect = TimeoutError()
+        service = SageMaker.__new__(SageMaker)
+        service.sagemaker_hyperparameter_tuning_jobs_scan_errors = {}
+
+        service._list_hyper_parameter_tuning_jobs(client)
+
+        assert service.sagemaker_hyperparameter_tuning_jobs_scan_errors == {
+            AWS_REGION_EU_WEST_1: "TimeoutError"
+        }
+
+    def test_describe_hyper_parameter_tuning_job_without_definitions(self):
+        def mock_no_definitions(self, operation_name, kwarg):
+            if operation_name == "DescribeHyperParameterTuningJob":
+                return {"TrainingJobDefinitions": []}
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=mock_no_definitions
+        ):
+            job = SageMaker(aws_provider).sagemaker_hyperparameter_tuning_jobs[0]
+
+        assert job.detail_retrieved is True
+        assert job.all_definitions_encrypted is None
+
     def test_list_hyper_parameter_tuning_jobs_error(self):
         def mock_access_denied(self, operation_name, kwarg):
             if operation_name == "ListHyperParameterTuningJobs":
