@@ -944,14 +944,16 @@ class AzureProvider(Provider):
         This method checks for the presence of the following environment variables:
         - AZURE_CLIENT_ID: Azure client ID
         - AZURE_TENANT_ID: Azure tenant ID
-        - AZURE_CLIENT_SECRET: Azure client secret
+        - AZURE_CLIENT_SECRET: Azure client secret, or AZURE_CLIENT_CERTIFICATE_PATH: path to a
+          PEM certificate (with private key) for certificate-based authentication
 
-        If any of the environment variables is missing, it logs a critical error and exits the program.
+        If any of the environment variables is missing, or AZURE_CLIENT_SECRET is set but empty,
+        it logs a critical error and raises AzureEnvironmentVariableError.
         """
         logger.info(
             "Azure provider: checking service principal environment variables  ..."
         )
-        for env_var in ["AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_CLIENT_SECRET"]:
+        for env_var in ["AZURE_CLIENT_ID", "AZURE_TENANT_ID"]:
             if not getenv(env_var):
                 logger.critical(
                     f"Azure provider: Missing environment variable {env_var} needed to authenticate against Azure"
@@ -960,6 +962,26 @@ class AzureProvider(Provider):
                     file=os.path.basename(__file__),
                     message=f"Missing environment variable {env_var} required to authenticate.",
                 )
+        # azure-identity picks secret authentication whenever AZURE_CLIENT_SECRET is
+        # defined, even if it is empty, and then fails; a blank secret must be unset
+        # for certificate-based authentication to be used.
+        client_secret = getenv("AZURE_CLIENT_SECRET")
+        if client_secret is not None and not client_secret.strip():
+            logger.critical(
+                "Azure provider: Environment variable AZURE_CLIENT_SECRET is set but empty"
+            )
+            raise AzureEnvironmentVariableError(
+                file=os.path.basename(__file__),
+                message="Environment variable AZURE_CLIENT_SECRET is set but empty. Set it to the client secret, or unset it to use certificate-based authentication with AZURE_CLIENT_CERTIFICATE_PATH.",
+            )
+        if not client_secret and not getenv("AZURE_CLIENT_CERTIFICATE_PATH"):
+            logger.critical(
+                "Azure provider: Missing environment variable AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH needed to authenticate against Azure"
+            )
+            raise AzureEnvironmentVariableError(
+                file=os.path.basename(__file__),
+                message="Missing environment variable AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH required to authenticate.",
+            )
 
     def setup_identity(
         self,
