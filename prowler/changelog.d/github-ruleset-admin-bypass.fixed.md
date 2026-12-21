@@ -1,1 +1,1 @@
-GitHub admin enforcement check now treats a ruleset as applying to administrators only when no admin can bypass its rules, so a Dependabot or deploy key bypass no longer causes a FAIL and a deletion-only ruleset no longer hides an admin bypass on pull requests
+`repository_default_branch_protection_applies_to_admins` check correctly evaluates administrator bypass actors and overlapping rulesets

@@ -1141,6 +1141,84 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].default_branch.enforce_admins is True
         assert repos[1].default_branch.enforce_admins_source == "ruleset"
 
+    def test_weaker_rule_without_bypass_does_not_cover_stricter_rule_admins_can_bypass(
+        self,
+    ):
+        # Admins have to get one approval, but can bypass the second one.
+        repo = self._build_repo(
+            branch_protected=False,
+            ruleset_details=[
+                self._build_ruleset(
+                    enforcement="active",
+                    include=["~DEFAULT_BRANCH"],
+                    rules=[
+                        {
+                            "type": "pull_request",
+                            "parameters": {"required_approving_review_count": 1},
+                        }
+                    ],
+                    bypass_actors=[
+                        {
+                            "actor_id": 29110,
+                            "actor_type": "Integration",
+                            "bypass_mode": "always",
+                        }
+                    ],
+                ),
+                self._build_ruleset(
+                    enforcement="active",
+                    include=["~DEFAULT_BRANCH"],
+                    rules=[
+                        {
+                            "type": "pull_request",
+                            "parameters": {"required_approving_review_count": 2},
+                        }
+                    ],
+                    bypass_actors=[
+                        {
+                            "actor_id": 5,
+                            "actor_type": "RepositoryRole",
+                            "bypass_mode": "always",
+                        }
+                    ],
+                    ruleset_id=202,
+                ),
+            ],
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.enforce_admins is False
+        assert repos[1].default_branch.enforce_admins_source is None
+
+    def test_ruleset_does_not_cover_classic_protection_without_enforce_admins(self):
+        # Classic protection requires pull requests but not from admins; the ruleset
+        # only blocks deletion.
+        repo = self._build_repo(
+            branch_protected=True,
+            ruleset_details=[
+                self._build_ruleset(
+                    enforcement="active",
+                    include=["~DEFAULT_BRANCH"],
+                    rules=[{"type": "deletion"}],
+                    bypass_actors=[
+                        {
+                            "actor_id": 29110,
+                            "actor_type": "Integration",
+                            "bypass_mode": "always",
+                        }
+                    ],
+                )
+            ],
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.enforce_admins is False
+        assert repos[1].default_branch.enforce_admins_source is None
+
 
 class Test_Repository_Default_Workflow_Permissions:
     def setup_method(self):
