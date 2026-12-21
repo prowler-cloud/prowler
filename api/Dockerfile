@@ -33,6 +33,7 @@ ARG ZIZMOR_SHA256_ARM64=d66e37ef8a375fb07939c630ebf9709a6e0f20242bdc3faf672a7ed9
 #   apt/libapt-pkg7.0 3.0.4  CVE-2026-109518
 #   zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1  CVE-2026-76844, -85091
 #   libzstd1 1.5.7+dfsg-1+deb13u1  CVE-2026-124851
+#   passwd/login.defs 1:4.17.5-0+deb13u1  CVE-2026-150246
 # Taken as a targeted --only-upgrade rather than by moving the digest: the newest
 # published python:3.12-slim-trixie carries the same vulnerable versions. The three
 # openssl packages are flagged separately, so all are named.
@@ -40,7 +41,7 @@ ARG ZIZMOR_SHA256_ARM64=d66e37ef8a375fb07939c630ebf9709a6e0f20242bdc3faf672a7ed9
 # --error-on=any: a transient fetch failure would otherwise skip these upgrades silently.
 # The layer cache is keyed on this instruction, not on the Debian archive: bump the date
 # to take a fix for a package that is already named below.
-ARG APT_SECURITY_REFRESH=2026-12-04
+ARG APT_SECURITY_REFRESH=2026-12-18
 # hadolint ignore=DL3008
 RUN echo "apt security refresh: ${APT_SECURITY_REFRESH}" && \
     apt-get update --error-on=any && apt-get install -y --no-install-recommends \
@@ -60,7 +61,7 @@ RUN echo "apt security refresh: ${APT_SECURITY_REFRESH}" && \
     && apt-get install -y --no-install-recommends --only-upgrade \
        util-linux libssl3t64 openssl openssl-provider-legacy \
        libsqlite3-0 gzip perl-base libssh2-1t64 libpcre2-8-0 \
-       apt libapt-pkg7.0 zlib1g libzstd1 \
+       apt libapt-pkg7.0 zlib1g libzstd1 passwd login.defs \
     && rm -rf /var/lib/apt/lists/*
 
 # Install PowerShell
