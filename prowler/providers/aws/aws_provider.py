@@ -1410,7 +1410,7 @@ class AwsProvider(Provider):
                 ):
                     raise
                 logger.warning(
-                    f"{deactivated.__class__.__name__}[{deactivated.__traceback__.tb_lineno}]: {deactivated}"
+                    f"STS is deactivated in {region}, retrying in {first_region}: {deactivated}"
                 )
                 try:
                     sts_client = AwsProvider.create_sts_session(session, first_region)
