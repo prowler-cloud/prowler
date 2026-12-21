@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import tempfile
@@ -1670,17 +1671,19 @@ aws:
         ) == [AWS_REGION_GOV_CLOUD_US_EAST_1, AWS_REGION_GOV_CLOUD_US_WEST_1]
 
     @pytest.mark.parametrize(
-        "region, answering_region",
+        "declared_partition, region, answering_region",
         [
-            (AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1),
-            (AWS_REGION_CN_NORTHWEST_1, AWS_REGION_CN_NORTH_1),
-            (AWS_REGION_GOV_CLOUD_US_WEST_1, AWS_REGION_GOV_CLOUD_US_EAST_1),
+            ("", AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1),
+            ("", AWS_REGION_CN_NORTHWEST_1, AWS_REGION_CN_NORTH_1),
+            ("", AWS_REGION_GOV_CLOUD_US_WEST_1, AWS_REGION_GOV_CLOUD_US_EAST_1),
+            # The retry stays in the partition of the region that refused
+            ("aws", AWS_REGION_CN_NORTHWEST_1, AWS_REGION_CN_NORTH_1),
         ],
     )
     def test_assume_role_moves_on_when_sts_is_deactivated_in_the_region(
-        self, monkeypatch, region, answering_region
+        self, monkeypatch, declared_partition, region, answering_region
     ):
-        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        monkeypatch.setenv("PROWLER_AWS_PARTITION", declared_partition)
         attempted_regions = []
         assumed_role_info = AWSAssumeRoleInfo(
             role_arn=ARN(f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/test-role"),
@@ -1726,6 +1729,50 @@ aws:
 
         assert error.value is access_denied
         assert create_sts_session.call_count == 1
+
+    def test_sts_call_warns_about_the_region_where_sts_is_deactivated(
+        self, monkeypatch, caplog
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        caplog.set_level(logging.WARNING)
+
+        with patch(
+            "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+            new=sts_deactivated_in(AWS_REGION_EU_WEST_1, []),
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                session.Session(),
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        # The documentation points to this line for the region to activate
+        assert f"STS is deactivated in {AWS_REGION_EU_WEST_1}" in caplog.text
+
+    def test_sts_call_reports_the_answer_of_the_retry_region_when_it_is_an_error(
+        self, monkeypatch
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        access_denied = botocore.exceptions.ClientError(
+            {"Error": {"Code": "AccessDenied", "Message": "test"}}, "AssumeRole"
+        )
+        sts_client = mock.MagicMock()
+        sts_client.assume_role.side_effect = [region_disabled_error(), access_denied]
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                return_value=sts_client,
+            ),
+            raises(botocore.exceptions.ClientError) as error,
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                session.Session(),
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        assert error.value is access_denied
 
     def test_sts_call_is_not_retried_when_the_first_region_is_the_deactivated_one(
         self, monkeypatch
@@ -1783,7 +1830,6 @@ aws:
             )
 
         assert error.value is deactivated_error
-        assert sts_client.assume_role.call_count == 2
         assert sts_client.assume_role.call_count == 2
 
     def test_sts_call_retries_in_an_excluded_first_region_of_a_declared_partition(
