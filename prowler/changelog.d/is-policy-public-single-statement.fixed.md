@@ -1,1 +1,1 @@
-`is_policy_public` no longer raises `TypeError` on resource policies whose `Statement` is a single object instead of a list, which dropped every finding of the affected check
+`is_policy_public` no longer raises `TypeError` on resource policies whose `Statement` is a single object instead of a list, which dropped every finding of the affected check; the `efs_not_publicly_accessible` and `cloudwatch_log_group_not_publicly_accessible` checks now handle that shape too
