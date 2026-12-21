@@ -96,3 +96,30 @@ ignore:
   - vulnerability: CVE-2026-82049
     package:
       name: python
+
+  # Documented in .trivyignore.yaml: Go standard library and golang.org/x/net compiled into
+  # the Trivy 0.77.0 binary that api/Dockerfile installs (the latest release). Pinned to
+  # those versions so they stop matching with the next Trivy bump. Remove with the Trivy
+  # exceptions by 2027-01-15. Only the pairs Grype reports are listed (checked on the
+  # binary 2026-12-21): it does not report CVE-2026-97049 or CVE-2026-97053, and it reports
+  # CVE-2026-97047 for stdlib only, which Trivy does not report here.
+  - vulnerability: CVE-2026-97044
+    package:
+      name: stdlib
+      version: go1.27.4
+  - vulnerability: CVE-2026-97047
+    package:
+      name: stdlib
+      version: go1.27.4
+  - vulnerability: CVE-2026-97048
+    package:
+      name: stdlib
+      version: go1.27.4
+  - vulnerability: CVE-2026-97050
+    package:
+      name: stdlib
+      version: go1.27.4
+  - vulnerability: CVE-2026-97044
+    package:
+      name: golang.org/x/net
+      version: v0.62.0

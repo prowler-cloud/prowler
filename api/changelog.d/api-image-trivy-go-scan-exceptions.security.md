@@ -1,1 +1,1 @@
-Time-boxed scanner exceptions, until 2027-01-15, for six Go standard library and x/net CVEs in the Trivy 0.77.0 binary bundled in the API image (CVE-2026-97044, CVE-2026-97048, CVE-2026-97049, CVE-2026-97050, CVE-2026-97053)
+Time-boxed scanner exceptions, until 2027-01-15, for five Go standard library and x/net CVEs (CVE-2026-97044, CVE-2026-97048, CVE-2026-97049, CVE-2026-97050, CVE-2026-97053) in the Trivy 0.77.0 binary bundled in the API image
