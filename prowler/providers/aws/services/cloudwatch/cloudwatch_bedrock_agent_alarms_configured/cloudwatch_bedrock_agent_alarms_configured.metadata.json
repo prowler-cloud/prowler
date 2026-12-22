@@ -1,0 +1,42 @@
+{
+  "Provider": "aws",
+  "CheckID": "cloudwatch_bedrock_agent_alarms_configured",
+  "CheckTitle": "Bedrock Agent invocation and throttling metrics have CloudWatch alarms",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices",
+    "Effects/Data Exposure"
+  ],
+  "ServiceName": "cloudwatch",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "AwsCloudWatchAlarm",
+  "ResourceGroup": "ai_ml",
+  "Description": "**Bedrock Agents** publish invocation and throttling metrics under `AWS/Bedrock/Agents`. This check verifies that each region holding an agent has at least one enabled **CloudWatch alarm** watching `InvocationCount` or `InvocationThrottles`, either directly or through a metric-math operand that feeds the returned expression.",
+  "Risk": "Without an alarm on agent invocation rate or throttling, a runaway or abused agent can consume quotas and cost silently, and an attacker probing an agent leaves no alerting trail. Throttling spikes also hide capacity exhaustion, so an availability incident is discovered only after users report it.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html",
+    "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/using-metric-math.html",
+    "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/aws-services-cloudwatch-metrics.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws cloudwatch put-metric-alarm --alarm-name bedrock-agent-invocation-alarm --namespace AWS/Bedrock/Agents --metric-name InvocationCount --statistic Sum --period 60 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --alarm-actions <SNS_TOPIC_ARN>",
+      "NativeIaC": "```yaml\nResources:\n  BedrockAgentInvocationAlarm:\n    Type: AWS::CloudWatch::Alarm\n    Properties:\n      AlarmName: bedrock-agent-invocation-alarm\n      Namespace: AWS/Bedrock/Agents  # FIX: watches the Agent invocation metric\n      MetricName: InvocationCount\n      Statistic: Sum\n      Period: 60\n      EvaluationPeriods: 1\n      Threshold: 1\n      ComparisonOperator: GreaterThanOrEqualToThreshold\n      AlarmActions:\n        - <SNS_TOPIC_ARN>\n```",
+      "Other": "1. Open the CloudWatch console and go to Alarms > All alarms\n2. Choose Create alarm > Select metric\n3. Choose the Bedrock Agent metrics namespace and the InvocationCount or InvocationThrottles metric for the agents you operate\n4. Set a threshold and evaluation period that match your expected invocation rate\n5. Attach an SNS topic or automation action that reaches your incident response process\n6. Enable actions and create the alarm",
+      "Terraform": "```hcl\nresource \"aws_cloudwatch_metric_alarm\" \"bedrock_agent_invocation\" {\n  alarm_name          = \"bedrock-agent-invocation-alarm\"\n  namespace           = \"AWS/Bedrock/Agents\" # FIX: watches the Agent invocation metric\n  metric_name         = \"InvocationCount\"\n  statistic           = \"Sum\"\n  period              = 60\n  evaluation_periods  = 1\n  threshold           = 1\n  comparison_operator = \"GreaterThanOrEqualToThreshold\"\n  alarm_actions       = [\"<SNS_TOPIC_ARN>\"]\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Alarm on both invocation rate and throttling for every region that runs agents, and route the actions to an on-call path. Tune thresholds to the agent's normal traffic so a spike stands out, and keep the alarm enabled: a disabled alarm is silent. Treat this as defense in depth alongside least-privilege agent execution roles and request-level logging.",
+      "Url": "https://hub.prowler.com/check/cloudwatch_bedrock_agent_alarms_configured"
+    }
+  },
+  "Categories": [
+    "gen-ai",
+    "threat-detection"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Evaluation is regional: one finding per region holding an in-scope Bedrock Agent. Metric-math alarms are resolved from the returned expression, so operands that do not feed the result do not count as coverage. A reference pointing at another account's metrics is excluded. When Bedrock Agents or CloudWatch alarms cannot be listed, the region is reported as MANUAL instead of PASS or FAIL."
+}
