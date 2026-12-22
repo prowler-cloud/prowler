@@ -1264,6 +1264,10 @@ class AwsProvider(Provider):
                 # Asked on every attempt: AWS does not accept again an MFA code sent
                 # with an AssumeRole call that a region refused
                 if assumed_role_info.mfa_enabled:
+                    if "TokenCode" in assume_role_arguments:
+                        print(
+                            "The previous attempt did not assume the role. Enter an MFA code that has not been used yet."
+                        )
                     mfa_info = AwsProvider.input_role_mfa_token_and_code()
                     assume_role_arguments["SerialNumber"] = mfa_info.arn
                     assume_role_arguments["TokenCode"] = mfa_info.totp

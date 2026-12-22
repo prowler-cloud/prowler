@@ -1705,7 +1705,7 @@ aws:
         assert assumed_role_info.sts_region == answering_region
 
     def test_assume_role_asks_for_a_new_mfa_code_when_sts_is_deactivated_in_the_region(
-        self, monkeypatch
+        self, monkeypatch, capsys
     ):
         monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
         mfa_arn = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:mfa/test-role-mfa"
@@ -1751,6 +1751,8 @@ aws:
             AWS_REGION_EU_WEST_1: (f"{mfa_arn}-typo", "111111"),
             AWS_REGION_US_EAST_1: (mfa_arn, "222222"),
         }
+        # Said once, before the second prompt only
+        assert capsys.readouterr().out.count("has not been used yet") == 1
 
     def test_sts_call_is_not_retried_after_an_error_other_than_a_deactivated_region(
         self, monkeypatch
