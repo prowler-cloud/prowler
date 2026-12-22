@@ -1742,9 +1742,15 @@ aws:
 
         # The code sent to the region that refused is not accepted again
         assert {
-            region: sts_client.assume_role.call_args.kwargs["TokenCode"]
+            region: (
+                sts_client.assume_role.call_args.kwargs["SerialNumber"],
+                sts_client.assume_role.call_args.kwargs["TokenCode"],
+            )
             for region, sts_client in sts_clients.items()
-        } == {AWS_REGION_EU_WEST_1: "111111", AWS_REGION_US_EAST_1: "222222"}
+        } == {
+            AWS_REGION_EU_WEST_1: (mfa_arn, "111111"),
+            AWS_REGION_US_EAST_1: (mfa_arn, "222222"),
+        }
 
     def test_sts_call_is_not_retried_after_an_error_other_than_a_deactivated_region(
         self, monkeypatch
