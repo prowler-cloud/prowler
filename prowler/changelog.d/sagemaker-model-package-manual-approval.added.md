@@ -1,0 +1,1 @@
+`sagemaker_model_package_manual_approval_required` check for AWS provider, verifying that the latest version of each SageMaker model package group requires manual approval instead of being auto-approved

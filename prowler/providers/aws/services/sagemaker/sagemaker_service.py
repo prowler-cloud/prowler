@@ -1,4 +1,5 @@
 import base64
+from datetime import datetime
 from typing import ClassVar, Optional
 
 from botocore.client import ClientError
@@ -387,24 +388,32 @@ class SageMaker(AWSService):
         )
         has_groups = False
         has_approved = False
+        model_package_groups = []
         try:
             paginator = regional_client.get_paginator("list_model_package_groups")
             for page in paginator.paginate():
                 for group in page["ModelPackageGroupSummaryList"]:
                     has_groups = True
+                    model_package_group = ModelPackageGroup(
+                        name=group["ModelPackageGroupName"],
+                        arn=group["ModelPackageGroupArn"],
+                        region=regional_client.region,
+                    )
+                    model_package_groups.append(model_package_group)
+                    self._describe_latest_model_package(
+                        regional_client, model_package_group
+                    )
+                    if model_package_group.latest_model_approval_status == "Approved":
+                        has_approved = True
                     if not has_approved:
-                        group_name = group["ModelPackageGroupName"]
                         try:
-                            pkg_paginator = regional_client.get_paginator(
-                                "list_model_packages"
-                            )
-                            for pkg_page in pkg_paginator.paginate(
-                                ModelPackageGroupName=group_name,
+                            approved_packages = regional_client.list_model_packages(
+                                ModelPackageGroupName=model_package_group.name,
                                 ModelApprovalStatus="Approved",
-                            ):
-                                if pkg_page["ModelPackageSummaryList"]:
-                                    has_approved = True
-                                    break
+                                MaxResults=1,
+                            ).get("ModelPackageSummaryList", [])
+                            if approved_packages:
+                                has_approved = True
                         except ClientError as pkg_error:
                             if pkg_error.response["Error"]["Code"] in (
                                 "AccessDeniedException",
@@ -441,7 +450,85 @@ class SageMaker(AWSService):
                 region=regional_client.region,
                 has_groups=has_groups,
                 has_approved_packages=has_approved,
+                model_package_groups=model_package_groups,
             )
+        )
+
+    def _describe_latest_model_package(self, regional_client, model_package_group):
+        """Read the latest version and approval state of one model package group.
+
+        The newest version is fetched with an explicit CreationTime descending
+        sort and a page size of one, so a large group never truncates the
+        answer. Approval details come from DescribeModelPackage. Any failure is
+        recorded on the group instead of being raised, so the check can report
+        MANUAL rather than a false PASS.
+
+        Args:
+            regional_client: Regional SageMaker boto3 client.
+            model_package_group: ModelPackageGroup model to enrich in-place.
+        """
+        logger.info("SageMaker - describing latest model package...")
+        try:
+            latest_packages = regional_client.list_model_packages(
+                ModelPackageGroupName=model_package_group.name,
+                SortBy="CreationTime",
+                SortOrder="Descending",
+                MaxResults=1,
+            ).get("ModelPackageSummaryList", [])
+        except Exception as error:
+            model_package_group.list_failed = True
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+            return
+
+        if not latest_packages:
+            return
+
+        latest = latest_packages[0]
+        model_package_group.latest_model_package_name = latest.get("ModelPackageName")
+        model_package_group.latest_model_package_arn = latest.get("ModelPackageArn")
+        model_package_group.latest_model_package_version = latest.get(
+            "ModelPackageVersion"
+        )
+        model_package_group.latest_model_approval_status = latest.get(
+            "ModelApprovalStatus"
+        )
+        model_package_group.latest_model_creation_time = latest.get("CreationTime")
+
+        package_identifier = latest.get("ModelPackageArn") or latest.get(
+            "ModelPackageName"
+        )
+        if not package_identifier:
+            return
+
+        try:
+            described_package = regional_client.describe_model_package(
+                ModelPackageName=package_identifier
+            )
+        except Exception as error:
+            model_package_group.describe_failed = True
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+            return
+
+        model_package_group.latest_model_approval_status = described_package.get(
+            "ModelApprovalStatus",
+            model_package_group.latest_model_approval_status,
+        )
+        model_package_group.latest_model_approval_description = described_package.get(
+            "ApprovalDescription"
+        )
+        model_package_group.latest_model_creation_time = described_package.get(
+            "CreationTime", model_package_group.latest_model_creation_time
+        )
+        model_package_group.latest_model_last_modified_time = described_package.get(
+            "LastModifiedTime"
+        )
+        model_package_group.latest_model_created_by = described_package.get("CreatedBy")
+        model_package_group.latest_model_last_modified_by = described_package.get(
+            "LastModifiedBy"
         )
 
     def _list_tags_for_resource(self, resource):
@@ -726,6 +813,45 @@ class FeatureGroup(BaseModel):
     tags: Optional[list] = []
 
 
+class ModelPackageGroup(BaseModel):
+    """Latest model package version state of one SageMaker Model Package Group.
+
+    Attributes:
+        name: Model Package Group name.
+        arn: Model Package Group ARN.
+        region: AWS region of the group.
+        latest_model_package_name: Name of the newest model package version.
+        latest_model_package_arn: ARN of the newest model package version.
+        latest_model_package_version: Version number of the newest package.
+        latest_model_approval_status: Approval status of the newest version
+            (Approved, Rejected or PendingManualApproval).
+        latest_model_approval_description: Approval note recorded on the
+            newest version, when one exists.
+        latest_model_creation_time: Creation time of the newest version.
+        latest_model_last_modified_time: Last modification time of the newest
+            version, read from DescribeModelPackage.
+        latest_model_created_by: Principal that registered the newest version.
+        latest_model_last_modified_by: Principal that last modified it.
+        list_failed: True when the package versions could not be listed.
+        describe_failed: True when the newest version could not be described.
+    """
+
+    name: str
+    arn: str
+    region: str
+    latest_model_package_name: Optional[str] = None
+    latest_model_package_arn: Optional[str] = None
+    latest_model_package_version: Optional[int] = None
+    latest_model_approval_status: Optional[str] = None
+    latest_model_approval_description: Optional[str] = None
+    latest_model_creation_time: Optional[datetime] = None
+    latest_model_last_modified_time: Optional[datetime] = None
+    latest_model_created_by: Optional[str] = None
+    latest_model_last_modified_by: Optional[str] = None
+    list_failed: bool = False
+    describe_failed: bool = False
+
+
 class ModelRegistry(BaseModel):
     """Represents the SageMaker Model Registry state for a specific region."""
 
@@ -734,6 +860,7 @@ class ModelRegistry(BaseModel):
     region: str
     has_groups: bool = False
     has_approved_packages: bool = False
+    model_package_groups: list[ModelPackageGroup] = []
 
 
 class MonitoringSchedule(BaseModel):
