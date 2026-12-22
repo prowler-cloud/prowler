@@ -2203,7 +2203,7 @@ aws:
         ):
             AwsProvider.assume_role(session.Session(), assumed_role_info)
 
-        # The first code may have expired while the first region did not answer
+        # Every attempt asks again, also after a connection failure
         assert {
             region: sts_client.assume_role.call_args.kwargs["TokenCode"]
             for region, sts_client in sts_clients.items()

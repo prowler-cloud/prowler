@@ -47,7 +47,7 @@ Set it wherever the scan runs. For deployments that scan from containers, that m
 
 An STS call to a region where the account has deactivated STS is retried once, in the first region of that region's partition: `us-east-1`, `cn-north-1` in China or `us-gov-east-1` in GovCloud. A call refused by that first region itself is not retried. This happens with or without a declared partition, and also when that first region is excluded from the scan: only the STS call goes there. AWS does not allow deactivating STS in `us-east-1` and `cn-north-1`, as listed in [AWS STS Regions and endpoints](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_region-endpoints.html). If that first region gives no answer, the error reported is the deactivated one: activate STS in the region that refused. Running with `--log-level WARNING` shows it, in the line containing `STS is deactivated in`.
 
-When a role is assumed with Multi-Factor Authentication (MFA), through `--mfa`, every attempt asks again for the MFA device ARN and a code, whether it follows a connection failure or a region where STS is deactivated. After a region where STS is deactivated the code must be a new one: AWS does not accept again a code sent with a role call that a region refused. Running with `--log-level WARNING` shows why the prompt repeats.
+When a role is assumed with Multi-Factor Authentication (MFA), through `--mfa`, every attempt asks again for the Amazon Resource Name (ARN) of the MFA device and a code, whether it follows a connection failure or a region where STS is deactivated. After a region where STS is deactivated the code must be a new one: AWS does not accept again a code sent with a role call that a region refused.
 
 ### Scanning Specific Regions
 
