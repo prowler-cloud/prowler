@@ -29,15 +29,6 @@ class project_environment_production_vars_not_in_preview(Check):
         for project in project_client.projects.values():
             report = CheckReportVercel(metadata=self.metadata(), resource=project)
 
-            if not project.environment_variables_fetched:
-                report.status = "MANUAL"
-                report.status_extended = (
-                    f"Project {project.name} environment variables could not be "
-                    f"retrieved. Manual verification is required."
-                )
-                findings.append(report)
-                continue
-
             leaking_keys = []
             for env_var in project.environment_variables:
                 if env_var.type in SENSITIVE_TYPES:
@@ -51,6 +42,12 @@ class project_environment_production_vars_not_in_preview(Check):
                     f"Project {project.name} has {len(leaking_keys)} sensitive "
                     f"production environment variable(s) also targeting preview: "
                     f"{', '.join(leaking_keys)}."
+                )
+            elif not project.environment_variables_fetched:
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"Project {project.name} environment variables could not be "
+                    f"retrieved. Manual verification is required."
                 )
             else:
                 report.status = "PASS"

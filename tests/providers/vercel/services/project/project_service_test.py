@@ -1,3 +1,4 @@
+import importlib
 from unittest import mock
 
 import pytest
@@ -219,3 +220,43 @@ class TestProjectService:
         service._fetch_env_vars(project)
 
         assert project.environment_variables_fetched is False
+
+    @pytest.mark.parametrize(
+        "check_name",
+        [
+            "project_environment_no_overly_broad_target",
+            "project_environment_no_secrets_in_plain_type",
+            "project_environment_no_secrets_with_public_prefix",
+            "project_environment_production_vars_not_in_preview",
+        ],
+    )
+    def test_violation_read_before_a_denied_page_still_fails(self, check_name):
+        service = Project.__new__(Project)
+        service.audit_config = {}
+        env = {"id": "1", "target": ["production", "preview", "development"]}
+        service._get = mock.MagicMock(
+            side_effect=[
+                {
+                    "envs": [
+                        {**env, "key": "API_TOKEN", "type": "plain"},
+                        {**env, "key": "NEXT_PUBLIC_API_TOKEN", "type": "encrypted"},
+                    ],
+                    "pagination": {"next": 1},
+                },
+                None,
+            ]
+        )
+        project = VercelProject(id=PROJECT_ID, name=PROJECT_NAME)
+        service._fetch_env_vars(project)
+        service.projects = {PROJECT_ID: project}
+        module = f"prowler.providers.vercel.services.project.{check_name}.{check_name}"
+
+        with mock.patch(
+            "prowler.providers.common.provider.Provider.get_global_provider",
+            return_value=set_mocked_vercel_provider(),
+        ):
+            check = importlib.import_module(module)
+            with mock.patch.object(check, "project_client", new=service):
+                result = getattr(check, check_name)().execute()
+
+        assert result[0].status == "FAIL"

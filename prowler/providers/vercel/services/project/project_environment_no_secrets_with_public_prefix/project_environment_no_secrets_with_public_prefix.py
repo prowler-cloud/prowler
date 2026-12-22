@@ -61,15 +61,6 @@ class project_environment_no_secrets_with_public_prefix(Check):
         for project in project_client.projects.values():
             report = CheckReportVercel(metadata=self.metadata(), resource=project)
 
-            if not project.environment_variables_fetched:
-                report.status = "MANUAL"
-                report.status_extended = (
-                    f"Project {project.name} environment variables could not be "
-                    f"retrieved. Manual verification is required."
-                )
-                findings.append(report)
-                continue
-
             exposed_keys = []
             for env_var in project.environment_variables:
                 if not env_var.key.startswith(public_prefixes):
@@ -86,6 +77,12 @@ class project_environment_no_secrets_with_public_prefix(Check):
                     f"Project {project.name} has {len(exposed_keys)} secret-like "
                     f"environment variable(s) exposed to the browser through a "
                     f"public prefix: {', '.join(exposed_keys)}."
+                )
+            elif not project.environment_variables_fetched:
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"Project {project.name} environment variables could not be "
+                    f"retrieved. Manual verification is required."
                 )
             else:
                 report.status = "PASS"
