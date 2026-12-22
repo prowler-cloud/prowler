@@ -1266,9 +1266,11 @@ def has_codebuild_trusted_principal(trust_policy: dict) -> bool:
     )
 
 
-# Tag-value keys hold the value of a single tag, whatever the tag key is.
+# Tag-value keys hold the value of a single tag, whatever the tag key is. Amazon S3 names its own:
+# https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazons3.html
 _SINGLE_VALUED_TAG_KEY_PATTERN = re.compile(
-    r"^(aws:principaltag|[a-z0-9-]+:(resourcetag|requesttag))/.+$"
+    r"^(aws:principaltag|[a-z0-9-]+:(resourcetag|requesttag)"
+    r"|s3:(accesspointtag|buckettag|existingobjecttag|requestobjecttag))/.+$"
 )
 # Global keys AWS documents as single-valued and that ordinary requests can omit, in lowercase.
 # https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html

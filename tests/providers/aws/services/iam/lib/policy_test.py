@@ -3463,6 +3463,11 @@ class Test_get_forallvalues_on_single_valued_keys:
             ("ForAllValues:StringLike", "ec2:ResourceTag/Environment", "dev-*"),
             ("ForAllValues:StringEqualsIgnoreCase", "ecr:ResourceTag/Project", "web"),
             ("ForAllValues:StringEquals", "elasticmapreduce:RequestTag/Team", "data"),
+            # Amazon S3 has its own names for tag-value keys
+            ("ForAllValues:StringEquals", "s3:ExistingObjectTag/Environment", "dev"),
+            ("ForAllValues:StringEquals", "s3:RequestObjectTag/Environment", "dev"),
+            ("ForAllValues:StringEquals", "s3:BucketTag/Team", "data"),
+            ("ForAllValues:StringLike", "s3:AccessPointTag/Team", "data-*"),
             ("ForAllValues:IpAddress", "aws:SourceIp", "203.0.113.0/24"),
             ("ForAllValues:StringEquals", "aws:SourceVpc", "vpc-1a2b3c4d"),
             ("ForAllValues:StringEquals", "aws:SourceVpce", "vpce-1a2b3c4d"),
@@ -3486,12 +3491,14 @@ class Test_get_forallvalues_on_single_valued_keys:
             {"ForAllValues:StringEquals": {"aws:TagKeys": ["Environment", "Team"]}},
             {"ForAllValues:StringLike": {"aws:PrincipalOrgPaths": ["o-a1b2c3d4e5/*"]}},
             {"ForAllValues:StringEquals": {"kms:EncryptionContextKeys": ["AppName"]}},
+            {"ForAllValues:StringEquals": {"s3:RequestObjectTagKeys": ["Team"]}},
             # Keys that are not known to be single-valued are never returned
             {
                 "ForAllValues:StringEquals": {
                     "organizations:ServicePrincipal": "sso.amazonaws.com"
                 }
             },
+            {"ForAllValues:StringLike": {"s3:prefix": "home/*"}},
         ],
     )
     def test_condition_is_not_returned(self, condition):
@@ -3563,6 +3570,24 @@ class Test_get_forallvalues_on_single_valued_keys:
                 "ForAllValues:StringEquals": {"aws:ResourceTag/Environment": "dev"},
                 "Null": {"aws:resourcetag/environment": null_value},
             }
+        )
+        assert get_forallvalues_on_single_valued_keys(policy) == []
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "aws:PrincipalTag/Team",
+            "ec2:ResourceTag/Environment",
+            "s3:ExistingObjectTag/Environment",
+            "s3:RequestObjectTag/Environment",
+            "s3:BucketTag/Team",
+            "s3:AccessPointTag/Team",
+            "aws:SourceVpce",
+        ],
+    )
+    def test_null_false_guards_every_kind_of_key(self, key):
+        policy = _policy_with_condition(
+            {"ForAllValues:StringEquals": {key: "value"}, "Null": {key: "false"}}
         )
         assert get_forallvalues_on_single_valued_keys(policy) == []
 
