@@ -3,11 +3,11 @@ from json import dumps
 from os import path
 
 import botocore
+import pytest
 import yaml
 from boto3 import client, resource
 from mock import MagicMock, patch
 from moto import mock_aws
-import pytest
 
 from prowler.config.config import encoding_format_utf_8
 from prowler.providers.aws.lib.mutelist.mutelist import AWSMutelist
@@ -130,11 +130,32 @@ class TestAWSMutelist:
                             "Resources": ["keyword"],
                             "Exceptions": {},
                         },
+                        "s3_bucket_public_access_blocked": {
+                            "Regions": ["*"],
+                            "Resources": ["*"],
+                        },
                     }
                 },
             }
         }
         table.put_item(Item=dynamo_db_mutelist)
+        table.put_item(
+            Item={
+                "Accounts": "*",
+                "Checks": "s3_bucket_public_access_blocked",
+                "Regions": ["*"],
+                "Resources": ["*"],
+            }
+        )
+        # Another account's rules must not be loaded for the audited account.
+        table.put_item(
+            Item={
+                "Accounts": "111122223333",
+                "Checks": "iam_user_hardware_mfa_enabled",
+                "Regions": ["*"],
+                "Resources": ["*"],
+            }
+        )
 
         mutelist = AWSMutelist(
             mutelist_path=table_arn,

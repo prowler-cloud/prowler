@@ -25,16 +25,11 @@ class OCIMutelist(Mutelist):
             mutelist_path (str): The path to the mutelist file.
             tenancy_id (str): The OCI tenancy ID.
         """
-        self._mutelist = mutelist_content
-        self._mutelist_file_path = mutelist_path
         self._tenancy_id = tenancy_id
-
-        if mutelist_path:
-            # Load mutelist from local file
-            self.get_mutelist_file_from_local_file(mutelist_path)
-
-        if self._mutelist:
-            self._mutelist = self.validate_mutelist(self._mutelist)
+        super().__init__(
+            mutelist_path=mutelist_path or "",
+            mutelist_content=mutelist_content,
+        )
 
     def is_finding_muted(
         self,
