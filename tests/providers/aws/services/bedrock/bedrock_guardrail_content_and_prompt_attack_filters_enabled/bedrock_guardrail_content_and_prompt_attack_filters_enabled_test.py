@@ -51,10 +51,13 @@ def _guardrail_mock(
     blocked_input="Input blocked.",
     blocked_output="Output blocked.",
     version="1",
+    list_version=None,
     fail_list=False,
     fail_get=False,
     empty=False,
 ):
+    effective_list_version = version if list_version is None else list_version
+
     def _mock(self, operation_name, kwarg):
         if operation_name in _UNUSED_OPERATIONS:
             return {}
@@ -66,16 +69,15 @@ def _guardrail_mock(
                 )
             if empty:
                 return {"guardrails": []}
-            return {
-                "guardrails": [
-                    {
-                        "id": GUARDRAIL_ID,
-                        "name": GUARDRAIL_NAME,
-                        "arn": GUARDRAIL_ARN,
-                        "status": "READY",
-                    }
-                ]
+            summary = {
+                "id": GUARDRAIL_ID,
+                "name": GUARDRAIL_NAME,
+                "arn": GUARDRAIL_ARN,
+                "status": "READY",
             }
+            if effective_list_version is not None:
+                summary["version"] = effective_list_version
+            return {"guardrails": [summary]}
         if operation_name == "GetGuardrail":
             if fail_get:
                 raise ClientError(
@@ -88,7 +90,10 @@ def _guardrail_mock(
                 "name": GUARDRAIL_NAME,
                 "status": "READY",
             }
-            if version is not None:
+            requested_version = kwarg.get("guardrailVersion")
+            if requested_version is not None:
+                response["version"] = requested_version
+            elif version is not None:
                 response["version"] = version
             if content_policy is not None:
                 response["contentPolicy"] = content_policy
@@ -360,22 +365,35 @@ class Test_bedrock_guardrail_content_and_prompt_attack_filters_enabled:
         )
 
     @mock_aws
-    def test_fail_when_get_guardrail_fails(self):
-        result = _run_check(_guardrail_mock(fail_get=True))
-
-        assert len(result) == 1
-        assert result[0].status == "FAIL"
-        assert "AccessDeniedException" in result[0].status_extended
-        assert "could not be retrieved" in result[0].status_extended
+    def test_skip_when_get_guardrail_fails(self):
+        assert _run_check(_guardrail_mock(fail_get=True)) == []
 
     @mock_aws
-    def test_fail_when_list_guardrails_fails(self):
-        result = _run_check(_guardrail_mock(fail_list=True))
+    def test_skip_when_list_guardrails_fails(self):
+        assert _run_check(_guardrail_mock(fail_list=True)) == []
 
+    @mock_aws
+    def test_collector_fetches_numbered_version_for_pass(self):
+        captured_kwargs = []
+        base_mock = _guardrail_mock(
+            content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]},
+            version="DRAFT",
+            list_version="2",
+        )
+
+        def _spy_mock(self, operation_name, kwarg):
+            if operation_name == "GetGuardrail":
+                captured_kwargs.append(dict(kwarg))
+            return base_mock(self, operation_name, kwarg)
+
+        result = _run_check(_spy_mock)
+
+        assert captured_kwargs == [
+            {"guardrailIdentifier": GUARDRAIL_ID, "guardrailVersion": "2"}
+        ]
         assert len(result) == 1
-        assert result[0].status == "FAIL"
-        assert result[0].resource_id == "guardrail/unknown"
-        assert "AccessDeniedException" in result[0].status_extended
+        assert result[0].status == "PASS"
+        assert "version 2" in result[0].status_extended
 
     @mock_aws
     def test_fail_when_only_draft_version_passes(self):

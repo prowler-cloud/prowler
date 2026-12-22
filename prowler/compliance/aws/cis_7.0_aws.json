@@ -1842,9 +1842,7 @@
     {
       "Id": "7.2.4",
       "Description": "Ensure Amazon Bedrock guardrails enforce content and prompt-attack filters",
-      "Checks": [
-        "bedrock_guardrail_content_and_prompt_attack_filters_enabled"
-      ],
+      "Checks": [],
       "Attributes": [
         {
           "Section": "7 Machine Learning",

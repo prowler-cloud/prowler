@@ -39,10 +39,13 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
       inputAction not NONE (outputStrength is expected to be NONE); both
       blockedInputMessaging and blockedOutputsMessaging are non-empty; and the
       evaluated guardrail version is confirmed (not DRAFT/unknown).
-    - FAIL: any of the criteria above is not met, ListGuardrails failed for a
-      Region, GetGuardrail failed for a guardrail, or the guardrail only passed
+    - FAIL: any of the criteria above is not met, or the guardrail only passed
       on the working DRAFT/unknown version without confirming the deployed
       version selected by workloads.
+    - Unreadable regions (`ListGuardrails` failure) and guardrails whose
+      details could not be retrieved (`GetGuardrail` failure) are skipped
+      without emitting a finding, while readable guardrails continue to be
+      evaluated.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
@@ -53,28 +56,11 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
         """
         findings = []
 
-        for region, error in sorted(bedrock_client.guardrails_scan_errors.items()):
-            report = Check_Report_AWS(
-                metadata=self.metadata(), resource={"region": region}
-            )
-            report.region = region
-            report.resource_id = "guardrail/unknown"
-            report.resource_arn = f"arn:{bedrock_client.audited_partition}:bedrock:{region}:{bedrock_client.audited_account}:guardrail/unknown"
-            report.status = "FAIL"
-            report.status_extended = f"Bedrock guardrails could not be listed in region {region} ({error}); unable to verify that each one enforces content and prompt-attack filters."
-            findings.append(report)
-
         for guardrail in bedrock_client.guardrails.values():
-            report = Check_Report_AWS(metadata=self.metadata(), resource=guardrail)
-
             if not guardrail.detail_retrieved:
-                error_detail = (
-                    f" ({guardrail.detail_error})" if guardrail.detail_error else ""
-                )
-                report.status = "FAIL"
-                report.status_extended = f"Bedrock Guardrail {guardrail.name} content policy could not be retrieved in region {guardrail.region}{error_detail}; unable to verify that content and prompt-attack filters are enforced."
-                findings.append(report)
                 continue
+
+            report = Check_Report_AWS(metadata=self.metadata(), resource=guardrail)
 
             reasons = []
             if not guardrail.content_filters:

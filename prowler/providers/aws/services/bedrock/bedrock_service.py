@@ -164,6 +164,7 @@ class Bedrock(AWSService):
                             name=guardrail["name"],
                             arn=guardrail["arn"],
                             region=regional_client.region,
+                            version=guardrail.get("version"),
                         )
             self.guardrails_scanned_regions.add(regional_client.region)
         except ClientError as error:
@@ -197,8 +198,11 @@ class Bedrock(AWSService):
         """
         logger.info("Bedrock - Getting Guardrail...")
         try:
+            get_kwargs = {"guardrailIdentifier": guardrail.id}
+            if guardrail.version and guardrail.version.upper() != "DRAFT":
+                get_kwargs["guardrailVersion"] = guardrail.version
             guardrail_info = self.regional_clients[guardrail.region].get_guardrail(
-                guardrailIdentifier=guardrail.id
+                **get_kwargs
             )
             guardrail.sensitive_information_filter = (
                 "sensitiveInformationPolicy" in guardrail_info
