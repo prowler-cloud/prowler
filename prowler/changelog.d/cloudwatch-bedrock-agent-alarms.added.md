@@ -1,0 +1,1 @@
+`cloudwatch_bedrock_agent_alarms_configured` check for AWS provider, verifying that an enabled CloudWatch alarm monitors Amazon Bedrock Agent invocation or throttling metrics in every region with agents
