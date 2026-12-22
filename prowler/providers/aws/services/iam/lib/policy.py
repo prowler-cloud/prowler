@@ -1264,3 +1264,124 @@ def has_codebuild_trusted_principal(trust_policy: dict) -> bool:
         )
         for s in statements
     )
+
+
+# Tag-value keys hold the value of a single tag, whatever the tag key is. Amazon S3 names its own:
+# https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazons3.html
+_SINGLE_VALUED_TAG_KEY_PATTERN = re.compile(
+    r"^(aws:principaltag|[a-z0-9-]+:(resourcetag|requesttag)"
+    r"|s3:(accesspointtag|buckettag|existingobjecttag|requestobjecttag))/.+$"
+)
+# Global keys AWS documents as single-valued and that ordinary requests can omit, in lowercase.
+# https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html
+_SINGLE_VALUED_GLOBAL_KEYS = frozenset(
+    {
+        "aws:multifactorauthpresent",
+        "aws:principalorgid",
+        "aws:sourceip",
+        "aws:sourcevpc",
+        "aws:sourcevpce",
+    }
+)
+# ForAllValues turns these operators from "no match" into "match" when the key is missing.
+# Negated and IfExists operators are left out: they already match a missing key on their own.
+_FORALLVALUES_FAIL_OPEN_OPERATORS = frozenset(
+    f"forallvalues:{operator}".lower()
+    for operator in (
+        "StringEquals",
+        "StringEqualsIgnoreCase",
+        "StringLike",
+        "ArnEquals",
+        "ArnLike",
+        "NumericEquals",
+        "NumericLessThan",
+        "NumericLessThanEquals",
+        "NumericGreaterThan",
+        "NumericGreaterThanEquals",
+        "DateEquals",
+        "DateLessThan",
+        "DateLessThanEquals",
+        "DateGreaterThan",
+        "DateGreaterThanEquals",
+        "Bool",
+        "BinaryEquals",
+        "IpAddress",
+    )
+)
+
+
+def _is_single_valued_condition_key(key: str) -> bool:
+    """Return True if the condition key is on the list of known single-valued keys."""
+    key = key.lower()
+    return key in _SINGLE_VALUED_GLOBAL_KEYS or bool(
+        _SINGLE_VALUED_TAG_KEY_PATTERN.match(key)
+    )
+
+
+def _get_null_guarded_keys(condition: dict) -> set[str]:
+    """Return the lowercased keys a Null condition requires to be present in the request.
+
+    Every value must be false, as a string or a JSON boolean: IAM ORs the values of one key, so
+    ["true", "false"] is always met and requires nothing.
+    """
+    guarded_keys = set()
+    for operator, block in condition.items():
+        if operator.lower() != "null" or not isinstance(block, dict):
+            continue
+        for key, value in block.items():
+            values = value if isinstance(value, list) else [value]
+            if values and all(
+                isinstance(item, (str, bool)) and str(item).strip().lower() == "false"
+                for item in values
+            ):
+                guarded_keys.add(key.lower())
+    return guarded_keys
+
+
+def get_forallvalues_on_single_valued_keys(policy: dict) -> list[tuple[str, str, str]]:
+    """Find the Allow statements that test a single-valued condition key with ForAllValues.
+
+    ForAllValues is true when the key is missing from the request, so on a single-valued key the
+    condition also matches every request that does not carry the key. A use is not returned when
+    the same statement requires the key with a Null condition set to false, or when the operator
+    is negated or ends in IfExists, since those match a missing key without ForAllValues too.
+    Deny statements, multivalued keys and keys that are not known to be single-valued are ignored.
+
+    Args:
+        policy (dict): The IAM policy document.
+
+    Returns:
+        list[tuple[str, str, str]]: One (statement, operator, key) tuple per use, in document
+        order. The statement is its Sid, or "#" and its position when it has no Sid.
+    """
+    uses = []
+    if not policy:
+        return uses
+
+    statements = policy.get("Statement", [])
+    if not isinstance(statements, list):
+        statements = [statements]
+
+    for position, statement in enumerate(statements, start=1):
+        if not isinstance(statement, dict) or statement.get("Effect") != "Allow":
+            continue
+        condition = statement.get("Condition")
+        if not isinstance(condition, dict):
+            continue
+
+        guarded_keys = _get_null_guarded_keys(condition)
+        statement_id = statement.get("Sid") or f"#{position}"
+        for operator, block in condition.items():
+            if (
+                operator.lower() not in _FORALLVALUES_FAIL_OPEN_OPERATORS
+                or not isinstance(block, dict)
+            ):
+                continue
+            for key in block:
+                if (
+                    _is_single_valued_condition_key(key)
+                    and key.lower() not in guarded_keys
+                ):
+                    uses.append((statement_id, operator, key))
+
+    return uses
