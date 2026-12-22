@@ -1733,7 +1733,7 @@ aws:
             patch(
                 "prowler.providers.aws.aws_provider.AwsProvider.input_role_mfa_token_and_code",
                 side_effect=[
-                    AWSMFAInfo(arn=mfa_arn, totp="111111"),
+                    AWSMFAInfo(arn=f"{mfa_arn}-typo", totp="111111"),
                     AWSMFAInfo(arn=mfa_arn, totp="222222"),
                 ],
             ),
@@ -1748,7 +1748,7 @@ aws:
             )
             for region, sts_client in sts_clients.items()
         } == {
-            AWS_REGION_EU_WEST_1: (mfa_arn, "111111"),
+            AWS_REGION_EU_WEST_1: (f"{mfa_arn}-typo", "111111"),
             AWS_REGION_US_EAST_1: (mfa_arn, "222222"),
         }
 
