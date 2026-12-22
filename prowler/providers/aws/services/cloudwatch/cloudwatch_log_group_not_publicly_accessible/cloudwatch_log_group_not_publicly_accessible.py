@@ -17,9 +17,11 @@ class cloudwatch_log_group_not_publicly_accessible(Check):
                         if is_policy_public(
                             resource_policy.policy, logs_client.audited_account
                         ):
-                            for statement in resource_policy.policy.get(
-                                "Statement", []
-                            ):
+                            statements = resource_policy.policy.get("Statement", [])
+                            # IAM allows "Statement" to be a single object instead of a list
+                            if isinstance(statements, dict):
+                                statements = [statements]
+                            for statement in statements:
                                 public_resources = statement.get("Resource", [])
                                 if isinstance(public_resources, str):
                                     public_resources = [public_resources]

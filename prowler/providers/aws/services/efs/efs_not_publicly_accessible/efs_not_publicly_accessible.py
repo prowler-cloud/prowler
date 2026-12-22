@@ -12,6 +12,10 @@ class efs_not_publicly_accessible(Check):
             report = Check_Report_AWS(metadata=self.metadata(), resource=fs)
             report.status = "PASS"
             report.status_extended = f"EFS {fs.id} has a policy which does not allow access to any client within the VPC."
+            # IAM allows "Statement" to be a single object instead of a list
+            statements = fs.policy.get("Statement", []) if fs.policy else []
+            if isinstance(statements, dict):
+                statements = [statements]
             if not fs.policy:
                 report.status = "FAIL"
                 report.status_extended = f"EFS {fs.id} doesn't have any policy which means it grants full access to any client within the VPC."
@@ -20,7 +24,7 @@ class efs_not_publicly_accessible(Check):
                 .get("Bool", {})
                 .get("elasticfilesystem:AccessedViaMountTarget", "false")
                 != "true"
-                for statement in fs.policy.get("Statement", [])
+                for statement in statements
             ):
                 report.status = "FAIL"
                 report.status_extended = f"EFS {fs.id} has a policy which allows access to any client within the VPC."
