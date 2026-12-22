@@ -9,12 +9,17 @@ class logging_sink_created(Check):
         # Map project_id -> sink for direct project-level sinks
         projects_with_logging_sink = {}
         for sink in logging_client.sinks:
+            # A disabled sink does not export any log entries.
+            if getattr(sink, "disabled", False):
+                continue
             if sink.filter == "all" and not sink.include_children:
                 projects_with_logging_sink[sink.project_id] = sink
 
         # Collect org resource names that have a covering sink (includeChildren=True)
         covering_org_sinks = {}
         for sink in logging_client.sinks:
+            if getattr(sink, "disabled", False):
+                continue
             if sink.filter == "all" and sink.include_children:
                 covering_org_sinks[sink.project_id] = sink
 
