@@ -1261,9 +1261,9 @@ class AwsProvider(Provider):
                 assume_role_arguments["ExternalId"] = assumed_role_info.external_id
 
             def call_assume_role(sts_client: Any) -> dict:
-                # Asked on every attempt, also in a region tried after a connection
-                # failure: AWS does not accept again an MFA code sent to a region
-                # that refused the call
+                # Asked on every attempt: AWS does not accept again an MFA code sent
+                # with a call that a region refused, and a code typed before a
+                # connection failure may have expired by the next attempt
                 if assumed_role_info.mfa_enabled:
                     mfa_info = AwsProvider.input_role_mfa_token_and_code()
                     assume_role_arguments["SerialNumber"] = mfa_info.arn

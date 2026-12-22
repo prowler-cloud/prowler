@@ -2151,6 +2151,67 @@ aws:
         assert attempted_regions == [AWS_REGION_GOV_CLOUD_US_EAST_1]
         assert assumed_role_info.sts_region == AWS_REGION_GOV_CLOUD_US_EAST_1
 
+    def test_assume_role_asks_for_a_new_mfa_code_in_the_next_partition_region(
+        self, monkeypatch
+    ):
+        monkeypatch.setenv("PROWLER_AWS_PARTITION", AWS_GOV_CLOUD_PARTITION)
+        mfa_arn = f"arn:{AWS_GOV_CLOUD_PARTITION}:iam::{AWS_ACCOUNT_NUMBER}:mfa/test"
+        sts_clients = {}
+
+        def create_sts_session(session, aws_region):
+            sts_client = mock.MagicMock()
+            sts_client.assume_role.return_value = {
+                "Credentials": {
+                    "AccessKeyId": "AKIAIOSFODNN7EXAMPLE",
+                    "SecretAccessKey": "secret",
+                    "SessionToken": "token",
+                    "Expiration": datetime.now() + timedelta(seconds=3600),
+                }
+            }
+            if aws_region == AWS_REGION_GOV_CLOUD_US_EAST_1:
+                sts_client.assume_role.side_effect = (
+                    botocore.exceptions.EndpointConnectionError(
+                        endpoint_url=f"https://sts.{aws_region}.amazonaws.com"
+                    )
+                )
+            sts_clients[aws_region] = sts_client
+            return sts_client
+
+        assumed_role_info = AWSAssumeRoleInfo(
+            role_arn=ARN(
+                arn=f"arn:{AWS_GOV_CLOUD_PARTITION}:iam::{AWS_ACCOUNT_NUMBER}:role/test-role"
+            ),
+            session_duration=3600,
+            external_id=None,
+            mfa_enabled=True,
+            role_session_name=ROLE_SESSION_NAME,
+            sts_region=AWS_REGION_GOV_CLOUD_US_EAST_1,
+        )
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                new=create_sts_session,
+            ),
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.input_role_mfa_token_and_code",
+                side_effect=[
+                    AWSMFAInfo(arn=mfa_arn, totp="111111"),
+                    AWSMFAInfo(arn=mfa_arn, totp="222222"),
+                ],
+            ),
+        ):
+            AwsProvider.assume_role(session.Session(), assumed_role_info)
+
+        # The first code may have expired while the first region did not answer
+        assert {
+            region: sts_client.assume_role.call_args.kwargs["TokenCode"]
+            for region, sts_client in sts_clients.items()
+        } == {
+            AWS_REGION_GOV_CLOUD_US_EAST_1: "111111",
+            AWS_REGION_GOV_CLOUD_US_WEST_1: "222222",
+        }
+
     def test_test_connection_role_validates_where_the_role_was_assumed(
         self, monkeypatch
     ):
