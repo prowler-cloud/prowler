@@ -18,7 +18,8 @@ class Organization(GithubService):
         List organizations based on provider scoping configuration.
 
         Scoping behavior:
-        - No scoping: Returns all organizations for authenticated user
+        - No scoping: Returns all organizations for authenticated user, or the
+          organizations a GitHub App is installed in
         - Organization scoping: Returns only specified organizations
           Example: --organization org1 org2
         - Repository + Organization scoping: Returns specified organizations + repository owners
@@ -38,98 +39,115 @@ class Organization(GithubService):
         org_names_to_check = set()
 
         try:
-            clients = getattr(self, "clients", [])
-            for client in clients:
-                if self.provider.organizations:
-                    org_names_to_check.update(self.provider.organizations)
+            if self.provider.organizations:
+                org_names_to_check.update(self.provider.organizations)
 
-                # If repositories are specified without organizations, don't perform organization checks
-                # Only add repository owners to organization checks if organizations are also specified
-                if getattr(self.provider, "repositories", None) and getattr(
-                    self.provider, "organizations", None
-                ):
-                    for repo_name in self.provider.repositories:
-                        if "/" in repo_name:
-                            owner_name = repo_name.split("/")[0]
-                            org_names_to_check.add(owner_name)
-                            logger.info(
-                                f"Adding owner '{owner_name}' from repository '{repo_name}' to organization check list"
-                            )
+            # If repositories are specified without organizations, don't perform organization checks
+            # Only add repository owners to organization checks if organizations are also specified
+            if getattr(self.provider, "repositories", None) and getattr(
+                self.provider, "organizations", None
+            ):
+                for repo_name in self.provider.repositories:
+                    if "/" in repo_name:
+                        owner_name = repo_name.split("/")[0]
+                        org_names_to_check.add(owner_name)
+                        logger.info(
+                            f"Adding owner '{owner_name}' from repository '{repo_name}' to organization check list"
+                        )
 
-                # If specific organizations/owners are specified, check them directly
-                if org_names_to_check:
-                    for org_name in org_names_to_check:
+            # If specific organizations/owners are specified, check them directly
+            if org_names_to_check:
+                for org_name in org_names_to_check:
+                    client = self._get_client_for_owner(org_name)
+                    if not client:
+                        continue
+                    try:
                         try:
-                            try:
-                                org = client.get_organization(org_name)
-                                self._process_organization(org, organizations)
-                            except github.RateLimitExceededException:
-                                # Rate limits are transient and must not be mistaken
-                                # for a missing organization or a permissions gap
-                                raise
-                            except github.GithubException as org_error:
-                                # If organization fails, try as a user (personal account)
-                                if "404" in str(org_error):
+                            org = client.get_organization(org_name)
+                            self._process_organization(org, organizations)
+                        except github.RateLimitExceededException:
+                            # Rate limits are transient and must not be mistaken
+                            # for a missing organization or a permissions gap
+                            raise
+                        except github.GithubException as org_error:
+                            # If organization fails, try as a user (personal account)
+                            if "404" in str(org_error):
+                                logger.info(
+                                    f"'{org_name}' not found as organization, trying as user..."
+                                )
+                                try:
+                                    user = client.get_user(org_name)
+                                    # Create a pseudo-organization for the user
+                                    organizations[user.id] = Org(
+                                        id=user.id,
+                                        name=user.login,
+                                        mfa_required=None,  # Users don't have MFA requirements like orgs
+                                        members_can_delete_repositories=None,
+                                        is_verified=None,
+                                    )
                                     logger.info(
-                                        f"'{org_name}' not found as organization, trying as user..."
+                                        f"Added user '{user.login}' as organization for checks"
                                     )
-                                    try:
-                                        user = client.get_user(org_name)
-                                        # Create a pseudo-organization for the user
-                                        organizations[user.id] = Org(
-                                            id=user.id,
-                                            name=user.login,
-                                            mfa_required=None,  # Users don't have MFA requirements like orgs
-                                            members_can_delete_repositories=None,
-                                            is_verified=None,
+                                except github.GithubException as user_error:
+                                    if "404" in str(user_error):
+                                        logger.warning(
+                                            f"'{org_name}' not found as organization or user"
                                         )
-                                        logger.info(
-                                            f"Added user '{user.login}' as organization for checks"
+                                    elif "403" in str(user_error):
+                                        logger.warning(
+                                            f"Access denied to '{org_name}' - insufficient permissions"
                                         )
-                                    except github.GithubException as user_error:
-                                        if "404" in str(user_error):
-                                            logger.warning(
-                                                f"'{org_name}' not found as organization or user"
-                                            )
-                                        elif "403" in str(user_error):
-                                            logger.warning(
-                                                f"Access denied to '{org_name}' - insufficient permissions"
-                                            )
-                                        else:
-                                            logger.warning(
-                                                f"GitHub API error accessing '{org_name}' as user: {user_error}"
-                                            )
-                                    except Exception as user_error:
-                                        logger.error(
-                                            f"{user_error.__class__.__name__}[{user_error.__traceback__.tb_lineno}]: {user_error}"
+                                    else:
+                                        logger.warning(
+                                            f"GitHub API error accessing '{org_name}' as user: {user_error}"
                                         )
-                                elif "403" in str(org_error):
-                                    logger.warning(
-                                        f"Access denied to organization '{org_name}' - insufficient permissions"
-                                    )
-                                else:
+                                except Exception as user_error:
                                     logger.error(
-                                        f"GitHub API error accessing organization '{org_name}': {org_error}"
+                                        f"{user_error.__class__.__name__}[{user_error.__traceback__.tb_lineno}]: {user_error}"
                                     )
-                        except github.RateLimitExceededException as error:
-                            logger.error(
-                                f"Rate limit exceeded while processing organization '{org_name}': {error}"
+                            elif "403" in str(org_error):
+                                logger.warning(
+                                    f"Access denied to organization '{org_name}' - insufficient permissions"
+                                )
+                            else:
+                                logger.error(
+                                    f"GitHub API error accessing organization '{org_name}': {org_error}"
+                                )
+                    except github.RateLimitExceededException as error:
+                        logger.error(
+                            f"Rate limit exceeded while processing organization '{org_name}': {error}"
+                        )
+                        raise  # Re-raise rate limit errors as they need special handling
+                    except Exception as error:
+                        logger.error(
+                            f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                        )
+            elif not getattr(self.provider, "repositories", None):
+                # Default behavior: get all organizations the user is a member of
+                # Only when no repositories are specified
+                if isinstance(self.provider.identity, GithubAppIdentityInfo):
+                    # GitHub App: use the organizations it is installed in
+                    for org_name in self.provider.identity.installations:
+                        client = self._get_client_for_owner(org_name)
+                        if not client:
+                            continue
+                        try:
+                            org = client.get_organization(org_name)
+                            self._process_organization(org, organizations)
+                        except github.UnknownObjectException:
+                            logger.info(
+                                f"'{org_name}' is not an organization, skipping organization checks"
                             )
-                            raise  # Re-raise rate limit errors as they need special handling
                         except Exception as error:
-                            logger.error(
-                                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                            self._handle_github_api_error(
+                                error,
+                                "accessing organization",
+                                org_name,
+                                reraise_rate_limit=True,
                             )
-                elif not getattr(self.provider, "repositories", None):
-                    # Default behavior: get all organizations the user is a member of
-                    # Only when no repositories are specified
-                    if isinstance(self.provider.identity, GithubAppIdentityInfo):
-                        orgs = client.get_organizations()
-                        if getattr(orgs, "totalCount", 0) > 0:
-                            for org in orgs:
-                                self._process_organization(org, organizations)
-                    else:
-                        # Default (personal access/OAuth): use user organizations
+                else:
+                    # Default (personal access/OAuth): use user organizations
+                    for client in self.clients:
                         orgs = client.get_user().get_orgs()
                         for org in orgs:
                             self._process_organization(org, organizations)

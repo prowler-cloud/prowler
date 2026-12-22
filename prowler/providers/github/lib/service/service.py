@@ -7,6 +7,9 @@ from prowler.providers.github.github_provider import GithubProvider
 
 
 class GithubService:
+    # GitHub App clients keyed by the lower-cased login of the installation account
+    installation_clients: dict = {}
+
     def __init__(
         self,
         service: str,
@@ -22,6 +25,7 @@ class GithubService:
 
     def __set_clients__(self, session):
         clients = []
+        self.installation_clients = {}
         try:
             retry_config = GithubRetry(total=3)
             if session.token:
@@ -36,13 +40,39 @@ class GithubService:
                 gi = GithubIntegration(auth=auth, retry=retry_config)
 
                 for installation in gi.get_installations():
-                    clients.append(installation.get_github_for_installation())
+                    client = installation.get_github_for_installation()
+                    clients.append(client)
+                    login = installation.raw_data.get("account", {}).get("login")
+                    if login:
+                        self.installation_clients[login.lower()] = client
 
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
         return clients
+
+    def _get_client_for_owner(self, owner: str):
+        """Return the client that reads the resources of an organization or user.
+
+        A token has a single client. A GitHub App has one client per installation,
+        and only the installation of an account can read its non-public settings.
+
+        Args:
+            owner: Login of the organization or user, case-insensitive.
+
+        Returns:
+            The client of the owner's installation, otherwise the first client, or
+            None when there are no clients.
+        """
+        client = self.installation_clients.get(owner.lower())
+        if client:
+            return client
+        if self.installation_clients:
+            logger.warning(
+                f"The GitHub App is not installed on '{owner}': only its public data can be read."
+            )
+        return self.clients[0] if self.clients else None
 
     def _handle_github_api_error(
         self, error, context: str, item_name: str, reraise_rate_limit: bool = False
