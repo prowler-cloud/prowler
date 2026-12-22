@@ -141,6 +141,38 @@ class Test_Teams_Service:
         user_settings = Teams._get_user_settings(service)
         assert user_settings.external_access_with_trial_tenants == "Blocked"
 
+    def test_get_user_settings_parses_allowed_and_blocked_domains(self):
+        service = Teams.__new__(Teams)
+        service.powershell = mock.MagicMock()
+        service.powershell.get_user_settings.return_value = {
+            "AllowFederatedUsers": True,
+            "AllowedDomains": {
+                "AllowedDomain": [
+                    {"Domain": "partner1.example"},
+                    {"Domain": "partner2.example"},
+                ]
+            },
+            "BlockedDomains": [{"Domain": "blocked.example"}],
+        }
+        user_settings = Teams._get_user_settings(service)
+        assert user_settings.allowed_domains == [
+            "partner1.example",
+            "partner2.example",
+        ]
+        assert user_settings.blocked_domains == ["blocked.example"]
+
+    def test_get_user_settings_allow_all_known_domains_yields_empty_list(self):
+        service = Teams.__new__(Teams)
+        service.powershell = mock.MagicMock()
+        service.powershell.get_user_settings.return_value = {
+            "AllowFederatedUsers": True,
+            "AllowedDomains": "AllowAllKnownDomains",
+            "BlockedDomains": [],
+        }
+        user_settings = Teams._get_user_settings(service)
+        assert user_settings.allowed_domains == []
+        assert user_settings.blocked_domains == []
+
     @patch(
         "prowler.providers.m365.services.teams.teams_service.Teams._get_global_meeting_policy",
         new=mock_get_global_meeting_policy,

@@ -834,11 +834,13 @@
             "autenticidad",
             "disponibilidad"
           ],
-          "ModoEjecucion": "manual",
+          "ModoEjecucion": "automático",
           "Dependencias": []
         }
       ],
-      "Checks": []
+      "Checks": [
+        "sharepoint_external_sharing_disabled"
+      ]
     },
     {
       "Id": "op.exp.2.m365.sharepoint.2",
@@ -882,11 +884,13 @@
             "autenticidad",
             "disponibilidad"
           ],
-          "ModoEjecucion": "manual",
+          "ModoEjecucion": "automático",
           "Dependencias": []
         }
       ],
-      "Checks": []
+      "Checks": [
+        "teams_external_access_domain_list_configured"
+      ]
     },
     {
       "Id": "op.exp.2.m365.teams.2",
@@ -1408,11 +1412,13 @@
           "Dimensiones": [
             "trazabilidad"
           ],
-          "ModoEjecucion": "manual",
+          "ModoEjecucion": "automático",
           "Dependencias": []
         }
       ],
-      "Checks": []
+      "Checks": [
+        "exchange_shared_mailbox_auditing_enabled"
+      ]
     },
     {
       "Id": "op.exp.8.r4.m365.purview.1",

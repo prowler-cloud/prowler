@@ -122,6 +122,12 @@ class Teams(M365Service):
                     external_access_with_trial_tenants=settings.get(
                         "ExternalAccessWithTrialTenants", "Blocked"
                     ),
+                    allowed_domains=_extract_domain_list(
+                        settings.get("AllowedDomains"), nested_key="AllowedDomain"
+                    ),
+                    blocked_domains=_extract_domain_list(
+                        settings.get("BlockedDomains")
+                    ),
                 )
         except Exception as error:
             logger.error(
@@ -159,6 +165,46 @@ class GlobalMessagingPolicy(BaseModel):
     allow_security_end_user_reporting: bool = False
 
 
+def _extract_domain_list(raw_value, nested_key: str = None) -> list[str]:
+    """Extract domain names from Teams federation configuration fields.
+
+    Handles both plain lists of strings/dicts (e.g. ``BlockedDomains``) and
+    nested PowerShell wrapper dicts (e.g. ``AllowedDomains.AllowedDomain``).
+    Values representing ``AllowAllKnownDomains`` yield an empty list because
+    no explicit allow/block restriction is configured.
+    """
+    if not raw_value or isinstance(raw_value, str):
+        return []
+    if isinstance(raw_value, dict):
+        if nested_key and nested_key in raw_value:
+            items = raw_value.get(nested_key)
+        elif "AllowedDomain" in raw_value:
+            items = raw_value.get("AllowedDomain")
+        elif "Domain" in raw_value:
+            items = [raw_value]
+        else:
+            return []
+    elif isinstance(raw_value, list):
+        items = raw_value
+    else:
+        return []
+
+    if isinstance(items, dict):
+        items = [items]
+    elif not isinstance(items, list):
+        return []
+
+    domains = []
+    for item in items:
+        if isinstance(item, dict):
+            domain = item.get("Domain")
+            if domain and isinstance(domain, str):
+                domains.append(domain.strip())
+        elif isinstance(item, str) and item.strip():
+            domains.append(item.strip())
+    return domains
+
+
 class UserSettings(BaseModel):
     allow_external_access: bool = True
     allow_teams_consumer: bool = True
@@ -166,3 +212,5 @@ class UserSettings(BaseModel):
     # Microsoft's service default for ExternalAccessWithTrialTenants is Blocked,
     # so an absent property is assumed to be in the default (secure) state.
     external_access_with_trial_tenants: str = "Blocked"
+    allowed_domains: list[str] = []
+    blocked_domains: list[str] = []
