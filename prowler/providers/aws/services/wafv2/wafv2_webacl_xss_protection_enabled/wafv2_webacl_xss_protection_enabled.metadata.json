@@ -1,0 +1,43 @@
+{
+  "Provider": "aws",
+  "CheckID": "wafv2_webacl_xss_protection_enabled",
+  "CheckTitle": "WAFv2 Web ACL has an enabled rule that blocks cross-site scripting (XSS) requests",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices",
+    "Effects/Data Exposure"
+  ],
+  "ServiceName": "wafv2",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "AwsWafv2WebAcl",
+  "ResourceGroup": "network",
+  "Description": "**WAFv2 Web ACLs** are evaluated for an enabled rule that blocks **cross-site scripting (XSS)** requests: a custom rule with an `XssMatchStatement` set to `Block`, an active XSS rule of the **AWS Core rule set** (`CrossSiteScripting_BODY`, `_COOKIE`, `_QUERYARGUMENTS`, `_URIPATH`, or `_HEADER` from version 1.24), or a customer rule group containing such a rule.",
+  "Risk": "Without an enforced XSS rule, requests carrying script payloads in the body, cookies, query string or URI reach the application unfiltered. Injected scripts run in victims' browsers, enabling **session hijacking**, credential theft and unauthorized actions, which compromises **confidentiality** and **integrity**. Rules left in Count mode, excluded or overridden only log the attack.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-baseline.html",
+    "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-xss-match.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "```yaml\nResources:\n  <example_resource_name>:\n    Type: AWS::WAFv2::WebACL\n    Properties:\n      Name: <example_resource_name>\n      Scope: REGIONAL\n      DefaultAction:\n        Allow: {}\n      VisibilityConfig:\n        SampledRequestsEnabled: true\n        CloudWatchMetricsEnabled: true\n        MetricName: <example_resource_name>\n      Rules:\n        - Name: AWS-AWSManagedRulesCommonRuleSet\n          Priority: 0\n          OverrideAction:\n            None: {} # Critical: keep the rule group actions (XSS rules block) instead of Count\n          Statement:\n            ManagedRuleGroupStatement: # Critical: Core rule set includes the XSS rules\n              VendorName: AWS\n              Name: AWSManagedRulesCommonRuleSet\n          VisibilityConfig:\n            SampledRequestsEnabled: true\n            CloudWatchMetricsEnabled: true\n            MetricName: AWSManagedRulesCommonRuleSet\n```",
+      "Other": "1. Open the AWS WAF console and select the Web ACL\n2. Open the Rules tab and choose Add rules > Add managed rule groups\n3. Under AWS managed rule groups, enable Core rule set (AWSManagedRulesCommonRuleSet) and add it to the Web ACL\n4. If the rule group is already attached, edit it and make sure its override action is not Count and that the CrossSiteScripting_BODY, CrossSiteScripting_COOKIE, CrossSiteScripting_QUERYARGUMENTS and CrossSiteScripting_URIPATH rules are not excluded or overridden to Count\n5. Save the Web ACL and review sampled requests for false positives",
+      "Terraform": "```hcl\nresource \"aws_wafv2_web_acl\" \"<example_resource_name>\" {\n  name  = \"<example_resource_name>\"\n  scope = \"REGIONAL\"\n\n  default_action {\n    allow {}\n  }\n\n  rule {\n    name     = \"AWS-AWSManagedRulesCommonRuleSet\"\n    priority = 0\n\n    override_action {\n      none {} # Critical: keep the rule group actions (XSS rules block) instead of Count\n    }\n\n    statement {\n      managed_rule_group_statement { # Critical: Core rule set includes the XSS rules\n        name        = \"AWSManagedRulesCommonRuleSet\"\n        vendor_name = \"AWS\"\n      }\n    }\n\n    visibility_config {\n      cloudwatch_metrics_enabled = true\n      metric_name                = \"AWSManagedRulesCommonRuleSet\"\n      sampled_requests_enabled   = true\n    }\n  }\n\n  visibility_config {\n    cloudwatch_metrics_enabled = true\n    metric_name                = \"<example_resource_name>\"\n    sampled_requests_enabled   = true\n  }\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Attach the **AWS Core rule set** to every internet-facing Web ACL with the override action set to **None**, or add a custom rule with an XSS match statement and the `Block` action. Do not exclude or switch the XSS rules to Count except temporarily while tuning false positives, and review sampled requests before enforcing.",
+      "Url": "https://hub.prowler.com/check/wafv2_webacl_xss_protection_enabled"
+    }
+  },
+  "Categories": [
+    "internet-exposed"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "wafv2_webacl_with_rules",
+    "wafv2_webacl_managed_rule_groups_enabled"
+  ],
+  "Notes": "Web ACLs whose rules cannot be read produce no finding. Customer rule groups are read with GetRuleGroup. A Web ACL without visible XSS protection that references a rule group that could not be read and is not in Count mode produces no finding, since the protection cannot be determined. CrossSiteScripting_HEADER is counted for Core rule set version 1.24 or later; an unpinned group is resolved to AWS's current default version with ListAvailableManagedRuleGroupVersions, and defaults such as Version_1.23_PLUS_RC_COUNT run newer rules in Count mode only. If that version cannot be read and HEADER is the only XSS rule that could block, no finding is produced. Rule priority is not evaluated: a Block rule is credited even if an earlier Allow rule matches the same requests."
+}
