@@ -13,7 +13,7 @@
   "Risk": "With **profiling enabled**, the pprof endpoints can expose **runtime internals** (stack traces, memory, goroutines), aiding reconnaissance and credential discovery, harming **confidentiality**.\n\nExtra CPU/heap usage can be abused for **DoS**, impacting **availability**.",
   "RelatedUrl": "",
   "AdditionalURLs": [
-    "https://kubernetes.io/docs/admin/kube-scheduler/"
+    "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-scheduler/"
   ],
   "Remediation": {
     "Code": {
