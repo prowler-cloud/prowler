@@ -4,6 +4,10 @@ aws:
   # aws.mute_non_default_regions --> Set to True to muted failed findings in non-default regions for AccessAnalyzer, GuardDuty, SecurityHub, DRS and Config
   mute_non_default_regions: False
 
+  # aws.ec2_ebs_volume_restore_testing_validated
+  aws_backup_ebs_restore_testing_enabled: false
+  aws_backup_ebs_restore_testing_days: 35
+
   # AWS Resource Scan Limit Configuration
   # Limits the number of resources scanned per service for services that can
   # accumulate huge numbers of resources (EBS snapshots, backup recovery
