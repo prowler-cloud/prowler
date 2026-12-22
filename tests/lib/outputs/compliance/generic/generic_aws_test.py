@@ -132,7 +132,7 @@ class TestAWSGenericCompliance:
 
         mock_file.seek(0)
         content = mock_file.read()
-        expected_csv = f"PROVIDER;DESCRIPTION;ACCOUNTID;REGION;ASSESSMENTDATE;REQUIREMENTS_ID;REQUIREMENTS_DESCRIPTION;REQUIREMENTS_ATTRIBUTES_SECTION;REQUIREMENTS_ATTRIBUTES_SUBSECTION;REQUIREMENTS_ATTRIBUTES_SUBGROUP;REQUIREMENTS_ATTRIBUTES_SERVICE;REQUIREMENTS_ATTRIBUTES_TYPE;STATUS;STATUSEXTENDED;RESOURCEID;CHECKID;MUTED;RESOURCENAME;FRAMEWORK;NAME;REQUIREMENTS_ATTRIBUTES_COMMENT\r\naws;NIST 800-53 is a regulatory standard that defines the minimum baseline of security controls for all U.S. federal information systems except those related to national security. The controls defined in this standard are customizable and address a diverse set of security and privacy requirements.;123456789012;eu-west-1;{datetime.now()};ac_2_4;Account Management;Access Control (AC);Account Management (AC-2);;aws;;PASS;;;service_test_check_id;False;;NIST-800-53-Revision-4;National Institute of Standards and Technology (NIST) 800-53 Revision 4;\r\naws;NIST 800-53 is a regulatory standard that defines the minimum baseline of security controls for all U.S. federal information systems except those related to national security. The controls defined in this standard are customizable and address a diverse set of security and privacy requirements.;;;{datetime.now()};ac_2_5;Account Management;Access Control (AC);Account Management (AC-2);;aws;;MANUAL;Manual check;manual_check;manual;False;Manual check;NIST-800-53-Revision-4;National Institute of Standards and Technology (NIST) 800-53 Revision 4;\r\n"
+        expected_csv = f"PROVIDER;DESCRIPTION;ACCOUNTID;REGION;ASSESSMENTDATE;REQUIREMENTS_ID;REQUIREMENTS_DESCRIPTION;REQUIREMENTS_ATTRIBUTES_SECTION;REQUIREMENTS_ATTRIBUTES_SUBSECTION;REQUIREMENTS_ATTRIBUTES_SUBGROUP;REQUIREMENTS_ATTRIBUTES_SERVICE;REQUIREMENTS_ATTRIBUTES_TYPE;STATUS;STATUSEXTENDED;RESOURCEID;CHECKID;MUTED;RESOURCENAME;FRAMEWORK;NAME;REQUIREMENTS_ATTRIBUTES_COMMENT;REMEDIATION_RECOMMENDATION_TEXT;REMEDIATION_RECOMMENDATION_URL;REMEDIATION_CODE_NATIVEIAC;REMEDIATION_CODE_TERRAFORM;REMEDIATION_CODE_CLI;REMEDIATION_CODE_OTHER\r\naws;NIST 800-53 is a regulatory standard that defines the minimum baseline of security controls for all U.S. federal information systems except those related to national security. The controls defined in this standard are customizable and address a diverse set of security and privacy requirements.;123456789012;eu-west-1;{datetime.now()};ac_2_4;Account Management;Access Control (AC);Account Management (AC-2);;aws;;PASS;;;service_test_check_id;False;;NIST-800-53-Revision-4;National Institute of Standards and Technology (NIST) 800-53 Revision 4;;;;;;;\r\naws;NIST 800-53 is a regulatory standard that defines the minimum baseline of security controls for all U.S. federal information systems except those related to national security. The controls defined in this standard are customizable and address a diverse set of security and privacy requirements.;;;{datetime.now()};ac_2_5;Account Management;Access Control (AC);Account Management (AC-2);;aws;;MANUAL;Manual check;manual_check;manual;False;Manual check;NIST-800-53-Revision-4;National Institute of Standards and Technology (NIST) 800-53 Revision 4;;;;;;;\r\n"
 
         assert content == expected_csv
 
@@ -157,6 +157,39 @@ class TestAWSGenericCompliance:
 
         assert cells["STATUSEXTENDED"] == "'=cmd"
         assert cells["RESOURCEID"] == "-1"
+
+    def test_output_transform_includes_remediation_fields(self):
+        findings = [
+            generate_finding_output(
+                compliance={"NIST-800-53-Revision-4": "ac_2_4"},
+                remediation_recommendation_text="Configure IAM policy",
+                remediation_recommendation_url="https://hub.prowler.com/check/iam_policy",
+                remediation_code_nativeiac="NativeIaC code",
+                remediation_code_terraform="Terraform code",
+                remediation_code_cli="aws iam update",
+                remediation_code_other="Manual guidance",
+            )
+        ]
+
+        output = GenericCompliance(findings, NIST_800_53_REVISION_4_AWS)
+        finding_row = output.data[0]
+        assert finding_row.Remediation_Recommendation_Text == "Configure IAM policy"
+        assert (
+            finding_row.Remediation_Recommendation_Url
+            == "https://hub.prowler.com/check/iam_policy"
+        )
+        assert finding_row.Remediation_Code_NativeIaC == "NativeIaC code"
+        assert finding_row.Remediation_Code_Terraform == "Terraform code"
+        assert finding_row.Remediation_Code_CLI == "aws iam update"
+        assert finding_row.Remediation_Code_Other == "Manual guidance"
+
+        manual_row = output.data[1]
+        assert manual_row.Remediation_Recommendation_Text == ""
+        assert manual_row.Remediation_Recommendation_Url == ""
+        assert manual_row.Remediation_Code_NativeIaC == ""
+        assert manual_row.Remediation_Code_Terraform == ""
+        assert manual_row.Remediation_Code_CLI == ""
+        assert manual_row.Remediation_Code_Other == ""
 
     def test_csv_row_count_matches_framework_checks_not_stored_compliance(self):
         """Regression test for PROWLER-1763.

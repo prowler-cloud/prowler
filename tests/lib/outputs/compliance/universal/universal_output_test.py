@@ -1,3 +1,4 @@
+from csv import DictReader, DictWriter
 from types import SimpleNamespace
 
 from prowler.lib.check.compliance_models import (
@@ -255,6 +256,191 @@ class TestCSVFileWrite:
 
         assert cells["STATUSEXTENDED"] == "'=cmd"
         assert cells["RESOURCENAME"] == "-1"
+
+    def test_remediation_columns_in_csv(self, tmp_path):
+        reqs = [
+            UniversalComplianceRequirement(
+                id="1.1",
+                description="test",
+                attributes={"Section": "IAM"},
+                checks={"aws": ["check_a"]},
+            ),
+            UniversalComplianceRequirement(
+                id="manual-1",
+                description="manual check",
+                attributes={"Section": "Governance"},
+                checks={},
+            ),
+        ]
+        fw = _make_framework(reqs, [AttributeMetadata(key="Section", type="str")])
+
+        finding = _make_finding("check_a", "PASS", {"TestFW-1.0": ["1.1"]})
+        finding.metadata.Remediation = SimpleNamespace(
+            Recommendation=SimpleNamespace(
+                Text="Rotate root access keys",
+                Url="https://docs.aws.amazon.com/iam",
+            ),
+            Code=SimpleNamespace(
+                NativeIaC="Resources: Key: ...",
+                Terraform="resource 'aws_iam_access_key' {}",
+                CLI="=aws iam delete-access-key",
+                Other="Follow IAM best practices",
+            ),
+        )
+        filepath = str(tmp_path / "universal_remediation.csv")
+
+        output = UniversalComplianceOutput(
+            findings=[finding], framework=fw, file_path=filepath
+        )
+        output.batch_write_data_to_file()
+
+        with open(filepath, "r", newline="", encoding="utf-8") as f:
+            reader = DictReader(f, delimiter=";")
+            headers = reader.fieldnames
+            rows = list(reader)
+
+        expected_headers = [
+            "REMEDIATION_RECOMMENDATION_TEXT",
+            "REMEDIATION_RECOMMENDATION_URL",
+            "REMEDIATION_CODE_NATIVEIAC",
+            "REMEDIATION_CODE_TERRAFORM",
+            "REMEDIATION_CODE_CLI",
+            "REMEDIATION_CODE_OTHER",
+        ]
+        assert headers[-len(expected_headers) :] == expected_headers
+        assert len(rows) == 2
+
+        finding_row, manual_row = rows
+        assert (
+            finding_row["REMEDIATION_RECOMMENDATION_TEXT"] == "Rotate root access keys"
+        )
+        assert (
+            finding_row["REMEDIATION_RECOMMENDATION_URL"]
+            == "https://docs.aws.amazon.com/iam"
+        )
+        assert finding_row["REMEDIATION_CODE_NATIVEIAC"] == "Resources: Key: ..."
+        assert (
+            finding_row["REMEDIATION_CODE_TERRAFORM"]
+            == "resource 'aws_iam_access_key' {}"
+        )
+        assert finding_row["REMEDIATION_CODE_CLI"] == "'=aws iam delete-access-key"
+        assert finding_row["REMEDIATION_CODE_OTHER"] == "Follow IAM best practices"
+
+        for header in expected_headers:
+            assert manual_row[header] == ""
+
+    def test_missing_remediation_metadata_defaults_to_empty(self, tmp_path):
+        reqs = [
+            UniversalComplianceRequirement(
+                id="1.1",
+                description="test",
+                attributes={"Section": "IAM"},
+                checks={"aws": ["check_a"]},
+            ),
+        ]
+        fw = _make_framework(reqs, [AttributeMetadata(key="Section", type="str")])
+        finding = _make_finding("check_a", "PASS", {"TestFW-1.0": ["1.1"]})
+        filepath = str(tmp_path / "missing_remediation.csv")
+
+        output = UniversalComplianceOutput(
+            findings=[finding], framework=fw, file_path=filepath
+        )
+        row_dict = output.data[0].dict()
+        assert row_dict["Remediation_Recommendation_Text"] == ""
+        assert row_dict["Remediation_Recommendation_Url"] == ""
+        assert row_dict["Remediation_Code_NativeIaC"] == ""
+        assert row_dict["Remediation_Code_Terraform"] == ""
+        assert row_dict["Remediation_Code_CLI"] == ""
+        assert row_dict["Remediation_Code_Other"] == ""
+
+    def test_migrates_existing_csv_missing_remediation_columns(self, tmp_path):
+        reqs = [
+            UniversalComplianceRequirement(
+                id="1.1",
+                description="test",
+                attributes={"Section": "IAM"},
+                checks={"aws": ["check_a"]},
+            ),
+        ]
+        fw = _make_framework(reqs, [AttributeMetadata(key="Section", type="str")])
+        filepath = tmp_path / "universal_legacy.csv"
+
+        legacy_headers = [
+            "PROVIDER",
+            "DESCRIPTION",
+            "ACCOUNTID",
+            "REGION",
+            "ASSESSMENTDATE",
+            "REQUIREMENTS_ID",
+            "REQUIREMENTS_DESCRIPTION",
+            "REQUIREMENTS_ATTRIBUTES_SECTION",
+            "STATUS",
+            "STATUSEXTENDED",
+            "RESOURCEID",
+            "RESOURCENAME",
+            "CHECKID",
+            "MUTED",
+            "FRAMEWORK",
+            "NAME",
+        ]
+        legacy_row = {h: "" for h in legacy_headers}
+        legacy_row.update(
+            {
+                "PROVIDER": "aws",
+                "REQUIREMENTS_ID": "1.1",
+                "STATUS": "PASS",
+                "RESOURCEID": "legacy-arn",
+                "CHECKID": "check_a",
+                "MUTED": "False",
+                "FRAMEWORK": "TestFW",
+                "NAME": "Test Framework",
+            }
+        )
+        with open(filepath, "w", newline="", encoding="utf-8") as csv_file:
+            csv_writer = DictWriter(csv_file, fieldnames=legacy_headers, delimiter=";")
+            csv_writer.writeheader()
+            csv_writer.writerow(legacy_row)
+
+        finding = _make_finding("check_a", "PASS", {"TestFW-1.0": ["1.1"]})
+        finding.resource_uid = "new-arn"
+        finding.metadata.Remediation = SimpleNamespace(
+            Recommendation=SimpleNamespace(
+                Text="Enable MFA", Url="https://example.com"
+            ),
+            Code=SimpleNamespace(
+                NativeIaC="iac",
+                Terraform="tf",
+                CLI="cli",
+                Other="other",
+            ),
+        )
+        output = UniversalComplianceOutput(
+            findings=[finding], framework=fw, file_path=str(filepath)
+        )
+        output.batch_write_data_to_file()
+
+        with open(filepath, "r", newline="", encoding="utf-8") as csv_file:
+            reader = DictReader(csv_file, delimiter=";")
+            headers = reader.fieldnames
+            rows = list(reader)
+
+        expected_remediation = [
+            "REMEDIATION_RECOMMENDATION_TEXT",
+            "REMEDIATION_RECOMMENDATION_URL",
+            "REMEDIATION_CODE_NATIVEIAC",
+            "REMEDIATION_CODE_TERRAFORM",
+            "REMEDIATION_CODE_CLI",
+            "REMEDIATION_CODE_OTHER",
+        ]
+        assert headers[-len(expected_remediation) :] == expected_remediation
+        assert len(rows) == 2
+        assert all(None not in row for row in rows)
+        assert rows[0]["RESOURCEID"] == "legacy-arn"
+        for header in expected_remediation:
+            assert rows[0][header] == ""
+        assert rows[1]["RESOURCEID"] == "new-arn"
+        assert rows[1]["REMEDIATION_RECOMMENDATION_TEXT"] == "Enable MFA"
+        assert rows[1]["REMEDIATION_CODE_OTHER"] == "other"
 
 
 class TestNoFindings:
