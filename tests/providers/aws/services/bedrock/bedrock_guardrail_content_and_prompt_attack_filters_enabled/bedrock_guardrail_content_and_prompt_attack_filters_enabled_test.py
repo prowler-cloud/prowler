@@ -50,6 +50,7 @@ def _guardrail_mock(
     content_policy=None,
     blocked_input="Input blocked.",
     blocked_output="Output blocked.",
+    version="1",
     fail_list=False,
     fail_get=False,
     empty=False,
@@ -87,6 +88,8 @@ def _guardrail_mock(
                 "name": GUARDRAIL_NAME,
                 "status": "READY",
             }
+            if version is not None:
+                response["version"] = version
             if content_policy is not None:
                 response["contentPolicy"] = content_policy
             if blocked_input is not None:
@@ -373,3 +376,35 @@ class Test_bedrock_guardrail_content_and_prompt_attack_filters_enabled:
         assert result[0].status == "MANUAL"
         assert result[0].resource_id == "guardrail/unknown"
         assert "AccessDeniedException" in result[0].status_extended
+
+    @mock_aws
+    def test_manual_when_only_draft_version_passes(self):
+        mock_fn = _guardrail_mock(
+            content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]},
+            version="DRAFT",
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "MANUAL"
+        assert "version DRAFT" in result[0].status_extended
+        assert "verify manually" in result[0].status_extended
+
+    @mock_aws
+    def test_blocked_messaging_verbatim_text_not_in_finding_metadata(self):
+        secret_in = "Internal policy text IN-12345"
+        secret_out = "Internal policy text OUT-67890"
+        mock_fn = _guardrail_mock(
+            content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]},
+            blocked_input=secret_in,
+            blocked_output=secret_out,
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        serialized = str(result[0].resource)
+        assert secret_in not in serialized
+        assert secret_out not in serialized
+        assert result[0].resource.get("has_blocked_input_messaging") is True
+        assert result[0].resource.get("has_blocked_outputs_messaging") is True

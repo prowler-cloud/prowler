@@ -284,14 +284,8 @@ class Test_Bedrock_Service:
         assert (
             bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].output_enabled is None
         )
-        assert (
-            bedrock.guardrails[GUARDRAIL_ARN].blocked_input_messaging
-            == "Sorry, the model cannot answer this question."
-        )
-        assert (
-            bedrock.guardrails[GUARDRAIL_ARN].blocked_outputs_messaging
-            == "Sorry, the model cannot answer this question."
-        )
+        assert bedrock.guardrails[GUARDRAIL_ARN].has_blocked_input_messaging is True
+        assert bedrock.guardrails[GUARDRAIL_ARN].has_blocked_outputs_messaging is True
         assert bedrock.guardrails[GUARDRAIL_ARN].detail_retrieved is True
         assert bedrock.guardrails[GUARDRAIL_ARN].detail_error is None
 

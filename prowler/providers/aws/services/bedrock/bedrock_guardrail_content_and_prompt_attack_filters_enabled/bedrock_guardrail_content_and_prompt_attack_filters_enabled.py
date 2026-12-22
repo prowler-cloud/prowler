@@ -36,11 +36,13 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
       disabled (inputEnabled/outputEnabled is not False), and actions not
       explicitly set to NONE (detection-only); a PROMPT_ATTACK filter is
       configured with non-NONE inputStrength, inputEnabled not False, and
-      inputAction not NONE (outputStrength is expected to be NONE); and both
-      blockedInputMessaging and blockedOutputsMessaging are non-empty.
+      inputAction not NONE (outputStrength is expected to be NONE); both
+      blockedInputMessaging and blockedOutputsMessaging are non-empty; and the
+      evaluated guardrail version is confirmed (not DRAFT/unknown).
     - FAIL: any of the criteria above is not met.
-    - MANUAL: ListGuardrails failed for a Region or GetGuardrail failed for a
-      guardrail, so the configuration could not be retrieved.
+    - MANUAL: ListGuardrails failed for a Region, GetGuardrail failed for a
+      guardrail, or the guardrail passed on the working DRAFT version without
+      confirming the deployed version selected by workloads.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
@@ -129,17 +131,21 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
                             "PROMPT_ATTACK input action is NONE (detection-only)"
                         )
 
-            if not (guardrail.blocked_input_messaging or "").strip():
+            if not guardrail.has_blocked_input_messaging:
                 reasons.append("blockedInputMessaging is empty or missing")
-            if not (guardrail.blocked_outputs_messaging or "").strip():
+            if not guardrail.has_blocked_outputs_messaging:
                 reasons.append("blockedOutputsMessaging is empty or missing")
 
             if reasons:
                 report.status = "FAIL"
                 report.status_extended = f"Bedrock Guardrail {guardrail.name} does not enforce content and prompt-attack filters in region {guardrail.region}: {'; '.join(reasons)}."
+            elif not guardrail.version or guardrail.version.upper() == "DRAFT":
+                version_label = guardrail.version or "unknown"
+                report.status = "MANUAL"
+                report.status_extended = f"Bedrock Guardrail {guardrail.name} passes content and prompt-attack filter checks on version {version_label} in region {guardrail.region}; verify manually that the deployed guardrail version used by workloads enforces these filters."
             else:
                 report.status = "PASS"
-                report.status_extended = f"Bedrock Guardrail {guardrail.name} enforces content and prompt-attack filters with non-empty blocked input and output messaging in region {guardrail.region}."
+                report.status_extended = f"Bedrock Guardrail {guardrail.name} (version {guardrail.version}) enforces content and prompt-attack filters with non-empty blocked input and output messaging in region {guardrail.region}."
             findings.append(report)
 
         return findings

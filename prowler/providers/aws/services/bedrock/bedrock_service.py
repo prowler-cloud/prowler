@@ -220,11 +220,14 @@ class Bedrock(AWSService):
                 )
                 for f in guardrail_info.get("contentPolicy", {}).get("filters", [])
             ]
-            guardrail.blocked_input_messaging = guardrail_info.get(
-                "blockedInputMessaging"
+            guardrail.version = guardrail_info.get("version")
+            blocked_input_messaging = guardrail_info.get("blockedInputMessaging")
+            blocked_outputs_messaging = guardrail_info.get("blockedOutputsMessaging")
+            guardrail.has_blocked_input_messaging = bool(
+                (blocked_input_messaging or "").strip()
             )
-            guardrail.blocked_outputs_messaging = guardrail_info.get(
-                "blockedOutputsMessaging"
+            guardrail.has_blocked_outputs_messaging = bool(
+                (blocked_outputs_messaging or "").strip()
             )
             # Absent from the response when no grounding policy is configured.
             guardrail.contextual_grounding_filters = [
@@ -444,8 +447,9 @@ class Guardrail(BaseModel):
     sensitive_information_filter: bool = False
     prompt_attack_filter_strength: Optional[str] = None
     content_filters: list[ContentFilter] = []
-    blocked_input_messaging: Optional[str] = None
-    blocked_outputs_messaging: Optional[str] = None
+    version: Optional[str] = None
+    has_blocked_input_messaging: Optional[bool] = None
+    has_blocked_outputs_messaging: Optional[bool] = None
     contextual_grounding_filters: list[ContextualGroundingFilter] = []
     # False when GetGuardrail failed: absent policy is unknown, not unset.
     detail_retrieved: bool = False
