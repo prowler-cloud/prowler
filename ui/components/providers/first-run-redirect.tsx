@@ -36,13 +36,16 @@ export function FirstRunRedirect({
   // Billing must stay usable before a provider exists; leaving it keeps the gate eligible.
   const isBillingRoute =
     pathname === "/billing" || pathname?.startsWith("/billing/");
+  // Leaving the MCP consent page would strand the client's sign-in.
+  const isOAuthRoute = pathname?.startsWith("/oauth/");
 
   // Strict `=== false`: an unknown count fails open. Limited-visibility users list
   // zero providers in a tenant that is not empty, so the permission is required.
   const shouldRedirect =
     hasProviders === false &&
     permissions.manage_providers === true &&
-    !isBillingRoute;
+    !isBillingRoute &&
+    !isOAuthRoute;
 
   if (!shouldRedirect) return null;
 
