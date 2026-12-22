@@ -213,6 +213,10 @@ class Bedrock(AWSService):
                     type=f.get("type"),
                     input_strength=f.get("inputStrength"),
                     output_strength=f.get("outputStrength"),
+                    input_action=f.get("inputAction"),
+                    output_action=f.get("outputAction"),
+                    input_enabled=f.get("inputEnabled"),
+                    output_enabled=f.get("outputEnabled"),
                 )
                 for f in guardrail_info.get("contentPolicy", {}).get("filters", [])
             ]
@@ -412,6 +416,10 @@ class ContentFilter(BaseModel):
     type: Optional[str] = None
     input_strength: Optional[str] = None
     output_strength: Optional[str] = None
+    input_action: Optional[str] = None
+    output_action: Optional[str] = None
+    input_enabled: Optional[bool] = None
+    output_enabled: Optional[bool] = None
 
 
 class ContextualGroundingFilter(BaseModel):

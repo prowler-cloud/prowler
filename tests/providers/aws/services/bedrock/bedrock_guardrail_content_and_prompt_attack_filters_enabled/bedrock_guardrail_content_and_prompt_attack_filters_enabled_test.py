@@ -176,7 +176,111 @@ class Test_bedrock_guardrail_content_and_prompt_attack_filters_enabled:
 
         assert len(result) == 1
         assert result[0].status == "FAIL"
-        assert "no harmful-content filters" in result[0].status_extended
+        assert "harmful-content filters are missing" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_partial_harmful_categories(self):
+        mock_fn = _guardrail_mock(
+            content_policy={
+                "filters": [
+                    {
+                        "type": "HATE",
+                        "inputStrength": "HIGH",
+                        "outputStrength": "HIGH",
+                    },
+                    _prompt_attack_filter(),
+                ]
+            }
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            "harmful-content filters are missing: INSULTS, MISCONDUCT, SEXUAL, VIOLENCE"
+            in result[0].status_extended
+        )
+
+    @mock_aws
+    def test_pass_explicit_enabled_and_block_actions(self):
+        filters = [
+            {
+                **f,
+                "inputEnabled": True,
+                "outputEnabled": True,
+                "inputAction": "BLOCK",
+                "outputAction": "BLOCK",
+            }
+            for f in _harmful_filters()
+        ]
+        pa = {
+            **_prompt_attack_filter(),
+            "inputEnabled": True,
+            "inputAction": "BLOCK",
+        }
+        result = _run_check(_guardrail_mock(content_policy={"filters": filters + [pa]}))
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+
+    @mock_aws
+    def test_fail_harmful_filter_input_and_output_disabled(self):
+        filters = _harmful_filters()
+        filters[0]["inputEnabled"] = False
+        filters[1]["outputEnabled"] = False
+        result = _run_check(
+            _guardrail_mock(
+                content_policy={"filters": filters + [_prompt_attack_filter()]}
+            )
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "HATE input evaluation is disabled" in result[0].status_extended
+        assert "INSULTS output evaluation is disabled" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_prompt_attack_input_disabled(self):
+        pa = {**_prompt_attack_filter(), "inputEnabled": False}
+        result = _run_check(
+            _guardrail_mock(content_policy={"filters": _harmful_filters() + [pa]})
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "PROMPT_ATTACK input evaluation is disabled" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_harmful_filter_detection_only_actions(self):
+        filters = _harmful_filters()
+        filters[0]["inputAction"] = "NONE"
+        filters[2]["outputAction"] = "NONE"
+        result = _run_check(
+            _guardrail_mock(
+                content_policy={"filters": filters + [_prompt_attack_filter()]}
+            )
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "HATE input action is NONE (detection-only)" in result[0].status_extended
+        assert (
+            "SEXUAL output action is NONE (detection-only)" in result[0].status_extended
+        )
+
+    @mock_aws
+    def test_fail_prompt_attack_detection_only_action(self):
+        pa = {**_prompt_attack_filter(), "inputAction": "NONE"}
+        result = _run_check(
+            _guardrail_mock(content_policy={"filters": _harmful_filters() + [pa]})
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            "PROMPT_ATTACK input action is NONE (detection-only)"
+            in result[0].status_extended
+        )
 
     @mock_aws
     def test_fail_harmful_filter_input_strength_none(self):

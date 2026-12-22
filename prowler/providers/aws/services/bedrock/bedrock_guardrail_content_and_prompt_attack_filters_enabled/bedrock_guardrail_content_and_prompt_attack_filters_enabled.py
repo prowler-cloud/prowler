@@ -12,17 +12,32 @@ def _is_active_strength(strength: str | None) -> bool:
     return bool(strength and strength.strip().upper() != "NONE")
 
 
+def _is_action_none(action: str | None) -> bool:
+    """Return True when a filter action is explicitly set to NONE (detection-only)."""
+    return bool(action and action.strip().upper() == "NONE")
+
+
+def _prompt_attack_enforces(f) -> bool:
+    """Return True when a PROMPT_ATTACK filter actively blocks prompt attacks."""
+    return (
+        _is_active_strength(f.input_strength)
+        and f.input_enabled is not False
+        and not _is_action_none(f.input_action)
+    )
+
+
 class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
     """Ensure Bedrock guardrails enforce content and prompt-attack filters.
 
     Evaluates CIS Amazon Web Services Foundations Benchmark v7.1.0 7.2.4:
-    - PASS: contentPolicy.filters is non-empty, at least one harmful-content
-      filter (HATE, INSULTS, SEXUAL, VIOLENCE, MISCONDUCT) is configured and
-      every configured harmful-content filter sets both inputStrength and
-      outputStrength to a value other than NONE, a PROMPT_ATTACK filter is
-      configured with inputStrength other than NONE (outputStrength is expected
-      to be NONE), and both blockedInputMessaging and blockedOutputsMessaging
-      are non-empty.
+    - PASS: contentPolicy.filters is non-empty, all five harmful-content
+      filters (HATE, INSULTS, SEXUAL, VIOLENCE, MISCONDUCT) are configured with
+      non-NONE inputStrength and outputStrength, evaluation not explicitly
+      disabled (inputEnabled/outputEnabled is not False), and actions not
+      explicitly set to NONE (detection-only); a PROMPT_ATTACK filter is
+      configured with non-NONE inputStrength, inputEnabled not False, and
+      inputAction not NONE (outputStrength is expected to be NONE); and both
+      blockedInputMessaging and blockedOutputsMessaging are non-empty.
     - FAIL: any of the criteria above is not met.
     - MANUAL: ListGuardrails failed for a Region or GetGuardrail failed for a
       guardrail, so the configuration could not be retrieved.
@@ -68,18 +83,32 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
                     for f in guardrail.content_filters
                     if f.type in HARMFUL_CONTENT_FILTER_TYPES
                 ]
-                if not harmful_filters:
+                missing_types = HARMFUL_CONTENT_FILTER_TYPES - {
+                    f.type for f in harmful_filters
+                }
+                if missing_types:
                     reasons.append(
-                        "no harmful-content filters (HATE, INSULTS, SEXUAL, VIOLENCE, MISCONDUCT) are configured"
+                        f"harmful-content filters are missing: {', '.join(sorted(missing_types))}"
                     )
-                else:
-                    for f in harmful_filters:
-                        if not _is_active_strength(f.input_strength):
-                            strength = f.input_strength or "missing"
-                            reasons.append(f"{f.type} input strength is {strength}")
-                        if not _is_active_strength(f.output_strength):
-                            strength = f.output_strength or "missing"
-                            reasons.append(f"{f.type} output strength is {strength}")
+                for f in harmful_filters:
+                    if not _is_active_strength(f.input_strength):
+                        strength = f.input_strength or "missing"
+                        reasons.append(f"{f.type} input strength is {strength}")
+                    if not _is_active_strength(f.output_strength):
+                        strength = f.output_strength or "missing"
+                        reasons.append(f"{f.type} output strength is {strength}")
+                    if f.input_enabled is False:
+                        reasons.append(f"{f.type} input evaluation is disabled")
+                    if f.output_enabled is False:
+                        reasons.append(f"{f.type} output evaluation is disabled")
+                    if _is_action_none(f.input_action):
+                        reasons.append(
+                            f"{f.type} input action is NONE (detection-only)"
+                        )
+                    if _is_action_none(f.output_action):
+                        reasons.append(
+                            f"{f.type} output action is NONE (detection-only)"
+                        )
 
                 prompt_attack_filters = [
                     f
@@ -88,11 +117,17 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
                 ]
                 if not prompt_attack_filters:
                     reasons.append("PROMPT_ATTACK filter is missing")
-                elif not any(
-                    _is_active_strength(f.input_strength) for f in prompt_attack_filters
-                ):
-                    strength = prompt_attack_filters[0].input_strength or "missing"
-                    reasons.append(f"PROMPT_ATTACK input strength is {strength}")
+                elif not any(_prompt_attack_enforces(f) for f in prompt_attack_filters):
+                    pa = prompt_attack_filters[0]
+                    if not _is_active_strength(pa.input_strength):
+                        strength = pa.input_strength or "missing"
+                        reasons.append(f"PROMPT_ATTACK input strength is {strength}")
+                    if pa.input_enabled is False:
+                        reasons.append("PROMPT_ATTACK input evaluation is disabled")
+                    if _is_action_none(pa.input_action):
+                        reasons.append(
+                            "PROMPT_ATTACK input action is NONE (detection-only)"
+                        )
 
             if not (guardrail.blocked_input_messaging or "").strip():
                 reasons.append("blockedInputMessaging is empty or missing")
