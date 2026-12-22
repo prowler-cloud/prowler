@@ -82,6 +82,12 @@ class guardduty_delegated_admin_enabled_all_regions(Check):
                     f"from the organization management or delegated administrator "
                     f"account."
                 )
+            elif not detector.organization_config_available:
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"GuardDuty organization auto-enable status in region "
+                    f"{detector.region} could not be determined."
+                )
             else:
                 report.status = "PASS"
                 report.status_extended = (
