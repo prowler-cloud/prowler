@@ -670,6 +670,47 @@ class TestAWSMutelist:
             "",
         )
 
+    def test_is_muted_exception_does_not_block_other_checks(self):
+        # The exception on the specific check must not stop the wildcard
+        # entry below it from muting the finding
+        mutelist_content = {
+            "Accounts": {
+                "*": {
+                    "Checks": {
+                        "ecs_task_definitions_no_environment_secrets": {
+                            "Regions": ["*"],
+                            "Resources": ["*"],
+                            "Exceptions": {"Regions": [AWS_REGION_EU_WEST_1]},
+                        },
+                        "*": {
+                            "Regions": ["*"],
+                            "Resources": ["*"],
+                            "Tags": ["environment=dev"],
+                        },
+                    }
+                }
+            }
+        }
+        mutelist = AWSMutelist(mutelist_content=mutelist_content)
+
+        assert mutelist.is_muted(
+            AWS_ACCOUNT_NUMBER,
+            "ecs_task_definitions_no_environment_secrets",
+            AWS_REGION_EU_WEST_1,
+            "prowler",
+            "environment=dev",
+        )
+
+        # Without the dev tag the wildcard entry does not match either,
+        # so the finding stays unmuted
+        assert not mutelist.is_muted(
+            AWS_ACCOUNT_NUMBER,
+            "ecs_task_definitions_no_environment_secrets",
+            AWS_REGION_EU_WEST_1,
+            "prowler",
+            "environment=prod",
+        )
+
     def test_is_muted_all_and_single_account(self):
         # Mutelist
         mutelist_content = {
