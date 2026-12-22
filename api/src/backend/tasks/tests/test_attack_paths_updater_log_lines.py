@@ -19,11 +19,18 @@ LOG_LINES_THE_UPDATER_MATCHES = [
 
 
 def _text(node: ast.AST) -> str:
-    """Return the literal text of a string or f-string node, without its placeholders."""
+    """Return the literal text of a string or f-string node.
+
+    Each placeholder becomes a NUL, so text on either side of it is never joined into
+    a substring that the rendered log line would not contain.
+    """
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     if isinstance(node, ast.JoinedStr):
-        return "".join(_text(value) for value in node.values)
+        return "".join(
+            _text(value) if isinstance(value, ast.Constant) else "\0"
+            for value in node.values
+        )
     return ""
 
 
@@ -70,3 +77,8 @@ def test_scan_still_logs_the_lines_the_ecs_updater_matches(message, calls):
         "tasks.jobs.attack_paths.scan that emitted it. "
         "The Private Cloud ECS updater matches it: change both together."
     )
+
+
+def test_text_does_not_join_literals_across_a_placeholder():
+    node = ast.parse('f"Attack Paths scan{label} completed"', mode="eval").body
+    assert "Attack Paths scan completed" not in _text(node)
