@@ -85,7 +85,7 @@ class NetworkFirewall(AWSService):
             describe_firewall_policy = regional_client.describe_firewall_policy(
                 FirewallPolicyArn=network_firewall.policy_arn,
             )
-            firewall_policy = describe_firewall_policy.get("FirewallPolicy", {})
+            firewall_policy = describe_firewall_policy["FirewallPolicy"]
             network_firewall.stateless_rule_groups = [
                 group.get("ResourceArn", "")
                 for group in firewall_policy.get("StatelessRuleGroupReferences", [])
@@ -94,12 +94,18 @@ class NetworkFirewall(AWSService):
                 group.get("ResourceArn", "")
                 for group in firewall_policy.get("StatefulRuleGroupReferences", [])
             ]
+            network_firewall.stateful_rule_groups_alert_only = [
+                group.get("ResourceArn", "")
+                for group in firewall_policy.get("StatefulRuleGroupReferences", [])
+                if group.get("Override", {}).get("Action") == "DROP_TO_ALERT"
+            ]
             network_firewall.default_stateless_actions = firewall_policy.get(
                 "StatelessDefaultActions", []
             )
             network_firewall.default_stateless_frag_actions = firewall_policy.get(
                 "StatelessFragmentDefaultActions", []
             )
+            network_firewall.policy_retrieved = True
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
@@ -195,3 +201,5 @@ class Firewall(BaseModel):
     logging_configuration: Optional[list[LoggingConfiguration]]
     stateless_rule_groups: list[str] = []
     stateful_rule_groups: list[str] = []
+    stateful_rule_groups_alert_only: list[str] = []
+    policy_retrieved: bool = False
