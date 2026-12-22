@@ -1,0 +1,1 @@
+`iam_policy_no_forallvalues_with_single_valued_key` check for AWS provider, flagging customer managed IAM policies whose `Allow` statements apply `ForAllValues` to a single-valued condition key and so also match requests that omit the key

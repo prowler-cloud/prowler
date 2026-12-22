@@ -1,0 +1,40 @@
+{
+  "Provider": "aws",
+  "CheckID": "iam_policy_no_forallvalues_with_single_valued_key",
+  "CheckTitle": "Customer managed IAM policy does not use ForAllValues with single-valued condition keys",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "iam",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "AwsIamPolicy",
+  "ResourceGroup": "IAM",
+  "Description": "**Customer managed IAM policies** are examined for `Allow` statements that apply a `ForAllValues` condition operator to a **single-valued condition key**, such as `aws:ResourceTag/tag-key`, `aws:PrincipalTag/tag-key` or `aws:SourceVpce`, without a `Null` condition that requires the key to be present in the request.",
+  "Risk": "`ForAllValues` is true when the key is **missing from the request**, so the condition fails open. A statement meant to allow actions only on resources tagged `Environment=dev` also allows them on every resource **without that tag**.\n\nPrincipals can read, change or delete resources outside the intended scope, affecting **confidentiality**, **integrity** and **availability**.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-single-vs-multi-valued-context-keys.html",
+    "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-reference-policy-checks.html",
+    "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws iam create-policy-version --policy-arn <POLICY_ARN> --policy-document '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"ec2:StopInstances\",\"Resource\":\"*\",\"Condition\":{\"StringEquals\":{\"aws:ResourceTag/Environment\":\"dev\"}}}]}' --set-as-default",
+      "NativeIaC": "```yaml\n# CloudFormation: test a single-valued key with the plain operator\nResources:\n  <example_resource_name>:\n    Type: AWS::IAM::ManagedPolicy\n    Properties:\n      PolicyDocument:\n        Version: '2012-10-17'\n        Statement:\n          - Effect: Allow\n            Action: ec2:StopInstances\n            Resource: '*'\n            Condition:\n              StringEquals:  # FIX: no 'ForAllValues:' prefix on a single-valued key\n                aws:ResourceTag/Environment: dev\n```",
+      "Other": "1. In the AWS Console, open IAM > Policies and select the customer managed policy\n2. Choose Edit and switch to the JSON editor\n3. In each Allow statement, find the condition operators that start with ForAllValues: and test a single-valued key such as aws:ResourceTag/<TAG_KEY>\n4. Remove the ForAllValues: prefix so that the plain operator remains, for example StringEquals\n5. Save the changes, which creates a new default policy version",
+      "Terraform": "```hcl\n# Test a single-valued key with the plain operator\nresource \"aws_iam_policy\" \"<example_resource_name>\" {\n  name   = \"<example_resource_name>\"\n  policy = jsonencode({\n    Version   = \"2012-10-17\"\n    Statement = [{\n      Effect    = \"Allow\"\n      Action    = \"ec2:StopInstances\"\n      Resource  = \"*\"\n      Condition = {\n        # FIX: no \"ForAllValues:\" prefix on a single-valued key\n        StringEquals = { \"aws:ResourceTag/Environment\" = \"dev\" }\n      }\n    }]\n  })\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Apply **least privilege** to conditions: test single-valued keys with the plain operator, for example `StringEquals`, which does not match when the key is missing. Grant actions that never supply the key in a separate statement. Keep `ForAllValues` for multivalued keys such as `aws:TagKeys`, with a `Null` condition set to `false`, and validate policies with **IAM Access Analyzer**.",
+      "Url": "https://hub.prowler.com/check/iam_policy_no_forallvalues_with_single_valued_key"
+    }
+  },
+  "Categories": [
+    "identity-access"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Only keys known to be single-valued are evaluated: tag-value keys (aws:ResourceTag/, aws:RequestTag/, aws:PrincipalTag/ and the service-specific ResourceTag/ and RequestTag/ keys) and the global keys aws:SourceIp, aws:SourceVpc, aws:SourceVpce, aws:PrincipalOrgID and aws:MultiFactorAuthPresent. Negated and IfExists operators, Deny statements and multivalued keys such as aws:TagKeys are not reported, and a Null condition set to false on the same key in the same statement is accepted as a guard. Scope is customer managed policies: AWS managed policies cannot be edited and inline policies are not evaluated by this check."
+}

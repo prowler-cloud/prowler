@@ -6,6 +6,7 @@ from prowler.providers.aws.services.iam.lib.policy import (
     check_full_service_access,
     condition_value_matches_any_account,
     get_effective_actions,
+    get_forallvalues_on_single_valued_keys,
     has_codebuild_trusted_principal,
     has_public_principal,
     has_restrictive_source_arn_condition,
@@ -3435,3 +3436,283 @@ class Test_is_policy_public_wildcard_conditions:
             ],
         }
         assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+
+def _policy_with_condition(condition: dict, effect: str = "Allow") -> dict:
+    """Build a one-statement identity-based policy with the given Condition block."""
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": effect,
+                "Action": ["ec2:StopInstances", "ec2:TerminateInstances"],
+                "Resource": "*",
+                "Condition": condition,
+            }
+        ],
+    }
+
+
+class Test_get_forallvalues_on_single_valued_keys:
+    @pytest.mark.parametrize(
+        "operator, key, value",
+        [
+            ("ForAllValues:StringEquals", "aws:ResourceTag/Environment", "dev"),
+            ("ForAllValues:StringEquals", "aws:RequestTag/Environment", "dev"),
+            ("ForAllValues:StringEquals", "aws:PrincipalTag/Team", "platform"),
+            ("ForAllValues:StringLike", "ec2:ResourceTag/Environment", "dev-*"),
+            ("ForAllValues:StringEqualsIgnoreCase", "ecr:ResourceTag/Project", "web"),
+            ("ForAllValues:StringEquals", "elasticmapreduce:RequestTag/Team", "data"),
+            ("ForAllValues:IpAddress", "aws:SourceIp", "203.0.113.0/24"),
+            ("ForAllValues:StringEquals", "aws:SourceVpc", "vpc-1a2b3c4d"),
+            ("ForAllValues:StringEquals", "aws:SourceVpce", "vpce-1a2b3c4d"),
+            ("ForAllValues:StringEquals", "aws:PrincipalOrgID", "o-a1b2c3d4e5"),
+            ("ForAllValues:Bool", "aws:MultiFactorAuthPresent", "true"),
+            # Operators and key names are not case-sensitive
+            ("forallvalues:stringequals", "AWS:RESOURCETAG/Environment", "dev"),
+        ],
+    )
+    def test_single_valued_key_is_returned(self, operator, key, value):
+        policy = _policy_with_condition({operator: {key: value}})
+        assert get_forallvalues_on_single_valued_keys(policy) == [("#1", operator, key)]
+
+    @pytest.mark.parametrize(
+        "condition",
+        [
+            # The plain operator and ForAnyValue do not match a missing key
+            {"StringEquals": {"aws:ResourceTag/Environment": "dev"}},
+            {"ForAnyValue:StringEquals": {"aws:ResourceTag/Environment": "dev"}},
+            # Multivalued keys are what ForAllValues is meant for
+            {"ForAllValues:StringEquals": {"aws:TagKeys": ["Environment", "Team"]}},
+            {"ForAllValues:StringLike": {"aws:PrincipalOrgPaths": ["o-a1b2c3d4e5/*"]}},
+            {"ForAllValues:StringEquals": {"kms:EncryptionContextKeys": ["AppName"]}},
+            # Keys that are not known to be single-valued are never returned
+            {
+                "ForAllValues:StringEquals": {
+                    "organizations:ServicePrincipal": "sso.amazonaws.com"
+                }
+            },
+        ],
+    )
+    def test_condition_is_not_returned(self, condition):
+        policy = _policy_with_condition(condition)
+        assert get_forallvalues_on_single_valued_keys(policy) == []
+
+    @pytest.mark.parametrize(
+        "operator",
+        [
+            "StringEquals",
+            "StringEqualsIgnoreCase",
+            "StringLike",
+            "ArnEquals",
+            "ArnLike",
+            "NumericEquals",
+            "NumericLessThan",
+            "NumericLessThanEquals",
+            "NumericGreaterThan",
+            "NumericGreaterThanEquals",
+            "DateEquals",
+            "DateLessThan",
+            "DateLessThanEquals",
+            "DateGreaterThan",
+            "DateGreaterThanEquals",
+            "Bool",
+            "BinaryEquals",
+            "IpAddress",
+        ],
+    )
+    def test_operator_that_does_not_match_a_missing_key_is_returned(self, operator):
+        policy = _policy_with_condition(
+            {f"ForAllValues:{operator}": {"aws:ResourceTag/Environment": "dev"}}
+        )
+        assert get_forallvalues_on_single_valued_keys(policy) == [
+            ("#1", f"ForAllValues:{operator}", "aws:ResourceTag/Environment")
+        ]
+
+    @pytest.mark.parametrize(
+        "operator",
+        [
+            "StringNotEquals",
+            "StringNotEqualsIgnoreCase",
+            "StringNotLike",
+            "ArnNotEquals",
+            "ArnNotLike",
+            "NumericNotEquals",
+            "DateNotEquals",
+            "NotIpAddress",
+            "StringEqualsIfExists",
+            "StringLikeIfExists",
+            "BoolIfExists",
+            "IpAddressIfExists",
+        ],
+    )
+    def test_operator_that_already_matches_a_missing_key_is_not_returned(
+        self, operator
+    ):
+        policy = _policy_with_condition(
+            {f"ForAllValues:{operator}": {"aws:ResourceTag/Environment": "dev"}}
+        )
+        assert get_forallvalues_on_single_valued_keys(policy) == []
+
+    @pytest.mark.parametrize(
+        "null_value", ["false", "False", False, ["false"], ["false", False]]
+    )
+    def test_null_false_on_the_same_key_is_a_guard(self, null_value):
+        policy = _policy_with_condition(
+            {
+                "ForAllValues:StringEquals": {"aws:ResourceTag/Environment": "dev"},
+                "Null": {"aws:resourcetag/environment": null_value},
+            }
+        )
+        assert get_forallvalues_on_single_valued_keys(policy) == []
+
+    @pytest.mark.parametrize(
+        "null_block",
+        [
+            {"aws:ResourceTag/Environment": "true"},
+            {"aws:ResourceTag/Environment": True},
+            # IAM ORs the values of a key, so this is always met and requires nothing
+            {"aws:ResourceTag/Environment": ["true", "false"]},
+            {"aws:ResourceTag/Environment": []},
+            {"aws:ResourceTag/Environment": 0},
+            # A guard on another key does not make this one required
+            {"aws:ResourceTag/Team": "false"},
+        ],
+    )
+    def test_null_condition_that_is_not_a_guard(self, null_block):
+        policy = _policy_with_condition(
+            {
+                "ForAllValues:StringEquals": {"aws:ResourceTag/Environment": "dev"},
+                "Null": null_block,
+            }
+        )
+        assert get_forallvalues_on_single_valued_keys(policy) == [
+            ("#1", "ForAllValues:StringEquals", "aws:ResourceTag/Environment")
+        ]
+
+    def test_deny_statement_is_not_returned(self):
+        policy = _policy_with_condition(
+            {"ForAllValues:StringEquals": {"aws:ResourceTag/Environment": "prod"}},
+            effect="Deny",
+        )
+        assert get_forallvalues_on_single_valued_keys(policy) == []
+
+    def test_only_single_valued_keys_of_an_operator_are_returned(self):
+        policy = _policy_with_condition(
+            {
+                "ForAllValues:StringEquals": {
+                    "aws:TagKeys": ["Environment"],
+                    "aws:RequestTag/Environment": "dev",
+                }
+            }
+        )
+        assert get_forallvalues_on_single_valued_keys(policy) == [
+            ("#1", "ForAllValues:StringEquals", "aws:RequestTag/Environment")
+        ]
+
+    def test_single_statement_object(self):
+        policy = _policy_with_condition(
+            {"ForAllValues:StringEquals": {"aws:ResourceTag/Environment": "dev"}}
+        )
+        policy["Statement"] = policy["Statement"][0]
+        assert get_forallvalues_on_single_valued_keys(policy) == [
+            ("#1", "ForAllValues:StringEquals", "aws:ResourceTag/Environment")
+        ]
+
+    def test_statements_are_identified_by_sid_or_position(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "ec2:Describe*", "Resource": "*"},
+                {
+                    "Sid": "StopDevInstances",
+                    "Effect": "Allow",
+                    "Action": "ec2:StopInstances",
+                    "Resource": "*",
+                    "Condition": {
+                        "ForAllValues:StringEquals": {
+                            "aws:ResourceTag/Environment": "dev"
+                        }
+                    },
+                },
+                {
+                    "Effect": "Allow",
+                    "Action": "s3:GetObject",
+                    "Resource": "*",
+                    "Condition": {
+                        "ForAllValues:StringEquals": {
+                            "aws:SourceVpce": "vpce-1a2b3c4d"
+                        },
+                        "ForAllValues:StringLike": {"aws:PrincipalTag/Team": "data-*"},
+                    },
+                },
+            ],
+        }
+        assert get_forallvalues_on_single_valued_keys(policy) == [
+            (
+                "StopDevInstances",
+                "ForAllValues:StringEquals",
+                "aws:ResourceTag/Environment",
+            ),
+            ("#3", "ForAllValues:StringEquals", "aws:SourceVpce"),
+            ("#3", "ForAllValues:StringLike", "aws:PrincipalTag/Team"),
+        ]
+
+    def test_null_guard_only_covers_its_own_statement(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "ec2:StartInstances",
+                    "Resource": "*",
+                    "Condition": {
+                        "StringEquals": {"aws:ResourceTag/Environment": "dev"},
+                        "Null": {"aws:ResourceTag/Environment": "false"},
+                    },
+                },
+                {
+                    "Effect": "Allow",
+                    "Action": "ec2:StopInstances",
+                    "Resource": "*",
+                    "Condition": {
+                        "ForAllValues:StringEquals": {
+                            "aws:ResourceTag/Environment": "dev"
+                        }
+                    },
+                },
+            ],
+        }
+        assert get_forallvalues_on_single_valued_keys(policy) == [
+            ("#2", "ForAllValues:StringEquals", "aws:ResourceTag/Environment")
+        ]
+
+    @pytest.mark.parametrize(
+        "policy",
+        [
+            None,
+            {},
+            {"Version": "2012-10-17"},
+            {"Version": "2012-10-17", "Statement": []},
+            # Shapes IAM does not store: they are skipped instead of raising
+            {"Version": "2012-10-17", "Statement": ["Allow"]},
+            {
+                "Version": "2012-10-17",
+                "Statement": [{"Effect": "Allow", "Condition": []}],
+            },
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Effect": "Allow",
+                        "Condition": {
+                            "ForAllValues:StringEquals": ["aws:ResourceTag/Team"],
+                            "Null": ["aws:ResourceTag/Team"],
+                        },
+                    }
+                ],
+            },
+        ],
+    )
+    def test_policy_without_conditions_to_read(self, policy):
+        assert get_forallvalues_on_single_valued_keys(policy) == []
