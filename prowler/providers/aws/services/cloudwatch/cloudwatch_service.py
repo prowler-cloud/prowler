@@ -116,6 +116,21 @@ class Logs(AWSService):
         # region, so the metric filter inventory may be incomplete.
         self.metric_filters_unavailable = False
         self.__threading_call__(self._describe_metric_filters)
+        # CloudWatch Logs deliveries (vended logs and traces sent by a resource
+        # to a destination). Keyed by ARN. They are evidence for other services'
+        # checks, not audited resources, so they are not filtered by
+        # audit_resources. Errors are stored per Region, so a check can tell a
+        # Region with no deliveries from one whose deliveries are unknown.
+        self.delivery_sources = {}
+        self.deliveries = {}
+        self.delivery_sources_scan_errors = {}
+        self.deliveries_scan_errors = {}
+        if (
+            "bedrockagentcore_runtime_observability_enabled"
+            in provider.audit_metadata.expected_checks
+        ):
+            self.__threading_call__(self._describe_delivery_sources)
+            self.__threading_call__(self._describe_deliveries)
         if self.log_groups:
             if (
                 "cloudwatch_log_group_no_secrets_in_logs"
@@ -288,6 +303,89 @@ class Logs(AWSService):
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def _describe_delivery_sources(self, regional_client):
+        """Collect the CloudWatch Logs delivery sources in one Region.
+
+        Args:
+            regional_client: The regional ``logs`` client.
+
+        Records a failure in ``delivery_sources_scan_errors`` keyed by Region,
+        so a missing source there means "unknown", not "not configured".
+        """
+        logger.info("CloudWatch Logs - Describing delivery sources...")
+        try:
+            paginator = regional_client.get_paginator("describe_delivery_sources")
+            for page in paginator.paginate():
+                for source in page.get("deliverySources", []):
+                    source_arn = source.get("arn", "")
+                    if not source_arn:
+                        continue
+                    self.delivery_sources[source_arn] = DeliverySource(
+                        arn=source_arn,
+                        name=source.get("name", ""),
+                        resource_arns=source.get("resourceArns", []),
+                        service=source.get("service"),
+                        log_type=source.get("logType"),
+                        region=regional_client.region,
+                    )
+        except ClientError as error:
+            self.delivery_sources_scan_errors[regional_client.region] = error.response[
+                "Error"
+            ].get("Code", error.__class__.__name__)
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+        except Exception as error:
+            self.delivery_sources_scan_errors[regional_client.region] = (
+                error.__class__.__name__
+            )
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+    def _describe_deliveries(self, regional_client):
+        """Collect the CloudWatch Logs deliveries in one Region.
+
+        A delivery links a delivery source, by name, to a delivery destination.
+
+        Args:
+            regional_client: The regional ``logs`` client.
+
+        Records a failure in ``deliveries_scan_errors`` keyed by Region.
+        """
+        logger.info("CloudWatch Logs - Describing deliveries...")
+        try:
+            paginator = regional_client.get_paginator("describe_deliveries")
+            for page in paginator.paginate():
+                for delivery in page.get("deliveries", []):
+                    delivery_arn = delivery.get("arn", "")
+                    if not delivery_arn:
+                        continue
+                    self.deliveries[delivery_arn] = Delivery(
+                        arn=delivery_arn,
+                        id=delivery.get("id", ""),
+                        delivery_source_name=delivery.get("deliverySourceName", ""),
+                        delivery_destination_arn=delivery.get("deliveryDestinationArn"),
+                        delivery_destination_type=delivery.get(
+                            "deliveryDestinationType"
+                        ),
+                        region=regional_client.region,
+                    )
+        except ClientError as error:
+            self.deliveries_scan_errors[regional_client.region] = error.response[
+                "Error"
+            ].get("Code", error.__class__.__name__)
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+        except Exception as error:
+            self.deliveries_scan_errors[regional_client.region] = (
+                error.__class__.__name__
+            )
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
     def _get_log_events(self, log_group):
         """Retrieve recent log events for a selected log group.
 
@@ -433,6 +531,30 @@ class LogGroup(BaseModel):
 class ResourcePolicy(BaseModel):
     name: str
     policy: dict
+    region: str
+
+
+class DeliverySource(BaseModel):
+    """A CloudWatch Logs delivery source: one log type a resource can send."""
+
+    arn: str
+    name: str
+    resource_arns: list[str] = []
+    service: Optional[str] = None
+    # For example APPLICATION_LOGS, USAGE_LOGS or TRACES.
+    log_type: Optional[str] = None
+    region: str
+
+
+class Delivery(BaseModel):
+    """A CloudWatch Logs delivery: links a delivery source to a destination."""
+
+    arn: str
+    id: str
+    delivery_source_name: str
+    delivery_destination_arn: Optional[str] = None
+    # CWL, S3, FH or XRAY.
+    delivery_destination_type: Optional[str] = None
     region: str
 
 
