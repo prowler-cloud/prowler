@@ -1704,6 +1704,48 @@ aws:
         # Credential refreshes start from the region that answered
         assert assumed_role_info.sts_region == answering_region
 
+    def test_assume_role_asks_for_a_new_mfa_code_when_sts_is_deactivated_in_the_region(
+        self, monkeypatch
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        mfa_arn = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:mfa/test-role-mfa"
+        sts_clients = {}
+        new_sts_client = sts_deactivated_in(AWS_REGION_EU_WEST_1, [])
+
+        def create_sts_session(session, aws_region):
+            sts_clients[aws_region] = new_sts_client(session, aws_region)
+            return sts_clients[aws_region]
+
+        assumed_role_info = AWSAssumeRoleInfo(
+            role_arn=ARN(f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/test-role"),
+            session_duration=3600,
+            external_id=None,
+            mfa_enabled=True,
+            role_session_name=ROLE_SESSION_NAME,
+            sts_region=AWS_REGION_EU_WEST_1,
+        )
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                new=create_sts_session,
+            ),
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.input_role_mfa_token_and_code",
+                side_effect=[
+                    AWSMFAInfo(arn=mfa_arn, totp="111111"),
+                    AWSMFAInfo(arn=mfa_arn, totp="222222"),
+                ],
+            ),
+        ):
+            AwsProvider.assume_role(session.Session(), assumed_role_info)
+
+        # The code sent to the region that refused is not accepted again
+        assert {
+            region: sts_client.assume_role.call_args.kwargs["TokenCode"]
+            for region, sts_client in sts_clients.items()
+        } == {AWS_REGION_EU_WEST_1: "111111", AWS_REGION_US_EAST_1: "222222"}
+
     def test_sts_call_is_not_retried_after_an_error_other_than_a_deactivated_region(
         self, monkeypatch
     ):

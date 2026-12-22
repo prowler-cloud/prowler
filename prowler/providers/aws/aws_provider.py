@@ -1260,15 +1260,18 @@ class AwsProvider(Provider):
             if assumed_role_info.external_id:
                 assume_role_arguments["ExternalId"] = assumed_role_info.external_id
 
-            if assumed_role_info.mfa_enabled:
-                mfa_info = AwsProvider.input_role_mfa_token_and_code()
-                assume_role_arguments["SerialNumber"] = mfa_info.arn
-                assume_role_arguments["TokenCode"] = mfa_info.totp
+            def call_assume_role(sts_client: Any) -> dict:
+                # Asked on every attempt: AWS does not accept again an MFA code
+                # sent to a region that refused the call
+                if assumed_role_info.mfa_enabled:
+                    mfa_info = AwsProvider.input_role_mfa_token_and_code()
+                    assume_role_arguments["SerialNumber"] = mfa_info.arn
+                    assume_role_arguments["TokenCode"] = mfa_info.totp
+                return sts_client.assume_role(**assume_role_arguments)
+
             sts_region, assumed_credentials = (
                 AwsProvider.sts_call_with_partition_failover(
-                    session,
-                    assumed_role_info.sts_region,
-                    lambda sts_client: sts_client.assume_role(**assume_role_arguments),
+                    session, assumed_role_info.sts_region, call_assume_role
                 )
             )
             assumed_role_info.sts_region = sts_region
