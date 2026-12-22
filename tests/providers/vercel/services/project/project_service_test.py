@@ -2,7 +2,10 @@ from unittest import mock
 
 import pytest
 
-from prowler.providers.vercel.services.project.project_service import Project
+from prowler.providers.vercel.services.project.project_service import (
+    Project,
+    VercelProject,
+)
 from tests.providers.vercel.vercel_fixtures import (
     PROJECT_ID,
     PROJECT_NAME,
@@ -202,3 +205,17 @@ class TestProjectService:
 
         project = service.projects[PROJECT_ID]
         assert project.billing_plan is None
+
+    def test_fetch_env_vars_403_is_not_an_empty_list(self):
+        service = Project.__new__(Project)
+        service.service = "project"
+        service.audit_config = {}
+        service._team_id = TEAM_ID
+        service._base_url = "https://api.vercel.com"
+        service._http_session = mock.MagicMock()
+        service._http_session.get.return_value = mock.MagicMock(status_code=403)
+        project = VercelProject(id=PROJECT_ID, name=PROJECT_NAME)
+
+        service._fetch_env_vars(project)
+
+        assert project.environment_variables_fetched is False

@@ -29,6 +29,15 @@ class project_environment_no_overly_broad_target(Check):
         for project in project_client.projects.values():
             report = CheckReportVercel(metadata=self.metadata(), resource=project)
 
+            if not project.environment_variables_fetched:
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"Project {project.name} environment variables could not be "
+                    f"retrieved. Manual verification is required."
+                )
+                findings.append(report)
+                continue
+
             broad_keys = []
             for env_var in project.environment_variables:
                 targets = {t.lower() for t in env_var.target}

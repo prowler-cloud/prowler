@@ -170,3 +170,33 @@ class Test_project_environment_no_secrets_in_plain_type:
                 == f"Project {PROJECT_NAME} has no secret-like environment variables stored as plain text."
             )
             assert result[0].team_id == TEAM_ID
+
+    def test_env_vars_not_fetched_is_manual(self):
+        project_client = mock.MagicMock
+        project_client.audit_config = {}
+        project_client.projects = {
+            PROJECT_ID: VercelProject(
+                id=PROJECT_ID,
+                name=PROJECT_NAME,
+                team_id=TEAM_ID,
+                environment_variables_fetched=False,
+            )
+        }
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_vercel_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.vercel.services.project.project_environment_no_secrets_in_plain_type.project_environment_no_secrets_in_plain_type.project_client",
+                new=project_client,
+            ),
+        ):
+            from prowler.providers.vercel.services.project.project_environment_no_secrets_in_plain_type.project_environment_no_secrets_in_plain_type import (
+                project_environment_no_secrets_in_plain_type,
+            )
+
+            result = project_environment_no_secrets_in_plain_type().execute()
+            assert len(result) == 1
+            assert result[0].status == "MANUAL"

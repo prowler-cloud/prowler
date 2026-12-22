@@ -135,7 +135,9 @@ class Project(VercelService):
     def _fetch_env_vars(self, project: "VercelProject"):
         """Fetch environment variables for a single project."""
         try:
-            env_data = self._paginate(f"/v9/projects/{project.id}/env", "envs")
+            env_data = self._paginate(
+                f"/v9/projects/{project.id}/env", "envs", raise_on_denied=True
+            )
 
             env_vars = []
             for env in env_data:
