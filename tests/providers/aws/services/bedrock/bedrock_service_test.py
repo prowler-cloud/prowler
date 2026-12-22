@@ -262,6 +262,26 @@ class Test_Bedrock_Service:
         bedrock = Bedrock(aws_provider)
         assert bedrock.guardrails[GUARDRAIL_ARN].sensitive_information_filter
         assert bedrock.guardrails[GUARDRAIL_ARN].prompt_attack_filter_strength == "HIGH"
+        assert len(bedrock.guardrails[GUARDRAIL_ARN].content_filters) == 1
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].type == "PROMPT_ATTACK"
+        )
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].input_strength
+            == "HIGH"
+        )
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].output_strength
+            == "NONE"
+        )
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].blocked_input_messaging
+            == "Sorry, the model cannot answer this question."
+        )
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].blocked_outputs_messaging
+            == "Sorry, the model cannot answer this question."
+        )
         assert bedrock.guardrails[GUARDRAIL_ARN].detail_retrieved is True
         assert bedrock.guardrails[GUARDRAIL_ARN].detail_error is None
 

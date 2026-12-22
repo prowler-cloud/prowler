@@ -208,6 +208,20 @@ class Bedrock(AWSService):
                     guardrail.prompt_attack_filter_strength = filter.get(
                         "inputStrength", "NONE"
                     )
+            guardrail.content_filters = [
+                ContentFilter(
+                    type=f.get("type"),
+                    input_strength=f.get("inputStrength"),
+                    output_strength=f.get("outputStrength"),
+                )
+                for f in guardrail_info.get("contentPolicy", {}).get("filters", [])
+            ]
+            guardrail.blocked_input_messaging = guardrail_info.get(
+                "blockedInputMessaging"
+            )
+            guardrail.blocked_outputs_messaging = guardrail_info.get(
+                "blockedOutputsMessaging"
+            )
             # Absent from the response when no grounding policy is configured.
             guardrail.contextual_grounding_filters = [
                 ContextualGroundingFilter(
@@ -392,6 +406,14 @@ class SensitiveInformationEntry(BaseModel):
     output_enabled: Optional[bool] = None
 
 
+class ContentFilter(BaseModel):
+    """One filter of a guardrail's contentPolicy."""
+
+    type: Optional[str] = None
+    input_strength: Optional[str] = None
+    output_strength: Optional[str] = None
+
+
 class ContextualGroundingFilter(BaseModel):
     """One filter of a guardrail's contextualGroundingPolicy.
 
@@ -413,6 +435,9 @@ class Guardrail(BaseModel):
     tags: Optional[list] = []
     sensitive_information_filter: bool = False
     prompt_attack_filter_strength: Optional[str] = None
+    content_filters: list[ContentFilter] = []
+    blocked_input_messaging: Optional[str] = None
+    blocked_outputs_messaging: Optional[str] = None
     contextual_grounding_filters: list[ContextualGroundingFilter] = []
     # False when GetGuardrail failed: absent policy is unknown, not unset.
     detail_retrieved: bool = False

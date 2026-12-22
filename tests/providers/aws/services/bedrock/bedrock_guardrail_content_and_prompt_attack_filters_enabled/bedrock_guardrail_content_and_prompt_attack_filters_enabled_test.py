@@ -1,0 +1,271 @@
+from unittest import mock
+
+import botocore
+from botocore.exceptions import ClientError
+from moto import mock_aws
+
+from tests.providers.aws.utils import (
+    AWS_ACCOUNT_NUMBER,
+    AWS_REGION_US_EAST_1,
+    set_mocked_aws_provider,
+)
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+GUARDRAIL_ID = "test-guardrail-id"
+GUARDRAIL_NAME = "test-guardrail"
+GUARDRAIL_ARN = f"arn:aws:bedrock:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:guardrail/{GUARDRAIL_ID}"
+
+_UNUSED_OPERATIONS = (
+    "GetModelInvocationLoggingConfiguration",
+    "ListTagsForResource",
+    "ListCustomModels",
+    "ListImportedModels",
+    "ListModelInvocationJobs",
+)
+
+_ALL_HARMFUL_TYPES = ("HATE", "INSULTS", "SEXUAL", "VIOLENCE", "MISCONDUCT")
+
+
+def _harmful_filters(input_strength="HIGH", output_strength="HIGH"):
+    return [
+        {
+            "type": filter_type,
+            "inputStrength": input_strength,
+            "outputStrength": output_strength,
+        }
+        for filter_type in _ALL_HARMFUL_TYPES
+    ]
+
+
+def _prompt_attack_filter(input_strength="HIGH", output_strength="NONE"):
+    return {
+        "type": "PROMPT_ATTACK",
+        "inputStrength": input_strength,
+        "outputStrength": output_strength,
+    }
+
+
+def _guardrail_mock(
+    content_policy=None,
+    blocked_input="Input blocked.",
+    blocked_output="Output blocked.",
+    fail_list=False,
+    fail_get=False,
+    empty=False,
+):
+    def _mock(self, operation_name, kwarg):
+        if operation_name in _UNUSED_OPERATIONS:
+            return {}
+        if operation_name == "ListGuardrails":
+            if fail_list:
+                raise ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                    operation_name,
+                )
+            if empty:
+                return {"guardrails": []}
+            return {
+                "guardrails": [
+                    {
+                        "id": GUARDRAIL_ID,
+                        "name": GUARDRAIL_NAME,
+                        "arn": GUARDRAIL_ARN,
+                        "status": "READY",
+                    }
+                ]
+            }
+        if operation_name == "GetGuardrail":
+            if fail_get:
+                raise ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                    operation_name,
+                )
+            response = {
+                "guardrailId": GUARDRAIL_ID,
+                "guardrailArn": GUARDRAIL_ARN,
+                "name": GUARDRAIL_NAME,
+                "status": "READY",
+            }
+            if content_policy is not None:
+                response["contentPolicy"] = content_policy
+            if blocked_input is not None:
+                response["blockedInputMessaging"] = blocked_input
+            if blocked_output is not None:
+                response["blockedOutputsMessaging"] = blocked_output
+            return response
+        return make_api_call(self, operation_name, kwarg)
+
+    return _mock
+
+
+def _run_check(mock_fn):
+    aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+    with mock.patch("botocore.client.BaseClient._make_api_call", new=mock_fn):
+        from prowler.providers.aws.services.bedrock.bedrock_service import Bedrock
+
+        bedrock = Bedrock(aws_provider)
+
+    with (
+        mock.patch(
+            "prowler.providers.common.provider.Provider.get_global_provider",
+            return_value=aws_provider,
+        ),
+        mock.patch(
+            "prowler.providers.aws.services.bedrock.bedrock_guardrail_content_and_prompt_attack_filters_enabled.bedrock_guardrail_content_and_prompt_attack_filters_enabled.bedrock_client",
+            new=bedrock,
+        ),
+    ):
+        from prowler.providers.aws.services.bedrock.bedrock_guardrail_content_and_prompt_attack_filters_enabled.bedrock_guardrail_content_and_prompt_attack_filters_enabled import (
+            bedrock_guardrail_content_and_prompt_attack_filters_enabled,
+        )
+
+        return bedrock_guardrail_content_and_prompt_attack_filters_enabled().execute()
+
+
+class Test_bedrock_guardrail_content_and_prompt_attack_filters_enabled:
+    @mock_aws
+    def test_empty_inventory_returns_no_findings(self):
+        assert _run_check(_guardrail_mock(empty=True)) == []
+
+    @mock_aws
+    def test_pass_all_harmful_and_prompt_attack_high(self):
+        mock_fn = _guardrail_mock(
+            content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]}
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert GUARDRAIL_NAME in result[0].status_extended
+        assert AWS_REGION_US_EAST_1 in result[0].status_extended
+
+    @mock_aws
+    def test_pass_low_and_medium_strengths_accepted(self):
+        mock_fn = _guardrail_mock(
+            content_policy={
+                "filters": _harmful_filters("LOW", "MEDIUM")
+                + [_prompt_attack_filter("LOW", "NONE")]
+            }
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+
+    @mock_aws
+    def test_fail_no_content_policy(self):
+        result = _run_check(_guardrail_mock(content_policy=None))
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "no content policy filters" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_empty_filters(self):
+        result = _run_check(_guardrail_mock(content_policy={"filters": []}))
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "no content policy filters" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_only_prompt_attack_no_harmful_filters(self):
+        mock_fn = _guardrail_mock(content_policy={"filters": [_prompt_attack_filter()]})
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "no harmful-content filters" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_harmful_filter_input_strength_none(self):
+        filters = _harmful_filters()
+        filters[0]["inputStrength"] = "NONE"
+        mock_fn = _guardrail_mock(
+            content_policy={"filters": filters + [_prompt_attack_filter()]}
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "HATE input strength is NONE" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_harmful_filter_output_strength_none(self):
+        filters = _harmful_filters()
+        filters[2]["outputStrength"] = "NONE"
+        mock_fn = _guardrail_mock(
+            content_policy={"filters": filters + [_prompt_attack_filter()]}
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "SEXUAL output strength is NONE" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_missing_prompt_attack_filter(self):
+        mock_fn = _guardrail_mock(content_policy={"filters": _harmful_filters()})
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "PROMPT_ATTACK filter is missing" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_prompt_attack_input_strength_none(self):
+        mock_fn = _guardrail_mock(
+            content_policy={
+                "filters": _harmful_filters() + [_prompt_attack_filter("NONE", "NONE")]
+            }
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "PROMPT_ATTACK input strength is NONE" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_blank_blocked_input_messaging(self):
+        mock_fn = _guardrail_mock(
+            content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]},
+            blocked_input="   ",
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "blockedInputMessaging is empty or missing" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_missing_blocked_outputs_messaging(self):
+        mock_fn = _guardrail_mock(
+            content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]},
+            blocked_output=None,
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            "blockedOutputsMessaging is empty or missing" in result[0].status_extended
+        )
+
+    @mock_aws
+    def test_manual_when_get_guardrail_fails(self):
+        result = _run_check(_guardrail_mock(fail_get=True))
+
+        assert len(result) == 1
+        assert result[0].status == "MANUAL"
+        assert "AccessDeniedException" in result[0].status_extended
+        assert "could not be retrieved" in result[0].status_extended
+
+    @mock_aws
+    def test_manual_when_list_guardrails_fails(self):
+        result = _run_check(_guardrail_mock(fail_list=True))
+
+        assert len(result) == 1
+        assert result[0].status == "MANUAL"
+        assert result[0].resource_id == "guardrail/unknown"
+        assert "AccessDeniedException" in result[0].status_extended

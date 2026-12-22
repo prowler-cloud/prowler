@@ -1,0 +1,43 @@
+{
+  "Provider": "aws",
+  "CheckID": "bedrock_guardrail_content_and_prompt_attack_filters_enabled",
+  "CheckTitle": "Bedrock guardrail enforces content and prompt-attack filters with blocked messaging",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices",
+    "Software and Configuration Checks/Industry and Regulatory Standards/CIS AWS Foundations Benchmark"
+  ],
+  "ServiceName": "bedrock",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "Other",
+  "ResourceGroup": "ai_ml",
+  "Description": "**Amazon Bedrock Guardrails** define `contentPolicy` harmful-content filters (`HATE`, `INSULTS`, `SEXUAL`, `VIOLENCE`, `MISCONDUCT`), a `PROMPT_ATTACK` filter, and blocked input/output messages. This check verifies active harmful-content filters on input and output, an active `PROMPT_ATTACK` input filter, and non-empty blocked messages.",
+  "Risk": "A guardrail that lacks harmful-content or `PROMPT_ATTACK` filters, or leaves their strength set to `NONE`, allows toxic, abusive, or prompt-injection payloads to pass through unchecked at inference time. Empty blocked messaging prevents applications from clearly surfacing guardrail enforcement.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-content-filters.html",
+    "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_GuardrailContentFilterConfig.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws bedrock update-guardrail --region <region> --guardrail-identifier <guardrail-id> --name <guardrail-name> --blocked-input-messaging \"Sorry, the model cannot answer that prompt.\" --blocked-outputs-messaging \"Sorry, the model cannot provide that response.\" --content-policy-config '{\"filtersConfig\":[{\"type\":\"HATE\",\"inputStrength\":\"HIGH\",\"outputStrength\":\"HIGH\"},{\"type\":\"INSULTS\",\"inputStrength\":\"HIGH\",\"outputStrength\":\"HIGH\"},{\"type\":\"SEXUAL\",\"inputStrength\":\"HIGH\",\"outputStrength\":\"HIGH\"},{\"type\":\"VIOLENCE\",\"inputStrength\":\"HIGH\",\"outputStrength\":\"HIGH\"},{\"type\":\"MISCONDUCT\",\"inputStrength\":\"HIGH\",\"outputStrength\":\"HIGH\"},{\"type\":\"PROMPT_ATTACK\",\"inputStrength\":\"HIGH\",\"outputStrength\":\"NONE\"}]}'",
+      "NativeIaC": "```yaml\nResources:\n  ExampleGuardrail:\n    Type: AWS::Bedrock::Guardrail\n    Properties:\n      Name: example-guardrail\n      BlockedInputMessaging: Sorry, the model cannot answer that prompt.\n      BlockedOutputsMessaging: Sorry, the model cannot provide that response.\n      ContentPolicyConfig:\n        FiltersConfig:\n          - Type: HATE\n            InputStrength: HIGH\n            OutputStrength: HIGH\n          - Type: INSULTS\n            InputStrength: HIGH\n            OutputStrength: HIGH\n          - Type: SEXUAL\n            InputStrength: HIGH\n            OutputStrength: HIGH\n          - Type: VIOLENCE\n            InputStrength: HIGH\n            OutputStrength: HIGH\n          - Type: MISCONDUCT\n            InputStrength: HIGH\n            OutputStrength: HIGH\n          - Type: PROMPT_ATTACK\n            InputStrength: HIGH\n            OutputStrength: NONE\n```",
+      "Other": "1. Open the AWS Console and go to Amazon Bedrock\n2. Select **Guardrails**, then select the guardrail to update\n3. Edit **Content filters** and configure harmful-content categories (`HATE`, `INSULTS`, `SEXUAL`, `VIOLENCE`, `MISCONDUCT`) with both input and output strengths set to LOW, MEDIUM, or HIGH\n4. Enable **Prompt attack** detection with input strength set to LOW, MEDIUM, or HIGH (output strength remains NONE)\n5. Ensure both blocked input and blocked output messages are non-empty\n6. Save and create a new guardrail version",
+      "Terraform": "```hcl\nresource \"awscc_bedrock_guardrail\" \"example\" {\n  name                      = \"example-guardrail\"\n  blocked_input_messaging   = \"Sorry, the model cannot answer that prompt.\"\n  blocked_outputs_messaging = \"Sorry, the model cannot provide that response.\"\n\n  content_policy_config = {\n    filters_config = [\n      { type = \"HATE\", input_strength = \"HIGH\", output_strength = \"HIGH\" },\n      { type = \"INSULTS\", input_strength = \"HIGH\", output_strength = \"HIGH\" },\n      { type = \"SEXUAL\", input_strength = \"HIGH\", output_strength = \"HIGH\" },\n      { type = \"VIOLENCE\", input_strength = \"HIGH\", output_strength = \"HIGH\" },\n      { type = \"MISCONDUCT\", input_strength = \"HIGH\", output_strength = \"HIGH\" },\n      { type = \"PROMPT_ATTACK\", input_strength = \"HIGH\", output_strength = \"NONE\" },\n    ]\n  }\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Configure harmful-content filters with non-NONE input and output strengths, enable the PROMPT_ATTACK filter with a non-NONE input strength, and set non-empty blockedInputMessaging and blockedOutputsMessaging on every Amazon Bedrock Guardrail.",
+      "Url": "https://hub.prowler.com/check/bedrock_guardrail_content_and_prompt_attack_filters_enabled"
+    }
+  },
+  "Categories": [
+    "gen-ai"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "bedrock_guardrail_prompt_attack_filter_enabled",
+    "bedrock_guardrail_contextual_grounding_filter_enabled"
+  ],
+  "Notes": "Reports one finding per guardrail, reading contentPolicy.filters, blockedInputMessaging, and blockedOutputsMessaging from GetGuardrail. A guardrail accepts LOW, MEDIUM, or HIGH filter strengths (any value other than NONE). PROMPT_ATTACK applies to input only, so its outputStrength is expected to be NONE. Returns MANUAL if ListGuardrails failed for a Region or GetGuardrail failed for a guardrail."
+}
