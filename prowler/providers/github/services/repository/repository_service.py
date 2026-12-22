@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from fnmatch import fnmatch
 from typing import Optional
@@ -296,12 +297,15 @@ class Repository(GithubService):
         inactive_approval_count: Optional[int] = None
         any_active_ruleset = False
         any_inactive_ruleset = False
-        # A ruleset with no bypass actors applies to everyone, including administrators
-        # (the rulesets equivalent of "enforce admins"). A ruleset that has bypass actors
-        # would not apply to admins even if activated, so it must not drive the
-        # enforce-admins finding in either the active or the inactive case.
-        admins_enforced_active = False
-        admins_configured_inactive = False
+        # Rulesets apply to admins unless an admin can bypass them (the rulesets
+        # equivalent of "enforce admins"). Rules can come from several rulesets, so a
+        # rule that admins can bypass still applies to them when a ruleset they can't
+        # bypass sets the same rule with the same parameters. GitHub Apps (such as
+        # Dependabot) and deploy keys can't be admins; a role bypass also covers higher
+        # roles, and organization admins and teams can include admins.
+        non_admin_actor_types = {"Integration", "DeployKey"}
+        admin_rules: dict[bool, set[tuple[str, str]]] = {True: set(), False: set()}
+        bypassed_rules: dict[bool, set[tuple[str, str]]] = {True: set(), False: set()}
 
         for ruleset in rulesets:
             if ruleset.get("target") != "branch":
@@ -316,21 +320,26 @@ class Repository(GithubService):
             if not (is_active or is_inactive):
                 continue
 
-            has_no_bypass_actors = not (ruleset.get("bypass_actors") or [])
+            admins_can_bypass = any(
+                actor.get("actor_type") not in non_admin_actor_types
+                for actor in ruleset.get("bypass_actors") or []
+            )
             if is_active:
                 any_active_ruleset = True
-                if has_no_bypass_actors:
-                    admins_enforced_active = True
             else:
                 any_inactive_ruleset = True
-                if has_no_bypass_actors:
-                    admins_configured_inactive = True
 
             bucket = active if is_active else inactive
 
             for rule in ruleset.get("rules") or []:
                 rule_type = rule.get("type")
                 params = rule.get("parameters") or {}
+
+                rule_key = (rule_type, json.dumps(params, sort_keys=True))
+                if admins_can_bypass:
+                    bypassed_rules[is_active].add(rule_key)
+                else:
+                    admin_rules[is_active].add(rule_key)
 
                 if rule_type == "required_linear_history":
                     bucket.add("required_linear_history")
@@ -392,9 +401,9 @@ class Repository(GithubService):
         elif any_inactive_ruleset:
             result["protected"] = (None, "ruleset_not_active")
 
-        if admins_enforced_active:
+        if admin_rules[True] and bypassed_rules[True] <= admin_rules[True]:
             result["enforce_admins"] = (None, "ruleset")
-        elif admins_configured_inactive:
+        elif admin_rules[False] and bypassed_rules[False] <= admin_rules[False]:
             result["enforce_admins"] = (None, "ruleset_not_active")
 
         return result
@@ -673,6 +682,7 @@ class Repository(GithubService):
             # protection, so merge any ruleset coverage before reporting findings to avoid
             # false positives for repositories that have migrated to rulesets.
             if branch_protection is not None:
+                classic_protected = branch_protection
                 ruleset_eval = self._evaluate_default_branch_rulesets(
                     repo, default_branch
                 )
@@ -715,9 +725,15 @@ class Repository(GithubService):
                     conversation_resolution,
                     ruleset_eval.get("conversation_resolution", (None, None))[1],
                 )
+                # Classic rules that don't include admins stay bypassable, so a ruleset
+                # can't make the branch apply to admins on its own.
+                admins_ruleset_source = ruleset_eval.get(
+                    "enforce_admins", (None, None)
+                )[1]
+                if classic_protected and enforce_admins is False:
+                    admins_ruleset_source = None
                 enforce_admins, enforce_admins_source = self._merge_ruleset_bool(
-                    enforce_admins,
-                    ruleset_eval.get("enforce_admins", (None, None))[1],
+                    enforce_admins, admins_ruleset_source
                 )
                 allow_force_pushes, allow_force_pushes_source = (
                     self._merge_ruleset_bool(
