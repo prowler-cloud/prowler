@@ -133,7 +133,8 @@ class Test_kms_cmk_rotation_enabled:
             check = kms_cmk_rotation_enabled()
             result = check.execute()
 
-            assert len(result) == no_of_keys_created
+            # The 2 keys whose rotation status could not be read get no finding
+            assert len(result) == no_of_keys_created - 2
             statuses = [r.status for r in result]
             assert statuses.count("PASS") == expected_no_of_passes
 
