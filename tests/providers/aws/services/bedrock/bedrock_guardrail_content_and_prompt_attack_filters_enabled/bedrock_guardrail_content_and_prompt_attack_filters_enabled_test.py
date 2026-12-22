@@ -360,25 +360,25 @@ class Test_bedrock_guardrail_content_and_prompt_attack_filters_enabled:
         )
 
     @mock_aws
-    def test_manual_when_get_guardrail_fails(self):
+    def test_fail_when_get_guardrail_fails(self):
         result = _run_check(_guardrail_mock(fail_get=True))
 
         assert len(result) == 1
-        assert result[0].status == "MANUAL"
+        assert result[0].status == "FAIL"
         assert "AccessDeniedException" in result[0].status_extended
         assert "could not be retrieved" in result[0].status_extended
 
     @mock_aws
-    def test_manual_when_list_guardrails_fails(self):
+    def test_fail_when_list_guardrails_fails(self):
         result = _run_check(_guardrail_mock(fail_list=True))
 
         assert len(result) == 1
-        assert result[0].status == "MANUAL"
+        assert result[0].status == "FAIL"
         assert result[0].resource_id == "guardrail/unknown"
         assert "AccessDeniedException" in result[0].status_extended
 
     @mock_aws
-    def test_manual_when_only_draft_version_passes(self):
+    def test_fail_when_only_draft_version_passes(self):
         mock_fn = _guardrail_mock(
             content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]},
             version="DRAFT",
@@ -386,9 +386,22 @@ class Test_bedrock_guardrail_content_and_prompt_attack_filters_enabled:
         result = _run_check(mock_fn)
 
         assert len(result) == 1
-        assert result[0].status == "MANUAL"
+        assert result[0].status == "FAIL"
         assert "version DRAFT" in result[0].status_extended
-        assert "verify manually" in result[0].status_extended
+        assert "unverified" in result[0].status_extended
+
+    @mock_aws
+    def test_fail_when_version_unknown(self):
+        mock_fn = _guardrail_mock(
+            content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]},
+            version=None,
+        )
+        result = _run_check(mock_fn)
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "version unknown" in result[0].status_extended
+        assert "unverified" in result[0].status_extended
 
     @mock_aws
     def test_blocked_messaging_verbatim_text_not_in_finding_metadata(self):

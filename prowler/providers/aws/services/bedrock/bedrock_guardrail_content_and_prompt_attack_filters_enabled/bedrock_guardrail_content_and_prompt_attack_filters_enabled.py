@@ -39,10 +39,10 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
       inputAction not NONE (outputStrength is expected to be NONE); both
       blockedInputMessaging and blockedOutputsMessaging are non-empty; and the
       evaluated guardrail version is confirmed (not DRAFT/unknown).
-    - FAIL: any of the criteria above is not met.
-    - MANUAL: ListGuardrails failed for a Region, GetGuardrail failed for a
-      guardrail, or the guardrail passed on the working DRAFT version without
-      confirming the deployed version selected by workloads.
+    - FAIL: any of the criteria above is not met, ListGuardrails failed for a
+      Region, GetGuardrail failed for a guardrail, or the guardrail only passed
+      on the working DRAFT/unknown version without confirming the deployed
+      version selected by workloads.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
@@ -60,8 +60,8 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
             report.region = region
             report.resource_id = "guardrail/unknown"
             report.resource_arn = f"arn:{bedrock_client.audited_partition}:bedrock:{region}:{bedrock_client.audited_account}:guardrail/unknown"
-            report.status = "MANUAL"
-            report.status_extended = f"Bedrock guardrails could not be listed in region {region} ({error}); verify manually that each one enforces content and prompt-attack filters."
+            report.status = "FAIL"
+            report.status_extended = f"Bedrock guardrails could not be listed in region {region} ({error}); unable to verify that each one enforces content and prompt-attack filters."
             findings.append(report)
 
         for guardrail in bedrock_client.guardrails.values():
@@ -71,8 +71,8 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
                 error_detail = (
                     f" ({guardrail.detail_error})" if guardrail.detail_error else ""
                 )
-                report.status = "MANUAL"
-                report.status_extended = f"Bedrock Guardrail {guardrail.name} content policy could not be retrieved in region {guardrail.region}{error_detail}; verify manually that content and prompt-attack filters are enforced."
+                report.status = "FAIL"
+                report.status_extended = f"Bedrock Guardrail {guardrail.name} content policy could not be retrieved in region {guardrail.region}{error_detail}; unable to verify that content and prompt-attack filters are enforced."
                 findings.append(report)
                 continue
 
@@ -141,8 +141,8 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
                 report.status_extended = f"Bedrock Guardrail {guardrail.name} does not enforce content and prompt-attack filters in region {guardrail.region}: {'; '.join(reasons)}."
             elif not guardrail.version or guardrail.version.upper() == "DRAFT":
                 version_label = guardrail.version or "unknown"
-                report.status = "MANUAL"
-                report.status_extended = f"Bedrock Guardrail {guardrail.name} passes content and prompt-attack filter checks on version {version_label} in region {guardrail.region}; verify manually that the deployed guardrail version used by workloads enforces these filters."
+                report.status = "FAIL"
+                report.status_extended = f"Bedrock Guardrail {guardrail.name} passes content and prompt-attack filter checks on version {version_label} in region {guardrail.region}, but the deployed guardrail version used by workloads is unverified."
             else:
                 report.status = "PASS"
                 report.status_extended = f"Bedrock Guardrail {guardrail.name} (version {guardrail.version}) enforces content and prompt-attack filters with non-empty blocked input and output messaging in region {guardrail.region}."
