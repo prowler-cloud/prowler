@@ -11,6 +11,7 @@ from prowler.providers.aws.services.organizations.organizations_service import (
 from tests.providers.aws.utils import (
     AWS_REGION_EU_CENTRAL_1,
     AWS_REGION_EU_WEST_1,
+    AWS_REGION_US_EAST_1,
     set_mocked_aws_provider,
 )
 
@@ -41,7 +42,7 @@ def detach_full_aws_access_from_root(conn):
             conn.detach_policy(PolicyId=policy["Id"], TargetId=root_id)
 
 
-def make_scp_policy(policy_id, statement, targets):
+def make_scp_policy(policy_id, statement, targets, targets_complete=True):
     return Policy(
         id=policy_id,
         arn=f"arn:aws:organizations::123456789012:policy/o-1234567890/{policy_id}",
@@ -49,6 +50,7 @@ def make_scp_policy(policy_id, statement, targets):
         aws_managed=False,
         content={"Statement": statement},
         targets=targets,
+        targets_complete=targets_complete,
     )
 
 
@@ -946,3 +948,191 @@ class Test_scp_check_reporting:
             "whether operations are restricted to configured regions "
             "could not be verified."
         )
+
+    def test_global_service_allow_on_permitted_endpoint_does_not_defeat(self):
+        """iam:* uses the us-east-1 endpoint, already configured here."""
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+                make_scp_policy(
+                    "p-iam",
+                    {"Effect": "Allow", "Action": "iam:*", "Resource": "*"},
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+
+    def test_global_service_allow_on_unconfigured_endpoint_defeats(self):
+        """iam:* still reaches us-east-1 when it is not configured."""
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+                make_scp_policy(
+                    "p-iam",
+                    {"Effect": "Allow", "Action": ["iam:*"], "Resource": "*"},
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "unconditional Allow SCP also applies" in result[0].status_extended
+
+    def test_regional_service_allow_same_target_defeats(self):
+        """A scoped but regional Allow, ec2:*, opens other regions."""
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+                make_scp_policy(
+                    "p-ec2",
+                    {"Effect": "Allow", "Action": "ec2:*", "Resource": "*"},
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "unconditional Allow SCP also applies" in result[0].status_extended
+
+    def test_wildcard_service_allow_same_target_defeats(self):
+        """Action *:* is FullAWSAccess scope and must still defeat."""
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+                make_scp_policy(
+                    "p-full-access",
+                    {"Effect": "Allow", "Action": "*:*", "Resource": "*"},
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert "unconditional Allow SCP also applies" in result[0].status_extended
+
+    def test_allow_unverified_when_unconditional_allow_targets_partial(self):
+        """A later-page failure may hide the restricted target.
+
+        The unconditional Allow inventory is partial, so absence of
+        r-1234 from the known targets does not prove it is uncovered.
+        """
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+                make_scp_policy(
+                    "p-full-access",
+                    {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                    targets=[{"TargetId": "ou-5678"}],
+                    targets_complete=False,
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "AWS Organization o-1234567890 has SCP policy p-allow "
+            "restricting all configured regions, but the attached targets "
+            "of an unconditional Allow SCP could not be fully listed, so "
+            "whether other AWS Regions remain reachable could not be "
+            "verified."
+        )
+
+    def test_allow_not_definitely_defeated_when_its_targets_partial(self):
+        """Known targets are defeated, unseen ones may not be.
+
+        The region Allow inventory is partial, so concluding every
+        target is defeated would overstate what was verified.
+        """
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                    targets_complete=False,
+                ),
+                make_scp_policy(
+                    "p-full-access",
+                    {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "AWS Organization o-1234567890 has SCP policy p-allow "
+            "restricting all configured regions, but its attached targets "
+            "could not be fully listed, so whether every target also "
+            "carries an unconditional Allow SCP could not be verified."
+        )
+
+    def test_allow_passes_with_known_target_despite_partial_own_targets(self):
+        """A known uncovered target passes even if more may exist."""
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                    targets_complete=False,
+                ),
+                make_scp_policy(
+                    "p-full-access",
+                    {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                    targets=[{"TargetId": "ou-5678"}],
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"

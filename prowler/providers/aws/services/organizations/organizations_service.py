@@ -107,7 +107,10 @@ class Organizations(AWSService):
                     for policy in page["Policies"]:
                         policy_id = policy.get("Id")
                         policy_content = self._describe_policy(policy_id)
-                        policy_targets = self._list_targets_for_policy(policy_id)
+                        (
+                            policy_targets,
+                            policy_targets_complete,
+                        ) = self._list_targets_for_policy(policy_id)
                         policies[policy_type].append(
                             Policy(
                                 arn=policy.get("Arn"),
@@ -116,6 +119,7 @@ class Organizations(AWSService):
                                 aws_managed=policy.get("AwsManaged"),
                                 content=policy_content,
                                 targets=policy_targets,
+                                targets_complete=policy_targets_complete,
                             )
                         )
 
@@ -157,7 +161,17 @@ class Organizations(AWSService):
             )
             return {}
 
-    def _list_targets_for_policy(self, policy_id) -> Optional[list]:
+    def _list_targets_for_policy(self, policy_id) -> tuple[Optional[list], bool]:
+        """List a policy's targets and whether the inventory is complete.
+
+        Returns the targets collected and a completeness flag. A failure
+        partway through pagination keeps the targets confirmed by earlier
+        pages, because discarding them would report an attached policy as
+        attached nowhere, but flags the inventory incomplete so callers do
+        not treat a partial list as the full set of attachments. If nothing
+        was collected the attachment state is unknown, not empty, so the
+        targets are None instead of [].
+        """
         logger.info("Organizations - List Targets for policy: %s ...", policy_id)
 
         targets_for_policy = []
@@ -171,17 +185,13 @@ class Organizations(AWSService):
                 for page in list_targets_paginator.paginate(PolicyId=policy_id):
                     targets_for_policy.extend(page.get("Targets", []))
 
-            return targets_for_policy
+            return targets_for_policy, True
 
         except Exception as error:
             logger.error(
                 f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-            # Keep targets confirmed by earlier pages: discarding them
-            # would report an attached policy as attached nowhere. If
-            # nothing was collected the attachment state is unknown,
-            # not empty, so return None instead of [].
-            return targets_for_policy or None
+            return targets_for_policy or None, False
 
     def _list_delegated_administrators(self):
         logger.info("Organizations - List Delegated Administrators...")
@@ -303,6 +313,9 @@ class Policy(BaseModel):
     aws_managed: bool
     content: dict = {}
     targets: Optional[list] = []
+    # False when target pagination failed partway: targets holds only
+    # the attachments confirmed before the failure, and more may exist.
+    targets_complete: bool = True
 
 
 class DelegatedAdministrator(BaseModel):

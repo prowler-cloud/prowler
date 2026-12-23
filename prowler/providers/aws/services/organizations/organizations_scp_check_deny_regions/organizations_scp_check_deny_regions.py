@@ -65,16 +65,60 @@ def _target_ids(policy):
     return target_ids
 
 
-def _has_unconditional_allow(policy):
-    # An Allow statement without a Condition, such as the default
-    # FullAWSAccess policy, permits requests in every region. SCP
-    # Allow statements attached to the same target combine by union,
-    # so it keeps other regions reachable next to a region-limited
-    # Allow policy on that target.
+# Global services whose requests are evaluated in us-east-1 regardless
+# of where the caller sits. A conditionless Allow scoped only to these
+# opens no regional endpoint beyond us-east-1.
+_GLOBAL_SERVICE_REGIONS = {
+    "cloudfront": "us-east-1",
+    "iam": "us-east-1",
+    "organizations": "us-east-1",
+    "route53": "us-east-1",
+}
+
+
+def _allow_opens_other_regions(statement, organizations_enabled_regions):
+    """Whether a conditionless Allow reaches beyond the configured regions.
+
+    Action "*" or "*:*", as in the default FullAWSAccess policy, and
+    any regional service action permit requests in every region. An
+    Allow scoped only to global services reaches only their endpoint
+    region, so it opens nothing extra when that region is configured.
+    Anything unrecognised counts as opening other regions.
+    """
+    actions = statement.get("Action")
+    if actions is None:
+        # Allow with NotAction grants everything except the listed
+        # actions, which includes regional services.
+        return True
+    if type(actions) is not list:
+        actions = [actions]
+    if not actions:
+        return True
+    for action in actions:
+        if not isinstance(action, str) or ":" not in action:
+            return True
+        service = action.split(":", 1)[0].lower()
+        if "*" in service or "?" in service:
+            return True
+        endpoint_region = _GLOBAL_SERVICE_REGIONS.get(service)
+        if endpoint_region is None:
+            return True
+        if endpoint_region not in organizations_enabled_regions:
+            return True
+    return False
+
+
+def _has_unconditional_allow(policy, organizations_enabled_regions):
+    # An Allow statement without a Condition that reaches beyond the
+    # configured regions, such as the default FullAWSAccess policy,
+    # permits requests in other regions. SCP Allow statements attached
+    # to the same target combine by union, so it keeps other regions
+    # reachable next to a region-limited Allow policy on that target.
     return any(
         isinstance(statement, dict)
         and statement.get("Effect") == "Allow"
         and not statement.get("Condition")
+        and _allow_opens_other_regions(statement, organizations_enabled_regions)
         for statement in _policy_statements(policy)
     )
 
@@ -113,14 +157,21 @@ class organizations_scp_check_deny_regions(Check):
                         # and could apply to any of them.
                         unconditional_allow_target_ids = set()
                         has_unknown_unconditional_allow = False
+                        has_partial_unconditional_allow = False
                         for policy in scp_policies:
-                            if _has_unconditional_allow(policy):
+                            if _has_unconditional_allow(
+                                policy, organizations_enabled_regions
+                            ):
+                                # Keep the known targets, but a partial
+                                # inventory may hide further targets, so
+                                # absence from it proves nothing.
+                                unconditional_allow_target_ids.update(
+                                    _target_ids(policy)
+                                )
                                 if policy.targets is None:
                                     has_unknown_unconditional_allow = True
-                                else:
-                                    unconditional_allow_target_ids.update(
-                                        _target_ids(policy)
-                                    )
+                                elif not policy.targets_complete:
+                                    has_partial_unconditional_allow = True
 
                         # We use this flag if we find a statement that is restricting regions but not all the configured ones:
                         is_region_restricted_statement = False
@@ -138,6 +189,7 @@ class organizations_scp_check_deny_regions(Check):
                         # unknown targets cannot be verified.
                         defeated_allow_policy_id = None
                         unverified_allow_policy_id = None
+                        incomplete_allow_policy_id = None
 
                         for policy in scp_policies:
                             for statement in _policy_statements(policy):
@@ -156,9 +208,23 @@ class organizations_scp_check_deny_regions(Check):
                                                 target_ids
                                                 and not unrestricted_target_ids
                                             ):
-                                                defeated_allow_policy_id = policy.id
+                                                # Every known target is
+                                                # defeated. That is definite
+                                                # only with a complete target
+                                                # inventory: unseen targets
+                                                # may carry no unconditional
+                                                # Allow.
+                                                if policy.targets_complete:
+                                                    defeated_allow_policy_id = policy.id
+                                                else:
+                                                    incomplete_allow_policy_id = (
+                                                        policy.id
+                                                    )
                                                 continue
-                                            if has_unknown_unconditional_allow:
+                                            if (
+                                                has_unknown_unconditional_allow
+                                                or has_partial_unconditional_allow
+                                            ):
                                                 unverified_allow_policy_id = policy.id
                                                 continue
                                         # All defined regions are restricted by an
@@ -167,7 +233,10 @@ class organizations_scp_check_deny_regions(Check):
                                         report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {policy.id} restricting all configured regions found."
                                         findings.append(report)
                                         return findings
-                                    if policy.targets is None:
+                                    if (
+                                        policy.targets is None
+                                        or not policy.targets_complete
+                                    ):
                                         unknown_targets_restricting_policy_id = (
                                             policy.id
                                         )
@@ -179,7 +248,10 @@ class organizations_scp_check_deny_regions(Check):
                                         is_region_restricted_statement = True
                                         report.status = "FAIL"
                                         report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policies {policy.id} restricting some AWS Regions, but not all the configured ones, please check config."
-                                    elif policy.targets is None:
+                                    elif (
+                                        policy.targets is None
+                                        or not policy.targets_complete
+                                    ):
                                         unknown_targets_partial_policy_id = policy.id
 
                         # An unverified full restriction may already
@@ -189,12 +261,20 @@ class organizations_scp_check_deny_regions(Check):
                         if unknown_targets_restricting_policy_id:
                             report.status = "FAIL"
                             report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {unknown_targets_restricting_policy_id} restricting all configured regions, but its attached targets could not be listed, so whether it restricts any account could not be verified."
+                        elif unverified_allow_policy_id:
+                            report.status = "FAIL"
+                            listing = (
+                                "could not be listed"
+                                if has_unknown_unconditional_allow
+                                else "could not be fully listed"
+                            )
+                            report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {unverified_allow_policy_id} restricting all configured regions, but the attached targets of an unconditional Allow SCP {listing}, so whether other AWS Regions remain reachable could not be verified."
+                        elif incomplete_allow_policy_id:
+                            report.status = "FAIL"
+                            report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {incomplete_allow_policy_id} restricting all configured regions, but its attached targets could not be fully listed, so whether every target also carries an unconditional Allow SCP could not be verified."
                         elif defeated_allow_policy_id:
                             report.status = "FAIL"
                             report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {defeated_allow_policy_id} restricting all configured regions, but an unconditional Allow SCP also applies to the same target, so other AWS Regions remain reachable."
-                        elif unverified_allow_policy_id:
-                            report.status = "FAIL"
-                            report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {unverified_allow_policy_id} restricting all configured regions, but the attached targets of an unconditional Allow SCP could not be listed, so whether other AWS Regions remain reachable could not be verified."
                         elif unknown_targets_partial_policy_id:
                             report.status = "FAIL"
                             report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {unknown_targets_partial_policy_id} restricting some AWS Regions, but its attached targets could not be listed, so whether it restricts any account could not be verified."
