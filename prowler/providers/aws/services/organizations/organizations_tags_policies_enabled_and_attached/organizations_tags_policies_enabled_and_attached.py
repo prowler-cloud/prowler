@@ -24,6 +24,10 @@ class organizations_tags_policies_enabled_and_attached(Check):
 
                 if organizations_client.organization.status == "ACTIVE":
                     report.status_extended = f"AWS Organizations {organizations_client.organization.id} does not have tag policies."
+                    # Remember unknown attachments so a later detached
+                    # policy cannot overwrite the unverified message:
+                    # the report must not depend on policy order.
+                    has_unknown_targets = False
                     for policy in organizations_client.organization.policies.get(
                         "TAG_POLICY", []
                     ):
@@ -32,6 +36,8 @@ class organizations_tags_policies_enabled_and_attached(Check):
                             report.status_extended = f"AWS Organization {organizations_client.organization.id} has tag policies enabled and attached to an AWS account."
                         elif report.status != "PASS":
                             if policy.targets is None:
+                                has_unknown_targets = True
+                            if has_unknown_targets:
                                 # Targets could not be listed, so
                                 # attachment is unknown, not absent.
                                 report.status_extended = f"AWS Organization {organizations_client.organization.id} has tag policies enabled, but their attached targets could not be listed, so whether they are attached could not be verified."

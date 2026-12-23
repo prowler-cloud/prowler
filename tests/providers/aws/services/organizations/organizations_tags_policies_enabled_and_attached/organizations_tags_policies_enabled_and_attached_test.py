@@ -219,3 +219,60 @@ class Test_organizations_tags_policies_enabled_and_attached:
             "their attached targets could not be listed, so whether they "
             "are attached could not be verified."
         )
+
+    def test_unknown_targets_message_independent_of_policy_order(self):
+        """One unknown attachment must not be overwritten by a detached one."""
+        for targets_pair in [(None, []), ([], None)]:
+            organizations_client = mock.MagicMock()
+            organizations_client.region = AWS_REGION_EU_WEST_1
+            organizations_client.audited_partition = "aws"
+            organizations_client.audited_account = "0123456789012"
+            organizations_client.organization = Organization(
+                id="o-1234567890",
+                arn="arn:aws:organizations::1234567890:organization/o-1234567890",
+                status="ACTIVE",
+                master_id="1234567890",
+                policies={
+                    "TAG_POLICY": [
+                        Policy(
+                            id=f"p-123456789{index}",
+                            arn=(
+                                "arn:aws:organizations::1234567890:policy/"
+                                f"o-1234567890/p-123456789{index}"
+                            ),
+                            type="TAG_POLICY",
+                            aws_managed=False,
+                            content={"tags": {"Owner": {}}},
+                            targets=targets,
+                        )
+                        for index, targets in enumerate(targets_pair)
+                    ]
+                },
+                delegated_administrators=None,
+            )
+
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+
+            with mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ):
+                with mock.patch(
+                    "prowler.providers.aws.services.organizations.organizations_tags_policies_enabled_and_attached.organizations_tags_policies_enabled_and_attached.organizations_client",
+                    new=organizations_client,
+                ):
+                    from prowler.providers.aws.services.organizations.organizations_tags_policies_enabled_and_attached.organizations_tags_policies_enabled_and_attached import (
+                        organizations_tags_policies_enabled_and_attached,
+                    )
+
+                    result = (
+                        organizations_tags_policies_enabled_and_attached().execute()
+                    )
+
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert result[0].status_extended == (
+                "AWS Organization o-1234567890 has tag policies enabled, but "
+                "their attached targets could not be listed, so whether they "
+                "are attached could not be verified."
+            )
