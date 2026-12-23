@@ -162,11 +162,13 @@ class Organizations(AWSService):
             return {}
 
     def _list_targets_for_policy(self, policy_id) -> tuple[Optional[list], bool]:
-        """Return (targets, complete) for a policy.
+        """List a policy's targets and whether the inventory is complete.
 
-        ``complete`` is False when collection failed partway, so callers
-        can tell an unreadable attachment list from a truly empty one.
-        Targets confirmed by earlier pages are still returned. If nothing
+        Returns the targets collected and a completeness flag. A failure
+        partway through pagination keeps the targets confirmed by earlier
+        pages, because discarding them would report an attached policy as
+        attached nowhere, but flags the inventory incomplete so callers do
+        not treat a partial list as the full set of attachments. If nothing
         was collected the attachment state is unknown, not empty, so the
         targets are None instead of [].
         """
@@ -315,8 +317,10 @@ class Policy(BaseModel):
     aws_managed: bool
     content: dict = {}
     targets: Optional[list] = []
-    # False when target collection failed partway: targets may be
-    # partial, so absence of a target is not proof it is unattached.
+    # False when target pagination failed partway: targets holds only
+    # the attachments confirmed before the failure (or None when none
+    # were confirmed), so absence of a target is not proof it is
+    # unattached.
     targets_complete: bool = True
 
 

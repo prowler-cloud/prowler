@@ -474,13 +474,14 @@ class Test_Organizations_Service:
             "Targets": first_page_targets
         }
 
-        targets = organizations._list_targets_for_policy("p-test")
+        targets, targets_complete = organizations._list_targets_for_policy("p-test")
 
         organizations.client.get_paginator.assert_called_once_with(
             "list_targets_for_policy"
         )
         paginator.paginate.assert_called_once_with(PolicyId="p-test")
         assert targets == first_page_targets + second_page_targets
+        assert targets_complete is True
 
     def test_list_targets_for_policy_keeps_targets_when_later_page_fails(self):
         """Confirmed attachments survive a failure on a later page.
@@ -504,9 +505,12 @@ class Test_Organizations_Service:
         organizations.client = MagicMock()
         organizations.client.get_paginator.return_value = paginator
 
-        targets = organizations._list_targets_for_policy("p-test")
+        targets, targets_complete = organizations._list_targets_for_policy("p-test")
 
         assert targets == first_page_targets
+        # Known attachments are kept, but the inventory is partial and
+        # callers must not treat it as complete.
+        assert targets_complete is False
 
     def test_list_targets_for_policy_unknown_when_first_page_fails(self):
         """A failure before any target is unknown, not detached.
@@ -527,4 +531,6 @@ class Test_Organizations_Service:
         organizations.client = MagicMock()
         organizations.client.get_paginator.return_value = paginator
 
-        assert organizations._list_targets_for_policy("p-test") is None
+        targets, targets_complete = organizations._list_targets_for_policy("p-test")
+        assert targets is None
+        assert targets_complete is False
