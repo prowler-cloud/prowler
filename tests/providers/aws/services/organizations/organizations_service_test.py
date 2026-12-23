@@ -520,12 +520,10 @@ class Test_Organizations_Service:
         organizations = Organizations.__new__(Organizations)
         organizations.region = AWS_REGION_EU_WEST_1
 
-        def pages():
-            raise ConnectionResetError("Connection reset by peer")
-            yield
-
         paginator = MagicMock()
-        paginator.paginate.return_value = pages()
+        paginator.paginate.side_effect = ConnectionResetError(
+            "Connection reset by peer"
+        )
         organizations.client = MagicMock()
         organizations.client.get_paginator.return_value = paginator
 
