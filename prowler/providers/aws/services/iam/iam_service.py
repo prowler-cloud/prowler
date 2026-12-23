@@ -902,6 +902,28 @@ class IAM(AWSService):
                     f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
 
+    def _add_services_last_accessed(
+        self, services: list[dict], job_id: str, response: dict
+    ) -> None:
+        """Add the services of a finished last accessed report, from every page.
+
+        GetServiceLastAccessedDetails returns 100 services per call by default and
+        has no paginator, so a principal that can access more services gets its
+        report in several pages. The list is filled page by page, so a failed
+        later page keeps the services already read.
+
+        Args:
+            services: The list to fill with the ServicesLastAccessed entries.
+            job_id: The report job, from GenerateServiceLastAccessedDetails.
+            response: The first page of the finished report.
+        """
+        services.extend(response.get("ServicesLastAccessed", []))
+        while response.get("IsTruncated"):
+            response = self.client.get_service_last_accessed_details(
+                JobId=job_id, Marker=response["Marker"]
+            )
+            services.extend(response.get("ServicesLastAccessed", []))
+
     def _get_last_accessed_services(self):
         logger.info("IAM - Getting Last Accessed Services ...")
         try:
@@ -917,8 +939,10 @@ class IAM(AWSService):
                         response = self.client.get_service_last_accessed_details(
                             JobId=details["JobId"]
                         )
-                    self.last_accessed_services[(user.name, user.arn)] = response.get(
-                        "ServicesLastAccessed", {}
+                    services = []
+                    self.last_accessed_services[(user.name, user.arn)] = services
+                    self._add_services_last_accessed(
+                        services, details["JobId"], response
                     )
 
                 except ClientError as error:
@@ -994,9 +1018,11 @@ class IAM(AWSService):
                             JobId=job_id
                         )
                     if response["JobStatus"] == "COMPLETED":
+                        services = []
                         self.role_last_accessed_services[(role_name, role_arn)] = (
-                            response.get("ServicesLastAccessed", [])
+                            services
                         )
+                        self._add_services_last_accessed(services, job_id, response)
 
                 except Exception as error:
                     logger.error(
