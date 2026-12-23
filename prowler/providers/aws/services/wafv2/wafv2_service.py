@@ -125,31 +125,23 @@ class WAFv2(AWSService):
             )
 
     def _list_resources_for_web_acl(self, acl):
+        """Collect each regional resource type independently."""
         logger.info("WAFv2 - Describing resources...")
-        try:
-            if acl.scope == Scope.REGIONAL:
-                for resource in self.regional_clients[
-                    acl.region
-                ].list_resources_for_web_acl(
-                    WebACLArn=acl.arn, ResourceType="APPLICATION_LOAD_BALANCER"
-                )[
-                    "ResourceArns"
-                ]:
-                    acl.albs.append(resource)
-
-                for resource in self.regional_clients[
-                    acl.region
-                ].list_resources_for_web_acl(
-                    WebACLArn=acl.arn, ResourceType="COGNITO_USER_POOL"
-                )[
-                    "ResourceArns"
-                ]:
-                    acl.user_pools.append(resource)
-
-        except Exception as error:
-            logger.error(
-                f"{acl.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+        if acl.scope == Scope.REGIONAL:
+            for resource_type, resources in (
+                ("APPLICATION_LOAD_BALANCER", acl.albs),
+                ("COGNITO_USER_POOL", acl.user_pools),
+            ):
+                try:
+                    resources.extend(
+                        self.regional_clients[acl.region].list_resources_for_web_acl(
+                            WebACLArn=acl.arn, ResourceType=resource_type
+                        )["ResourceArns"]
+                    )
+                except Exception as error:
+                    logger.error(
+                        f"{acl.region} -- {resource_type} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
 
     def _get_web_acl(self, acl: str):
         logger.info("WAFv2 - Getting Web ACL...")
