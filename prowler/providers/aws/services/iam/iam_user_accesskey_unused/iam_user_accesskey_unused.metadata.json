@@ -13,11 +13,12 @@
   "Severity": "medium",
   "ResourceType": "AwsIamUser",
   "ResourceGroup": "IAM",
-  "Description": "**IAM users** are evaluated for **active access keys** whose `last-used` timestamp exceeds `max_unused_access_keys_days` (default `45`). Users without access keys, or whose keys were used within this window, are reported separately.",
+  "Description": "**IAM users** are evaluated for **active access keys** unused longer than `max_unused_access_keys_days` (default `45`). A recorded `last-used` date is preferred; keys with no recorded use are evaluated from their creation/rotation date.",
   "Risk": "Active yet unused keys expand the attack surface. If leaked, adversaries gain API access for data exfiltration, unauthorized changes, and resource abuse, harming **confidentiality**, **integrity**, and **availability**. Stale credentials also enable persistence and unexpected cost spikes.",
   "RelatedUrl": "",
   "AdditionalURLs": [
     "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_finding-unused.html",
+    "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_getting-report.html",
     "https://docs.aws.amazon.com/securityhub/latest/userguide/iam-controls.html",
     "https://www.trendmicro.com/trendaivisiononecloudriskmanagement-staging/knowledge-base/aws/IAM/access-keys-rotated-45-days.html"
   ],
@@ -25,7 +26,7 @@
     "Code": {
       "CLI": "aws iam update-access-key --user-name <USER_NAME> --access-key-id <ACCESS_KEY_ID> --status Inactive",
       "NativeIaC": "",
-      "Other": "1. Sign in to the AWS console and open IAM\n2. Go to Users, select the affected user\n3. Open the Security credentials tab > Access keys\n4. For any key with Last used > 45 days, choose Deactivate (or Delete)\n5. Repeat for any additional unused keys over 45 days for the user",
+      "Other": "1. Sign in to the AWS console and open IAM\n2. Go to Users, select the affected user\n3. Open the Security credentials tab > Access keys\n4. For any active key with Last used beyond the configured window, or no recorded use and creation/rotation age beyond that window, choose Deactivate (or Delete)\n5. Repeat for any additional unused keys for the user",
       "Terraform": ""
     },
     "Recommendation": {
