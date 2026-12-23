@@ -6,6 +6,8 @@ class wafv2_webacl_managed_rule_groups_enabled(Check):
     def execute(self):
         findings = []
         for web_acl in wafv2_client.web_acls.values():
+            if not web_acl.rules_retrieved:
+                continue  # unreadable: no finding, the service already logged the error
             report = Check_Report_AWS(metadata=self.metadata(), resource=web_acl)
             managed_rule_groups = [
                 f"{rule.managed_rule_group.vendor_name}/{rule.managed_rule_group.name}"
