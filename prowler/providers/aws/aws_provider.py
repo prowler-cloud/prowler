@@ -1425,8 +1425,8 @@ class AwsProvider(Provider):
                 try:
                     sts_client = AwsProvider.create_sts_session(session, first_region)
                     return first_region, operation(sts_client)
-                # Rejected before any request was sent, such as a malformed MFA
-                # code: the input is what the user can fix
+                # Rejected before any request was sent, such as an MFA code shorter
+                # than six characters: the input is what the user can fix
                 except ParamValidationError:
                     raise
                 # Any other failure that is not an answer from AWS: activating STS
