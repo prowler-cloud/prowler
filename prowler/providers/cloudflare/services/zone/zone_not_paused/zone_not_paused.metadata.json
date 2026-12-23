@@ -1,0 +1,37 @@
+{
+  "Provider": "cloudflare",
+  "CheckID": "zone_not_paused",
+  "CheckTitle": "Zone is not paused",
+  "CheckType": [],
+  "ServiceName": "zone",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "Zone",
+  "ResourceGroup": "network",
+  "Description": "**Cloudflare zones** are assessed to verify that the zone is not **paused** so traffic continues to be proxied through Cloudflare with edge security controls active.",
+  "Risk": "When a zone is **paused**, Cloudflare acts as DNS only and forwards traffic directly to the origin server.\n- **Confidentiality**: origin IP addresses are exposed and edge SSL/TLS enforcement is bypassed\n- **Integrity**: WAF and custom firewall rules no longer inspect or block malicious requests\n- **Availability**: DDoS mitigation and rate limiting rules stop protecting the origin",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://developers.cloudflare.com/fundamentals/manage-domains/pause-cloudflare/",
+    "https://developers.cloudflare.com/api/resources/zones/methods/get/"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "",
+      "Other": "1. Log in to the Cloudflare dashboard and select your account and domain\n2. Go to the Overview page for the paused zone\n3. In the Advanced Actions section, select Enable Cloudflare on Site\n4. Confirm that traffic is proxied and edge security features are active",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Keep **Cloudflare zones** active instead of paused in production.\n- Only pause Cloudflare temporarily during troubleshooting or migration\n- Resume proxying immediately once maintenance is complete\n- Monitor zone status so a paused zone does not silently bypass WAF, DDoS, and rate limiting controls",
+      "Url": "https://hub.prowler.com/checks/cloudflare/zone_not_paused"
+    }
+  },
+  "Categories": [
+    "resilience"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "A paused zone continues to answer DNS queries while routing traffic directly to origin, so other zone-level security checks may report PASS even though those controls are not being enforced."
+}
