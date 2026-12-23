@@ -42,65 +42,65 @@ resource "aws_iam_policy" "prowler_api_policy" {
   description = "Policy for prowler API to access AWS resources"
 
   policy = jsonencode(
-            {
-            "Version": "2012-10-17",
-            "Statement": [
-                {
-                    "Sid": "secretsmanager",
-                    "Effect": "Allow",
-                    "Action": [
-                        "secretsmanager:GetSecretValue",
-                        "secretsmanager:DescribeSecret"
-                    ],
-                    "Resource": [
-                        "${aws_secretsmanager_secret.prowler_secret.id}"
-                    ]
-                },
-                {
-                    Action =  [
-                        "logs:PutLogEvents"
-                        ],
-                    Effect   = "Allow"
-                    Resource =  "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:*:log-stream:*"
-                },
-                {
-                    Action =  [
-                        "logs:CreateLogStream",
-                        "logs:CreateLogGroup"
-                        ],
-                    Effect   = "Allow"
-                    Resource =  "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:*"
-                },
-                {
-                    # Only the customer scan role. Customer trust policies also require
-                    # an ExternalId (Operation/cross-account-template/askcto-scanner-role.*).
-                    "Sid": "AssumeCustomerScanRoleOnly",
-                    Action =  ["sts:AssumeRole"],
-                    Effect   = "Allow"
-                    Resource =  "arn:aws:iam::*:role/AskCTOScan"
-                },
-                {
-                    "Effect": "Allow",
-                    "Action": [
-                        "s3:*"
-                    ],
-                    "Resource": [
-                        "arn:aws:s3:::ascending-jarvis-cto-scanner",
-                        "arn:aws:s3:::ascending-jarvis-cto-scanner/*"
-                    ]
-                },
-                {
-                    "Sid": "s3",
-                    "Effect": "Allow",
-                    "Action": [
-                        "s3:ListAllMyBuckets"
-                    ],
-                    "Resource": [
-                        "*"
-                    ]
-                },
-            ]
-        })
+    {
+      "Version" : "2012-10-17",
+      "Statement" : [
+        {
+          "Sid" : "secretsmanager",
+          "Effect" : "Allow",
+          "Action" : [
+            "secretsmanager:GetSecretValue",
+            "secretsmanager:DescribeSecret"
+          ],
+          "Resource" : [
+            "${aws_secretsmanager_secret.prowler_secret.id}"
+          ]
+        },
+        {
+          Action = [
+            "logs:PutLogEvents"
+          ],
+          Effect   = "Allow"
+          Resource = "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:*:log-stream:*"
+        },
+        {
+          Action = [
+            "logs:CreateLogStream",
+            "logs:CreateLogGroup"
+          ],
+          Effect   = "Allow"
+          Resource = "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:*"
+        },
+        {
+          # Only the customer scan role. Customer trust policies also require
+          # an ExternalId (Operation/cross-account-template/askcto-scanner-role.*).
+          "Sid" : "AssumeCustomerScanRoleOnly",
+          Action   = ["sts:AssumeRole"],
+          Effect   = "Allow"
+          Resource = "arn:aws:iam::*:role/AskCTOScan"
+        },
+        {
+          "Effect" : "Allow",
+          "Action" : [
+            "s3:*"
+          ],
+          "Resource" : [
+            "arn:aws:s3:::ascending-jarvis-cto-scanner",
+            "arn:aws:s3:::ascending-jarvis-cto-scanner/*"
+          ]
+        },
+        {
+          "Sid" : "s3",
+          "Effect" : "Allow",
+          "Action" : [
+            "s3:ListAllMyBuckets"
+          ],
+          "Resource" : [
+            "*"
+          ]
+        },
+      ]
+  })
 }
 
 resource "aws_iam_role_policy_attachment" "prowler_attachment" {
