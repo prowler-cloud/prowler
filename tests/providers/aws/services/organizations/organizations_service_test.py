@@ -446,3 +446,91 @@ class Test_Organizations_Service:
             organizations = Organizations(aws_provider)
 
         assert organizations.organization.delegated_administrators is None
+
+    def test_list_targets_for_policy_reads_every_page(self):
+        """Targets past the first page are collected, not dropped.
+
+        ListTargetsForPolicy returns at most 20 targets per page. A policy
+        attached to more targets than that must still report every target,
+        because checks decide whether a policy is attached from this list.
+        """
+        from unittest.mock import MagicMock
+
+        organizations = Organizations.__new__(Organizations)
+        organizations.region = AWS_REGION_EU_WEST_1
+        first_page_targets = [
+            {"TargetId": f"ou-{index}", "Type": "ORGANIZATIONAL_UNIT"}
+            for index in range(20)
+        ]
+        second_page_targets = [{"TargetId": "r-root", "Type": "ROOT"}]
+        paginator = MagicMock()
+        paginator.paginate.return_value = [
+            {"Targets": first_page_targets},
+            {"Targets": second_page_targets},
+        ]
+        organizations.client = MagicMock()
+        organizations.client.get_paginator.return_value = paginator
+        organizations.client.list_targets_for_policy.return_value = {
+            "Targets": first_page_targets
+        }
+
+        targets, targets_complete = organizations._list_targets_for_policy("p-test")
+
+        organizations.client.get_paginator.assert_called_once_with(
+            "list_targets_for_policy"
+        )
+        paginator.paginate.assert_called_once_with(PolicyId="p-test")
+        assert targets == first_page_targets + second_page_targets
+        assert targets_complete is True
+
+    def test_list_targets_for_policy_keeps_targets_when_later_page_fails(self):
+        """Confirmed attachments survive a failure on a later page.
+
+        If page one returns targets and page two raises, the targets
+        already collected are confirmed attachments. Returning an empty
+        list would report the policy as attached nowhere.
+        """
+        from unittest.mock import MagicMock
+
+        organizations = Organizations.__new__(Organizations)
+        organizations.region = AWS_REGION_EU_WEST_1
+        first_page_targets = [{"TargetId": "r-root", "Type": "ROOT"}]
+
+        def pages():
+            yield {"Targets": first_page_targets}
+            raise ConnectionResetError("Connection reset by peer")
+
+        paginator = MagicMock()
+        paginator.paginate.return_value = pages()
+        organizations.client = MagicMock()
+        organizations.client.get_paginator.return_value = paginator
+
+        targets, targets_complete = organizations._list_targets_for_policy("p-test")
+
+        assert targets == first_page_targets
+        # Known attachments are kept, but the inventory is partial and
+        # callers must not treat it as complete.
+        assert targets_complete is False
+
+    def test_list_targets_for_policy_unknown_when_first_page_fails(self):
+        """A failure before any target is unknown, not detached.
+
+        Returning [] here would be indistinguishable from a policy
+        that is genuinely attached nowhere, and checks would report
+        detachment that was never verified.
+        """
+        from unittest.mock import MagicMock
+
+        organizations = Organizations.__new__(Organizations)
+        organizations.region = AWS_REGION_EU_WEST_1
+
+        paginator = MagicMock()
+        paginator.paginate.side_effect = ConnectionResetError(
+            "Connection reset by peer"
+        )
+        organizations.client = MagicMock()
+        organizations.client.get_paginator.return_value = paginator
+
+        targets, targets_complete = organizations._list_targets_for_policy("p-test")
+        assert targets is None
+        assert targets_complete is False
