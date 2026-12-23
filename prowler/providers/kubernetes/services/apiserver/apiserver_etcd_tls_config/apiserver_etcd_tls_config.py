@@ -18,7 +18,7 @@ class apiserver_etcd_tls_config(Check):
                 # Check if "--etcd-certfile" and "--etcd-keyfile" are set
                 if "--etcd-certfile" not in str(
                     container.command
-                ) and "--etcd-keyfile" not in str(container.command):
+                ) or "--etcd-keyfile" not in str(container.command):
                     etcd_tls_config_set = False
                     break
 

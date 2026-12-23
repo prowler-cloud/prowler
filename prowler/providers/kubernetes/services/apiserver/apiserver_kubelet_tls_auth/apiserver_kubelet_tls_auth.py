@@ -14,7 +14,7 @@ class apiserver_kubelet_tls_auth(Check):
             for container in pod.containers.values():
                 if "--kubelet-client-certificate" not in str(
                     container.command
-                ) and "--kubelet-client-key" not in str(container.command):
+                ) or "--kubelet-client-key" not in str(container.command):
                     report.status = "FAIL"
                     report.status_extended = f"API Server is missing kubelet TLS authentication arguments in pod {pod.name}."
                     break
