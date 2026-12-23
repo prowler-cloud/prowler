@@ -1,0 +1,1665 @@
+{
+  "Framework": "NIST-CSF",
+  "Name": "National Institute of Standards and Technology (NIST) Cybersecurity Framework (CSF) v2.0",
+  "Version": "2.0",
+  "Provider": "M365",
+  "Description": "The NIST Cybersecurity Framework (CSF) 2.0 offers a taxonomy of high-level cybersecurity outcomes that can be used by any organization regardless of its size, sector, or maturity to better understand, assess, prioritize, and communicate its cybersecurity efforts. The framework's core functions are organized into six key areas: Govern (new), Identify, Protect, Detect, Respond, and Recover. Together, these functions provide a comprehensive lifecycle approach to managing cybersecurity risk.",
+  "Requirements": [
+    {
+      "Id": "GV.OC-01",
+      "Name": "GV.OC-01",
+      "Description": "The organizational mission is understood and informs cybersecurity risk management",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-02",
+      "Name": "GV.OC-02",
+      "Description": "Internal and external stakeholders are understood, and their needs and expectations regarding cybersecurity risk management are understood and considered",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-03",
+      "Name": "GV.OC-03",
+      "Description": "Legal, regulatory, and contractual requirements regarding cybersecurity - including privacy and civil liberties obligations - are understood and managed",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-04",
+      "Name": "GV.OC-04",
+      "Description": "Critical objectives, capabilities, and services that external stakeholders depend on or expect from the organization are understood and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-05",
+      "Name": "GV.OC-05",
+      "Description": "Outcomes, capabilities, and services that the organization depends on are understood and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-05",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-01",
+      "Name": "GV.RM-01",
+      "Description": "Risk management objectives are established and agreed to by organizational stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-02",
+      "Name": "GV.RM-02",
+      "Description": "Risk appetite and risk tolerance statements are established, communicated, and maintained",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-03",
+      "Name": "GV.RM-03",
+      "Description": "Cybersecurity risk management activities and outcomes are included in enterprise risk management processes",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-04",
+      "Name": "GV.RM-04",
+      "Description": "Strategic direction that describes appropriate risk response options is established and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-05",
+      "Name": "GV.RM-05",
+      "Description": "Lines of communication across the organization are established for cybersecurity risks, including risks from suppliers and other third parties",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-05",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-06",
+      "Name": "GV.RM-06",
+      "Description": "A standardized method for calculating, documenting, categorizing, and prioritizing cybersecurity risks is established and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-06",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-07",
+      "Name": "GV.RM-07",
+      "Description": "Strategic opportunities (i.e., positive risks) are characterized and are included in organizational cybersecurity risk discussions",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-07",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-01",
+      "Name": "GV.RR-01",
+      "Description": "Organizational leadership is responsible and accountable for cybersecurity risk and fosters a culture that is risk-aware, ethical, and continually improving",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-02",
+      "Name": "GV.RR-02",
+      "Description": "Roles, responsibilities, and authorities related to cybersecurity risk management are established, communicated, understood, and enforced",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-03",
+      "Name": "GV.RR-03",
+      "Description": "Adequate resources are allocated commensurate with the cybersecurity risk strategy, roles, responsibilities, and policies",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-04",
+      "Name": "GV.RR-04",
+      "Description": "Cybersecurity is included in human resources practices",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.PO-01",
+      "Name": "GV.PO-01",
+      "Description": "Policy for managing cybersecurity risks is established based on organizational context, cybersecurity strategy, and priorities and is communicated and enforced",
+      "Attributes": [
+        {
+          "ItemId": "GV.PO-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Policy (GV.PO)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.PO-02",
+      "Name": "GV.PO-02",
+      "Description": "Policy for managing cybersecurity risks is reviewed, updated, communicated, and enforced to reflect changes in requirements, threats, technology, and organizational mission",
+      "Attributes": [
+        {
+          "ItemId": "GV.PO-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Policy (GV.PO)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OV-01",
+      "Name": "GV.OV-01",
+      "Description": "Cybersecurity risk management strategy outcomes are reviewed to inform and adjust strategy and direction",
+      "Attributes": [
+        {
+          "ItemId": "GV.OV-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Oversight (GV.OV)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OV-02",
+      "Name": "GV.OV-02",
+      "Description": "The cybersecurity risk management strategy is reviewed and adjusted to ensure coverage of organizational requirements and risks",
+      "Attributes": [
+        {
+          "ItemId": "GV.OV-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Oversight (GV.OV)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OV-03",
+      "Name": "GV.OV-03",
+      "Description": "Organizational cybersecurity risk management performance is evaluated and reviewed for adjustments needed",
+      "Attributes": [
+        {
+          "ItemId": "GV.OV-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Oversight (GV.OV)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-01",
+      "Name": "GV.SC-01",
+      "Description": "A cybersecurity supply chain risk management program, strategy, objectives, policies, and processes are established and agreed to by organizational stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-02",
+      "Name": "GV.SC-02",
+      "Description": "Cybersecurity roles and responsibilities for suppliers, customers, and partners are established, communicated, and coordinated internally and externally",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-03",
+      "Name": "GV.SC-03",
+      "Description": "Cybersecurity supply chain risk management is integrated into cybersecurity and enterprise risk management, risk assessment, and improvement processes",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-04",
+      "Name": "GV.SC-04",
+      "Description": "Suppliers are known and prioritized by criticality",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-05",
+      "Name": "GV.SC-05",
+      "Description": "Requirements to address cybersecurity risks in supply chains are established, prioritized, and integrated into contracts and other types of agreements with suppliers and other relevant third parties",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-05",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-06",
+      "Name": "GV.SC-06",
+      "Description": "Planning and due diligence are performed to reduce risks before entering into formal supplier or other third-party relationships",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-06",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-07",
+      "Name": "GV.SC-07",
+      "Description": "The risks posed by a supplier, their products and services, and other third parties are understood, recorded, prioritized, assessed, responded to, and monitored over the course of the relationship",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-07",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-08",
+      "Name": "GV.SC-08",
+      "Description": "Relevant suppliers and other third parties are included in incident planning, response, and recovery activities",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-08",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-09",
+      "Name": "GV.SC-09",
+      "Description": "Supply chain security practices are integrated into cybersecurity and enterprise risk management programs, and their performance is monitored throughout the technology product and service life cycle",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-09",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-10",
+      "Name": "GV.SC-10",
+      "Description": "Cybersecurity supply chain risk management plans include provisions for activities that occur after the conclusion of a partnership or service agreement",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-10",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-01",
+      "Name": "ID.AM-01",
+      "Description": "Inventories of hardware managed by the organization are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-01",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-02",
+      "Name": "ID.AM-02",
+      "Description": "Inventories of software, services, and systems managed by the organization are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-02",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-03",
+      "Name": "ID.AM-03",
+      "Description": "Representations of the organization's authorized network communication and internal and external network data flows are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-03",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-04",
+      "Name": "ID.AM-04",
+      "Description": "Inventories of services provided by suppliers are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-04",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-05",
+      "Name": "ID.AM-05",
+      "Description": "Assets are prioritized based on classification, criticality, resources, and impact on the mission",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-05",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defenderxdr_critical_asset_management_pending_approvals"
+      ]
+    },
+    {
+      "Id": "ID.AM-07",
+      "Name": "ID.AM-07",
+      "Description": "Inventories of data and corresponding metadata for designated data types are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-07",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-08",
+      "Name": "ID.AM-08",
+      "Description": "Systems, hardware, software, services, and data are managed throughout their life cycles",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-08",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-01",
+      "Name": "ID.RA-01",
+      "Description": "Vulnerabilities in assets are identified, validated, and recorded",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-01",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-02",
+      "Name": "ID.RA-02",
+      "Description": "Cyber threat intelligence is received from information sharing forums and sources",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-02",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-03",
+      "Name": "ID.RA-03",
+      "Description": "Internal and external threats to the organization are identified and recorded",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-03",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-04",
+      "Name": "ID.RA-04",
+      "Description": "Potential impacts and likelihoods of threats exploiting vulnerabilities are identified and recorded",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-04",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-05",
+      "Name": "ID.RA-05",
+      "Description": "Threats, vulnerabilities, likelihoods, and impacts are used to understand inherent risk and inform risk response prioritization",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-05",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-06",
+      "Name": "ID.RA-06",
+      "Description": "Risk responses are chosen, prioritized, planned, tracked, and communicated",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-06",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-07",
+      "Name": "ID.RA-07",
+      "Description": "Changes and exceptions are managed, assessed for risk impact, recorded, and tracked",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-07",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-08",
+      "Name": "ID.RA-08",
+      "Description": "Processes for receiving, analyzing, and responding to vulnerability disclosures are established",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-08",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-09",
+      "Name": "ID.RA-09",
+      "Description": "The authenticity and integrity of hardware and software are assessed prior to acquisition and use",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-09",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-10",
+      "Name": "ID.RA-10",
+      "Description": "Critical suppliers are assessed prior to acquisition",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-10",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-01",
+      "Name": "ID.IM-01",
+      "Description": "Improvements are identified from evaluations",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-01",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-02",
+      "Name": "ID.IM-02",
+      "Description": "Improvements are identified from security tests and exercises, including those done in coordination with suppliers and relevant third parties",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-02",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-03",
+      "Name": "ID.IM-03",
+      "Description": "Improvements are identified from execution of operational processes, procedures, and activities",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-03",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-04",
+      "Name": "ID.IM-04",
+      "Description": "Incident response plans and other cybersecurity plans that affect operations are established, communicated, maintained, and improved",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-04",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AA-01",
+      "Name": "PR.AA-01",
+      "Description": "Identities and credentials for authorized users, services, and hardware are managed by the organization",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_password_hash_sync_enabled",
+        "entra_policy_admin_self_service_password_reset_disabled",
+        "entra_device_registration_laps_enabled",
+        "entra_default_app_management_policy_enabled",
+        "entra_app_registration_client_secret_unused",
+        "entra_service_principal_no_secrets_for_permanent_tier0_roles",
+        "entra_admin_users_cloud_only",
+        "entra_directory_sync_object_takeover_blocked",
+        "entra_break_glass_account_fido2_security_key_registered",
+        "exchange_shared_mailbox_sign_in_disabled",
+        "entra_device_registration_join_restricted",
+        "entra_device_registration_max_devices_per_user_limited",
+        "entra_policy_guest_invite_only_for_admin_roles",
+        "entra_policy_guest_invitations_restricted_to_allowed_domains",
+        "defenderxdr_endpoint_privileged_user_exposed_credentials"
+      ]
+    },
+    {
+      "Id": "PR.AA-02",
+      "Name": "PR.AA-02",
+      "Description": "Identities are proofed and bound to credentials based on the context of interactions",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_managed_device_required_for_mfa_registration",
+        "exchange_shared_mailbox_sign_in_disabled"
+      ]
+    },
+    {
+      "Id": "PR.AA-03",
+      "Name": "PR.AA-03",
+      "Description": "Users, services, and hardware are authenticated",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-03",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_users_mfa_enabled",
+        "entra_users_mfa_capable",
+        "entra_admin_users_mfa_enabled",
+        "entra_admin_users_phishing_resistant_mfa_enabled",
+        "entra_break_glass_account_fido2_security_key_registered",
+        "entra_conditional_access_policy_mfa_enforced_for_guest_users",
+        "entra_conditional_access_policy_require_mfa_for_management_api",
+        "entra_conditional_access_policy_device_registration_mfa_required",
+        "entra_conditional_access_policy_compliant_device_hybrid_joined_device_mfa_required",
+        "entra_legacy_authentication_blocked",
+        "entra_authentication_method_sms_voice_disabled",
+        "entra_authentication_method_email_otp_disabled",
+        "entra_authentication_method_authenticator_show_context",
+        "entra_conditional_access_policy_device_code_flow_blocked",
+        "entra_conditional_access_policy_authentication_transfer_blocked",
+        "entra_admin_users_sign_in_frequency_enabled",
+        "entra_conditional_access_policy_sign_in_frequency_all_users",
+        "entra_conditional_access_policy_corporate_device_sign_in_frequency_enforced",
+        "entra_intune_enrollment_sign_in_frequency_every_time",
+        "entra_idle_session_timeout_configured",
+        "entra_identity_protection_sign_in_risk_enabled",
+        "entra_identity_protection_user_risk_enabled",
+        "entra_conditional_access_policy_block_high_medium_sign_in_risk",
+        "admincenter_settings_password_never_expire",
+        "entra_password_protection_custom_banned_list_enforced",
+        "entra_password_protection_on_premises_enforced",
+        "entra_password_protection_lockout_threshold_limited",
+        "entra_password_protection_lockout_duration_configured",
+        "exchange_organization_modern_authentication_enabled",
+        "exchange_transport_config_smtp_auth_disabled",
+        "sharepoint_modern_authentication_required",
+        "entra_managed_device_required_for_authentication",
+        "entra_conditional_access_policy_mdm_compliant_device_required",
+        "entra_seamless_sso_disabled",
+        "entra_emergency_access_exclusion"
+      ]
+    },
+    {
+      "Id": "PR.AA-04",
+      "Name": "PR.AA-04",
+      "Description": "Identity assertions are protected, conveyed, and verified",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-04",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_conditional_access_policy_token_protection_enforced",
+        "entra_app_registration_redirect_uris_secure"
+      ]
+    },
+    {
+      "Id": "PR.AA-05",
+      "Name": "PR.AA-05",
+      "Description": "Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-05",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "admincenter_users_between_two_and_four_global_admins",
+        "entra_access_review_guest_users_configured",
+        "entra_access_review_privileged_roles_configured",
+        "entra_pim_global_administrator_approval_required",
+        "entra_pim_privileged_role_administrator_approval_required",
+        "entra_admin_portals_access_restriction",
+        "entra_app_registration_no_unused_privileged_permissions",
+        "entra_service_principal_privileged_role_no_owners",
+        "entra_conditional_access_policy_groups_management_restricted",
+        "entra_dynamic_group_member_of_rule_not_used",
+        "entra_policy_default_user_cannot_create_security_groups",
+        "entra_policy_default_user_cannot_create_m365_groups",
+        "entra_policy_ensure_default_user_cannot_create_tenants",
+        "entra_policy_guest_users_access_restrictions",
+        "entra_policy_default_user_cannot_read_bitlocker_keys",
+        "entra_device_registration_global_admins_not_local_admins",
+        "entra_device_registration_registering_user_not_local_admin",
+        "entra_conditional_access_policy_all_apps_all_users",
+        "entra_all_apps_conditional_access_coverage",
+        "entra_conditional_access_policy_no_exclusion_gaps",
+        "entra_conditional_access_policy_block_elevated_insider_risk",
+        "entra_conditional_access_policy_block_o365_elevated_insider_risk",
+        "exchange_application_access_policy_restricts_mailbox_apps",
+        "admincenter_organization_customer_lockbox_enabled",
+        "admincenter_groups_not_public_visibility",
+        "sharepoint_external_sharing_restricted",
+        "sharepoint_external_sharing_managed",
+        "sharepoint_guest_sharing_restricted",
+        "admincenter_external_calendar_sharing_disabled",
+        "teams_meeting_anonymous_user_join_disabled",
+        "teams_meeting_anonymous_user_start_disabled",
+        "teams_meeting_external_lobby_bypass_disabled",
+        "teams_meeting_dial_in_lobby_bypass_disabled",
+        "teams_meeting_chat_anonymous_users_disabled",
+        "teams_meeting_external_chat_disabled",
+        "teams_meeting_external_control_disabled",
+        "teams_meeting_presenters_restricted",
+        "entra_conditional_access_policy_no_deleted_object_references",
+        "entra_conditional_access_policy_explicitly_targets_azure_devops",
+        "admincenter_users_admins_reduced_license_footprint",
+        "entra_thirdparty_integrated_apps_not_allowed"
+      ]
+    },
+    {
+      "Id": "PR.AA-06",
+      "Name": "PR.AA-06",
+      "Description": "Physical access to assets is managed, monitored, and enforced commensurate with risk",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-06",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AT-01",
+      "Name": "PR.AT-01",
+      "Description": "Personnel are provided with awareness and training so that they possess the knowledge and skills to perform general tasks with cybersecurity risks in mind",
+      "Attributes": [
+        {
+          "ItemId": "PR.AT-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Awareness and Training (PR.AT)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AT-02",
+      "Name": "PR.AT-02",
+      "Description": "Individuals in specialized roles are provided with awareness and training so that they possess the knowledge and skills to perform relevant tasks with cybersecurity risks in mind",
+      "Attributes": [
+        {
+          "ItemId": "PR.AT-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Awareness and Training (PR.AT)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.DS-01",
+      "Name": "PR.DS-01",
+      "Description": "The confidentiality, integrity, and availability of data-at-rest are protected",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_policy_default_user_cannot_read_bitlocker_keys"
+      ]
+    },
+    {
+      "Id": "PR.DS-02",
+      "Name": "PR.DS-02",
+      "Description": "The confidentiality, integrity, and availability of data-in-transit are protected",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_domain_dkim_enabled",
+        "defender_domain_dmarc_records_published",
+        "exchange_transport_rules_mail_forwarding_disabled",
+        "defender_antispam_outbound_policy_forwarding_disabled",
+        "exchange_owa_mailbox_policy_personal_accounts_disabled",
+        "exchange_mailbox_policy_additional_storage_restricted",
+        "teams_external_file_sharing_restricted"
+      ]
+    },
+    {
+      "Id": "PR.DS-10",
+      "Name": "PR.DS-10",
+      "Description": "The confidentiality, integrity, and availability of data-in-use are protected",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-10",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.DS-11",
+      "Name": "PR.DS-11",
+      "Description": "Backups of data are created, protected, maintained, and tested",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-11",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.PS-01",
+      "Name": "PR.PS-01",
+      "Description": "Configuration management practices are established and applied",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_strict_preset_security_policy_enabled"
+      ]
+    },
+    {
+      "Id": "PR.PS-02",
+      "Name": "PR.PS-02",
+      "Description": "Software is maintained, replaced, and removed commensurate with risk",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.PS-03",
+      "Name": "PR.PS-03",
+      "Description": "Hardware is maintained, replaced, and removed commensurate with risk",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-03",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.PS-04",
+      "Name": "PR.PS-04",
+      "Description": "Log records are generated and made available for continuous monitoring",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-04",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "purview_audit_log_search_enabled",
+        "exchange_organization_mailbox_auditing_enabled",
+        "exchange_user_mailbox_auditing_enabled",
+        "exchange_mailbox_audit_bypass_disabled"
+      ]
+    },
+    {
+      "Id": "PR.PS-05",
+      "Name": "PR.PS-05",
+      "Description": "Installation and execution of unauthorized software are prevented",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-05",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "exchange_roles_assignment_policy_addins_disabled",
+        "entra_policy_restricts_user_consent_for_apps",
+        "entra_admin_consent_workflow_enabled"
+      ]
+    },
+    {
+      "Id": "PR.PS-06",
+      "Name": "PR.PS-06",
+      "Description": "Secure software development practices are integrated, and their performance is monitored throughout the software development life cycle",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-06",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.IR-01",
+      "Name": "PR.IR-01",
+      "Description": "Networks and environments are protected from unauthorized logical access and usage",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_conditional_access_policy_untrusted_locations_blocked",
+        "entra_conditional_access_policy_block_unknown_device_platforms",
+        "entra_managed_device_required_for_authentication",
+        "entra_conditional_access_policy_mdm_compliant_device_required",
+        "entra_conditional_access_policy_app_enforced_restrictions",
+        "sharepoint_onedrive_sync_restricted_unmanaged_devices",
+        "entra_conditional_access_policy_approved_client_app_required_for_mobile",
+        "entra_cross_tenant_access_default_outbound_restricted",
+        "exchange_organization_reject_direct_send_enabled",
+        "entra_policy_msol_powershell_blocked",
+        "teams_external_domains_restricted",
+        "teams_external_access_trial_tenants_blocked",
+        "teams_unmanaged_communication_disabled",
+        "teams_external_users_cannot_start_conversations",
+        "intune_device_compliance_policy_unassigned_devices_not_compliant_by_default",
+        "entra_conditional_access_policy_compliant_device_hybrid_joined_device_mfa_required",
+        "teams_email_sending_to_channel_disabled"
+      ]
+    },
+    {
+      "Id": "PR.IR-02",
+      "Name": "PR.IR-02",
+      "Description": "The organization's technology assets are protected from environmental threats",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.IR-03",
+      "Name": "PR.IR-03",
+      "Description": "Mechanisms are implemented to achieve resilience requirements in normal and adverse situations",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-03",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "entra_emergency_access_exclusion",
+        "exchange_organization_delicensing_resiliency_enabled"
+      ]
+    },
+    {
+      "Id": "PR.IR-04",
+      "Name": "PR.IR-04",
+      "Description": "Adequate resource capacity to ensure availability is maintained",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-04",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.CM-01",
+      "Name": "DE.CM-01",
+      "Description": "Networks and network services are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-01",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.CM-02",
+      "Name": "DE.CM-02",
+      "Description": "The physical environment is monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-02",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.CM-03",
+      "Name": "DE.CM-03",
+      "Description": "Personnel activity and technology usage are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-03",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defenderidentity_health_issues_no_open"
+      ]
+    },
+    {
+      "Id": "DE.CM-06",
+      "Name": "DE.CM-06",
+      "Description": "External service provider activities and services are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-06",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.CM-09",
+      "Name": "DE.CM-09",
+      "Description": "Computing hardware and software, runtime environments, and their data are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-09",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_malware_policy_common_attachments_filter_enabled",
+        "defender_malware_policy_comprehensive_attachments_filter_applied",
+        "defender_safe_attachments_policy_enabled",
+        "defender_atp_safe_attachments_and_docs_configured",
+        "defender_safelinks_policy_enabled",
+        "defender_antiphishing_policy_configured",
+        "defender_zap_for_teams_enabled",
+        "defender_strict_preset_security_policy_enabled",
+        "defender_priority_account_protection_enabled",
+        "defender_antispam_policy_inbound_no_allowed_domains",
+        "defender_antispam_connection_filter_policy_empty_ip_allowlist",
+        "defender_antispam_connection_filter_policy_safe_list_off",
+        "exchange_transport_rules_whitelist_disabled",
+        "defender_antispam_outbound_policy_configured",
+        "defenderidentity_health_issues_no_open"
+      ]
+    },
+    {
+      "Id": "DE.AE-02",
+      "Name": "DE.AE-02",
+      "Description": "Potentially adverse events are analyzed to better understand associated activities",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-02",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-03",
+      "Name": "DE.AE-03",
+      "Description": "Information is correlated from multiple sources",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-03",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-04",
+      "Name": "DE.AE-04",
+      "Description": "The estimated impact and scope of adverse events are understood",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-04",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-06",
+      "Name": "DE.AE-06",
+      "Description": "Information on adverse events is provided to authorized staff and tools",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-06",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_malware_policy_notifications_internal_users_malware_enabled",
+        "defender_antispam_outbound_policy_configured",
+        "defender_chat_report_policy_configured",
+        "teams_security_reporting_enabled"
+      ]
+    },
+    {
+      "Id": "DE.AE-07",
+      "Name": "DE.AE-07",
+      "Description": "Cyber threat intelligence and other contextual information are integrated into the analysis",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-07",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-08",
+      "Name": "DE.AE-08",
+      "Description": "Incidents are declared when adverse events meet the defined incident criteria",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-08",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-01",
+      "Name": "RS.MA-01",
+      "Description": "The incident response plan is executed in coordination with relevant third parties once an incident is declared",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-01",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-02",
+      "Name": "RS.MA-02",
+      "Description": "Incident reports are triaged and validated",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-02",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-03",
+      "Name": "RS.MA-03",
+      "Description": "Incidents are categorized and prioritized",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-03",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-04",
+      "Name": "RS.MA-04",
+      "Description": "Incidents are escalated or elevated as needed",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-04",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-05",
+      "Name": "RS.MA-05",
+      "Description": "The criteria for initiating incident recovery are applied",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-05",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-03",
+      "Name": "RS.AN-03",
+      "Description": "Analysis is performed to establish what has taken place during an incident and the root cause of the incident",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-03",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-06",
+      "Name": "RS.AN-06",
+      "Description": "Actions performed during an investigation are recorded, and the records' integrity and provenance are preserved",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-06",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-07",
+      "Name": "RS.AN-07",
+      "Description": "Incident data and metadata are collected, and their integrity and provenance are preserved",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-07",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-08",
+      "Name": "RS.AN-08",
+      "Description": "An incident's magnitude is estimated and validated",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-08",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.CO-02",
+      "Name": "RS.CO-02",
+      "Description": "Internal and external stakeholders are notified of incidents",
+      "Attributes": [
+        {
+          "ItemId": "RS.CO-02",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Response Reporting and Communication (RS.CO)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.CO-03",
+      "Name": "RS.CO-03",
+      "Description": "Information is shared with designated internal and external stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "RS.CO-03",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Response Reporting and Communication (RS.CO)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MI-01",
+      "Name": "RS.MI-01",
+      "Description": "Incidents are contained",
+      "Attributes": [
+        {
+          "ItemId": "RS.MI-01",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Mitigation (RS.MI)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": [
+        "defender_zap_for_teams_enabled",
+        "entra_identity_protection_user_risk_enabled",
+        "entra_conditional_access_policy_block_elevated_insider_risk",
+        "entra_conditional_access_policy_block_o365_elevated_insider_risk"
+      ]
+    },
+    {
+      "Id": "RS.MI-02",
+      "Name": "RS.MI-02",
+      "Description": "Incidents are eradicated",
+      "Attributes": [
+        {
+          "ItemId": "RS.MI-02",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Mitigation (RS.MI)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-01",
+      "Name": "RC.RP-01",
+      "Description": "The recovery portion of the incident response plan is executed once initiated from the incident response process",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-01",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-02",
+      "Name": "RC.RP-02",
+      "Description": "Recovery actions are selected, scoped, prioritized, and performed",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-02",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-03",
+      "Name": "RC.RP-03",
+      "Description": "The integrity of backups and other restoration assets is verified before using them for restoration",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-03",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-04",
+      "Name": "RC.RP-04",
+      "Description": "Critical mission functions and cybersecurity risk management are considered to establish post-incident operational norms",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-04",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-05",
+      "Name": "RC.RP-05",
+      "Description": "The integrity of restored assets is verified, systems and services are restored, and normal operating status is confirmed",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-05",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-06",
+      "Name": "RC.RP-06",
+      "Description": "The end of incident recovery is declared based on criteria, and incident-related documentation is completed",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-06",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.CO-03",
+      "Name": "RC.CO-03",
+      "Description": "Recovery activities and progress in restoring operational capabilities are communicated to designated internal and external stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "RC.CO-03",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Communication (RC.CO)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.CO-04",
+      "Name": "RC.CO-04",
+      "Description": "Public updates on incident recovery are shared using approved methods and messaging",
+      "Attributes": [
+        {
+          "ItemId": "RC.CO-04",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Communication (RC.CO)",
+          "Service": "m365"
+        }
+      ],
+      "Checks": []
+    }
+  ]
+}
