@@ -1,0 +1,140 @@
+"""Synthetic-chain tests for the P-256 CA verdict logic.
+
+All certificates are generated locally with openssl; no real domains,
+accounts, or employer data are involved.
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from prowler.lib.crypto.certificate_chain import evaluate_chain
+
+
+def _run(*args, cwd):
+    subprocess.run(args, cwd=cwd, check=True, capture_output=True, text=True)
+
+
+def _make_ca(tmp_path, name, curve=None, rsa_bits=None, issuer=None):
+    key = tmp_path / f"{name}.key"
+    cert = tmp_path / f"{name}.pem"
+    if rsa_bits:
+        _run("openssl", "genrsa", "-out", str(key), str(rsa_bits), cwd=tmp_path)
+    else:
+        _run(
+            "openssl", "ecparam", "-genkey", "-name", curve,
+            "-noout", "-out", str(key), cwd=tmp_path,
+        )
+    if issuer is None:
+        _run(
+            "openssl", "req", "-x509", "-new", "-key", str(key),
+            "-out", str(cert), "-days", "30", "-subj", f"/CN={name}",
+            "-addext", "basicConstraints=critical,CA:TRUE",
+            cwd=tmp_path,
+        )
+    else:
+        csr = tmp_path / f"{name}.csr"
+        _run(
+            "openssl", "req", "-new", "-key", str(key),
+            "-out", str(csr), "-subj", f"/CN={name}", cwd=tmp_path,
+        )
+        _sign(tmp_path, name, issuer, csr, cert, ca=True)
+    return cert.read_text()
+
+
+def _sign(tmp_path, name, issuer, csr, cert, ca):
+    ext = tmp_path / f"{name}.ext"
+    ext.write_text(
+        "basicConstraints=critical,CA:TRUE\n" if ca
+        else "basicConstraints=critical,CA:FALSE\nsubjectAltName=DNS:example.com\n"
+    )
+    _run(
+        "openssl", "x509", "-req", "-in", str(csr),
+        "-CA", str(tmp_path / f"{issuer}.pem"),
+        "-CAkey", str(tmp_path / f"{issuer}.key"),
+        "-CAcreateserial", "-out", str(cert), "-days", "30",
+        "-extfile", str(ext), cwd=tmp_path,
+    )
+
+
+def _make_leaf(tmp_path, name, curve, issuer):
+    key = tmp_path / f"{name}.key"
+    csr = tmp_path / f"{name}.csr"
+    cert = tmp_path / f"{name}.pem"
+    _run(
+        "openssl", "ecparam", "-genkey", "-name", curve,
+        "-noout", "-out", str(key), cwd=tmp_path,
+    )
+    _run(
+        "openssl", "req", "-new", "-key", str(key),
+        "-out", str(csr), "-subj", "/CN=example.com", cwd=tmp_path,
+    )
+    _sign(tmp_path, name, issuer, csr, cert, ca=False)
+    return cert.read_text()
+
+
+@pytest.fixture(scope="module")
+def chains(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("chains")
+    root384 = _make_ca(tmp, "root384", curve="secp384r1")
+    inter256 = _make_ca(tmp, "inter256", curve="prime256v1", issuer="root384")
+    inter384 = _make_ca(tmp, "inter384", curve="secp384r1", issuer="root384")
+    leaf384_under256 = _make_leaf(tmp, "leaf384a", "secp384r1", issuer="inter256")
+    leaf256_under384 = _make_leaf(tmp, "leaf256", "prime256v1", issuer="inter384")
+    leaf384_under384 = _make_leaf(tmp, "leaf384b", "secp384r1", issuer="inter384")
+    return {
+        "root384": root384,
+        "inter256": inter256,
+        "inter384": inter384,
+        "leaf384_under256": leaf384_under256,
+        "leaf256_under384": leaf256_under384,
+        "leaf384_under384": leaf384_under384,
+    }
+
+
+def test_p256_intermediate_fails_even_with_p384_leaf(chains):
+    verdict = evaluate_chain(
+        chains["leaf384_under256"], chains["inter256"] + chains["root384"]
+    )
+    assert verdict.status == "FAIL"
+    assert any("inter256" in subject for subject in verdict.p256_ca_subjects)
+
+
+def test_p256_leaf_with_p384_chain_passes(chains):
+    verdict = evaluate_chain(
+        chains["leaf256_under384"], chains["inter384"] + chains["root384"]
+    )
+    assert verdict.status == "PASS"
+
+
+def test_full_p384_chain_passes(chains):
+    verdict = evaluate_chain(
+        chains["leaf384_under384"], chains["inter384"] + chains["root384"]
+    )
+    assert verdict.status == "PASS"
+    assert verdict.root_verified is True
+
+
+def test_missing_root_is_manual_not_pass(chains):
+    verdict = evaluate_chain(chains["leaf384_under384"], chains["inter384"])
+    assert verdict.status == "MANUAL"
+    assert verdict.root_verified is False
+
+
+def test_no_chain_is_manual(chains):
+    verdict = evaluate_chain(chains["leaf384_under384"], "")
+    assert verdict.status == "MANUAL"
+
+
+def test_gcp_style_chain_including_leaf(chains):
+    pem_chain = (
+        chains["leaf384_under256"] + chains["inter256"] + chains["root384"]
+    )
+    verdict = evaluate_chain(pem_chain, "")
+    assert verdict.status == "FAIL"
+
+
+def test_empty_material_is_manual():
+    assert evaluate_chain("", "").status == "MANUAL"

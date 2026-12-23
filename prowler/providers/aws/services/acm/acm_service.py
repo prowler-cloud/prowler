@@ -18,6 +18,9 @@ class ACM(AWSService):
         self.__threading_call__(
             self._list_tags_for_certificate, self.certificates.values()
         )
+        self.__threading_call__(
+            self._get_certificate_chain, self.certificates.values()
+        )
 
     def _list_certificates(self, regional_client):
         logger.info("ACM - Listing Certificates...")
@@ -102,6 +105,26 @@ class ACM(AWSService):
             )
 
 
+    def _get_certificate_chain(self, certificate):
+        # Needed by acm_certificates_with_p256_ca_chain: browser trust
+        # programs will reject chains containing a P-256 CA, which cannot
+        # be detected from the leaf key algorithm alone.
+        logger.info("ACM - Getting Certificate Chains...")
+        try:
+            regional_client = self.regional_clients[certificate.region]
+            response = regional_client.get_certificate(
+                CertificateArn=certificate.arn
+            )
+            certificate.certificate_pem = response.get("Certificate", "")
+            certificate.certificate_chain_pem = response.get(
+                "CertificateChain", ""
+            )
+        except Exception as error:
+            logger.error(
+                f"{certificate.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+
 class Certificate(BaseModel):
     arn: str
     name: str
@@ -112,4 +135,6 @@ class Certificate(BaseModel):
     expiration_days: int
     in_use: bool
     transparency_logging: Optional[bool] = None
+    certificate_pem: Optional[str] = ""
+    certificate_chain_pem: Optional[str] = ""
     region: str
