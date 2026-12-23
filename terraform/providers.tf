@@ -7,7 +7,7 @@ data "aws_ecr_authorization_token" "token" {
 }
 
 data "aws_eks_cluster" "s-api" {
-  name = "ascending-s-api-cluster"
+  name = var.cluster_name
 }
 
 
@@ -19,7 +19,7 @@ provider "helm" {
     exec {
       api_version = "client.authentication.k8s.io/v1beta1"
       command     = "aws"
-      args        = ["eks", "get-token", "--cluster-name", "ascending-s-api-cluster"]
+      args        = ["eks", "get-token", "--cluster-name", var.cluster_name]
     }
   }
 

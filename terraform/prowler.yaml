@@ -196,33 +196,20 @@ ui:
     port: 3000
 
   # Ingress configuration
+  # Prowler must never be reachable from the internet (incident 2026-12-23:
+  # comp.ascendingdc.com on the shared public ALB was the entry point).
+  # No ingress at all: operators reach the UI with
+  #   kubectl port-forward -n prowler svc/prowler-ui-service 3000:3000
+  # over the SSM access path. Do not re-enable without a security review.
   ingress:
-    enabled: true
-    className: aws-load-balancer-prowler
-    annotations:
-      alb.ingress.kubernetes.io/scheme: internet-facing
-      alb.ingress.kubernetes.io/subnets: 'subnet-098a5953f1f289823, subnet-060141215e7e34932'
-      alb.ingress.kubernetes.io/target-type: ip
-      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}, {"HTTPS":443}]'
-      alb.ingress.kubernetes.io/actions.ssl-redirect: '{"Type": "redirect", "RedirectConfig": { "Protocol": "HTTPS", "Port": "443", "StatusCode": "HTTP_301"}}'
-      alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:897729109735:certificate/718b77c4-6dda-4d08-bdfb-e0b23e485c92
-      alb.ingress.kubernetes.io/group.name: "group"
-      alb.ingress.kubernetes.io/group.order: "1"
-    hosts:
-      - host: comp.ascendingdc.com
-        paths:
-          - path: /api/v1
-            pathType: Prefix
-            backend:
-              service: prowler-api-service
-              port: 8080
-      - host: comp.ascendingdc.com
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service: prowler-ui-service
-              port: 3000
+    enabled: false
+    hosts: []
+
+# Read only by the chart's NOTES.txt, which fails to render when the UI ingress is
+# disabled and no top-level service.type is set.
+service:
+  type: ClusterIP
+  port: 3000
 
 releaseConfigRoot: /home/prowler/.cache/pypoetry/virtualenvs/prowler-api-NnJNioq7-py3.12/lib/python3.12/site-packages/
 releaseConfigPath: prowler/config/config.yaml
