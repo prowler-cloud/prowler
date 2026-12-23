@@ -27,10 +27,16 @@ class organizations_tags_policies_enabled_and_attached(Check):
                     for policy in organizations_client.organization.policies.get(
                         "TAG_POLICY", []
                     ):
-                        report.status_extended = f"AWS Organization {organizations_client.organization.id} has tag policies enabled but not attached."
                         if policy.targets:
                             report.status = "PASS"
                             report.status_extended = f"AWS Organization {organizations_client.organization.id} has tag policies enabled and attached to an AWS account."
+                        elif report.status != "PASS":
+                            if policy.targets is None:
+                                # Targets could not be listed, so
+                                # attachment is unknown, not absent.
+                                report.status_extended = f"AWS Organization {organizations_client.organization.id} has tag policies enabled, but their attached targets could not be listed, so whether they are attached could not be verified."
+                            else:
+                                report.status_extended = f"AWS Organization {organizations_client.organization.id} has tag policies enabled but not attached."
 
                 findings.append(report)
 

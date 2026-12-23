@@ -157,7 +157,7 @@ class Organizations(AWSService):
             )
             return {}
 
-    def _list_targets_for_policy(self, policy_id) -> list:
+    def _list_targets_for_policy(self, policy_id) -> Optional[list]:
         logger.info("Organizations - List Targets for policy: %s ...", policy_id)
 
         targets_for_policy = []
@@ -178,8 +178,10 @@ class Organizations(AWSService):
                 f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
             # Keep targets confirmed by earlier pages: discarding them
-            # would report an attached policy as attached nowhere.
-            return targets_for_policy
+            # would report an attached policy as attached nowhere. If
+            # nothing was collected the attachment state is unknown,
+            # not empty, so return None instead of [].
+            return targets_for_policy or None
 
     def _list_delegated_administrators(self):
         logger.info("Organizations - List Delegated Administrators...")
