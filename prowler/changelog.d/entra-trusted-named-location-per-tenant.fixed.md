@@ -1,0 +1,1 @@
+`entra_conditional_access_trusted_named_location_exists` passes when at least one trusted IP-range named location exists and fails once when none does, instead of failing for every other named location and reporting nothing for a tenant without named locations
