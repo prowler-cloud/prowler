@@ -1,4 +1,8 @@
+from unittest.mock import patch
+
+import botocore
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from prowler.providers.aws.services.dynamodb.dynamodb_service import DAX, DynamoDB
@@ -198,3 +202,81 @@ class Test_DynamoDB_Service:
             {"Key": "test", "Value": "test"},
         ]
         assert not dax.clusters[1].tls_encryption
+
+    def _run_describe_table_with_first_table_error(self, error_to_raise):
+        orig_make_api_call = botocore.client.BaseClient._make_api_call
+        dynamodb_client = client("dynamodb", region_name=AWS_REGION_US_EAST_1)
+        table1_arn = dynamodb_client.create_table(
+            TableName="test1",
+            AttributeDefinitions=[
+                {"AttributeName": "client", "AttributeType": "S"},
+                {"AttributeName": "app", "AttributeType": "S"},
+            ],
+            KeySchema=[
+                {"AttributeName": "client", "KeyType": "HASH"},
+                {"AttributeName": "app", "KeyType": "RANGE"},
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )["TableDescription"]["TableArn"]
+        table2_arn = dynamodb_client.create_table(
+            TableName="test2",
+            AttributeDefinitions=[
+                {"AttributeName": "client", "AttributeType": "S"},
+                {"AttributeName": "app", "AttributeType": "S"},
+            ],
+            KeySchema=[
+                {"AttributeName": "client", "KeyType": "HASH"},
+                {"AttributeName": "app", "KeyType": "RANGE"},
+            ],
+            BillingMode="PAY_PER_REQUEST",
+            DeletionProtectionEnabled=True,
+        )["TableDescription"]["TableArn"]
+
+        def mock_make_api_call(client_self, operation_name, kwarg):
+            if operation_name == "DescribeTable" and kwarg.get("TableName") == "test1":
+                raise error_to_raise
+            return orig_make_api_call(client_self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+            dynamo = DynamoDB(aws_provider)
+
+        assert len(dynamo.tables) == 2
+        assert table1_arn in dynamo.tables
+        table2 = dynamo.tables[table2_arn]
+        assert table2.billing_mode == "PAY_PER_REQUEST"
+        assert table2.deletion_protection is True
+
+    @mock_aws
+    def test_describe_table_isolates_resource_not_found_error(self):
+        self._run_describe_table_with_first_table_error(
+            ClientError(
+                {
+                    "Error": {
+                        "Code": "ResourceNotFoundException",
+                        "Message": "Requested resource not found",
+                    }
+                },
+                "DescribeTable",
+            )
+        )
+
+    @mock_aws
+    def test_describe_table_isolates_access_denied_error(self):
+        self._run_describe_table_with_first_table_error(
+            ClientError(
+                {
+                    "Error": {
+                        "Code": "AccessDeniedException",
+                        "Message": "User is not authorized to perform: dynamodb:DescribeTable",
+                    }
+                },
+                "DescribeTable",
+            )
+        )
+
+    @mock_aws
+    def test_describe_table_isolates_unexpected_error(self):
+        self._run_describe_table_with_first_table_error(
+            RuntimeError("unexpected failure")
+        )
