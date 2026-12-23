@@ -4,6 +4,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from prowler.lib.logger import logger
+from prowler.providers.vercel.exceptions.exceptions import VercelAPIError
 from prowler.providers.vercel.lib.service.service import VercelService
 
 _PREVIEW_PROTECTION_LEVELS = (
@@ -135,7 +136,17 @@ class Project(VercelService):
     def _fetch_env_vars(self, project: "VercelProject"):
         """Fetch environment variables for a single project."""
         try:
-            env_data = self._paginate(f"/v9/projects/{project.id}/env", "envs")
+            try:
+                env_data = self._paginate(
+                    f"/v9/projects/{project.id}/env", "envs", raise_on_denied=True
+                )
+            except VercelAPIError as error:
+                # variables already read can still prove a violation
+                project.environment_variables_fetched = False
+                env_data = getattr(error, "partial_items", [])
+                logger.error(
+                    f"Project - Incomplete env vars for {project.name}: {error}"
+                )
 
             env_vars = []
             for env in env_data:

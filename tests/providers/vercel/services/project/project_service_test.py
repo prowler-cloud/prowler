@@ -1,8 +1,12 @@
+import importlib
 from unittest import mock
 
 import pytest
 
-from prowler.providers.vercel.services.project.project_service import Project
+from prowler.providers.vercel.services.project.project_service import (
+    Project,
+    VercelProject,
+)
 from tests.providers.vercel.vercel_fixtures import (
     PROJECT_ID,
     PROJECT_NAME,
@@ -202,3 +206,61 @@ class TestProjectService:
 
         project = service.projects[PROJECT_ID]
         assert project.billing_plan is None
+
+    def test_fetch_env_vars_403_is_not_an_empty_list(self):
+        service = Project.__new__(Project)
+        service.service = "project"
+        service.audit_config = {}
+        service._team_id = TEAM_ID
+        service._base_url = "https://api.vercel.com"
+        service._http_session = mock.MagicMock()
+        service._http_session.get.return_value = mock.MagicMock(status_code=403)
+        project = VercelProject(id=PROJECT_ID, name=PROJECT_NAME)
+
+        service._fetch_env_vars(project)
+
+        assert project.environment_variables_fetched is False
+
+    @pytest.mark.parametrize(
+        "check_name",
+        [
+            "project_environment_no_overly_broad_target",
+            "project_environment_no_secrets_in_plain_type",
+            "project_environment_no_secrets_with_public_prefix",
+            "project_environment_production_vars_not_in_preview",
+        ],
+    )
+    def test_violation_read_before_a_denied_page_still_fails(self, check_name):
+        service = Project.__new__(Project)
+        service.audit_config = {}
+        env = {"id": "1", "target": ["production", "preview", "development"]}
+        service._get = mock.MagicMock(
+            side_effect=[
+                {
+                    "envs": [
+                        {**env, "key": "API_TOKEN", "type": "plain"},
+                        {**env, "key": "NEXT_PUBLIC_API_TOKEN", "type": "encrypted"},
+                    ],
+                    "pagination": {"next": 1},
+                },
+                None,
+            ]
+        )
+        project = VercelProject(id=PROJECT_ID, name=PROJECT_NAME)
+        service._fetch_env_vars(project)
+        service.projects = {PROJECT_ID: project}
+        module = f"prowler.providers.vercel.services.project.{check_name}.{check_name}"
+
+        # importing the check builds a Project, which would call the Vercel API
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_vercel_provider(),
+            ),
+            mock.patch.object(Project, "_list_projects"),
+        ):
+            check = importlib.import_module(module)
+            with mock.patch.object(check, "project_client", new=service):
+                result = getattr(check, check_name)().execute()
+
+        assert result[0].status == "FAIL"

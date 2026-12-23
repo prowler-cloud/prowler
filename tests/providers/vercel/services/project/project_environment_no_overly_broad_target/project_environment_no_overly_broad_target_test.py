@@ -124,3 +124,33 @@ class Test_project_environment_no_overly_broad_target:
                 == f"Project {PROJECT_NAME} has 1 environment variable(s) targeting all three environments: SHARED_VAR."
             )
             assert result[0].team_id == TEAM_ID
+
+    def test_env_vars_not_fetched_is_manual(self):
+        project_client = mock.MagicMock
+        project_client.audit_config = {}
+        project_client.projects = {
+            PROJECT_ID: VercelProject(
+                id=PROJECT_ID,
+                name=PROJECT_NAME,
+                team_id=TEAM_ID,
+                environment_variables_fetched=False,
+            )
+        }
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_vercel_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.vercel.services.project.project_environment_no_overly_broad_target.project_environment_no_overly_broad_target.project_client",
+                new=project_client,
+            ),
+        ):
+            from prowler.providers.vercel.services.project.project_environment_no_overly_broad_target.project_environment_no_overly_broad_target import (
+                project_environment_no_overly_broad_target,
+            )
+
+            result = project_environment_no_overly_broad_target().execute()
+            assert len(result) == 1
+            assert result[0].status == "MANUAL"
