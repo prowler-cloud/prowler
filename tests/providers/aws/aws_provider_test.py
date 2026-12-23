@@ -1904,7 +1904,7 @@ aws:
         self, monkeypatch
     ):
         monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
-        # What botocore raises for an MFA code that is not six digits long
+        # What botocore raises for an MFA code shorter than six characters
         malformed_input = botocore.exceptions.ParamValidationError(report="test")
         sts_client = mock.MagicMock()
         sts_client.assume_role.side_effect = [region_disabled_error(), malformed_input]

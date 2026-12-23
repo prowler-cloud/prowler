@@ -1396,7 +1396,8 @@ class AwsProvider(Provider):
         Raises:
             Exception: Whatever the operation raises, or the last connection error
                 when no region could be reached. The error of a deactivated region
-                when its retry got no answer from AWS.
+                when its retry got no answer from AWS, or the input error when
+                botocore rejected the retry before sending it.
         """
 
         def call_sts_in(region: str) -> tuple[str, Any]:
