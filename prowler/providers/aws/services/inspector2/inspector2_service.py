@@ -11,6 +11,8 @@ from prowler.providers.aws.lib.service.service import AWSService
 FINDING_DETAILS_BATCH_SIZE = 10
 # Inspector2 StringFilterList accepts at most 10 values
 VULNERABILITY_FILTER_SIZE = 10
+# Cyber Essentials: critical and high-risk updates within 14 days
+DEFAULT_REMEDIATION_WINDOW_SEVERITIES = ["CRITICAL", "HIGH"]
 
 
 class Inspector2(AWSService):
@@ -27,6 +29,9 @@ class Inspector2(AWSService):
             inspector for inspector in self.inspectors if inspector.status == "ENABLED"
         ]
         self.__threading_call__(self._list_oldest_finding, enabled_inspectors)
+        self.__threading_call__(
+            self._list_oldest_remediation_window_finding, enabled_inspectors
+        )
         self.__threading_call__(self._list_kev_candidates, enabled_inspectors)
         self.__threading_call__(self._list_threat_findings, enabled_inspectors)
         self.__threading_call__(self._list_coverage, enabled_inspectors)
@@ -100,6 +105,34 @@ class Inspector2(AWSService):
                 maxResults=1,
             )
             inspector.oldest_findings = [
+                self._build_finding(finding) for finding in response.get("findings", [])
+            ]
+        except Exception as error:
+            logger.error(
+                f"{inspector.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+    def _list_oldest_remediation_window_finding(self, inspector):
+        """Store the oldest active finding with a severity in the remediation window."""
+        logger.info(
+            "Inspector2 - Getting the oldest active finding in the remediation window severities..."
+        )
+        try:
+            severities = self.audit_config.get(
+                "inspector2_remediation_window_severities",
+                DEFAULT_REMEDIATION_WINDOW_SEVERITIES,
+            )
+            response = self.regional_clients[inspector.region].list_findings(
+                filterCriteria=self._active_findings_filter(
+                    severity=[
+                        {"comparison": "EQUALS", "value": severity}
+                        for severity in severities
+                    ]
+                ),
+                sortCriteria={"field": "FIRST_OBSERVED_AT", "sortOrder": "ASC"},
+                maxResults=1,
+            )
+            inspector.oldest_remediation_window_findings = [
                 self._build_finding(finding) for finding in response.get("findings", [])
             ]
         except Exception as error:
@@ -397,6 +430,10 @@ class Inspector(BaseModel):
     # Lookups below: None means it failed; excluded from the resource metadata
     # Only the oldest active finding, empty when there is none
     oldest_findings: Optional[list[Finding]] = Field(default=None, exclude=True)
+    # Only the oldest active finding in the remediation window severities
+    oldest_remediation_window_findings: Optional[list[Finding]] = Field(
+        default=None, exclude=True
+    )
     # CVE id -> one active finding ARN for it
     kev_candidates: Optional[dict[str, str]] = Field(default=None, exclude=True)
     # EC2 instance id -> emerging threat CVEs with an active finding on it

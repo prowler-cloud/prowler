@@ -386,6 +386,19 @@ class AWSProviderConfig(ProviderConfigBase):
         le=365,
         description="Days an Inspector2 finding can stay active since first observed. Range: 1..365.",
     )
+    inspector2_remediation_window_days: Optional[int] = Field(
+        default=None,
+        ge=1,
+        le=365,
+        description="Days an active Inspector2 finding of the remediation window severities can stay open. Range: 1..365.",
+    )
+    inspector2_remediation_window_severities: Optional[
+        list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL", "UNTRIAGED"]]
+    ] = Field(
+        default=None,
+        min_length=1,
+        description="Inspector2 finding severities held to the remediation window.",
+    )
     inspector2_kev_include_findings_without_exploit: Optional[bool] = Field(
         default=None,
         description="Check every active Inspector2 finding against the CISA KEV catalog, not only the ones with a public exploit.",
