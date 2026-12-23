@@ -1763,6 +1763,7 @@ aws:
         )
         sts_client = mock.MagicMock()
         sts_client.assume_role.side_effect = access_denied
+        current_session = session.Session()
 
         with (
             patch(
@@ -1772,13 +1773,15 @@ aws:
             raises(botocore.exceptions.ClientError) as error,
         ):
             AwsProvider.sts_call_with_partition_failover(
-                session.Session(),
+                current_session,
                 AWS_REGION_EU_WEST_1,
                 lambda sts_client: sts_client.assume_role(),
             )
 
         assert error.value is access_denied
-        assert create_sts_session.call_count == 1
+        assert create_sts_session.call_args_list == [
+            mock.call(current_session, AWS_REGION_EU_WEST_1)
+        ]
 
     def test_sts_call_warns_about_the_region_where_sts_is_deactivated(
         self, monkeypatch, caplog
@@ -1808,21 +1811,26 @@ aws:
         )
         sts_client = mock.MagicMock()
         sts_client.assume_role.side_effect = [region_disabled_error(), access_denied]
+        current_session = session.Session()
 
         with (
             patch(
                 "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
                 return_value=sts_client,
-            ),
+            ) as create_sts_session,
             raises(botocore.exceptions.ClientError) as error,
         ):
             AwsProvider.sts_call_with_partition_failover(
-                session.Session(),
+                current_session,
                 AWS_REGION_EU_WEST_1,
                 lambda sts_client: sts_client.assume_role(),
             )
 
         assert error.value is access_denied
+        assert create_sts_session.call_args_list == [
+            mock.call(current_session, AWS_REGION_EU_WEST_1),
+            mock.call(current_session, AWS_REGION_US_EAST_1),
+        ]
 
     @pytest.mark.parametrize(
         "region",
@@ -1871,13 +1879,42 @@ aws:
                 error="test",
             ),
         ]
+        current_session = session.Session()
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                return_value=sts_client,
+            ) as create_sts_session,
+            raises(botocore.exceptions.ClientError) as error,
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                current_session,
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        assert error.value is deactivated_error
+        assert create_sts_session.call_args_list == [
+            mock.call(current_session, AWS_REGION_EU_WEST_1),
+            mock.call(current_session, AWS_REGION_US_EAST_1),
+        ]
+
+    def test_sts_call_reports_the_input_error_when_the_retry_sends_no_request(
+        self, monkeypatch
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        # What botocore raises for an MFA code that is not six digits long
+        malformed_input = botocore.exceptions.ParamValidationError(report="test")
+        sts_client = mock.MagicMock()
+        sts_client.assume_role.side_effect = [region_disabled_error(), malformed_input]
 
         with (
             patch(
                 "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
                 return_value=sts_client,
             ),
-            raises(botocore.exceptions.ClientError) as error,
+            raises(botocore.exceptions.ParamValidationError) as error,
         ):
             AwsProvider.sts_call_with_partition_failover(
                 session.Session(),
@@ -1885,8 +1922,7 @@ aws:
                 lambda sts_client: sts_client.assume_role(),
             )
 
-        assert error.value is deactivated_error
-        assert sts_client.assume_role.call_count == 2
+        assert error.value is malformed_input
 
     def test_sts_call_retries_in_an_excluded_first_region_of_a_declared_partition(
         self, monkeypatch

@@ -14,6 +14,7 @@ from botocore.exceptions import (
     ConnectTimeoutError,
     EndpointConnectionError,
     NoCredentialsError,
+    ParamValidationError,
     ProfileNotFound,
     ReadTimeoutError,
 )
@@ -1423,8 +1424,12 @@ class AwsProvider(Provider):
                 try:
                     sts_client = AwsProvider.create_sts_session(session, first_region)
                     return first_region, operation(sts_client)
-                # Any failure that is not an answer from AWS: activating STS in the
-                # region that refused is what the user can fix
+                # Rejected before any request was sent, such as a malformed MFA
+                # code: the input is what the user can fix
+                except ParamValidationError:
+                    raise
+                # Any other failure that is not an answer from AWS: activating STS
+                # in the region that refused is what the user can fix
                 except BotoCoreError as unreachable:
                     logger.warning(
                         f"{unreachable.__class__.__name__}[{unreachable.__traceback__.tb_lineno}]: {unreachable}"
