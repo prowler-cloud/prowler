@@ -161,12 +161,14 @@ class Organizations(AWSService):
             )
             return {}
 
-    def _list_targets_for_policy(self, policy_id) -> tuple:
+    def _list_targets_for_policy(self, policy_id) -> tuple[Optional[list], bool]:
         """Return (targets, complete) for a policy.
 
         ``complete`` is False when collection failed partway, so callers
         can tell an unreadable attachment list from a truly empty one.
-        Targets confirmed by earlier pages are still returned.
+        Targets confirmed by earlier pages are still returned. If nothing
+        was collected the attachment state is unknown, not empty, so the
+        targets are None instead of [].
         """
         logger.info("Organizations - List Targets for policy: %s ...", policy_id)
 
@@ -189,8 +191,9 @@ class Organizations(AWSService):
             )
             # Keep targets confirmed by earlier pages: discarding them
             # would report an attached policy as attached nowhere. The
-            # incomplete flag stops a partial list reading as complete.
-            return targets_for_policy, False
+            # incomplete flag stops a partial list reading as complete,
+            # and None marks a wholly unreadable list as unknown.
+            return targets_for_policy or None, False
 
     def _list_delegated_administrators(self):
         logger.info("Organizations - List Delegated Administrators...")

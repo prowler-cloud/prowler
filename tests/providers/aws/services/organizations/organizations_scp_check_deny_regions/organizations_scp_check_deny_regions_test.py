@@ -4,7 +4,9 @@ from boto3 import client
 from moto import mock_aws
 
 from prowler.providers.aws.services.organizations.organizations_service import (
+    Organization,
     Organizations,
+    Policy,
 )
 from tests.providers.aws.utils import (
     AWS_REGION_EU_CENTRAL_1,
@@ -592,9 +594,20 @@ class Test_statement_region_restriction:
     """Direct coverage of the statement classifier branches."""
 
     def _classify(self, statement, regions=None):
-        from prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions import (
-            _statement_region_restriction,
+        # Importing the check constructs the organizations_client
+        # singleton from the global provider, so patch a mocked
+        # provider in first. Without it these tests only pass when an
+        # earlier test has already imported the module.
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_EU_WEST_1], create_default_organization=False
         )
+        with mock.patch(
+            "prowler.providers.common.provider.Provider.get_global_provider",
+            return_value=aws_provider,
+        ):
+            from prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions import (
+                _statement_region_restriction,
+            )
 
         return _statement_region_restriction(
             statement, regions or [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
@@ -633,3 +646,69 @@ class Test_statement_region_restriction:
         assert self._classify(statement) == "all"
         statement["Condition"]["StringEquals"]["aws:RequestedRegion"] = ["eu-west-1"]
         assert self._classify(statement) == "some"
+
+    def test_unknown_targets_do_not_report_detachment(self):
+        """targets=None means listing failed, not attached nowhere."""
+        organizations_client = mock.MagicMock()
+        organizations_client.region = AWS_REGION_EU_WEST_1
+        organizations_client.audited_partition = "aws"
+        organizations_client.audited_account = "123456789012"
+        organizations_client.audit_config = {
+            "organizations_enabled_regions": [AWS_REGION_EU_WEST_1]
+        }
+        organizations_client.organization = Organization(
+            id="o-1234567890",
+            arn="arn:aws:organizations::123456789012:organization/o-1234567890",
+            status="ACTIVE",
+            master_id="123456789012",
+            policies={
+                "SERVICE_CONTROL_POLICY": [
+                    Policy(
+                        id="p-1234567890",
+                        arn="arn:aws:organizations::123456789012:policy/o-1234567890/p-1234567890",
+                        type="SERVICE_CONTROL_POLICY",
+                        aws_managed=False,
+                        content={
+                            "Statement": {
+                                "Effect": "Deny",
+                                "NotAction": "s3:*",
+                                "Resource": "*",
+                                "Condition": {
+                                    "StringNotEquals": {
+                                        "aws:RequestedRegion": [AWS_REGION_EU_WEST_1]
+                                    }
+                                },
+                            }
+                        },
+                        targets=None,
+                    )
+                ]
+            },
+            delegated_administrators=None,
+        )
+
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_EU_WEST_1], create_default_organization=False
+        )
+        with mock.patch(
+            "prowler.providers.common.provider.Provider.get_global_provider",
+            return_value=aws_provider,
+        ):
+            with mock.patch(
+                "prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions.organizations_client",
+                new=organizations_client,
+            ):
+                from prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions import (
+                    organizations_scp_check_deny_regions,
+                )
+
+                result = organizations_scp_check_deny_regions().execute()
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "AWS Organization o-1234567890 has SCP policy p-1234567890 "
+            "restricting all configured regions, but its attached targets "
+            "could not be listed, so whether it restricts any account "
+            "could not be verified."
+        )

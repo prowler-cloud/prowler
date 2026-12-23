@@ -507,3 +507,26 @@ class Test_Organizations_Service:
         targets = organizations._list_targets_for_policy("p-test")
 
         assert targets == first_page_targets
+
+    def test_list_targets_for_policy_unknown_when_first_page_fails(self):
+        """A failure before any target is unknown, not detached.
+
+        Returning [] here would be indistinguishable from a policy
+        that is genuinely attached nowhere, and checks would report
+        detachment that was never verified.
+        """
+        from unittest.mock import MagicMock
+
+        organizations = Organizations.__new__(Organizations)
+        organizations.region = AWS_REGION_EU_WEST_1
+
+        def pages():
+            raise ConnectionResetError("Connection reset by peer")
+            yield
+
+        paginator = MagicMock()
+        paginator.paginate.return_value = pages()
+        organizations.client = MagicMock()
+        organizations.client.get_paginator.return_value = paginator
+
+        assert organizations._list_targets_for_policy("p-test") is None

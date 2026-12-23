@@ -69,6 +69,9 @@ class organizations_scp_check_deny_regions(Check):
                     # restricts nothing, so it can never produce a PASS.
                     # Remember it to explain the FAIL precisely.
                     unattached_restricting_policy_id = None
+                    # Same for a policy whose targets could not be
+                    # listed: attachment is unknown, not absent.
+                    unknown_targets_restricting_policy_id = None
 
                     for policy in organizations_client.organization.policies.get(
                         "SERVICE_CONTROL_POLICY", []
@@ -90,14 +93,22 @@ class organizations_scp_check_deny_regions(Check):
                                     report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {policy.id} restricting all configured regions found."
                                     findings.append(report)
                                     return findings
-                                unattached_restricting_policy_id = policy.id
+                                if policy.targets is None:
+                                    unknown_targets_restricting_policy_id = policy.id
+                                else:
+                                    unattached_restricting_policy_id = policy.id
                             elif restriction == "some" and policy.targets:
                                 # Regions are restricted, but not the ones defined, we keep this finding, but we continue analyzing:
                                 is_region_restricted_statement = True
                                 report.status = "FAIL"
                                 report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policies {policy.id} restricting some AWS Regions, but not all the configured ones, please check config."
 
-                    if unattached_restricting_policy_id and not (
+                    if unknown_targets_restricting_policy_id and not (
+                        is_region_restricted_statement
+                    ):
+                        report.status = "FAIL"
+                        report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policy {unknown_targets_restricting_policy_id} restricting all configured regions, but its attached targets could not be listed, so whether it restricts any account could not be verified."
+                    elif unattached_restricting_policy_id and not (
                         is_region_restricted_statement
                     ):
                         report.status = "FAIL"
