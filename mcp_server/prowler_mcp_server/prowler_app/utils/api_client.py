@@ -18,6 +18,7 @@ from prowler_mcp_server.lib.errors import (
     jsonapi_detail,
 )
 from prowler_mcp_server.lib.logger import logger
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.utils.auth import ProwlerAppAuth
 
 ALLOWED_EXTERNAL_DOMAINS: frozenset[str] = frozenset({"raw.githubusercontent.com"})
@@ -344,7 +345,7 @@ class ProwlerAPIClient(metaclass=SingletonMeta):
                 )
 
             # Fetch current task state
-            response = await self.get(f"/tasks/{task_id}")
+            response = await self.get(url_path("tasks", task_id))
             task_data = response.get("data", {})
             task_attrs = task_data.get("attributes", {})
             state = task_attrs.get("state")

@@ -10,6 +10,7 @@ from typing import Any
 from pydantic import Field
 
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.users import (
     DetailedUser,
     UsersListResponse,
@@ -99,7 +100,7 @@ class UsersTools(BaseTool):
         1. Use `prowler_list_users` to browse users and find the target user 'id'
         2. Use this tool with that 'id' to inspect the user's roles and account details
         """
-        api_response = await self.api_client.get(f"/users/{user_id}")
+        api_response = await self.api_client.get(url_path("users", user_id))
         detailed_user = DetailedUser.from_api_response(api_response["data"])
 
         return detailed_user.model_dump()

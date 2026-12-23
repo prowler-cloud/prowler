@@ -13,6 +13,7 @@ from pydantic import Field
 
 from prowler_mcp_server.lib.errors import InvalidArgument
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.muting import (
     DetailedMuteRule,
     MutelistResponse,
@@ -181,7 +182,7 @@ Structure:
             }
 
             api_response = await self.api_client.patch(
-                f"/processors/{existing_mutelist['id']}", json_data=update_body
+                url_path("processors", existing_mutelist["id"]), json_data=update_body
             )
             mutelist = MutelistResponse.from_api_response(api_response.get("data", {}))
             return mutelist.model_dump()
@@ -212,7 +213,7 @@ Structure:
 
         # Delete the mutelist
         mutelist_id = existing_mutelist["id"]
-        await self.api_client.delete(f"/processors/{mutelist_id}")
+        await self.api_client.delete(url_path("processors", mutelist_id))
 
         # No success flag: a deletion that did not happen leaves this tool as an
         # error, so there is no second shape for one to distinguish.
@@ -328,7 +329,7 @@ Structure:
         }
 
         api_response = await self.api_client.get(
-            f"/mute-rules/{rule_id}", params=params
+            url_path("mute-rules", rule_id), params=params
         )
 
         detailed_rule = DetailedMuteRule.from_api_response(api_response.get("data", {}))
@@ -447,7 +448,7 @@ Structure:
         }
 
         api_response = await self.api_client.patch(
-            f"/mute-rules/{rule_id}", json_data=update_body
+            url_path("mute-rules", rule_id), json_data=update_body
         )
 
         detailed_rule = DetailedMuteRule.from_api_response(api_response.get("data", {}))
@@ -484,7 +485,7 @@ Structure:
         # "Failed to delete mute rule" fired on the shape of the answer rather
         # than on anything having gone wrong, and said nothing a caller could act
         # on.
-        await self.api_client.delete(f"/mute-rules/{rule_id}")
+        await self.api_client.delete(url_path("mute-rules", rule_id))
 
         return {
             "message": (

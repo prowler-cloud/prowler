@@ -12,6 +12,7 @@ from pydantic import Field
 
 from prowler_mcp_server.lib.errors import ProwlerAPIError
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.attack_paths import (
     AttackPathCartographySchema,
     AttackPathQuery,
@@ -141,7 +142,7 @@ class AttackPathsTools(BaseTool):
         """
         try:
             api_response = await self.api_client.get(
-                f"/attack-paths-scans/{scan_id}/queries"
+                url_path("attack-paths-scans", scan_id, "queries")
             )
         except ProwlerAPIError as e:
             # A 404 here is Prowler failing to resolve `scan_id` to an Attack
@@ -225,7 +226,7 @@ class AttackPathsTools(BaseTool):
 
         try:
             api_response = await self.api_client.post(
-                f"/attack-paths-scans/{scan_id}/queries/run",
+                url_path("attack-paths-scans", scan_id, "queries", "run"),
                 json_data=request_data,
             )
         except ProwlerAPIError as e:
@@ -293,7 +294,7 @@ class AttackPathsTools(BaseTool):
         """
         try:
             api_response = await self.api_client.get(
-                f"/attack-paths-scans/{scan_id}/schema"
+                url_path("attack-paths-scans", scan_id, "schema")
             )
         except ProwlerAPIError as e:
             # Two 404s again, told apart by whether Prowler wrote a JSON:API

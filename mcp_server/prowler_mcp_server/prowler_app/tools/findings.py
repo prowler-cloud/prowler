@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.findings import (
     DetailedFinding,
     FindingsListResponse,
@@ -230,7 +231,7 @@ class FindingsTools(BaseTool):
 
         # Get API response and transform to detailed format
         api_response = await self.api_client.get(
-            f"/findings/{finding_id}", params=params
+            url_path("findings", finding_id), params=params
         )
         detailed_finding = DetailedFinding.from_api_response(
             api_response.get("data", {})
