@@ -206,6 +206,7 @@
 
 - Session persists after reload.
 - User email, userId, and tenantId remain the same.
+- The session response contains no `refreshToken` (it stays server-side).
 
 ---
 
@@ -236,6 +237,7 @@
 
 - User permissions are identical before and after refresh.
 - User profile data (email, name, companyName) is preserved.
+- The session response contains no `refreshToken` (it stays server-side).
 
 ---
 
@@ -264,5 +266,6 @@
 
 ### Expected Result
 
+- Before cookies are cleared, the session response contains no `refreshToken` (it stays server-side).
 - Session returns null after cookies are cleared.
 - User is effectively logged out.

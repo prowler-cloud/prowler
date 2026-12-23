@@ -47,7 +47,6 @@ type ExtendedSession = Session & {
   userId?: string;
   tenantId?: string;
   accessToken?: string;
-  refreshToken?: string;
   error?: string;
 };
 
@@ -87,7 +86,7 @@ type AuthJwtUser = JwtCallbackParams["user"] &
 
 interface AuthJwtCallbackParams
   extends Omit<JwtCallbackParams, "session" | "token" | "user"> {
-  session?: Partial<ExtendedSession>;
+  session?: Partial<ExtendedSession> & JwtCallbackCredentials;
   token: AuthToken;
   user: AuthJwtUser;
 }
@@ -374,7 +373,7 @@ export const authConfig = {
       trigger,
       session,
     }: AuthJwtCallbackParams): Promise<AuthToken> => {
-      // Handle tenant switch: update tokens from client-side useSession().update()
+      // Handle tenant switch: tokens come from updateSessionTokens() in a server action
       if (trigger === "update" && session?.accessToken) {
         const newAccessToken = session.accessToken;
 
@@ -441,7 +440,6 @@ export const authConfig = {
         nextSession.userId = undefined;
         nextSession.tenantId = undefined;
         nextSession.accessToken = undefined;
-        nextSession.refreshToken = undefined;
         return nextSession;
       }
 
@@ -451,8 +449,6 @@ export const authConfig = {
       nextSession.tenantId = authToken.tenant_id ?? nextSession.tenantId;
       nextSession.accessToken =
         authToken.accessToken ?? nextSession.accessToken;
-      nextSession.refreshToken =
-        authToken.refreshToken ?? nextSession.refreshToken;
       nextSession.user = authToken.user ?? nextSession.user;
 
       return nextSession;
@@ -460,4 +456,10 @@ export const authConfig = {
   },
 } satisfies NextAuthConfig;
 
-export const { signIn, signOut, auth, handlers } = NextAuth(authConfig);
+const nextAuth = NextAuth(authConfig);
+
+export const { signIn, signOut, auth, handlers } = nextAuth;
+
+/** Stores new API tokens in the session cookie. Server-only: tokens must not reach the browser. */
+export const updateSessionTokens = (tokens: Required<JwtCallbackCredentials>) =>
+  nextAuth.unstable_update(tokens);

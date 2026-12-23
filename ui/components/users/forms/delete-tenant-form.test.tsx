@@ -6,11 +6,6 @@ import { deleteTenantThenSignOut } from "@/actions/users/tenants";
 
 import { DeleteTenantForm } from "./delete-tenant-form";
 
-const mockUpdate = vi.fn();
-vi.mock("next-auth/react", () => ({
-  useSession: () => ({ update: mockUpdate }),
-}));
-
 vi.mock("@/auth.config", () => ({
   auth: vi.fn(),
 }));
