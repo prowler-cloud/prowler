@@ -32,6 +32,79 @@ def attach_policy_to_root(conn, policy_id):
     conn.attach_policy(PolicyId=policy_id, TargetId=root_id)
 
 
+def detach_full_aws_access_from_root(conn):
+    # An allow-list SCP only restricts regions once the unconditional
+    # FullAWSAccess Allow no longer applies to the same target.
+    root_id = conn.list_roots()["Roots"][0]["Id"]
+    for policy in conn.list_policies(Filter="SERVICE_CONTROL_POLICY")["Policies"]:
+        if policy["Name"] == "FullAWSAccess":
+            conn.detach_policy(PolicyId=policy["Id"], TargetId=root_id)
+
+
+def make_scp_policy(policy_id, statement, targets):
+    return Policy(
+        id=policy_id,
+        arn=f"arn:aws:organizations::123456789012:policy/o-1234567890/{policy_id}",
+        type="SERVICE_CONTROL_POLICY",
+        aws_managed=False,
+        content={"Statement": statement},
+        targets=targets,
+    )
+
+
+def deny_regions_statement(regions):
+    return {
+        "Effect": "Deny",
+        "NotAction": "s3:*",
+        "Resource": "*",
+        "Condition": {"StringNotEquals": {"aws:RequestedRegion": regions}},
+    }
+
+
+def allow_regions_statement(regions):
+    return {
+        "Effect": "Allow",
+        "Action": "*",
+        "Resource": "*",
+        "Condition": {"StringEquals": {"aws:RequestedRegion": regions}},
+    }
+
+
+def run_scp_check(policies, configured_regions):
+    organizations_client = mock.MagicMock()
+    organizations_client.region = AWS_REGION_EU_WEST_1
+    organizations_client.audited_partition = "aws"
+    organizations_client.audited_account = "123456789012"
+    organizations_client.audit_config = {
+        "organizations_enabled_regions": configured_regions
+    }
+    organizations_client.organization = Organization(
+        id="o-1234567890",
+        arn="arn:aws:organizations::123456789012:organization/o-1234567890",
+        status="ACTIVE",
+        master_id="123456789012",
+        policies={"SERVICE_CONTROL_POLICY": policies},
+        delegated_administrators=None,
+    )
+
+    aws_provider = set_mocked_aws_provider(
+        [AWS_REGION_EU_WEST_1], create_default_organization=False
+    )
+    with mock.patch(
+        "prowler.providers.common.provider.Provider.get_global_provider",
+        return_value=aws_provider,
+    ):
+        with mock.patch(
+            "prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions.organizations_client",
+            new=organizations_client,
+        ):
+            from prowler.providers.aws.services.organizations.organizations_scp_check_deny_regions.organizations_scp_check_deny_regions import (
+                organizations_scp_check_deny_regions,
+            )
+
+            return organizations_scp_check_deny_regions().execute()
+
+
 class Test_organizations_scp_check_deny_regions:
     @mock_aws
     def test_no_organization(self):
@@ -382,6 +455,7 @@ class Test_organizations_scp_check_deny_regions:
         org_id = response["Organization"]["Id"]
         policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
         attach_policy_to_root(conn, policy_id)
+        detach_full_aws_access_from_root(conn)
 
         aws_provider._audit_config = {"organizations_enabled_regions": ["eu-central-1"]}
 
@@ -471,6 +545,7 @@ class Test_organizations_scp_check_deny_regions:
         org_id = response["Organization"]["Id"]
         policy_id = response_policy["Policy"]["PolicySummary"]["Id"]
         attach_policy_to_root(conn, policy_id)
+        detach_full_aws_access_from_root(conn)
 
         aws_provider._audit_config = {
             "organizations_enabled_regions": [
@@ -710,5 +785,164 @@ class Test_statement_region_restriction:
             "AWS Organization o-1234567890 has SCP policy p-1234567890 "
             "restricting all configured regions, but its attached targets "
             "could not be listed, so whether it restricts any account "
+            "could not be verified."
+        )
+
+
+class Test_scp_check_reporting:
+    """Reporting precedence for unknown, partial and Allow restrictions."""
+
+    def test_unknown_targets_partial_restriction(self):
+        """A partial restriction with targets=None is not 'no restriction'."""
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-partial",
+                    deny_regions_statement([AWS_REGION_EU_WEST_1]),
+                    targets=None,
+                )
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "AWS Organization o-1234567890 has SCP policy p-partial "
+            "restricting some AWS Regions, but its attached targets "
+            "could not be listed, so whether it restricts any account "
+            "could not be verified."
+        )
+
+    def test_unknown_full_restriction_not_hidden_by_attached_partial(self):
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-partial",
+                    deny_regions_statement([AWS_REGION_EU_WEST_1]),
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+                make_scp_policy(
+                    "p-full",
+                    deny_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
+                    ),
+                    targets=None,
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "AWS Organization o-1234567890 has SCP policy p-full "
+            "restricting all configured regions, but its attached targets "
+            "could not be listed, so whether it restricts any account "
+            "could not be verified."
+        )
+
+    def test_allow_restriction_defeated_by_unconditional_allow_same_target(self):
+        """FullAWSAccess on the same target keeps other regions reachable."""
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+                make_scp_policy(
+                    "p-full-access",
+                    {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "AWS Organization o-1234567890 has SCP policy p-allow "
+            "restricting all configured regions, but an unconditional "
+            "Allow SCP also applies to the same target, so other AWS "
+            "Regions remain reachable."
+        )
+
+    def test_allow_restriction_passes_when_unconditional_allow_elsewhere(self):
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+                make_scp_policy(
+                    "p-full-access",
+                    {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                    targets=[{"TargetId": "ou-5678"}],
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert result[0].status_extended == (
+            "AWS Organization o-1234567890 has SCP policy p-allow "
+            "restricting all configured regions found."
+        )
+
+    def test_allow_restriction_unverified_when_unconditional_allow_unknown(self):
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-allow",
+                    allow_regions_statement(
+                        [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1]
+                    ),
+                    targets=[{"TargetId": "r-1234"}],
+                ),
+                make_scp_policy(
+                    "p-full-access",
+                    {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                    targets=None,
+                ),
+            ],
+            [AWS_REGION_EU_WEST_1, AWS_REGION_EU_CENTRAL_1],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "AWS Organization o-1234567890 has SCP policy p-allow "
+            "restricting all configured regions, but the attached targets "
+            "of an unconditional Allow SCP could not be listed, so "
+            "whether other AWS Regions remain reachable could not be "
+            "verified."
+        )
+
+    def test_no_configured_regions_does_not_pass(self):
+        result = run_scp_check(
+            [
+                make_scp_policy(
+                    "p-deny",
+                    deny_regions_statement([AWS_REGION_EU_WEST_1]),
+                    targets=[{"TargetId": "r-1234"}],
+                )
+            ],
+            [],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "AWS Organization o-1234567890 has SCP policies, but no AWS "
+            "Regions are configured in organizations_enabled_regions, so "
+            "whether operations are restricted to configured regions "
             "could not be verified."
         )
