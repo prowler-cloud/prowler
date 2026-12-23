@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import botocore
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, EndpointConnectionError
 from moto import mock_aws
 
 from prowler.providers.aws.services.directoryservice.directoryservice_service import (
@@ -257,12 +257,20 @@ class Test_DirectoryService_Service:
         )
 
     @pytest.mark.parametrize("failed_index", [0, 1, 2])
+    @pytest.mark.usefixtures("isolated_directoryservice_imports")
+    @pytest.mark.parametrize("fail_on_next_page", [False, True])
     @pytest.mark.parametrize(
-        "error_code", ["EntityDoesNotExistException", "ClientException"]
+        "error_code",
+        [
+            "EntityDoesNotExistException",
+            "ClientException",
+            "AccessDeniedException",
+            "EndpointConnectionError",
+        ],
     )
     @mock_aws
     def test_list_log_subscriptions_continues_after_directory_error(
-        self, failed_index, error_code
+        self, failed_index, fail_on_next_page, error_code
     ):
         directory_ids = ["d-0000000000", "d-0000000001", "d-0000000002"]
 
@@ -284,7 +292,13 @@ class Test_DirectoryService_Service:
                 )
             if operation_name == "ListLogSubscriptions":
                 directory_id = parameters["DirectoryId"]
-                if directory_id == directory_ids[failed_index]:
+                if directory_id == directory_ids[failed_index] and (
+                    not fail_on_next_page or parameters.get("NextToken")
+                ):
+                    if error_code == "EndpointConnectionError":
+                        raise EndpointConnectionError(
+                            endpoint_url=client.meta.endpoint_url
+                        )
                     raise ClientError(
                         {
                             "Error": {
@@ -309,19 +323,25 @@ class Test_DirectoryService_Service:
                 return mocked_api_response("ds", operation_name, response)
             return mock_make_api_call(client, operation_name, parameters)
 
-        with patch(
-            "botocore.client.BaseClient._make_api_call",
-            new=mock_api_call_with_directory_error,
+        with (
+            patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_api_call_with_directory_error,
+            ),
+            patch(
+                "prowler.providers.aws.services.directoryservice.directoryservice_service.logger"
+            ) as logger,
         ):
-            directoryservice = DirectoryService(
-                set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
-            )
+            provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            directoryservice = DirectoryService(provider)
 
         assert set(directoryservice.directories) == set(directory_ids)
         assert (
             directoryservice.directories[directory_ids[failed_index]].log_subscriptions
-            == []
+            is None
         )
+        logger.error.assert_called_once()
+        assert error_code in logger.error.call_args.args[0]
         for index, directory_id in enumerate(directory_ids):
             if index == failed_index:
                 continue
@@ -337,3 +357,28 @@ class Test_DirectoryService_Service:
                     directory_id
                 ].log_subscriptions
             )
+
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=provider,
+            ),
+            patch(
+                "prowler.providers.aws.services.directoryservice.directoryservice_service.DirectoryService",
+                return_value=directoryservice,
+            ),
+            patch(
+                "prowler.providers.aws.services.directoryservice.directoryservice_directory_log_forwarding_enabled.directoryservice_directory_log_forwarding_enabled.directoryservice_client",
+                new=directoryservice,
+            ),
+        ):
+            from prowler.providers.aws.services.directoryservice.directoryservice_directory_log_forwarding_enabled.directoryservice_directory_log_forwarding_enabled import (
+                directoryservice_directory_log_forwarding_enabled,
+            )
+
+            findings = directoryservice_directory_log_forwarding_enabled().execute()
+
+        assert {finding.resource_id for finding in findings} == set(directory_ids) - {
+            directory_ids[failed_index]
+        }
+        assert all(finding.status == "PASS" for finding in findings)
