@@ -94,7 +94,7 @@ For detailed instructions on how to create the role, see [Authentication > Assum
     ![Launch Scan](/images/providers/launch-scan-button-prowler-cloud.png)
 
 <Note>
-A connection test or scan that fails with `RegionDisabledException` means AWS Security Token Service (STS) is deactivated in the region Prowler called, EU (Ireland) for Prowler Cloud: activate the STS endpoint for that region. [Declaring the Partition](/user-guide/providers/aws/regions-and-partitions#declaring-the-partition) describes when such a call is retried in another region.
+A scan that fails with `RegionDisabledException` means AWS Security Token Service (STS) is deactivated in the region the scan called, EU (Ireland) for Prowler Cloud: activate the STS endpoint for that region. [Declaring the Partition](/user-guide/providers/aws/regions-and-partitions#declaring-the-partition) describes when such a call is retried in another region.
 </Note>
 
 ---
