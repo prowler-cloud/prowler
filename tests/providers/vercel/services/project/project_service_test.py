@@ -251,9 +251,13 @@ class TestProjectService:
         service.projects = {PROJECT_ID: project}
         module = f"prowler.providers.vercel.services.project.{check_name}.{check_name}"
 
-        with mock.patch(
-            "prowler.providers.common.provider.Provider.get_global_provider",
-            return_value=set_mocked_vercel_provider(),
+        # importing the check builds a Project, which would call the Vercel API
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_vercel_provider(),
+            ),
+            mock.patch.object(Project, "_list_projects"),
         ):
             check = importlib.import_module(module)
             with mock.patch.object(check, "project_client", new=service):
