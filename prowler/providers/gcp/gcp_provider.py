@@ -20,7 +20,7 @@ from prowler.lib.logger import logger
 from prowler.lib.utils.utils import print_boxes
 from prowler.providers.common.models import Audit_Metadata, Connection
 from prowler.providers.common.provider import Provider
-from prowler.providers.gcp.config import DEFAULT_RETRY_ATTEMPTS
+from prowler.providers.gcp import config as gcp_config
 from prowler.providers.gcp.exceptions.exceptions import (
     GCPBaseException,
     GCPGetOrganizationProjectsError,
@@ -182,11 +182,14 @@ class GcpProvider(Provider):
         """
         logger.info("Instantiating GCP Provider ...")
 
-        # Update retry configuration if provided
+        # Set the retry configuration for this provider. Reset it to the default when it is not
+        # provided, so a value set by a previous provider instance is not reused (0 is a valid value)
+        gcp_config.DEFAULT_RETRY_ATTEMPTS = (
+            retries_max_attempts
+            if retries_max_attempts is not None
+            else gcp_config.RETRY_ATTEMPTS_DEFAULT
+        )
         if retries_max_attempts is not None:
-            import prowler.providers.gcp.config as gcp_config
-
-            gcp_config.DEFAULT_RETRY_ATTEMPTS = retries_max_attempts
             logger.info(f"GCP retry attempts set to {retries_max_attempts}")
 
         if skip_api_check:
@@ -648,7 +651,7 @@ class GcpProvider(Provider):
                         "cloudasset",
                         "v1",
                         credentials=credentials,
-                        num_retries=DEFAULT_RETRY_ATTEMPTS,
+                        num_retries=gcp_config.DEFAULT_RETRY_ATTEMPTS,
                     )
                     # Set the scope to the specified organization and filter for projects
                     scope = f"organizations/{organization_id}"
@@ -659,7 +662,9 @@ class GcpProvider(Provider):
                     )
 
                     while request is not None:
-                        response = request.execute(num_retries=DEFAULT_RETRY_ATTEMPTS)
+                        response = request.execute(
+                            num_retries=gcp_config.DEFAULT_RETRY_ATTEMPTS
+                        )
 
                         for asset in response.get("assets", []):
                             # Extract labels and other project details
@@ -730,12 +735,14 @@ class GcpProvider(Provider):
                         "cloudresourcemanager",
                         "v1",
                         credentials=credentials,
-                        num_retries=DEFAULT_RETRY_ATTEMPTS,
+                        num_retries=gcp_config.DEFAULT_RETRY_ATTEMPTS,
                     )
                     request = service.projects().list()
 
                     while request is not None:
-                        response = request.execute(num_retries=DEFAULT_RETRY_ATTEMPTS)
+                        response = request.execute(
+                            num_retries=gcp_config.DEFAULT_RETRY_ATTEMPTS
+                        )
 
                         for project in response.get("projects", []):
                             # Extract labels and other project details
@@ -851,7 +858,7 @@ class GcpProvider(Provider):
                 "cloudresourcemanager",
                 "v1",
                 credentials=self._session,
-                num_retries=DEFAULT_RETRY_ATTEMPTS,
+                num_retries=gcp_config.DEFAULT_RETRY_ATTEMPTS,
             )
             # TODO: this call requires more permissions to get that data
             # resourcemanager.organizations.get --> add to the docs
@@ -862,7 +869,9 @@ class GcpProvider(Provider):
                     )
 
                     while request is not None:
-                        response = request.execute(num_retries=DEFAULT_RETRY_ATTEMPTS)
+                        response = request.execute(
+                            num_retries=gcp_config.DEFAULT_RETRY_ATTEMPTS
+                        )
                         project.organization.display_name = response.get("displayName")
                         request = service.projects().list_next(
                             previous_request=request, previous_response=response

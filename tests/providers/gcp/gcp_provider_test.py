@@ -1262,3 +1262,87 @@ class TestGCPProvider:
                 )
 
         assert "Cloud Asset API" in str(exc_info.value)
+
+    def test_get_projects_uses_configured_retry_attempts(self):
+        """get_projects must use the retry attempts set with
+        --gcp-retries-max-attempts, not the value read when gcp_provider.py
+        was imported."""
+        from prowler.providers.gcp import config as gcp_config
+
+        asset_service = MagicMock()
+        asset_service.assets.return_value.list.return_value.execute.return_value = {
+            "assets": []
+        }
+        asset_service.assets.return_value.list_next.return_value = None
+
+        original_retry_attempts = gcp_config.DEFAULT_RETRY_ATTEMPTS
+        try:
+            gcp_config.DEFAULT_RETRY_ATTEMPTS = 10
+            with patch(
+                "prowler.providers.gcp.gcp_provider.discovery.build",
+                return_value=asset_service,
+            ) as mocked_build:
+                GcpProvider.get_projects(
+                    credentials=MagicMock(),
+                    organization_id="test-organization-id",
+                    credentials_file="test_credentials_file",
+                )
+        finally:
+            gcp_config.DEFAULT_RETRY_ATTEMPTS = original_retry_attempts
+
+        assert mocked_build.call_args.kwargs["num_retries"] == 10
+        asset_service.assets.return_value.list.return_value.execute.assert_called_with(
+            num_retries=10
+        )
+
+    @pytest.mark.parametrize(
+        "retries_max_attempts, expected",
+        [(10, 10), (0, 0), (None, 3)],
+    )
+    def test_retries_max_attempts_is_reset_for_each_provider(
+        self, retries_max_attempts, expected
+    ):
+        """Each provider uses its own retries_max_attempts, or the default when it
+        is not given, instead of a value left by a previous provider."""
+        from prowler.providers.gcp import config as gcp_config
+
+        projects = {
+            "test-project": GCPProject(
+                number="55555555",
+                id="project/55555555",
+                name="test-project",
+                labels={},
+                lifecycle_state="ACTIVE",
+            )
+        }
+        original_retry_attempts = gcp_config.DEFAULT_RETRY_ATTEMPTS
+        try:
+            # A previous provider instance set a different value
+            gcp_config.DEFAULT_RETRY_ATTEMPTS = 7
+            with (
+                patch(
+                    "prowler.providers.gcp.gcp_provider.GcpProvider.setup_session",
+                    return_value=(None, "test-project"),
+                ),
+                patch(
+                    "prowler.providers.gcp.gcp_provider.GcpProvider.get_projects",
+                    return_value=projects,
+                ),
+                patch(
+                    "prowler.providers.gcp.gcp_provider.GcpProvider.update_projects_with_organizations",
+                    return_value=None,
+                ),
+            ):
+                GcpProvider(
+                    retries_max_attempts=retries_max_attempts,
+                    project_ids=[],
+                    excluded_project_ids=[],
+                    credentials_file="",
+                    impersonate_service_account="",
+                    list_project_ids=False,
+                    config_path=default_config_file_path,
+                    fixer_config={},
+                )
+            assert gcp_config.DEFAULT_RETRY_ATTEMPTS == expected
+        finally:
+            gcp_config.DEFAULT_RETRY_ATTEMPTS = original_retry_attempts
