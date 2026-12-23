@@ -1,6 +1,8 @@
 import sys
 from unittest import mock
 
+import pytest
+
 from prowler.providers.aws.services.cloudfront.cloudfront_service import (
     CacheBehavior,
     Distribution,
@@ -19,6 +21,7 @@ DISTRIBUTION_ARN = (
 SECURE_POLICY_ID = "67f7725c-6f97-4210-82d7-5512b31e9d03"
 PARTIAL_POLICY_ID = "11111111-2222-3333-4444-555555555555"
 UNKNOWN_POLICY_ID = "99999999-9999-9999-9999-999999999999"
+SHORT_HSTS_POLICY_ID = "22222222-3333-4444-5555-666666666666"
 
 CHECK_MODULE = "prowler.providers.aws.services.cloudfront.cloudfront_distributions_security_headers_enforced.cloudfront_distributions_security_headers_enforced"
 CLIENT_MODULE = "prowler.providers.aws.services.cloudfront.cloudfront_client"
@@ -28,6 +31,15 @@ POLICIES = {
         id=SECURE_POLICY_ID,
         name="Managed-SecurityHeadersPolicy",
         strict_transport_security=True,
+        strict_transport_security_max_age=31536000,
+        content_type_options=True,
+        frame_options=True,
+    ),
+    SHORT_HSTS_POLICY_ID: ResponseHeadersPolicy(
+        id=SHORT_HSTS_POLICY_ID,
+        name="short-hsts",
+        strict_transport_security=True,
+        strict_transport_security_max_age=300,
         content_type_options=True,
         frame_options=True,
     ),
@@ -54,8 +66,9 @@ def _distribution(cache_behaviors):
     )
 
 
-def _run_check(distributions, policies=None):
+def _run_check(distributions, policies=None, audit_config=None):
     cloudfront_client = mock.MagicMock()
+    cloudfront_client.audit_config = audit_config or {}
     cloudfront_client.distributions = distributions
     cloudfront_client.response_headers_policies = (
         POLICIES if policies is None else policies
@@ -108,7 +121,7 @@ class Test_cloudfront_distributions_security_headers_enforced:
         assert result[0].status == "PASS"
         assert (
             result[0].status_extended
-            == f"CloudFront Distribution {DISTRIBUTION_ID} enforces Strict-Transport-Security, X-Content-Type-Options and X-Frame-Options on all cache behaviors."
+            == f"CloudFront Distribution {DISTRIBUTION_ID} enforces Strict-Transport-Security, X-Content-Type-Options and X-Frame-Options on all cache behaviors, with a Strict-Transport-Security max-age of at least 31536000 seconds."
         )
         assert result[0].resource_id == DISTRIBUTION_ID
         assert result[0].resource_arn == DISTRIBUTION_ARN
@@ -204,5 +217,168 @@ class Test_cloudfront_distributions_security_headers_enforced:
         assert result[0].status == "FAIL"
         assert (
             "default cache behavior has no response headers policy"
+            in result[0].status_extended
+        )
+
+    def test_hsts_max_age_below_default_minimum_fails(self):
+        distribution = _distribution(
+            [
+                CacheBehavior(
+                    path_pattern="Default (*)",
+                    response_headers_policy_id=SHORT_HSTS_POLICY_ID,
+                )
+            ]
+        )
+        result = _run_check({DISTRIBUTION_ID: distribution})
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            result[0].status_extended
+            == f"CloudFront Distribution {DISTRIBUTION_ID} does not enforce security headers on all cache behaviors: default cache behavior has Strict-Transport-Security max-age 300, below the minimum 31536000."
+        )
+
+    def test_hsts_max_age_equal_to_minimum_passes(self):
+        distribution = _distribution(
+            [
+                CacheBehavior(
+                    path_pattern="Default (*)",
+                    response_headers_policy_id=SECURE_POLICY_ID,
+                )
+            ]
+        )
+        result = _run_check(
+            {DISTRIBUTION_ID: distribution},
+            audit_config={"cloudfront_min_hsts_max_age": 31536000},
+        )
+
+        assert result[0].status == "PASS"
+
+    def test_hsts_max_age_above_custom_minimum_passes(self):
+        distribution = _distribution(
+            [
+                CacheBehavior(
+                    path_pattern="Default (*)",
+                    response_headers_policy_id=SHORT_HSTS_POLICY_ID,
+                )
+            ]
+        )
+        result = _run_check(
+            {DISTRIBUTION_ID: distribution},
+            audit_config={"cloudfront_min_hsts_max_age": 60},
+        )
+
+        assert result[0].status == "PASS"
+        assert (
+            "Strict-Transport-Security max-age of at least 60 seconds"
+            in result[0].status_extended
+        )
+
+    def test_hsts_max_age_below_custom_minimum_fails(self):
+        distribution = _distribution(
+            [
+                CacheBehavior(
+                    path_pattern="Default (*)",
+                    response_headers_policy_id=SECURE_POLICY_ID,
+                )
+            ]
+        )
+        result = _run_check(
+            {DISTRIBUTION_ID: distribution},
+            audit_config={"cloudfront_min_hsts_max_age": 63072000},
+        )
+
+        assert result[0].status == "FAIL"
+        assert (
+            "default cache behavior has Strict-Transport-Security max-age 31536000, below the minimum 63072000"
+            in result[0].status_extended
+        )
+
+    def test_missing_hsts_does_not_report_max_age(self):
+        distribution = _distribution(
+            [
+                CacheBehavior(
+                    path_pattern="Default (*)",
+                    response_headers_policy_id=PARTIAL_POLICY_ID,
+                )
+            ]
+        )
+        result = _run_check({DISTRIBUTION_ID: distribution})
+
+        assert result[0].status == "FAIL"
+        assert "max-age" not in result[0].status_extended
+
+    def test_null_minimum_falls_back_to_default(self):
+        distribution = _distribution(
+            [
+                CacheBehavior(
+                    path_pattern="Default (*)",
+                    response_headers_policy_id=SHORT_HSTS_POLICY_ID,
+                )
+            ]
+        )
+        result = _run_check(
+            {DISTRIBUTION_ID: distribution},
+            audit_config={"cloudfront_min_hsts_max_age": None},
+        )
+
+        assert result[0].status == "FAIL"
+        assert (
+            "default cache behavior has Strict-Transport-Security max-age 300, below the minimum 31536000"
+            in result[0].status_extended
+        )
+
+    def test_numeric_string_minimum_is_converted(self):
+        distribution = _distribution(
+            [
+                CacheBehavior(
+                    path_pattern="Default (*)",
+                    response_headers_policy_id=SHORT_HSTS_POLICY_ID,
+                )
+            ]
+        )
+        result = _run_check(
+            {DISTRIBUTION_ID: distribution},
+            audit_config={"cloudfront_min_hsts_max_age": "60"},
+        )
+
+        assert result[0].status == "PASS"
+        assert (
+            "Strict-Transport-Security max-age of at least 60 seconds"
+            in result[0].status_extended
+        )
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            True,
+            False,
+            "one-year",
+            0,
+            -1,
+            [],
+            {},
+            float("inf"),
+            float("-inf"),
+            float("nan"),
+        ],
+    )
+    def test_invalid_minimum_falls_back_to_default(self, value):
+        distribution = _distribution(
+            [
+                CacheBehavior(
+                    path_pattern="Default (*)",
+                    response_headers_policy_id=SHORT_HSTS_POLICY_ID,
+                )
+            ]
+        )
+        result = _run_check(
+            {DISTRIBUTION_ID: distribution},
+            audit_config={"cloudfront_min_hsts_max_age": value},
+        )
+
+        assert result[0].status == "FAIL"
+        assert (
+            "default cache behavior has Strict-Transport-Security max-age 300, below the minimum 31536000"
             in result[0].status_extended
         )

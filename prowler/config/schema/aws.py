@@ -115,6 +115,17 @@ ResourceScanLimit = Annotated[
 ]
 
 
+def _reject_bool_hsts_max_age(v):
+    if isinstance(v, bool):
+        raise ValueError(
+            "cloudfront_min_hsts_max_age must be an integer, not a boolean"
+        )
+    return v
+
+
+HSTSMaxAge = Annotated[Optional[int], BeforeValidator(_reject_bool_hsts_max_age)]
+
+
 # ---- Main schema ------------------------------------------------------------
 
 
@@ -478,6 +489,16 @@ class AWSProviderConfig(ProviderConfigBase):
     ] = Field(
         default=None,
         description='Minimum supported EKS minor version, expected as "X.Y".',
+    )
+
+    # --- CloudFront -------------------------------------------------------
+    cloudfront_min_hsts_max_age: HSTSMaxAge = Field(
+        default=None,
+        gt=0,
+        description=(
+            "Minimum Strict-Transport-Security max-age in seconds required by "
+            "the CloudFront security headers check. Must be greater than 0."
+        ),
     )
 
     # --- CodeBuild --------------------------------------------------------
