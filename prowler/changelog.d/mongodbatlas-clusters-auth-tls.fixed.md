@@ -1,0 +1,1 @@
+MongoDB Atlas `clusters_authentication_enabled` and `clusters_tls_enabled` now enrich `authEnabled` and `sslEnabled` from `GET /clusters` and skip clusters when those flags are unavailable instead of falsely reporting `FAIL`
