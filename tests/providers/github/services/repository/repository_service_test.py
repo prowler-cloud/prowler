@@ -1431,3 +1431,187 @@ class Test_Repository_GraphQL_Pagination:
 
         assert repositories == ["owner/a"]
         mock_logger.error.assert_called_once()
+
+
+class Test_Repository_Private_Vulnerability_Reporting:
+    ENDPOINT = "/repos/account-name/repo1/private-vulnerability-reporting"
+
+    def setup_method(self):
+        """Build a Repository service instance without contacting GitHub."""
+        self.repository_service = Repository.__new__(Repository)
+        self.repository_service.provider = set_mocked_github_provider()
+
+    def _mock_repo(self, private=False, archived=False):
+        """Create a mocked PyGithub repository."""
+        repo = MagicMock()
+        repo.full_name = "account-name/repo1"
+        repo.private = private
+        repo.archived = archived
+        return repo
+
+    def _get_status(self, repo):
+        return self.repository_service._get_repository_private_vulnerability_reporting_status(
+            repo
+        )
+
+    def test_private_vulnerability_reporting_enabled(self):
+        """Test that an enabled setting is read from the API response."""
+        repo = self._mock_repo()
+        repo._requester.requestJsonAndCheck.return_value = ({}, {"enabled": True})
+
+        assert (
+            self._get_status(repo) is True
+        ), "An enabled setting should be read from the private vulnerability reporting endpoint"
+        assert repo._requester.requestJsonAndCheck.call_args.args == (
+            "GET",
+            self.ENDPOINT,
+        )
+
+    def test_private_vulnerability_reporting_disabled(self):
+        """Test that a disabled setting is read from the API response."""
+        repo = self._mock_repo()
+        repo._requester.requestJsonAndCheck.return_value = ({}, {"enabled": False})
+
+        assert (
+            self._get_status(repo) is False
+        ), "A disabled setting should be reported as False, not as unknown"
+
+    def test_private_vulnerability_reporting_private_repository(self):
+        """Test that private repositories are not queried."""
+        repo = self._mock_repo(private=True)
+
+        assert (
+            self._get_status(repo) is None
+        ), "The feature does not exist for private repositories"
+        repo._requester.requestJsonAndCheck.assert_not_called()
+
+    def test_private_vulnerability_reporting_archived_repository(self):
+        """Test that archived repositories are not queried."""
+        repo = self._mock_repo(archived=True)
+
+        assert (
+            self._get_status(repo) is None
+        ), "The feature does not exist for archived repositories"
+        repo._requester.requestJsonAndCheck.assert_not_called()
+
+    def test_private_vulnerability_reporting_missing_field(self):
+        """Test that a response without the enabled field yields no value."""
+        repo = self._mock_repo()
+        repo._requester.requestJsonAndCheck.return_value = ({}, {})
+
+        assert (
+            self._get_status(repo) is None
+        ), "An unexpected response payload should not be reported as disabled"
+
+    def test_private_vulnerability_reporting_unsupported_value(self):
+        """Test that a non-boolean value is treated as unknown rather than a failure."""
+        repo = self._mock_repo()
+        repo._requester.requestJsonAndCheck.return_value = ({}, {"enabled": None})
+
+        assert (
+            self._get_status(repo) is None
+        ), "A non-boolean value should be left unknown instead of reported as disabled"
+
+    @pytest.mark.parametrize(
+        "status_code, message",
+        [(404, "Not Found"), (422, "Repository must be public and not archived")],
+    )
+    def test_private_vulnerability_reporting_not_available(self, status_code, message):
+        """Test that repositories without the feature yield no value."""
+        repo = self._mock_repo()
+        repo._requester.requestJsonAndCheck.side_effect = GithubException(
+            status_code, message, None
+        )
+
+        assert (
+            self._get_status(repo) is None
+        ), "A repository without the feature should not produce a value"
+
+    def test_private_vulnerability_reporting_access_denied(self):
+        """Test that a forbidden response yields no value and is logged."""
+        repo = self._mock_repo()
+        repo._requester.requestJsonAndCheck.side_effect = GithubException(
+            403, "Forbidden", None
+        )
+
+        with patch(
+            "prowler.providers.github.services.repository.repository_service.logger"
+        ) as mock_logger:
+            assert (
+                self._get_status(repo) is None
+            ), "Insufficient permissions should not produce a value"
+            mock_logger.warning.assert_called()
+
+    def test_private_vulnerability_reporting_rate_limit(self):
+        """Test that rate limit errors are propagated instead of being reported as unavailable."""
+        repo = self._mock_repo()
+        repo._requester.requestJsonAndCheck.side_effect = RateLimitExceededException(
+            403, "Rate limit exceeded", None
+        )
+
+        with raises(RateLimitExceededException):
+            self._get_status(repo)
+
+    def test_private_vulnerability_reporting_unexpected_api_error(self):
+        """Test that an unexpected GitHub API error is logged and yields no value."""
+        repo = self._mock_repo()
+        repo._requester.requestJsonAndCheck.side_effect = GithubException(
+            500, "Internal Server Error", None
+        )
+
+        with patch(
+            "prowler.providers.github.lib.service.service.logger"
+        ) as mock_logger:
+            assert (
+                self._get_status(repo) is None
+            ), "An unexpected API error should not produce a value"
+            mock_logger.error.assert_called()
+            assert "Internal Server Error" in str(mock_logger.error.call_args)
+
+    def test_private_vulnerability_reporting_unexpected_error(self):
+        """Test that an unexpected non-GitHub error is logged and yields no value."""
+        repo = self._mock_repo()
+        repo._requester.requestJsonAndCheck.side_effect = Exception("unexpected")
+
+        with patch(
+            "prowler.providers.github.services.repository.repository_service.logger"
+        ) as mock_logger:
+            assert (
+                self._get_status(repo) is None
+            ), "An unexpected error should not produce a value"
+            mock_logger.error.assert_called()
+
+    def test_process_repository_stores_private_vulnerability_reporting(self):
+        """Test that the setting read from the API ends up in the Repo model."""
+        self.repository_service.clients = []
+        self.repository_service.audit_config = None
+        self.repository_service.fixer_config = None
+
+        repo = MagicMock()
+        repo.id = 1
+        repo.name = "repo1"
+        repo.owner.login = "account-name"
+        repo.full_name = "account-name/repo1"
+        repo.default_branch = "main"
+        repo.private = False
+        repo.archived = False
+        repo.pushed_at = datetime.now(timezone.utc)
+        repo.delete_branch_on_merge = False
+        repo.security_and_analysis = None
+        repo.get_contents.side_effect = [None, None, None, None]
+        repo.get_dependabot_alerts.side_effect = Exception("403 Forbidden")
+        repo.get_branch.return_value.protected = False
+
+        def request_json(_verb, url, **_kwargs):
+            if url == self.ENDPOINT:
+                return {}, {"enabled": True}
+            raise GithubException(404, "Not Found", None)
+
+        repo._requester.requestJsonAndCheck.side_effect = request_json
+
+        repos = {}
+        self.repository_service._process_repository(repo, repos)
+
+        assert (
+            repos[1].private_vulnerability_reporting_enabled is True
+        ), "The repository model should carry the private vulnerability reporting status"
