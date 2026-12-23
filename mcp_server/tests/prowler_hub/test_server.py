@@ -9,8 +9,10 @@ import pytest
 from fastmcp import Client
 
 CHECKS = "/api/check"
+CHECK_SEARCH = "/api/check/search"
 PROVIDERS = "/api/providers"
 COMPLIANCE = "/api/compliance"
+COMPLIANCE_SEARCH = "/api/compliance/search"
 CHECK_ID = "s3_bucket_public_access"
 HUB_CHECK = f"{CHECKS}/{CHECK_ID}"
 
@@ -49,6 +51,67 @@ async def test_listing_checks_returns_the_lightweight_shape(
 
     assert result.data["count"] == 1
     assert result.data["checks"][0]["id"] == "s3_bucket_public_access"
+
+
+async def test_semantic_search_recovers_an_exact_check_id_the_hub_missed(
+    mcp_root_server, hub_router
+):
+    """The Hub's search endpoint answers nothing for an exact check ID, but the
+    ID is in the catalog the keyword channel ranks, so the tool must return it
+    first rather than leave the model without the ID it already knew."""
+    hub_router.add(
+        "GET",
+        CHECKS,
+        json=[
+            {
+                "id": CHECK_ID,
+                "provider": "aws",
+                "title": "S3 buckets should block public access",
+                "severity": "high",
+            },
+            {
+                "id": "s3_bucket_versioning",
+                "provider": "aws",
+                "title": "S3 buckets should have versioning enabled",
+                "severity": "medium",
+            },
+        ],
+    )
+    hub_router.add("GET", CHECK_SEARCH, json=[])
+
+    async with Client(mcp_root_server) as client:
+        result = await client.call_tool(
+            "prowler_hub_semantic_search_checks", {"term": CHECK_ID}
+        )
+
+    assert result.data["count"] == 2
+    assert result.data["checks"][0]["id"] == CHECK_ID
+    assert hub_router.query_params("GET", CHECK_SEARCH)["term"] == CHECK_ID
+
+
+async def test_semantic_compliance_search_finds_an_exact_compliance_id(
+    mcp_root_server, hub_router
+):
+    hub_router.add(
+        "GET",
+        COMPLIANCE,
+        json=[
+            {
+                "id": "cis_7.1_aws",
+                "name": "CIS 4.0 Amazon Web Services Foundations Benchmark",
+                "provider": "aws",
+            }
+        ],
+    )
+    hub_router.add("GET", COMPLIANCE_SEARCH, json=[])
+
+    async with Client(mcp_root_server) as client:
+        result = await client.call_tool(
+            "prowler_hub_semantic_search_compliances", {"term": "cis_7.1_aws"}
+        )
+
+    assert result.data["count"] == 1
+    assert result.data["compliances"][0]["id"] == "cis_7.1_aws"
 
 
 async def test_an_unknown_check_fails_and_names_the_tool_that_finds_one(

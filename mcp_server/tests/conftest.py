@@ -69,15 +69,39 @@ def _no_real_network(monkeypatch: pytest.MonkeyPatch) -> None:
     In-process transports (Starlette's ``TestClient``, fastmcp's in-memory
     client) do not open sockets, so this does not interfere with them.
     """
+    original_connect = socket.socket.connect
+    original_connect_ex = socket.socket.connect_ex
+
+    def _loopback(address: object) -> bool:
+        # Windows implements ``socket.socketpair()`` -- which asyncio needs to
+        # build every event loop -- as a bind and connect over 127.0.0.1, and
+        # blocking it errors every async test at fixture setup. Loopback is
+        # not outbound, so it is allowed through; everything else is blocked.
+        return (
+            isinstance(address, tuple)
+            and bool(address)
+            and address[0] in ("127.0.0.1", "::1", "localhost")
+        )
 
     def _blocked(self: socket.socket, address: object, *_: object) -> None:
+        if _loopback(address):
+            original_connect(self, address)
+            return None
+        raise RuntimeError(
+            f"Blocked a real network connection to {address}. Drive HTTP through "
+            "the mock_api_client, hub_router or docs_router fixtures."
+        )
+
+    def _blocked_ex(self: socket.socket, address: object, *_: object) -> int:
+        if _loopback(address):
+            return original_connect_ex(self, address)
         raise RuntimeError(
             f"Blocked a real network connection to {address}. Drive HTTP through "
             "the mock_api_client, hub_router or docs_router fixtures."
         )
 
     monkeypatch.setattr(socket.socket, "connect", _blocked)
-    monkeypatch.setattr(socket.socket, "connect_ex", _blocked)
+    monkeypatch.setattr(socket.socket, "connect_ex", _blocked_ex)
 
 
 # ----------------------------------------------------------------- API client
@@ -101,6 +125,23 @@ def _singleton_registry_guard() -> Iterator[None]:
     finally:
         SingletonMeta._instances.clear()
         SingletonMeta._instances.update(snapshot)
+
+
+@pytest.fixture(autouse=True)
+def _hub_catalog_cache_guard():
+    """Clear the Hub search catalog cache around every test.
+
+    The cache is process-global (that is its point between searches), so a
+    catalog mocked in one test would otherwise leak into the next test's
+    keyword channel under the same endpoint key.
+    """
+    from prowler_mcp_server.prowler_hub.search_engine import _clear_catalog_cache
+
+    _clear_catalog_cache()
+    try:
+        yield
+    finally:
+        _clear_catalog_cache()
 
 
 @pytest.fixture

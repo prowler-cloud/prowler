@@ -30,6 +30,16 @@ export interface LLMConfig {
     temperature?: number;
     reasoningEffort?: string;
   };
+  /** Full secondary configuration used when the primary fails to initialize. */
+  fallback?: Omit<LLMConfig, "fallback">;
+}
+
+/** The model that was actually built, with the config it was built from. */
+export interface CreatedLLM {
+  llm: BaseChatModel;
+  provider: ProviderType;
+  model: string;
+  modelParams?: LLMConfig["modelParams"];
 }
 
 function createBedrockClient(
@@ -76,7 +86,113 @@ function createBedrockLLM(config: LLMConfig): ChatBedrockConverse {
   });
 }
 
-export function createLLM(config: LLMConfig): BaseChatModel {
+const FALLBACK_RETRY = {
+  maxAttempts: 3,
+  initialBackoffMs: 250,
+  maxBackoffMs: 1_000,
+} as const;
+
+export interface LLMFallbackOptions {
+  maxAttempts?: number;
+  initialBackoffMs?: number;
+  maxBackoffMs?: number;
+}
+
+/** Typed failure the chat UI can surface without leaking provider internals. */
+export class LLMProviderUnavailableError extends Error {
+  constructor(message: string, cause: unknown) {
+    super(message, { cause });
+    this.name = "LLMProviderUnavailableError";
+  }
+}
+
+const delay = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+async function createLLMWithRetry(
+  config: LLMConfig,
+  options: {
+    maxAttempts: number;
+    initialBackoffMs: number;
+    maxBackoffMs: number;
+  },
+): Promise<BaseChatModel> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return createLLM(config);
+    } catch (error) {
+      if (attempt >= options.maxAttempts) {
+        throw error;
+      }
+      await delay(
+        Math.min(
+          options.initialBackoffMs * 2 ** (attempt - 1),
+          options.maxBackoffMs,
+        ),
+      );
+    }
+  }
+}
+
+const isSameModelConfig = (
+  config: LLMConfig,
+  fallback: Omit<LLMConfig, "fallback">,
+): boolean =>
+  config.provider === fallback.provider &&
+  config.model === fallback.model &&
+  config.baseUrl === fallback.baseUrl;
+
+/**
+ * Build the chat model through the fallback chain: retry the primary model
+ * with capped exponential backoff, then the full fallback configuration
+ * (its own provider, credentials, base URL and params) if one is configured,
+ * and fail with a typed error the chat UI can surface. Returns the effective
+ * provider/model/params that were actually built.
+ */
+export async function createLLMWithFallback(
+  config: LLMConfig,
+  options?: LLMFallbackOptions,
+): Promise<CreatedLLM> {
+  const retry = { ...FALLBACK_RETRY, ...options };
+  const fallbackConfig =
+    config.fallback && !isSameModelConfig(config, config.fallback)
+      ? config.fallback
+      : undefined;
+
+  let primaryError: unknown;
+  try {
+    const llm = await createLLMWithRetry(config, retry);
+    return {
+      llm,
+      provider: config.provider,
+      model: config.model,
+      modelParams: config.modelParams,
+    };
+  } catch (error) {
+    primaryError = error;
+  }
+
+  if (fallbackConfig) {
+    try {
+      const llm = await createLLMWithRetry(fallbackConfig, retry);
+      return {
+        llm,
+        provider: fallbackConfig.provider,
+        model: fallbackConfig.model,
+        modelParams: fallbackConfig.modelParams,
+      };
+    } catch {
+      // The secondary model failed too; report the provider as unavailable.
+    }
+  }
+
+  throw new LLMProviderUnavailableError(
+    "The AI provider is currently unavailable. Check the Lighthouse provider configuration and try again.",
+    primaryError,
+  );
+}
+
+function createLLM(config: LLMConfig): BaseChatModel {
   switch (config.provider) {
     case PROVIDER_TYPES.OPENAI:
       return new ChatOpenAI({

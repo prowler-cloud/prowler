@@ -1,0 +1,1 @@
+Retrieval eval for the hybrid Hub search: hit@k, MRR and NDCG@5 over a golden dataset of 26 queries against an offline catalog, with recorded semantic rankings fused through reciprocal rank fusion and an expected-empty false-positive guard
