@@ -86,9 +86,11 @@ class CloudStorage(GCPService):
                                 name=bucket["name"],
                                 id=bucket["id"],
                                 region=bucket["location"].lower(),
-                                uniform_bucket_level_access=bucket["iamConfiguration"][
-                                    "uniformBucketLevelAccess"
-                                ]["enabled"],
+                                uniform_bucket_level_access=bucket.get(
+                                    "iamConfiguration", {}
+                                )
+                                .get("uniformBucketLevelAccess", {})
+                                .get("enabled", False),
                                 public=public,
                                 retention_policy=retention_policy,
                                 project_id=project_id,
