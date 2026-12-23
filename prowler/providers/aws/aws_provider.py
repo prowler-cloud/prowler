@@ -9,10 +9,12 @@ from boto3.session import Session
 from botocore.config import Config
 from botocore.credentials import RefreshableCredentials
 from botocore.exceptions import (
+    BotoCoreError,
     ClientError,
     ConnectTimeoutError,
     EndpointConnectionError,
     NoCredentialsError,
+    ParamValidationError,
     ProfileNotFound,
     ReadTimeoutError,
 )
@@ -1259,15 +1261,22 @@ class AwsProvider(Provider):
             if assumed_role_info.external_id:
                 assume_role_arguments["ExternalId"] = assumed_role_info.external_id
 
-            if assumed_role_info.mfa_enabled:
-                mfa_info = AwsProvider.input_role_mfa_token_and_code()
-                assume_role_arguments["SerialNumber"] = mfa_info.arn
-                assume_role_arguments["TokenCode"] = mfa_info.totp
+            def call_assume_role(sts_client: Any) -> dict:
+                # Asked on every attempt: AWS does not accept again an MFA code sent
+                # with an AssumeRole call that a region refused
+                if assumed_role_info.mfa_enabled:
+                    if "TokenCode" in assume_role_arguments:
+                        print(
+                            "The previous attempt did not assume the role. Enter an MFA code that has not been used yet."
+                        )
+                    mfa_info = AwsProvider.input_role_mfa_token_and_code()
+                    assume_role_arguments["SerialNumber"] = mfa_info.arn
+                    assume_role_arguments["TokenCode"] = mfa_info.totp
+                return sts_client.assume_role(**assume_role_arguments)
+
             sts_region, assumed_credentials = (
                 AwsProvider.sts_call_with_partition_failover(
-                    session,
-                    assumed_role_info.sts_region,
-                    lambda sts_client: sts_client.assume_role(**assume_role_arguments),
+                    session, assumed_role_info.sts_region, call_assume_role
                 )
             )
             assumed_role_info.sts_region = sts_region
@@ -1365,6 +1374,13 @@ class AwsProvider(Provider):
         remaining regions of the partition declared in PROWLER_AWS_PARTITION are the
         ones worth trying.
 
+        An account can also deactivate STS in a region. A call refused for that
+        reason is retried once, in the first region that
+        get_botocore_partition_regions gives for that region's partition, even when
+        no partition is declared or that region is excluded from the scan: in the
+        commercial and China partitions STS is always active there. A call refused
+        by that first region itself is not retried.
+
         Args:
             session (Session): The AWS session object.
             aws_region (str): The region to try first.
@@ -1379,16 +1395,55 @@ class AwsProvider(Provider):
 
         Raises:
             Exception: Whatever the operation raises, or the last connection error
-                when no region could be reached.
+                when no region could be reached. The error of a deactivated region
+                when its retry got no answer from AWS, or the input error when
+                botocore rejected the retry before sending it.
         """
+
+        def call_sts_in(region: str) -> tuple[str, Any]:
+            try:
+                sts_client = AwsProvider.create_sts_session(session, region)
+                return region, operation(sts_client)
+            except ClientError as deactivated:
+                first_region = next(
+                    (
+                        partition_regions[0]
+                        for partition_regions in get_botocore_partition_regions().values()
+                        if region in partition_regions
+                    ),
+                    region,
+                )
+                if (
+                    deactivated.response.get("Error", {}).get("Code")
+                    != "RegionDisabledException"
+                    or first_region == region
+                ):
+                    raise
+                logger.warning(
+                    f"STS is deactivated in {region}, retrying in {first_region}: {deactivated}"
+                )
+                try:
+                    sts_client = AwsProvider.create_sts_session(session, first_region)
+                    return first_region, operation(sts_client)
+                # Rejected before any request was sent, such as an MFA code shorter
+                # than six characters: the input is what the user can fix
+                except ParamValidationError:
+                    raise
+                # Any other failure that is not an answer from AWS: activating STS
+                # in the region that refused is what the user can fix
+                except BotoCoreError as unreachable:
+                    logger.warning(
+                        f"{unreachable.__class__.__name__}[{unreachable.__traceback__.tb_lineno}]: {unreachable}"
+                    )
+                    raise deactivated from unreachable
+
         *fallback_regions, last_region = get_partition_bootstrap_candidates(
             aws_region, session.region_name, excluded_regions
         )
 
         for candidate_region in fallback_regions:
             try:
-                sts_client = AwsProvider.create_sts_session(session, candidate_region)
-                return candidate_region, operation(sts_client)
+                return call_sts_in(candidate_region)
             # The credentials are not at fault, so the next region is worth trying
             except (
                 EndpointConnectionError,
@@ -1400,8 +1455,7 @@ class AwsProvider(Provider):
                 )
 
         # Nothing is left to try after the last region, so its error is the answer
-        sts_client = AwsProvider.create_sts_session(session, last_region)
-        return last_region, operation(sts_client)
+        return call_sts_in(last_region)
 
     @staticmethod
     def validate_credentials(
