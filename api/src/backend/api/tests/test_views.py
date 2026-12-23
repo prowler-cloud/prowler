@@ -3432,6 +3432,17 @@ class TestProviderSecretViewSet:
                     "refresh_token": "refresh-token",
                 },
             ),
+            # GCP with STATIC secret and a service account to impersonate
+            (
+                Provider.ProviderChoices.GCP.value,
+                ProviderSecret.TypeChoices.STATIC,
+                {
+                    "client_id": "client-id",
+                    "client_secret": "client-secret",
+                    "refresh_token": "refresh-token",
+                    "impersonate_service_account": "prowler@my-project.iam.gserviceaccount.com",
+                },
+            ),
             # GCP with Service Account Key secret
             (
                 Provider.ProviderChoices.GCP.value,
@@ -4056,6 +4067,54 @@ current-context: test-context
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.json()["errors"][0]["source"]["pointer"] == (
             "/data/attributes/secret/service_account_key"
+        )
+        assert not ProviderSecret.objects.filter(provider=gcp_provider).exists()
+
+    @pytest.mark.parametrize(
+        "impersonate_service_account",
+        [
+            "admin@example.com",
+            "not-an-email",
+            "",
+            " prowler@my-project.iam.gserviceaccount.com ",
+        ],
+    )
+    def test_provider_secrets_invalid_create_gcp_impersonate_not_service_account(
+        self,
+        gcp_provider,
+        authenticated_client,
+        impersonate_service_account,
+    ):
+        data = {
+            "data": {
+                "type": "provider-secrets",
+                "attributes": {
+                    "name": "GCP Secret",
+                    "secret_type": ProviderSecret.TypeChoices.STATIC,
+                    "secret": {
+                        "client_id": "client-id",
+                        "client_secret": "client-secret",
+                        "refresh_token": "refresh-token",
+                        "impersonate_service_account": impersonate_service_account,
+                    },
+                },
+                "relationships": {
+                    "provider": {
+                        "data": {"type": "providers", "id": str(gcp_provider.id)}
+                    }
+                },
+            }
+        }
+
+        response = authenticated_client.post(
+            reverse("providersecret-list"),
+            data=json.dumps(data),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json()["errors"][0]["source"]["pointer"] == (
+            "/data/attributes/secret/impersonate_service_account"
         )
         assert not ProviderSecret.objects.filter(provider=gcp_provider).exists()
 

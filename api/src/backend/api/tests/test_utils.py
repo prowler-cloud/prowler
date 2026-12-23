@@ -308,6 +308,23 @@ class TestDeclaredProviderSecret:
         provider.secret.secret = secret
         return provider
 
+    def test_scan_kwargs_keep_the_service_account_to_impersonate(self):
+        secret = {
+            **self.GCP_STATIC,
+            "impersonate_service_account": "prowler@my-project.iam.gserviceaccount.com",
+        }
+        provider = self._provider(
+            Provider.ProviderChoices.GCP.value,
+            ProviderSecret.TypeChoices.STATIC,
+            secret,
+            uid="my-project",
+        )
+
+        assert get_prowler_provider_kwargs(provider) == {
+            **secret,
+            "project_ids": ["my-project"],
+        }
+
     def test_scan_kwargs_drop_undeclared_fields_of_a_stored_secret(self):
         provider = self._provider(
             Provider.ProviderChoices.GCP.value,
@@ -658,6 +675,54 @@ class TestProwlerProviderConnectionTest:
         prowler_provider_connection_test(provider)
         mock_return_prowler_provider.return_value.test_connection.assert_called_once_with(
             image="alpine:3.18",
+            raise_on_exception=False,
+        )
+
+    @patch("api.utils.return_prowler_provider")
+    def test_prowler_provider_connection_test_gcp_impersonates_service_account(
+        self, mock_return_prowler_provider
+    ):
+        provider = MagicMock()
+        provider.uid = "my-project"
+        provider.provider = Provider.ProviderChoices.GCP.value
+        provider.secret.secret = {
+            "client_id": "client-id",
+            "client_secret": "client-secret",
+            "refresh_token": "refresh-token",
+            "impersonate_service_account": "prowler@my-project.iam.gserviceaccount.com",
+        }
+        mock_return_prowler_provider.return_value = MagicMock()
+
+        prowler_provider_connection_test(provider)
+        mock_return_prowler_provider.return_value.test_connection.assert_called_once_with(
+            client_id="client-id",
+            client_secret="client-secret",
+            refresh_token="refresh-token",
+            service_account="prowler@my-project.iam.gserviceaccount.com",
+            provider_id="my-project",
+            raise_on_exception=False,
+        )
+
+    @patch("api.utils.return_prowler_provider")
+    def test_prowler_provider_connection_test_gcp_without_impersonation(
+        self, mock_return_prowler_provider
+    ):
+        provider = MagicMock()
+        provider.uid = "my-project"
+        provider.provider = Provider.ProviderChoices.GCP.value
+        provider.secret.secret = {
+            "client_id": "client-id",
+            "client_secret": "client-secret",
+            "refresh_token": "refresh-token",
+        }
+        mock_return_prowler_provider.return_value = MagicMock()
+
+        prowler_provider_connection_test(provider)
+        mock_return_prowler_provider.return_value.test_connection.assert_called_once_with(
+            client_id="client-id",
+            client_secret="client-secret",
+            refresh_token="refresh-token",
+            provider_id="my-project",
             raise_on_exception=False,
         )
 
