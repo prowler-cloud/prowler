@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import botocore
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, EndpointConnectionError
 from moto import mock_aws
 
 from prowler.providers.aws.services.directoryservice.directoryservice_service import (
@@ -337,3 +337,108 @@ class Test_DirectoryService_Service:
                     directory_id
                 ].log_subscriptions
             )
+
+    @pytest.mark.parametrize("failed_index", [0, 1, 2])
+    @pytest.mark.parametrize(
+        "failed_operation,error_code",
+        [
+            ("ListTagsForResource", "EntityDoesNotExistException"),
+            ("ListTagsForResource", "ClientException"),
+            ("ListTagsForResource", "EndpointConnectionError"),
+            ("ListCertificates", "EndpointConnectionError"),
+            ("ListCertificates", "ClientException"),
+            ("ListCertificates", "UnsupportedOperationException"),
+        ],
+    )
+    @mock_aws
+    def test_resource_collection_continues_after_directory_error(
+        self, failed_index, failed_operation, error_code
+    ):
+        directory_ids = ["d-0000000000", "d-0000000001", "d-0000000002"]
+
+        def mock_api_call_with_directory_error(client, operation_name, parameters):
+            if operation_name == "DescribeDirectories":
+                return mocked_api_response(
+                    "ds",
+                    operation_name,
+                    {
+                        "DirectoryDescriptions": [
+                            {
+                                "DirectoryId": directory_id,
+                                "Name": directory_id,
+                                "Type": "MicrosoftAD",
+                            }
+                            for directory_id in directory_ids
+                        ]
+                    },
+                )
+            if operation_name == failed_operation:
+                directory_id = parameters.get("ResourceId") or parameters["DirectoryId"]
+                if directory_id == directory_ids[failed_index]:
+                    if error_code == "EndpointConnectionError":
+                        raise EndpointConnectionError(
+                            endpoint_url=client.meta.endpoint_url
+                        )
+                    raise ClientError(
+                        {
+                            "Error": {
+                                "Code": error_code,
+                                "Message": "The directory is unavailable",
+                            }
+                        },
+                        operation_name,
+                    )
+                if operation_name == "ListTagsForResource":
+                    response = {"Tags": [{"Key": "directory", "Value": directory_id}]}
+                else:
+                    response = {
+                        "CertificatesInfo": [
+                            {
+                                "CertificateId": f"{directory_id}-certificate",
+                                "CommonName": f"{directory_id}.example.com",
+                                "State": "Registered",
+                                "ExpiryDateTime": datetime(2027, 1, 1),
+                                "Type": "ClientLDAPS",
+                            }
+                        ]
+                    }
+                return mocked_api_response("ds", operation_name, response)
+            return mock_make_api_call(client, operation_name, parameters)
+
+        with (
+            patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_api_call_with_directory_error,
+            ),
+            patch(
+                "prowler.providers.aws.services.directoryservice.directoryservice_service.logger"
+            ) as logger,
+        ):
+            directoryservice = DirectoryService(
+                set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            )
+
+        assert set(directoryservice.directories) == set(directory_ids)
+        for index, directory_id in enumerate(directory_ids):
+            if index == failed_index:
+                continue
+            directory = directoryservice.directories[directory_id]
+            if failed_operation == "ListTagsForResource":
+                assert directory.tags == [{"Key": "directory", "Value": directory_id}]
+            else:
+                assert len(directory.certificates) == 1
+                certificate = directory.certificates[0]
+                assert certificate.id == f"{directory_id}-certificate"
+                assert certificate.common_name == f"{directory_id}.example.com"
+                assert certificate.state == CertificateState.Registered
+                assert certificate.type == CertificateType.ClientLDAPS
+                assert certificate.expiry_date_time == datetime(2027, 1, 1)
+
+        log = (
+            logger.warning
+            if error_code == "UnsupportedOperationException"
+            else logger.error
+        )
+        log.assert_called_once()
+        assert AWS_REGION_EU_WEST_1 in log.call_args.args[0]
+        assert error_code in log.call_args.args[0]
