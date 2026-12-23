@@ -11,8 +11,9 @@ class cloudfront_distributions_logging_enabled(Check):
             report = Check_Report_AWS(metadata=self.metadata(), resource=distribution)
             has_legacy_logging = distribution.logging_enabled
             has_realtime_logging = (
-                distribution.default_cache_config
-                and distribution.default_cache_config.realtime_log_config_arn
+                distribution.default_cache_config.realtime_log_config_arn
+                if distribution.default_cache_config is not None
+                else distribution.listed_realtime_log_config_arn
             )
             has_v2_logging = distribution.logging_v2_enabled
 
@@ -26,6 +27,12 @@ class cloudfront_distributions_logging_enabled(Check):
                     methods.append("v2/CloudWatch")
                 report.status = "PASS"
                 report.status_extended = f"CloudFront Distribution {distribution.id} has logging enabled via {', '.join(methods)}."
+            elif has_legacy_logging is None:
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"CloudFront Distribution {distribution.id} logging could not be verified "
+                    "because its distribution configuration could not be read."
+                )
             else:
                 report.status = "FAIL"
                 report.status_extended = (
