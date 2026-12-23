@@ -477,6 +477,15 @@ mainConfig:
       - "ML_DSA_44"
       - "ML_DSA_65"
       - "ML_DSA_87"
+    # aws.kms_cmk_asymmetric_pqc_key_spec
+    # Allowed post-quantum key specs for enabled customer-managed asymmetric KMS keys
+    kms_pqc_key_specs:
+      - "ML_DSA_44"
+      - "ML_DSA_65"
+      - "ML_DSA_87"
+      - "ML_KEM_512"
+      - "ML_KEM_768"
+      - "ML_KEM_1024"
     # aws.cloudfront_distributions_pqc_tls_enabled
     cloudfront_pqc_min_protocol_versions:
       - "TLSv1.3_2025"

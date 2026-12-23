@@ -502,6 +502,12 @@ class AWSProviderConfig(ProviderConfigBase):
         description="ELBv2 SSL policies that satisfy the PQ TLS listener check.",
     )
 
+    # --- KMS -------------------------------------------------------------
+    kms_pqc_key_specs: Optional[list[str]] = Field(
+        default=None,
+        description="KMS key specs that satisfy the asymmetric CMK post-quantum check.",
+    )
+
     # --- ElastiCache -----------------------------------------------------
     minimum_snapshot_retention_period: Optional[int] = Field(
         default=None,
