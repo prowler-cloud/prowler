@@ -56,34 +56,35 @@ class ApiGatewayV2(AWSService):
 
     def _get_stages(self):
         logger.info("APIGatewayv2 - Getting stages for APIs...")
-        try:
-            for api in self.apis:
+        for api in self.apis:
+            try:
                 regional_client = self.regional_clients[api.region]
-                stages = regional_client.get_stages(ApiId=api.id)
-                for stage in stages["Items"]:
-                    logging = False
-                    if "AccessLogSettings" in stage:
-                        logging = True
-                    api.stages.append(
-                        Stage(
-                            name=stage["StageName"],
-                            logging=logging,
-                            tags=[stage.get("Tags")],
+                get_stages_paginator = regional_client.get_paginator("get_stages")
+                for page in get_stages_paginator.paginate(ApiId=api.id):
+                    for stage in page.get("Items", []):
+                        logging = False
+                        if "AccessLogSettings" in stage:
+                            logging = True
+                        api.stages.append(
+                            Stage(
+                                name=stage["StageName"],
+                                logging=logging,
+                                tags=[stage.get("Tags")],
+                            )
                         )
+            except ClientError as error:
+                if error.response["Error"]["Code"] == "NotFoundException":
+                    logger.warning(
+                        f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
-        except ClientError as error:
-            if error.response["Error"]["Code"] == "NotFoundException":
-                logger.warning(
-                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-                )
-            else:
+                else:
+                    logger.error(
+                        f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
+            except Exception as error:
                 logger.error(
-                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
                 )
-        except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
-            )
 
 
 class Stage(BaseModel):
