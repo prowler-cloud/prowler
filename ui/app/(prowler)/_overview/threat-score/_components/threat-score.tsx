@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircleWarning, ThumbsUp } from "lucide-react";
+import { MessageCircleWarning, ThumbsDown, ThumbsUp } from "lucide-react";
 
 import type {
   CriticalRequirement,
@@ -161,10 +161,19 @@ export function ThreatScore({
                 scoreDelta !== null &&
                 scoreDelta !== 0 && (
                   <div className="flex items-start gap-1.5">
-                    <ThumbsUp
-                      size={16}
-                      className="mt-0.5 min-h-4 min-w-4 shrink-0"
-                    />
+                    {scoreDelta > 0 ? (
+                      <ThumbsUp
+                        size={16}
+                        aria-hidden="true"
+                        className="mt-0.5 min-h-4 min-w-4 shrink-0"
+                      />
+                    ) : (
+                      <ThumbsDown
+                        size={16}
+                        aria-hidden="true"
+                        className="mt-0.5 min-h-4 min-w-4 shrink-0"
+                      />
+                    )}
                     <p>
                       Prowler ThreatScore has{" "}
                       {scoreDelta > 0 ? "improved" : "decreased"} by{" "}
