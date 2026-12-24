@@ -563,6 +563,18 @@ video {
   grid-template-columns: minmax(0, 16fr) repeat(11, minmax(0, 11fr));
 }
 
+/* One column per provider with findings; the cards of the rest stay empty. */
+
+.provider-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.provider-cards > :empty {
+  display: none;
+}
+
 .collapse {
   visibility: collapse;
 }
@@ -863,6 +875,10 @@ video {
 
 .bg-gradient-failed {
   background-image: linear-gradient(127.43deg, #F1F5F8 -177.68%, #EF4444 87.35%);
+}
+
+.bg-gradient-muted {
+  background-image: linear-gradient(127.43deg, #F1F5F8 -177.68%, #94A3B8 87.35%);
 }
 
 .bg-gradient-passed {
