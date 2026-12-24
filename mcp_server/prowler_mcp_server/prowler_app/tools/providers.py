@@ -242,7 +242,9 @@ class ProvidersTools(BaseTool):
         NOTE: THERE ARE MORE PROVIDER TYPES AND CREDENTIAL TYPES AVAILABLE, PLEASE REFER TO THE Prowler Hub/Prowler Documentation that you can also find in form of tools in this MCP Server.
         """
         # Step 1: Check if provider already exists
-        prowler_provider_id = await self._check_provider_exists(provider_uid)
+        prowler_provider_id = await self._check_provider_exists(
+            provider_uid, provider_type
+        )
 
         # Step 2: Create or update provider
         if prowler_provider_id is None:
@@ -418,22 +420,26 @@ class ProvidersTools(BaseTool):
             message=message,
         ).model_dump()
 
-    async def _check_provider_exists(self, provider_uid: str) -> str | None:
+    async def _check_provider_exists(
+        self, provider_uid: str, provider_type: str
+    ) -> str | None:
         """Check if a provider already exists by its UID.
 
         Args:
             provider_uid: The provider's unique identifier (e.g., AWS account ID)
+            provider_type: Type of the provider. A UID is only unique within its type
 
         Returns:
             The Prowler-generated provider ID if exists, None otherwise
 
         Raises:
-            Exception: If multiple providers with the same UID are found (data integrity issue)
+            Exception: If multiple providers with the same UID and type are found (data integrity issue)
             Exception: If API request fails
         """
         self.logger.info(f"Checking if provider {provider_uid} exists...")
         response = await self.api_client.get(
-            "/providers", params={"filter[uid]": provider_uid}
+            "/providers",
+            params={"filter[uid]": provider_uid, "filter[provider]": provider_type},
         )
         providers = response.get("data", [])
 
@@ -447,10 +453,10 @@ class ProvidersTools(BaseTool):
             )
             return prowler_provider_id
         else:
-            # Multiple providers with the same UID is a data integrity issue
+            # Multiple providers with the same UID and type is a data integrity issue
             raise ToolError(
-                f"Data integrity error: Found {len(providers)} providers with UID '{provider_uid}'. "
-                f"Each provider UID should be unique. Please contact support or manually clean up duplicate providers."
+                f"Data integrity error: Found {len(providers)} {provider_type} providers with UID '{provider_uid}'. "
+                f"Each provider UID should be unique within its type. Please contact support or manually clean up duplicate providers."
             )
 
     async def _create_provider(
@@ -481,7 +487,7 @@ class ProvidersTools(BaseTool):
 
         await self.api_client.post("/providers", json_data=provider_body)
 
-        provider_id = await self._check_provider_exists(provider_uid)
+        provider_id = await self._check_provider_exists(provider_uid, provider_type)
         if provider_id is None:
             raise ToolError(
                 f"Prowler accepted the creation of provider {provider_uid} but the "
