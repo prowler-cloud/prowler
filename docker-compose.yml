@@ -71,6 +71,8 @@ services:
       - POSTGRES_USER=${POSTGRES_ADMIN_USER}
       - POSTGRES_PASSWORD=${POSTGRES_ADMIN_PASSWORD}
       - POSTGRES_DB=${POSTGRES_DB}
+      # Listen on the port the API connects to
+      - PGPORT=${POSTGRES_PORT:-5432}
     env_file:
       - path: .env
         required: false
