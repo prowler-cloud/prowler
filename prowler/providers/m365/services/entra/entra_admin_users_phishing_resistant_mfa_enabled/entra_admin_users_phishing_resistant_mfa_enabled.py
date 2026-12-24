@@ -29,11 +29,9 @@ class entra_admin_users_phishing_resistant_mfa_enabled(Check):
             if policy.state == ConditionalAccessPolicyState.DISABLED:
                 continue
 
-            if not (
-                {role.value for role in AdminRoles}.issuperset(
-                    policy.conditions.user_conditions.included_roles
-                )
-            ):
+            if "All" not in policy.conditions.user_conditions.included_users and not {
+                role.value for role in AdminRoles
+            }.issubset(policy.conditions.user_conditions.included_roles):
                 continue
 
             if (

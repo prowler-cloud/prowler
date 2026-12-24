@@ -1,0 +1,1 @@
+`entra_admin_users_phishing_resistant_mfa_enabled` and `entra_admin_users_sign_in_frequency_enabled` checks for M365 no longer pass with a Conditional Access policy that does not target every admin role
