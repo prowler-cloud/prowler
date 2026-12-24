@@ -7,5 +7,5 @@ secret.yml -----> is a **secret** file with AWS ID/Secret and the name of bucket
 
 ### To apply:
 
-`$ kubectl -f cronjob.yml` \
-`$ kubectl -f secret.yml`
+`$ kubectl apply -f secret.yml` \
+`$ kubectl apply -f cronjob.yml`
