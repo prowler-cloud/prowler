@@ -94,7 +94,7 @@ export const NodeFindings = ({
                 onClick={() => onViewFinding?.(findingId)}
                 disabled={viewFindingLoading}
                 aria-label={`View full finding for ${findingName}`}
-                className="text-text-info dark:text-text-info h-auto shrink-0 p-0 text-xs font-medium hover:underline"
+                className="h-auto shrink-0 p-0 text-xs font-medium hover:underline"
               >
                 {viewFindingLoading ? (
                   <Spinner className="size-4" />

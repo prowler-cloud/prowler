@@ -68,7 +68,7 @@ export function RiskRadarViewClient({
         <div className="flex basis-[70%] flex-col overflow-hidden">
           <Card variant="base" className="flex flex-1 flex-col overflow-hidden">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-neutral-primary text-lg font-semibold">
+              <h3 className="text-text-neutral-primary text-lg font-semibold">
                 Risk Radar
               </h3>
               <CategorySelector
@@ -94,10 +94,10 @@ export function RiskRadarViewClient({
           {selectedPoint && selectedPoint.severityData ? (
             <div className="flex w-full flex-col">
               <div className="mb-4">
-                <h4 className="text-neutral-primary text-base font-semibold">
+                <h4 className="text-text-neutral-primary text-base font-semibold">
                   {selectedPoint.category}
                 </h4>
-                <p className="text-neutral-tertiary text-xs">
+                <p className="text-text-neutral-tertiary text-xs">
                   {selectedPoint.value} Total Findings
                 </p>
               </div>
@@ -108,7 +108,7 @@ export function RiskRadarViewClient({
             </div>
           ) : (
             <div className="flex w-full items-center justify-center text-center">
-              <p className="text-neutral-tertiary text-sm">
+              <p className="text-text-neutral-tertiary text-sm">
                 Select a category on the radar to view details
               </p>
             </div>

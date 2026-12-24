@@ -17,7 +17,7 @@ const BADGE_CONFIG: Record<ScanState, { className: string; label: string }> = {
     label: "Queued",
   },
   [SCAN_STATES.EXECUTING]: {
-    className: "bg-bg-info-secondary text-text-info",
+    className: "bg-bg-data-info/15 text-bg-data-info",
     label: "In Progress",
   },
   [SCAN_STATES.COMPLETED]: {

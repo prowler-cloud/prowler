@@ -41,9 +41,9 @@ const cardVariants = cva("", {
 // Neutral surface + colored top bar; reads well in both light and dark modes.
 const accentBarByVariant: Record<CardVariant, string> = {
   [CardVariant.default]: "",
-  [CardVariant.fail]: "bg-bg-fail-primary",
-  [CardVariant.pass]: "bg-bg-pass-primary",
-  [CardVariant.warning]: "bg-bg-warning-primary",
+  [CardVariant.fail]: "bg-bg-fail",
+  [CardVariant.pass]: "bg-bg-pass",
+  [CardVariant.warning]: "bg-bg-warning",
   [CardVariant.info]: "bg-bg-data-info",
 };
 
