@@ -42,6 +42,18 @@ class RAM(AlibabaCloudService):
         # Get policy documents
         self._get_policy_documents()
 
+    @staticmethod
+    def _iterate_pages(func, request):
+        """Yield the response body of every page of a marker-paginated operation."""
+        while True:
+            response = func(request)
+            if not response or not response.body:
+                return
+            yield response.body
+            if response.body.is_truncated is not True or not response.body.marker:
+                return
+            request.marker = response.body.marker
+
     def _list_users(self):
         """List all RAM users."""
         logger.info("RAM - Listing Users...")
@@ -49,10 +61,10 @@ class RAM(AlibabaCloudService):
 
         try:
             request = ram_models.ListUsersRequest()
-            response = self.client.list_users(request)
-
-            if response and response.body and response.body.users:
-                for user_data in response.body.users.user:
+            for body in self._iterate_pages(self.client.list_users, request):
+                if not body.users:
+                    continue
+                for user_data in body.users.user:
                     if not self.audit_resources or is_resource_filtered(
                         user_data.user_name, self.audit_resources
                     ):
@@ -145,10 +157,10 @@ class RAM(AlibabaCloudService):
 
         try:
             request = ram_models.ListGroupsRequest()
-            response = self.client.list_groups(request)
-
-            if response and response.body and response.body.groups:
-                for group_data in response.body.groups.group:
+            for body in self._iterate_pages(self.client.list_groups, request):
+                if not body.groups:
+                    continue
+                for group_data in body.groups.group:
                     groups.append(
                         Group(
                             name=group_data.group_name,
@@ -172,10 +184,10 @@ class RAM(AlibabaCloudService):
         try:
             # List custom policies
             request = ram_models.ListPoliciesRequest(policy_type="Custom")
-            response = self.client.list_policies(request)
-
-            if response and response.body and response.body.policies:
-                for policy_data in response.body.policies.policy:
+            for body in self._iterate_pages(self.client.list_policies, request):
+                if not body.policies:
+                    continue
+                for policy_data in body.policies.policy:
                     policy_name = policy_data.policy_name
                     policies[policy_name] = Policy(
                         name=policy_name,
