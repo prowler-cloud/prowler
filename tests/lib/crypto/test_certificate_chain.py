@@ -336,3 +336,15 @@ def test_forged_root_self_signature_is_manual_not_pass(tmp_path):
     assert verdict.root_verified is False
     assert verdict.certificates[-1].is_self_signed is True
     assert verdict.certificates[-1].self_signature_verified is False
+
+
+def test_truncated_pem_block_is_manual_not_pass(chains):
+    leaf = chains["leaf384_under384"]
+    intermediate = chains["inter384"]
+    root = chains["root384"]
+    complete = evaluate_chain(leaf, intermediate + root)
+    assert complete.status == "PASS"
+    truncated = evaluate_chain(
+        leaf, intermediate + root + "-----BEGIN CERTIFICATE-----\nMIIBtruncated\n"
+    )
+    assert truncated.status == "MANUAL"

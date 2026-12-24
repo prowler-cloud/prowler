@@ -222,6 +222,7 @@ def _openssl_verify(issuer_pem: str, cert_pem: str) -> bool:
                     "openssl",
                     "verify",
                     "-partial_chain",
+                    "-check_ss_sig",
                     "-no_check_time",
                     "-CAfile",
                     str(issuer_path),
@@ -337,6 +338,17 @@ def evaluate_chain(leaf_pem: str, chain_pem: str = "") -> ChainVerdict:
     """
     leaf_blocks = split_pem_chain(leaf_pem)
     chain_blocks = split_pem_chain(chain_pem)
+    # An incomplete (truncated) PEM block must not be silently dropped:
+    # the remaining chain could otherwise return PASS on partial material.
+    for pem, blocks in ((leaf_pem, leaf_blocks), (chain_pem, chain_blocks)):
+        begins = (pem or "").count("-----BEGIN CERTIFICATE-----")
+        ends = (pem or "").count("-----END CERTIFICATE-----")
+        if begins != ends or begins != len(blocks):
+            return ChainVerdict(
+                "MANUAL",
+                "The presented chain contains an incomplete certificate "
+                "block, so the CA chain could not be verified.",
+            )
     if not leaf_blocks and not chain_blocks:
         return ChainVerdict("MANUAL", "No certificate material was available.")
 
