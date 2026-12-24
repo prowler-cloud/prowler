@@ -724,3 +724,50 @@ class Test_App_get_functions:
         mock_client.web_apps.get_configuration.assert_called_once_with(
             resource_group_name=RESOURCE_GROUP, name="app-1"
         )
+
+    def test_get_apps_sets_identity_only_when_configured(self):
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_azure_provider(),
+            ),
+            patch(
+                "prowler.providers.azure.services.monitor.monitor_service.Monitor",
+                new=MagicMock(),
+            ),
+        ):
+            from prowler.providers.azure.services.app.app_service import App
+
+        def web_app(name, identity):
+            mock_app = MagicMock()
+            mock_app.id = f"/subscriptions/{name}"
+            mock_app.name = name
+            mock_app.kind = "app"
+            mock_app.resource_group = RESOURCE_GROUP
+            mock_app.identity = identity
+            return mock_app
+
+        system_assigned = MagicMock(principal_id="principal", tenant_id="tenant")
+        system_assigned.type = "SystemAssigned"
+        removed = MagicMock(principal_id=None, tenant_id=None)
+        removed.type = "None"
+        mock_client = MagicMock()
+        mock_client.web_apps.list.return_value = [
+            web_app("without-identity", None),
+            web_app("identity-removed", removed),
+            web_app("with-identity", system_assigned),
+        ]
+
+        app = object.__new__(App)
+        app.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        app.resource_groups = None
+        app._get_app_monitor_settings = MagicMock(return_value=[])
+
+        result = app._get_apps()[AZURE_SUBSCRIPTION_ID]
+
+        assert result["/subscriptions/without-identity"].identity is None
+        assert result["/subscriptions/identity-removed"].identity is None
+        assert result["/subscriptions/with-identity"].identity.type == "SystemAssigned"
+        assert (
+            result["/subscriptions/with-identity"].identity.principal_id == "principal"
+        )
