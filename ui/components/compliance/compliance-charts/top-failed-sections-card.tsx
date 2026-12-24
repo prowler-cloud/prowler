@@ -46,6 +46,7 @@ export function TopFailedSectionsCard({
         <HorizontalBarChart
           data={barData}
           useSeverityEmptyState={!prepopulated}
+          wideLabels
         />
       </CardContent>
     </Card>
