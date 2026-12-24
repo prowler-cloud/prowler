@@ -86,6 +86,31 @@ alibabacloud_provider_logo = html.Img(
 )
 
 
+# Providers with their own label in the account and service filters
+LABELED_PROVIDERS = (
+    "aws",
+    "kubernetes",
+    "azure",
+    "gcp",
+    "m365",
+    "alibabacloud",
+    "oraclecloud",
+)
+
+
+def _get_other_providers(data, column, value):
+    """Return the providers without their own label among the findings with that value.
+
+    Their findings are identified by ACCOUNT_UID and labeled with the provider
+    name in uppercase, so a new provider shows up without changes here.
+    """
+    return [
+        provider
+        for provider in data[data[column] == value]["PROVIDER"].unique()
+        if provider not in LABELED_PROVIDERS
+    ]
+
+
 def _sanitize_csv_export(data):
     """Return a copy of the findings DataFrame safe to download as CSV.
 
@@ -274,6 +299,8 @@ else:
                 accounts.append(account + " - ALIBABACLOUD")
             if "oraclecloud" in list(data[data["ACCOUNT_UID"] == account]["PROVIDER"]):
                 accounts.append(account + " - OCI")
+            for provider in _get_other_providers(data, "ACCOUNT_UID", account):
+                accounts.append(f"{account} - {provider.upper()}")
 
     account_dropdown = create_account_dropdown(accounts)
 
@@ -323,6 +350,8 @@ else:
             services.append(service + " - ALIBABACLOUD")
         if "oraclecloud" in list(data[data["SERVICE_NAME"] == service]["PROVIDER"]):
             services.append(service + " - OCI")
+        for provider in _get_other_providers(data, "SERVICE_NAME", service):
+            services.append(f"{service} - {provider.upper()}")
 
     services = ["All"] + services
     services = [
@@ -786,6 +815,8 @@ def filter_data(
                 all_account_ids.append(account)
             if "oraclecloud" in list(data[data["ACCOUNT_UID"] == account]["PROVIDER"]):
                 all_account_ids.append(account)
+            if _get_other_providers(data, "ACCOUNT_UID", account):
+                all_account_ids.append(account)
 
     all_account_names = []
     if "ACCOUNT_NAME" in filtered_data.columns:
@@ -814,6 +845,8 @@ def filter_data(
                     cloud_accounts_options.append(item + " - ALIBABACLOUD")
                 if "oraclecloud" in list(data[data["ACCOUNT_UID"] == item]["PROVIDER"]):
                     cloud_accounts_options.append(item + " - OCI")
+                for provider in _get_other_providers(data, "ACCOUNT_UID", item):
+                    cloud_accounts_options.append(f"{item} - {provider.upper()}")
             if "ACCOUNT_NAME" in filtered_data.columns:
                 if "azure" in list(data[data["ACCOUNT_NAME"] == item]["PROVIDER"]):
                     cloud_accounts_options.append(item + " - AZURE")
@@ -950,6 +983,8 @@ def filter_data(
                 filtered_data[filtered_data["SERVICE_NAME"] == item]["PROVIDER"]
             ):
                 service_filter_options.append(item + " - OCI")
+            for provider in _get_other_providers(filtered_data, "SERVICE_NAME", item):
+                service_filter_options.append(f"{item} - {provider.upper()}")
 
     # Filter Service
     if service_values == ["All"]:
@@ -1450,6 +1485,16 @@ def filter_data(
                     filtered_data.loc[
                         filtered_data["ACCOUNT_UID"] == account, "ACCOUNT_UID"
                     ] = (account + " - ALIBABACLOUD")
+                if "oraclecloud" in list(
+                    data[data["ACCOUNT_UID"] == account]["PROVIDER"]
+                ):
+                    filtered_data.loc[
+                        filtered_data["ACCOUNT_UID"] == account, "ACCOUNT_UID"
+                    ] = (account + " - OCI")
+                for provider in _get_other_providers(data, "ACCOUNT_UID", account):
+                    filtered_data.loc[
+                        filtered_data["ACCOUNT_UID"] == account, "ACCOUNT_UID"
+                    ] = f"{account} - {provider.upper()}"
 
         table_collapsible = []
         for item in filtered_data.to_dict("records"):
