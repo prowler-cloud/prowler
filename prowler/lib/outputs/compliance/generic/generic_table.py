@@ -9,6 +9,30 @@ from prowler.lib.check.compliance_config_eval import (
 )
 
 
+def _is_requested_framework(compliance, compliance_framework: str) -> bool:
+    """Check whether a check's compliance belongs to the requested framework.
+
+    Args:
+        compliance: The compliance model of the check.
+        compliance_framework: The requested framework, the name of its JSON file.
+
+    Returns:
+        True if the compliance is the requested framework, False otherwise.
+    """
+    requested_framework = compliance_framework.upper()
+    # Some file names do not carry the version, e.g. aws_ai_security_framework_aws
+    if (
+        requested_framework.replace("_", "-")
+        == f"{compliance.Framework}-{compliance.Provider}".upper()
+    ):
+        return True
+    return (
+        compliance.Framework.upper() in requested_framework.replace("_", "-")
+        and compliance.Version in requested_framework
+        and compliance.Provider.upper() in requested_framework
+    )
+
+
 def get_generic_compliance_table(
     findings: list,
     bulk_checks_metadata: dict,
@@ -26,12 +50,7 @@ def get_generic_compliance_table(
         check = bulk_checks_metadata[finding.check_metadata.CheckID]
         check_compliances = check.Compliance
         for compliance in check_compliances:
-            if (
-                compliance.Framework.upper()
-                in compliance_framework.upper().replace("_", "-")
-                and compliance.Version in compliance_framework.upper()
-                and compliance.Provider.upper() in compliance_framework.upper()
-            ):
+            if _is_requested_framework(compliance, compliance_framework):
                 for requirement in compliance.Requirements:
                     # A configurable check that passed with a too-loose config is
                     # forced to FAIL (source of truth: framework ConfigRequirements).
