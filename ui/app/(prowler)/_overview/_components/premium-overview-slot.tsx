@@ -23,7 +23,7 @@ export function PremiumOverviewSlot({
 }: PremiumOverviewSlotProps) {
   return (
     <Card variant="base" className={className}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h3 className="text-text-neutral-primary text-sm font-medium">
             {title}
@@ -38,7 +38,7 @@ export function PremiumOverviewSlot({
           SAMPLE DATA
         </span>
       </div>
-      <CardContent className="relative mt-4 flex flex-1 flex-col gap-3">
+      <CardContent className="@container relative mt-4 flex flex-1 flex-col gap-3">
         <div aria-hidden="true" className="flex flex-col gap-3 blur-sm">
           {PLACEHOLDER_ROWS.map((width) => (
             <div
