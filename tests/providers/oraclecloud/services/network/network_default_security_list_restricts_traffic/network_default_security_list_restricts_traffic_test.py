@@ -308,3 +308,59 @@ class Test_network_default_security_list_restricts_traffic:
                     result[0].status_extended
                     == f"Default security list Default Security List for test-vcn has permissive rules: ingress from {source} with protocol 6."
                 )
+
+    @pytest.mark.parametrize(
+        "destination, protocol, expected_status",
+        [
+            ("0.0.0.0/0", "all", "FAIL"),
+            ("::/0", "all", "FAIL"),
+            ("::/0", "6", "FAIL"),
+            ("::/0", "1", "PASS"),
+            ("10.0.0.0/16", "all", "PASS"),
+            ("all-iad-services-in-oracle-services-network", "6", "PASS"),
+        ],
+    )
+    def test_egress_destination(self, destination, protocol, expected_status):
+        network_client = mock.MagicMock()
+        network_client.audited_tenancy = OCI_TENANCY_ID
+        network_client.vcns = []
+        network_client.security_lists = [
+            SecurityList(
+                id=SECURITY_LIST_ID,
+                display_name="default",
+                compartment_id=OCI_COMPARTMENT_ID,
+                vcn_id=VCN_ID,
+                ingress_security_rules=[],
+                egress_security_rules=[
+                    {"destination": destination, "protocol": protocol}
+                ],
+                lifecycle_state="AVAILABLE",
+                is_default=True,
+                region=OCI_REGION,
+                time_created=datetime.now(timezone.utc),
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.network.network_default_security_list_restricts_traffic.network_default_security_list_restricts_traffic.network_client",
+                new=network_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.network.network_default_security_list_restricts_traffic.network_default_security_list_restricts_traffic import (
+                network_default_security_list_restricts_traffic,
+            )
+
+            result = network_default_security_list_restricts_traffic().execute()
+
+        assert len(result) == 1
+        assert result[0].status == expected_status
+        if expected_status == "FAIL":
+            assert (
+                result[0].status_extended
+                == f"Default security list default has permissive rules: egress to {destination} with protocol {protocol}."
+            )
