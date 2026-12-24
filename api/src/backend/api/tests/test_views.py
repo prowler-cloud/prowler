@@ -8196,6 +8196,66 @@ class TestResourceViewSet:
         assert set(attributes["types"]) == {"test"}
         assert set(attributes["groups"]) == {"compute"}
 
+    @pytest.mark.parametrize(
+        "endpoint", ["resource-metadata", "resource-metadata_latest"]
+    )
+    @pytest.mark.parametrize(
+        "filter_name",
+        ["provider", "provider_id.in", "provider_uid", "provider_groups"],
+    )
+    def test_resources_metadata_provider_filters(
+        self,
+        authenticated_client,
+        scans_per_provider_fixture,
+        provider_groups_fixture,
+        filter_name,
+        endpoint,
+    ):
+        tenant, provider2 = scans_per_provider_fixture
+        group = provider_groups_fixture[0]
+        ProviderGroupMembership.objects.create(
+            tenant=tenant, provider=provider2, provider_group=group
+        )
+        filter_value = {
+            "provider_uid": provider2.uid,
+            "provider_groups": group.id,
+        }.get(filter_name, provider2.id)
+
+        response = authenticated_client.get(
+            reverse(endpoint),
+            {
+                "filter[updated_at]": TODAY,
+                f"filter[{filter_name}]": str(filter_value),
+            },
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == ["ec2"]
+        assert attributes["regions"] == ["us-east-1"]
+        assert attributes["types"] == ["test"]
+        assert attributes["groups"] == ["compute"]
+
+    @pytest.mark.parametrize(
+        "endpoint", ["resource-metadata", "resource-metadata_latest"]
+    )
+    def test_resources_metadata_provider_type_without_scans(
+        self, authenticated_client, scans_per_provider_fixture, endpoint
+    ):
+        response = authenticated_client.get(
+            reverse(endpoint),
+            {
+                "filter[updated_at]": TODAY,
+                "filter[provider_type]": "gcp",
+            },
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == []
+        assert attributes["regions"] == []
+        assert attributes["types"] == []
+
     def test_resources_metadata_latest_restricted_to_provider_group(
         self, authenticated_client_for_tenant_factory, scans_per_provider_fixture
     ):
@@ -10009,6 +10069,66 @@ class TestFindingViewSet:
         assert set(attributes["regions"]) == {"us-east-1"}
         assert set(attributes["resource_types"]) == {"test"}
         assert set(attributes["categories"]) == {"data-protection"}
+
+    @pytest.mark.parametrize(
+        "endpoint", ["finding-metadata", "finding-metadata_latest"]
+    )
+    @pytest.mark.parametrize(
+        "filter_name",
+        ["provider", "provider_id.in", "provider_uid", "provider_groups"],
+    )
+    @patch("api.v1.views.backfill_scan_resource_summaries_task.apply_async")
+    def test_findings_metadata_provider_filters(
+        self,
+        mock_backfill,
+        authenticated_client,
+        scans_per_provider_fixture,
+        provider_groups_fixture,
+        filter_name,
+        endpoint,
+    ):
+        tenant, provider2 = scans_per_provider_fixture
+        group = provider_groups_fixture[0]
+        ProviderGroupMembership.objects.create(
+            tenant=tenant, provider=provider2, provider_group=group
+        )
+        filter_value = {
+            "provider_uid": provider2.uid,
+            "provider_groups": group.id,
+        }.get(filter_name, provider2.id)
+
+        response = authenticated_client.get(
+            reverse(endpoint),
+            {
+                "filter[inserted_at]": TODAY,
+                f"filter[{filter_name}]": str(filter_value),
+            },
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == ["ec2"]
+        assert attributes["regions"] == ["us-east-1"]
+        assert attributes["resource_types"] == ["test"]
+        assert attributes["categories"] == ["data-protection"]
+        mock_backfill.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "endpoint", ["finding-metadata", "finding-metadata_latest"]
+    )
+    def test_findings_metadata_provider_type_without_scans(
+        self, authenticated_client, scans_per_provider_fixture, endpoint
+    ):
+        params = {"filter[provider_type]": "gcp"}
+        if endpoint == "finding-metadata":
+            params["filter[inserted_at]"] = TODAY
+        response = authenticated_client.get(reverse(endpoint), params)
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == []
+        assert attributes["regions"] == []
+        assert attributes["resource_types"] == []
 
     @patch("api.v1.views.backfill_scan_resource_summaries_task.apply_async")
     def test_findings_metadata_latest_restricted_to_provider_group(

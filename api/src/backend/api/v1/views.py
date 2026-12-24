@@ -78,6 +78,7 @@ from api.filters import (
     ResourceGroupOverviewFilter,
     RoleFilter,
     ScanFilter,
+    ScanProviderFilter,
     ScanSummaryFilter,
     ScanSummarySeverityFilter,
     TaskFilter,
@@ -371,6 +372,31 @@ def _scans_visible_to(role, tenant_id):
     if role.unlimited_visibility:
         return scans
     return scans.filter(provider__in=get_providers(role))
+
+
+class MetadataScansMixin(JsonApiFilterMixin):
+    """Narrow the scans that metadata endpoints read their summaries from."""
+
+    def _get_metadata_scans(self):
+        """Get the scans of the request, given its role and provider filters.
+
+        Returns:
+            tuple: The visible scans that match the provider filters, and
+                whether they are a subset of the scans of the tenant.
+        """
+        user_roles = self.user_role
+        scans = self._apply_filterset(
+            _scans_visible_to(user_roles, self.request.tenant_id),
+            ScanProviderFilter,
+            replace_dots=True,
+        )
+        params = self._normalize_jsonapi_params(
+            self.request.query_params, replace_dots=True
+        )
+        has_provider_filters = any(
+            params.get(name) for name in ScanProviderFilter.base_filters
+        )
+        return scans, has_provider_filters or not user_roles.unlimited_visibility
 
 
 CACHE_DECORATOR = cache_control(
@@ -3486,7 +3512,7 @@ class AttackPathsScanViewSet(BaseRLSViewSet):
 )
 @method_decorator(CACHE_DECORATOR, name="list")
 @method_decorator(CACHE_DECORATOR, name="retrieve")
-class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
+class ResourceViewSet(MetadataScansMixin, PaginateByPkMixin, BaseRLSViewSet):
     queryset = Resource.all_objects.all()
     serializer_class = ResourceSerializer
     http_method_names = ["get"]
@@ -3680,14 +3706,12 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
 
         tenant_id = request.tenant_id
         query_params = request.query_params
-        user_roles = self.user_role
+        metadata_scans, is_narrowed = self._get_metadata_scans()
 
         queryset = ResourceScanSummary.objects.filter(tenant_id=tenant_id)
-        if not user_roles.unlimited_visibility:
+        if is_narrowed:
             queryset = queryset.filter(
-                scan_id__in=_scans_visible_to(user_roles, tenant_id).values_list(
-                    "id", flat=True
-                )
+                scan_id__in=metadata_scans.values_list("id", flat=True)
             )
 
         if scans := query_params.get("filter[scan__in]") or query_params.get(
@@ -3767,8 +3791,10 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
             tenant_id=tenant_id,
             groups__isnull=False,
         )
-        if not user_roles.unlimited_visibility:
-            all_groups = all_groups.filter(provider__in=get_providers(user_roles))
+        if is_narrowed:
+            all_groups = all_groups.filter(
+                provider_id__in=metadata_scans.values_list("provider_id", flat=True)
+            )
         all_groups = all_groups.values_list("groups", flat=True)
         groups = sorted(
             {g for groups_list in all_groups if groups_list for g in groups_list}
@@ -3794,11 +3820,9 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
     def metadata_latest(self, request):
         tenant_id = request.tenant_id
         query_params = request.query_params
-        user_roles = self.user_role
+        metadata_scans, is_narrowed = self._get_metadata_scans()
 
-        latest_scans_queryset = _scans_visible_to(
-            user_roles, tenant_id
-        ).latest_per_provider()
+        latest_scans_queryset = metadata_scans.latest_per_provider()
 
         queryset = ResourceScanSummary.objects.filter(
             tenant_id=tenant_id,
@@ -3839,8 +3863,10 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
             tenant_id=tenant_id,
             groups__isnull=False,
         )
-        if not user_roles.unlimited_visibility:
-            all_groups = all_groups.filter(provider__in=get_providers(user_roles))
+        if is_narrowed:
+            all_groups = all_groups.filter(
+                provider_id__in=metadata_scans.values_list("provider_id", flat=True)
+            )
         all_groups = all_groups.values_list("groups", flat=True)
         groups = sorted(
             {g for groups_list in all_groups if groups_list for g in groups_list}
@@ -4132,7 +4158,7 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
 )
 @method_decorator(CACHE_DECORATOR, name="list")
 @method_decorator(CACHE_DECORATOR, name="retrieve")
-class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
+class FindingViewSet(MetadataScansMixin, PaginateByPkMixin, BaseRLSViewSet):
     queryset = Finding.all_objects.all()
     serializer_class = FindingSerializer
     filterset_class = FindingFilter
@@ -4252,16 +4278,12 @@ class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
 
         tenant_id = request.tenant_id
         query_params = request.query_params
-        user_roles = self.user_role
-        visible_scan_ids = (
-            None
-            if user_roles.unlimited_visibility
-            else _scans_visible_to(user_roles, tenant_id).values_list("id", flat=True)
-        )
+        metadata_scans, is_narrowed = self._get_metadata_scans()
+        metadata_scan_ids = metadata_scans.values_list("id", flat=True)
 
         queryset = ResourceScanSummary.objects.filter(tenant_id=tenant_id)
-        if not user_roles.unlimited_visibility:
-            queryset = queryset.filter(scan_id__in=visible_scan_ids)
+        if is_narrowed:
+            queryset = queryset.filter(scan_id__in=metadata_scan_ids)
         scan_based_filters = {}
         category_scan_filters = {}  # Filters for ScanCategorySummary
 
@@ -4320,8 +4342,8 @@ class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
             raw_scans_ids = Scan.objects.filter(
                 tenant_id=tenant_id, **scan_based_filters
             )
-            if not user_roles.unlimited_visibility:
-                raw_scans_ids = raw_scans_ids.filter(id__in=visible_scan_ids)
+            if is_narrowed:
+                raw_scans_ids = raw_scans_ids.filter(id__in=metadata_scan_ids)
             raw_scans_ids = raw_scans_ids.values_list("id", "unique_resource_count")
             scan_ids = [
                 scan_id for scan_id, count in raw_scans_ids if count and count > 0
@@ -4365,8 +4387,10 @@ class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
         category_summaries = ScanCategorySummary.objects.filter(
             tenant_id=tenant_id, **category_scan_filters
         )
-        if not user_roles.unlimited_visibility:
-            category_summaries = category_summaries.filter(scan_id__in=visible_scan_ids)
+        if is_narrowed:
+            category_summaries = category_summaries.filter(
+                scan_id__in=metadata_scan_ids
+            )
         categories = list(
             category_summaries.values_list("category", flat=True)
             .distinct()
@@ -4417,11 +4441,9 @@ class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
     def metadata_latest(self, request):
         tenant_id = request.tenant_id
         query_params = request.query_params
-        user_roles = self.user_role
+        metadata_scans, _ = self._get_metadata_scans()
 
-        latest_scans_queryset = _scans_visible_to(
-            user_roles, tenant_id
-        ).latest_per_provider()
+        latest_scans_queryset = metadata_scans.latest_per_provider()
         raw_latest_scans_ids = list(
             latest_scans_queryset.values_list("id", "unique_resource_count")
         )
