@@ -19,7 +19,7 @@ class identity_tenancy_admin_users_no_api_keys(Check):
             is_admin = False
             for group_id in user.groups:
                 for group in identity_client.groups:
-                    if group.id == group_id and "Administrators" in group.name:
+                    if group.id == group_id and group.name == "Administrators":
                         is_admin = True
                         break
 
