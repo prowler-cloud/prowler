@@ -1,6 +1,8 @@
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from prowler.providers.azure.models import AzureRegionConfig
 from prowler.providers.azure.services.defender.defender_service import (
     Assesment,
@@ -669,3 +671,34 @@ class Test_Defender_get_security_contacts_sovereign_cloud:
             f"https://management.usgovcloudapi.net/subscriptions/{AZURE_SUBSCRIPTION_ID}/"
         )
         assert "management.azure.com" not in url
+
+
+class Test_Defender_get_assessments_multiple_resources:
+    @pytest.mark.parametrize(
+        "statuses, expected_status, expected_id",
+        [
+            (["Unhealthy", "Healthy", "NotApplicable"], "Unhealthy", "vm-0"),
+            (["Healthy", "Unhealthy", "Healthy"], "Unhealthy", "vm-1"),
+            (["NotApplicable", "Healthy", "NotApplicable"], "Healthy", "vm-1"),
+            (["NotApplicable", "NotApplicable"], "NotApplicable", "vm-0"),
+        ],
+    )
+    def test_get_assessments_keeps_least_favorable_status(
+        self, statuses, expected_status, expected_id
+    ):
+        display_name = "Machines should have a vulnerability assessment solution"
+        mock_client = MagicMock()
+        mock_client.assessments.list.return_value = []
+        for index, status in enumerate(statuses):
+            assessment = MagicMock(id=f"vm-{index}", display_name=display_name)
+            assessment.name = "assessment"
+            assessment.status.code = status
+            mock_client.assessments.list.return_value.append(assessment)
+
+        defender = object.__new__(Defender)
+        defender.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+
+        assessment = defender._get_assessments()[AZURE_SUBSCRIPTION_ID][display_name]
+
+        assert assessment.status == expected_status
+        assert assessment.resource_id == expected_id

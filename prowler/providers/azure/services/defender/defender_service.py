@@ -10,6 +10,9 @@ from prowler.lib.logger import logger
 from prowler.providers.azure.azure_provider import AzureProvider
 from prowler.providers.azure.lib.service.service import AzureService
 
+# Which status represents a recommendation that was assessed on several resources.
+ASSESSMENT_STATUS_PRIORITY = {"Unhealthy": 3, "Healthy": 2, "NotApplicable": 1}
+
 
 class Defender(AzureService):
     """Microsoft Defender for Cloud service: pricings, settings, assessments,
@@ -116,16 +119,18 @@ class Defender(AzureService):
                 )
                 assessments.update({subscription_id: {}})
                 for assessment in assessments_list:
-                    assessments[subscription_id].update(
-                        {
-                            assessment.display_name: Assesment(
-                                resource_id=assessment.id,
-                                resource_name=assessment.name,
-                                status=getattr(
-                                    getattr(assessment, "status", None), "code", None
-                                ),
-                            )
-                        }
+                    status = getattr(getattr(assessment, "status", None), "code", None)
+                    # Azure returns one assessment per scanned resource, all with
+                    # the same display name, so keep the least favorable one.
+                    current = assessments[subscription_id].get(assessment.display_name)
+                    if current and ASSESSMENT_STATUS_PRIORITY.get(
+                        status, 0
+                    ) <= ASSESSMENT_STATUS_PRIORITY.get(current.status, 0):
+                        continue
+                    assessments[subscription_id][assessment.display_name] = Assesment(
+                        resource_id=assessment.id,
+                        resource_name=assessment.name,
+                        status=status,
                     )
             except Exception as error:
                 logger.error(
