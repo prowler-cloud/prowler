@@ -258,7 +258,7 @@ export const SignUpForm = ({
                       <span className="text-text-error-primary">*</span>
                     </label>
                   </div>
-                  <FormMessage className="text-text-error" />
+                  <FormMessage className="text-text-error-primary" />
                 </>
               )}
             />

@@ -82,7 +82,7 @@ export function ResourcesInventoryCardItem({
         "flex-1 cursor-pointer shadow-sm transition-[transform,border-color,box-shadow] duration-200",
         "hover:-translate-y-0.5 hover:shadow-md",
         hasFailedFindings
-          ? "hover:border-border-error-primary"
+          ? "hover:border-border-error"
           : "hover:border-border-neutral-primary",
       )}
     />

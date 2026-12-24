@@ -30,7 +30,7 @@ const COLOR_STYLES = {
   fail: {
     card: "border-rose-400 dark:border-rose-700",
     iconWrapper: "bg-bg-fail-secondary border-rose-200 dark:border-rose-900",
-    icon: "text-text-error",
+    icon: "text-text-error-primary",
   },
   default: {
     card: "border-border-neutral-secondary",

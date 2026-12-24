@@ -192,7 +192,7 @@ export const EventsTimeline = ({
                         isExpanded
                           ? "bg-button-primary h-3 w-3"
                           : hasError
-                            ? "border-border-error-primary bg-bg-fail-secondary h-2.5 w-2.5 border"
+                            ? "border-border-error bg-bg-fail-secondary h-2.5 w-2.5 border"
                             : "border-border-neutral-tertiary bg-bg-neutral-primary h-2.5 w-2.5 border",
                       )}
                     />
@@ -208,7 +208,7 @@ export const EventsTimeline = ({
                       <span
                         className={cn(
                           "text-text-neutral-primary shrink-0 text-sm font-medium",
-                          hasError && "text-text-error",
+                          hasError && "text-text-error-primary",
                         )}
                       >
                         {attrs.event_name}
@@ -307,11 +307,11 @@ export const EventsTimeline = ({
                               </span>
                               {attrs.error_message && (
                                 <>
-                                  <span className="text-text-error/30">
+                                  <span className="text-text-error-primary/30">
                                     {" "}
                                     |{" "}
                                   </span>
-                                  <span className="text-text-error/70 text-xs">
+                                  <span className="text-text-error-primary/70 text-xs">
                                     {attrs.error_message}
                                   </span>
                                 </>

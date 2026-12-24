@@ -17,7 +17,7 @@ const typeStyles: Record<
   error: {
     border: "border-border-error",
     bg: "bg-bg-fail-secondary",
-    text: "text-text-error",
+    text: "text-text-error-primary",
   },
   warning: {
     border: "border-amber-500",

@@ -91,7 +91,7 @@ export const SendInvitationForm = ({
                 </SelectContent>
               </Select>
               {form.formState.errors.roleId && (
-                <p className="text-text-error mt-2 text-sm">
+                <p className="text-text-error-primary mt-2 text-sm">
                   {form.formState.errors.roleId.message}
                 </p>
               )}
