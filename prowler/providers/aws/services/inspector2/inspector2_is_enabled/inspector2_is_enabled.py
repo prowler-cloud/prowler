@@ -18,10 +18,10 @@ class inspector2_is_enabled(Check):
                 functions_in_region = (
                     inspector.region in awslambda_client.regions_with_functions
                 )
-                ec2_in_region = False
-                for instance in ec2_client.instances:
-                    if instance == inspector.region:
-                        ec2_in_region = True
+                ec2_in_region = any(
+                    instance.region == inspector.region
+                    for instance in ec2_client.instances
+                )
                 failed_services = []
 
                 if inspector.ec2_status != "ENABLED" and (
