@@ -1,0 +1,1 @@
+`vm_backup_enabled` and `vm_sufficient_daily_backup_retention_period` checks for Azure no longer treat a virtual machine as backed up because another one with the same name in a different resource group is

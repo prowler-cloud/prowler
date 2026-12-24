@@ -17,6 +17,19 @@ class BackupItem(BaseModel):
     name: str
     workload_type: Optional[DataSourceType]
     backup_policy_id: Optional[str] = None
+    source_resource_id: Optional[str] = None
+
+    def protects_vm(self, vm_id: str, vm_name: str) -> bool:
+        """Whether this item is the backup of the given virtual machine.
+
+        Virtual machine names are only unique within a resource group, so the
+        name is compared only when Azure does not report the protected resource.
+        """
+        if self.workload_type != DataSourceType.VM:
+            return False
+        if self.source_resource_id:
+            return self.source_resource_id.lower() == vm_id.lower()
+        return self.name.split(";")[-1].lower() == vm_name.lower()
 
 
 class BackupPolicy(BaseModel):
@@ -122,14 +135,17 @@ class RecoveryBackup(AzureService):
                 item_properties = getattr(item, "properties", None)
                 workload_type = None
                 backup_policy_id = None
+                source_resource_id = None
                 if item_properties:
                     workload_type = item_properties.workload_type
                     backup_policy_id = item_properties.policy_id
+                    source_resource_id = item_properties.source_resource_id
                 backup_protected_items_dict[item.id] = BackupItem(
                     id=item.id,
                     name=item.name,
                     workload_type=workload_type,
                     backup_policy_id=backup_policy_id,
+                    source_resource_id=source_resource_id,
                 )
         except Exception as error:
             logger.error(
