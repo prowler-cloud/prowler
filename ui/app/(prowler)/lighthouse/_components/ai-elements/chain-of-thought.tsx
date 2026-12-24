@@ -146,7 +146,7 @@ export function ChainOfThoughtStep({
     >
       <div className="relative mt-0.5">
         <Icon className="size-4" />
-        <div className="bg-border absolute top-7 bottom-0 left-1/2 -mx-px w-px" />
+        <div className="bg-border-neutral-secondary absolute top-7 bottom-0 left-1/2 -mx-px w-px" />
       </div>
       <div className="flex-1 space-y-2 overflow-hidden">
         <div>{label}</div>
