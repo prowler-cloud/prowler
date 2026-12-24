@@ -1,0 +1,1 @@
+`autoscaling_group_elb_health_check_enabled` and `autoscaling_group_capacity_rebalance_enabled` now evaluate AWS Auto Scaling groups attached to an ALB, NLB or Classic Load Balancer, instead of only those with both a target group and a Classic Load Balancer
