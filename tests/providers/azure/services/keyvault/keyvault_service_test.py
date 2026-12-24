@@ -1,3 +1,4 @@
+from threading import Thread
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
@@ -554,3 +555,69 @@ class Test_KeyVault_get_keys:
 
         assert keys == []
         mock_key_client_cls.assert_not_called()
+
+
+class Test_KeyVault_many_vaults:
+    def test_get_key_vaults_with_more_vaults_than_workers(self):
+        def key_vault(index):
+            vault = MagicMock()
+            vault.id = f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/{RESOURCE_GROUP}/providers/Microsoft.KeyVault/vaults/vault-{index}"
+            vault.name = f"vault-{index}"
+            vault.properties.vault_uri = f"https://vault-{index}.vault.azure.net/"
+            return vault
+
+        key = MagicMock()
+        key.name = "key"
+        rotation_policy = MagicMock(lifetime_actions=[MagicMock(action="Rotate")])
+        mock_client = MagicMock()
+        mock_client.vaults.list_by_subscription.return_value = [
+            key_vault(index) for index in range(25)
+        ]
+        mock_client.keys.list.return_value = [key]
+        mock_client.secrets.list.return_value = []
+
+        mock_provider = MagicMock()
+        mock_provider.identity = MagicMock()
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=mock_provider,
+            ),
+            patch(
+                "prowler.providers.azure.services.monitor.monitor_service.Monitor",
+                new=MagicMock(),
+            ),
+        ):
+            from prowler.providers.azure.services.keyvault.keyvault_service import (
+                KeyVault,
+            )
+
+            with patch.object(KeyVault, "_get_key_vaults", return_value={}):
+                keyvault = KeyVault(set_mocked_azure_provider())
+
+        keyvault.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        keyvault.resource_groups = None
+        result = {}
+
+        with patch(
+            "prowler.providers.azure.services.keyvault.keyvault_service.KeyClient"
+        ) as mock_key_client_cls:
+            key_client = mock_key_client_cls.return_value
+            key_client.list_properties_of_keys.return_value = [key]
+            key_client.get_key_rotation_policy.return_value = rotation_policy
+            scan = Thread(
+                target=lambda: result.update(
+                    keyvault._get_key_vaults(set_mocked_azure_provider())
+                ),
+                daemon=True,
+            )
+            scan.start()
+            scan.join(timeout=30)
+
+        assert not scan.is_alive()
+        vaults = result[AZURE_SUBSCRIPTION_ID]
+        assert len(vaults) == 25
+        assert all(
+            vault.keys[0].rotation_policy.lifetime_actions[0].action == "Rotate"
+            for vault in vaults
+        )
