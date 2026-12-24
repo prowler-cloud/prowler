@@ -22,11 +22,11 @@ class Domain(VercelService):
     def _list_domains(self):
         """List all domains."""
         try:
-            raw_domains = self._paginate("/v5/domains", "domains")
+            raw_domains = self._paginate_scopes("/v5/domains", "domains")
 
             seen_names: set[str] = set()
 
-            for domain in raw_domains:
+            for team_id, domain in raw_domains:
                 domain_name = domain.get("name", "")
                 if not domain_name or domain_name in seen_names:
                     continue
@@ -43,7 +43,7 @@ class Domain(VercelService):
                         else domain.get("verified", False)
                     ),
                     redirect=domain.get("redirect"),
-                    team_id=self.provider.session.team_id,
+                    team_id=team_id,
                 )
 
             logger.info(f"Domain - Found {len(self.domains)} domain(s)")
@@ -57,7 +57,10 @@ class Domain(VercelService):
     def _fetch_dns_records(self, domain: "VercelDomain"):
         """Fetch DNS records for a single domain."""
         try:
-            data = self._get(f"/v4/domains/{domain.name}/records")
+            data = self._get(
+                f"/v4/domains/{domain.name}/records",
+                self._team_params(domain.team_id),
+            )
             if data and "records" in data:
                 domain.dns_records = data["records"]
                 logger.debug(
@@ -72,7 +75,9 @@ class Domain(VercelService):
     def _fetch_ssl_certificate(self, domain: "VercelDomain"):
         """Fetch SSL certificate for a domain via the certs endpoint."""
         try:
-            data = self._get(f"/v8/certs/{domain.name}")
+            data = self._get(
+                f"/v8/certs/{domain.name}", self._team_params(domain.team_id)
+            )
             if data:
                 expires_at_ms = data.get("expiresAt")
                 created_at_ms = data.get("createdAt")
