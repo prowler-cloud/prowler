@@ -209,6 +209,7 @@ Resources:
             Statement:
               - Action:
                 - account:Get*
+                - acm:GetCertificate
                 - appstream:Describe*
                 - codeartifact:List*
                 - codebuild:BatchGet*

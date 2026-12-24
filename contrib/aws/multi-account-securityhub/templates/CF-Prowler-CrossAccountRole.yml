@@ -61,6 +61,7 @@ Resources:
                 Resource: "*"
                 Action:
                   - account:Get*
+                  - acm:GetCertificate
                   - appstream:Describe*
                   - appstream:List*
                   - backup:List*

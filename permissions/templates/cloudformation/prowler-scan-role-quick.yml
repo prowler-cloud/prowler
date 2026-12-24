@@ -58,6 +58,7 @@ Resources:
                 Effect: Allow
                 Action:
                   - "account:Get*"
+                  - "acm:GetCertificate"
                   - "amplify:ListApps"
                   - "amplify:ListBranches"
                   - "appstream:Describe*"

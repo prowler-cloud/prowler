@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import ClassVar, Optional
 
 from pydantic.v1 import BaseModel
 
@@ -18,6 +18,7 @@ class ACM(AWSService):
         self.__threading_call__(
             self._list_tags_for_certificate, self.certificates.values()
         )
+        self.__threading_call__(self._get_certificate_chain, self.certificates.values())
 
     def _list_certificates(self, regional_client):
         logger.info("ACM - Listing Certificates...")
@@ -101,6 +102,38 @@ class ACM(AWSService):
                 f"{certificate.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def _get_certificate_chain(self, certificate):
+        """Fetch the presented PEM chain for a certificate.
+
+        Needed by acm_certificates_with_p256_ca_chain: browser trust
+        programs will reject chains containing a P-256 CA, which cannot
+        be detected from the leaf key algorithm alone. Requires the
+        ``acm:GetCertificate`` permission. ACM Private CA certificates
+        are skipped: they are out of scope for the public distrust, so
+        no extra API call is spent on them. Note this still runs at
+        client init for every other ACM certificate, matching how
+        _describe_certificates and _list_tags_for_certificate already
+        enrich every certificate at init; scoping the fetch to only
+        when the chain check runs would need lazy-loading support in
+        the AWS service framework.
+
+        Args:
+            certificate: Certificate model to enrich in place with
+                ``certificate_pem`` and ``certificate_chain_pem``.
+        """
+        if getattr(certificate, "type", "") == "PRIVATE":
+            return
+        logger.info("ACM - Getting Certificate Chains...")
+        try:
+            regional_client = self.regional_clients[certificate.region]
+            response = regional_client.get_certificate(CertificateArn=certificate.arn)
+            certificate.certificate_pem = response.get("Certificate", "")
+            certificate.certificate_chain_pem = response.get("CertificateChain", "")
+        except Exception as error:
+            logger.error(
+                f"{certificate.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
 
 class Certificate(BaseModel):
     arn: str
@@ -112,4 +145,11 @@ class Certificate(BaseModel):
     expiration_days: int
     in_use: bool
     transparency_logging: Optional[bool] = None
+    # PEM chain is public material, but keep it out of finding output.
+    sensitive_fields: ClassVar[tuple[str, ...]] = (
+        "certificate_pem",
+        "certificate_chain_pem",
+    )
+    certificate_pem: Optional[str] = ""
+    certificate_chain_pem: Optional[str] = ""
     region: str
