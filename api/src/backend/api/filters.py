@@ -31,6 +31,7 @@ from api.models import (
     Resource,
     ResourceFindingMapping,
     ResourceTag,
+    ResourceTagMapping,
     Role,
     Scan,
     ScanCategorySummary,
@@ -545,6 +546,24 @@ class ResourceTagFilter(FilterSet):
         search = ["text_search"]
 
 
+def filter_resources_by_tag(queryset, **tag_filters):
+    """Keep the resources that have at least one tag matching the filters.
+
+    A subquery is used because joining the tags returns a resource once per
+    matching tag, which duplicates results and inflates the pagination count.
+
+    Args:
+        queryset: Resource queryset.
+        **tag_filters: Lookups on `ResourceTagMapping`.
+
+    Returns:
+        The filtered queryset, without duplicates.
+    """
+    return queryset.filter(
+        id__in=ResourceTagMapping.objects.filter(**tag_filters).values("resource_id")
+    )
+
+
 class ResourceFilter(ProviderRelationshipFilterSet):
     provider_id = UUIDFilter(field_name="provider__id", lookup_expr="exact")
     provider_id__in = UUIDInFilter(field_name="provider__id", lookup_expr="in")
@@ -623,16 +642,16 @@ class ResourceFilter(ProviderRelationshipFilterSet):
         return super().filter_queryset(queryset)
 
     def filter_tag_key(self, queryset, name, value):
-        return queryset.filter(Q(tags__key=value) | Q(tags__key__icontains=value))
+        return filter_resources_by_tag(queryset, tag__key__icontains=value)
 
     def filter_tag_value(self, queryset, name, value):
-        return queryset.filter(Q(tags__value=value) | Q(tags__value__icontains=value))
+        return filter_resources_by_tag(queryset, tag__value__icontains=value)
 
     def filter_tag(self, queryset, name, value):
         # We won't know what the user wants to filter on just based on the value,
         # and we don't want to build special filtering logic for every possible
         # provider tag spec, so we'll just do a full text search
-        return queryset.filter(tags__text_search=value)
+        return filter_resources_by_tag(queryset, tag__text_search=value)
 
 
 class LatestResourceFilter(ProviderRelationshipFilterSet):
@@ -661,16 +680,16 @@ class LatestResourceFilter(ProviderRelationshipFilterSet):
         return queryset.filter(groups__contains=[value])
 
     def filter_tag_key(self, queryset, name, value):
-        return queryset.filter(Q(tags__key=value) | Q(tags__key__icontains=value))
+        return filter_resources_by_tag(queryset, tag__key__icontains=value)
 
     def filter_tag_value(self, queryset, name, value):
-        return queryset.filter(Q(tags__value=value) | Q(tags__value__icontains=value))
+        return filter_resources_by_tag(queryset, tag__value__icontains=value)
 
     def filter_tag(self, queryset, name, value):
         # We won't know what the user wants to filter on just based on the value,
         # and we don't want to build special filtering logic for every possible
         # provider tag spec, so we'll just do a full text search
-        return queryset.filter(tags__text_search=value)
+        return filter_resources_by_tag(queryset, tag__text_search=value)
 
 
 FINDING_BASE_FILTER_FIELDS = {

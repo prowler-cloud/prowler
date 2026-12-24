@@ -7898,6 +7898,32 @@ class TestResourceViewSet:
         assert response.status_code == status.HTTP_200_OK
         assert len(response.json()["data"]) == expected_count
 
+    @pytest.mark.parametrize("endpoint", ["resource-list", "resource-latest"])
+    @pytest.mark.parametrize(
+        "filter_name, filter_value, expected_count",
+        [("tag_key", "key", 3), ("tag_value", "value", 3), ("tag_key", "key2", 2)],
+    )
+    def test_resource_tag_filters_do_not_duplicate_resources(
+        self,
+        authenticated_client,
+        resources_fixture,
+        scans_fixture,
+        endpoint,
+        filter_name,
+        filter_value,
+        expected_count,
+    ):
+        filters = {f"filter[{filter_name}]": filter_value}
+        if endpoint == "resource-list":
+            filters["filter[updated_at]"] = TODAY
+
+        response = authenticated_client.get(reverse(endpoint), filters)
+
+        assert response.status_code == status.HTTP_200_OK
+        ids = [item["id"] for item in response.json()["data"]]
+        assert len(ids) == len(set(ids)) == expected_count
+        assert response.json()["meta"]["pagination"]["count"] == expected_count
+
     @pytest.mark.parametrize(
         "search_value",
         ["1.2.3", "alice@example.com", "api.example.com", "10.0.0.1"],
