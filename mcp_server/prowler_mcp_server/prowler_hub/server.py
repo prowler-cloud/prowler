@@ -366,7 +366,7 @@ async def get_check_details(
         }
 
     Useful Example Workflow:
-    1. Use `prowler_hub_list_checks` or `prowler_hub_search_checks` to find check IDs
+    1. Use `prowler_hub_list_checks` or `prowler_hub_semantic_search_checks` to find check IDs
     2. Use this tool with the check 'id' to get complete information including remediation guidance
     """
     try:
@@ -447,7 +447,7 @@ async def get_check_code(
         description="Prowler Provider ID. Example: 'aws', 'azure', 'gcp', 'kubernetes'. Use `prowler_hub_list_providers` to get available provider IDs.",
     ),
     check_id: NonBlankStr = Field(
-        description="The check ID. Example: 's3_bucket_public_access'. Get IDs from `prowler_hub_list_checks` or `prowler_hub_search_checks`.",
+        description="The check ID. Example: 's3_bucket_public_access'. Get IDs from `prowler_hub_list_checks` or `prowler_hub_semantic_search_checks`.",
     ),
 ) -> dict:
     """Fetch the Python implementation code of a Prowler security check.
@@ -500,7 +500,7 @@ async def get_check_fixer(
         description="Prowler Provider ID. Example: 'aws', 'azure', 'gcp', 'kubernetes'. Use `prowler_hub_list_providers` to get available provider IDs.",
     ),
     check_id: NonBlankStr = Field(
-        description="The check ID. Example: 's3_bucket_public_access'. Get IDs from `prowler_hub_list_checks` or `prowler_hub_search_checks`.",
+        description="The check ID. Example: 's3_bucket_public_access'. Get IDs from `prowler_hub_list_checks` or `prowler_hub_semantic_search_checks`.",
     ),
 ) -> dict:
     """Fetch the auto-remediation (fixer) code for a Prowler security check.
