@@ -696,6 +696,9 @@ class Finding(BaseModel):
             Description=finding.check_metadata["description"],
             Risk=finding.check_metadata["risk"],
             RelatedUrl=finding.check_metadata["relatedurl"],
+            # Findings stored before these fields existed do not have them
+            AdditionalURLs=finding.check_metadata.get("additionalurls") or [],
+            ResourceGroup=finding.check_metadata.get("resourcegroup") or "",
             Remediation=Remediation(
                 Recommendation=Recommendation(
                     Text=finding.check_metadata["remediation"]["recommendation"][

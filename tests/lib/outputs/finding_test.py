@@ -1110,6 +1110,8 @@ class TestFinding:
             "description": "A test check",
             "risk": "High risk",
             "relatedurl": "",
+            "additionalurls": ["https://example.com/docs"],
+            "resourcegroup": "compute",
             "remediation": {
                 "recommendation": {
                     "text": "Fix it",
@@ -1156,6 +1158,8 @@ class TestFinding:
         assert meta.Description == "A test check"
         assert meta.Risk == "High risk"
         assert meta.RelatedUrl == ""
+        assert meta.AdditionalURLs == ["https://example.com/docs"]
+        assert meta.ResourceGroup == "compute"
         assert meta.Remediation.Recommendation.Text == "Fix it"
         assert (
             meta.Remediation.Recommendation.Url
