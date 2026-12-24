@@ -34,7 +34,7 @@ export const AWSWellArchitectedCustomDetails = ({
       <ComplianceBadgeContainer>
         {requirement.level_of_risk && (
           <div className="flex items-center gap-2">
-            <span className="text-muted-foreground text-sm font-medium">
+            <span className="text-text-neutral-tertiary text-sm font-medium">
               Risk Level:
             </span>
             <SeverityBadge

@@ -55,7 +55,7 @@ export function OrgAccountSelection({
 
   if (!hierarchy) {
     return (
-      <div className="text-muted-foreground py-8 text-center text-sm">
+      <div className="text-text-neutral-tertiary py-8 text-center text-sm">
         No discovery data available.
       </div>
     );
@@ -127,7 +127,7 @@ export function OrgAccountSelection({
         </div>
 
         {showHeaderHelperText && (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-text-neutral-tertiary text-sm">
             {isTestingView
               ? `Testing ${noun.singular} connections...`
               : `Confirm all ${noun.plural} under this Organization you want to add to Prowler.`}{" "}

@@ -14,7 +14,7 @@ export const UnlimitedVisibilitySection = ({
 }) => {
   return (
     <section className="space-y-2">
-      <div className="text-muted-foreground flex items-start gap-2 text-sm">
+      <div className="text-text-neutral-tertiary flex items-start gap-2 text-sm">
         <InfoIcon
           aria-hidden="true"
           className="text-bg-data-info mt-0.5 h-4 w-4 shrink-0"
