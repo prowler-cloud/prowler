@@ -13,7 +13,7 @@ spec:
     metadata:
       annotations:
         secret-hash: "{{ printf "%s%s%s" (.Files.Get "templates/api/configmap.yaml" | sha256sum) (.Files.Get "templates/api/secret-valkey.yaml" | sha256sum) | sha256sum }}"
-      {{- with .Values.worker.podAnnotations }}
+      {{- with .Values.worker_beat.podAnnotations }}
         {{- toYaml . | nindent 8 }}
       {{- end }}
       labels:
