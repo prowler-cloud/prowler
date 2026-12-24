@@ -1,3 +1,5 @@
+from fnmatch import fnmatchcase
+
 from prowler.lib.check.models import Check, Check_Report_AWS
 from prowler.providers.aws.services.cloudwatch.logs_client import logs_client
 from prowler.providers.aws.services.iam.lib.policy import is_policy_public
@@ -25,7 +27,9 @@ class cloudwatch_log_group_not_publicly_accessible(Check):
                                     public_resources = [public_resources]
                                 for resource in public_resources:
                                     for log_group in logs_client.log_groups.values():
-                                        if log_group.arn in resource or resource == "*":
+                                        if log_group.arn in resource or fnmatchcase(
+                                            log_group.arn, resource
+                                        ):
                                             public_log_groups.append(log_group.arn)
             for log_group in logs_client.log_groups.values():
                 report = Check_Report_AWS(metadata=self.metadata(), resource=log_group)
