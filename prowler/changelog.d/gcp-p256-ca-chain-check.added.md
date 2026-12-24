@@ -1,0 +1,1 @@
+New GCP Certificate Manager service and check `certificatemanager_certificates_with_p256_ca_chain` that fails certificates whose CA chain contains an ECDSA P-256 CA, ahead of the 2027 browser trust-program distrust

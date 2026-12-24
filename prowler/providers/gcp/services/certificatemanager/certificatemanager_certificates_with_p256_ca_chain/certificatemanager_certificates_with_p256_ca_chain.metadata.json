@@ -1,0 +1,32 @@
+{
+  "Provider": "gcp",
+  "CheckID": "certificatemanager_certificates_with_p256_ca_chain",
+  "CheckTitle": "Certificate Manager certificate chain does not contain a P-256 CA",
+  "CheckType": [],
+  "ServiceName": "certificatemanager",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "projects/project-id/locations/location/certificates/certificate-id",
+  "Severity": "high",
+  "ResourceType": "GcpCertificateManagerCertificate",
+  "Description": "Certificate Manager certificates are evaluated for ECDSA P-256 CA certificates in their chain. Browser and OS trust programs will reject publicly trusted chains containing a P-256 CA from 2027-03-15. The leaf key algorithm does not affect the verdict.",
+  "Risk": "Certificates chained to a P-256 CA will be rejected by Chrome, Edge, Safari, and Firefox from 2027-03-15, causing full-page security warnings and API client failures even though the leaf certificate has not expired.",
+  "RelatedUrl": "",
+  "Remediation": {
+    "Code": {
+      "CLI": "gcloud certificate-manager certificates create <new-certificate-name> --location=<location> --certificate-file=<full-chain-pem-file> --private-key-file=<private-key-pem-file>",
+      "NativeIaC": "",
+      "Other": "The replacement must be issued under a P-384 or RSA 3072+ CA chain; changing only the leaf key does not fix a P-256 CA chain. Upload the full chain (leaf plus intermediates) for self-managed certificates, point the certificate map entry at the replacement, and verify the presented chain afterwards. For Google-managed certificates, verify the renewed chain after Google reissuance and switch to a self-managed certificate if it still contains a P-256 CA.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Reissue certificates under a P-384 or RSA 3072+ CA chain before 2027-02-23 and verify the presented chain after replacement.",
+      "Url": ""
+    }
+  },
+  "Categories": [
+    "encryption"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}
