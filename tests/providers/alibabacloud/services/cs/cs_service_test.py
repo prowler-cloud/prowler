@@ -102,7 +102,7 @@ class TestCSService:
         service._cluster_ids_lock = Lock()
         service._seen_cluster_ids = set()
 
-        describe_clusters_request = object()
+        describe_clusters_request = SimpleNamespace()
         describe_node_pools_request = object()
         list_checks_request = object()
         regional_client = MagicMock(region="cn-hangzhou")
@@ -184,7 +184,7 @@ class TestCSService:
         service._cluster_ids_lock = Lock()
         service._seen_cluster_ids = set()
 
-        list_request = object()
+        list_request = SimpleNamespace()
         node_pools_request = object()
         checks_request = object()
         canonical_client = MagicMock(region="ap-southeast-1")
