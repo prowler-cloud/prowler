@@ -1,6 +1,9 @@
 from prowler.lib.check.models import Check, Check_Report_Azure
 from prowler.providers.azure.services.mysql.mysql_client import mysql_client
 
+# MySQL names TLS 1.0 "TLSv1"
+INSECURE_TLS_VERSIONS = {"tlsv1", "tlsv1.0", "tlsv1.1"}
+
 
 class mysql_flexible_server_minimum_tls_version_12(Check):
     def execute(self) -> Check_Report_Azure:
@@ -26,9 +29,14 @@ class mysql_flexible_server_minimum_tls_version_12(Check):
                     report.status = "PASS"
                     report.status_extended = f"TLS version is {server.configurations['tls_version'].value} in server {server.name} in subscription {subscription_name} ({subscription_id}). This version of TLS is considered secure."
 
-                    tls_aviable = server.configurations["tls_version"].value.split(",")
+                    tls_available = {
+                        version.strip().lower()
+                        for version in server.configurations["tls_version"].value.split(
+                            ","
+                        )
+                    }
 
-                    if "TLSv1.0" in tls_aviable or "TLSv1.1" in tls_aviable:
+                    if tls_available & INSECURE_TLS_VERSIONS:
                         report.status = "FAIL"
                         report.status_extended = f"TLS version is {server.configurations['tls_version'].value} in server {server.name} in subscription {subscription_name} ({subscription_id}). There is at leat one version of TLS that is considered insecure."
 
