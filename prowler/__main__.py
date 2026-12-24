@@ -610,8 +610,8 @@ def prowler():
     # Prowler Fixer
     if output_options.fixer:
         print(f"{Style.BRIGHT}\nRunning Prowler Fixer, please wait...{Style.RESET_ALL}")
-        # Check if there are any FAIL findings
-        if any("FAIL" in finding.status for finding in findings):
+        # Check if there are any FAIL findings that are not muted
+        if any("FAIL" in finding.status and not finding.muted for finding in findings):
             fixed_findings = run_fixer(findings)
             if not fixed_findings:
                 print(
