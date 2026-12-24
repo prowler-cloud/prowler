@@ -57,9 +57,11 @@ class entra_conditional_access_policy_require_mfa_for_management_api(Check):
             if "All" not in policy.conditions.user_conditions.included_users:
                 continue
 
+            # An authentication strength also requires MFA to grant access
             if (
                 ConditionalAccessGrantControl.MFA
                 not in policy.grant_controls.built_in_controls
+                and policy.grant_controls.authentication_strength is None
             ):
                 continue
 

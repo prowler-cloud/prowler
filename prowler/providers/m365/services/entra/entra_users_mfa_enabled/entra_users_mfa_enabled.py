@@ -55,9 +55,11 @@ class entra_users_mfa_enabled(Check):
             ):
                 continue
 
+            # An authentication strength also requires MFA to grant access
             if (
                 ConditionalAccessGrantControl.MFA
                 in policy.grant_controls.built_in_controls
+                or policy.grant_controls.authentication_strength is not None
             ):
                 report = CheckReportM365(
                     metadata=self.metadata(),
