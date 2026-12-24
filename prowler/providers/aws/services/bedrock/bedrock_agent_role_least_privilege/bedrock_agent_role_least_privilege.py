@@ -68,9 +68,9 @@ class bedrock_agent_role_least_privilege(Check):
             for policy in role.attached_policies:
                 policy_arn = policy.get("PolicyArn", "")
                 policy_name = policy.get("PolicyName") or policy_arn
-                if policy_arn.startswith(
-                    "arn:aws:iam::aws:policy/"
-                ) and policy_arn.endswith("FullAccess"):
+                if ":iam::aws:policy/" in policy_arn and policy_arn.endswith(
+                    "FullAccess"
+                ):
                     violations.append(
                         f"managed policy {policy_name} grants full access"
                     )
