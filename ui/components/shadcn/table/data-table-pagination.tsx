@@ -166,7 +166,7 @@ export function DataTablePagination({
   const isLastPage = currentPage === totalPages;
 
   return (
-    <div className="flex w-full items-center justify-end gap-6 py-1.5">
+    <div className="flex w-full flex-wrap items-center justify-end gap-x-6 gap-y-3 py-1.5">
       {/* Rows per page selector */}
       {showPageSizeSelector && lock && (
         <div className="flex items-center gap-3">
