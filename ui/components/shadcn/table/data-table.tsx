@@ -509,7 +509,10 @@ export function DataTable<TData, TValue>({
                   colSpan={columns.length}
                   className="h-24 text-center"
                 >
-                  No results.
+                  {/* Pinned to the scrollport: wide tables would center it out of view. */}
+                  <span className="sticky inset-x-4 inline-block">
+                    No results.
+                  </span>
                 </TableCell>
               </TableRow>
             )}
