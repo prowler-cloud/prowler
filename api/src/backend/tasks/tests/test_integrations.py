@@ -1,4 +1,4 @@
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -7,7 +7,7 @@ import pytest
 from api.db_router import READ_REPLICA_ALIAS, MainRouter
 from api.models import Integration
 from api.utils import prowler_integration_connection_test
-from django.db import OperationalError
+from django.db import OperationalError, ProgrammingError
 from django.test import override_settings
 from prowler.lib.outputs.jira.exceptions.exceptions import (
     JiraRefreshTokenError,
@@ -234,6 +234,53 @@ class TestS3IntegrationUploads:
         mock_logger.info.assert_any_call(
             "S3 connection failed for integration i-1: failed"
         )
+
+    @pytest.mark.parametrize(
+        "connection_result",
+        [Exception("failed"), (False, MagicMock(error="Connection failed"))],
+    )
+    @patch("tasks.jobs.integrations.get_s3_client_from_integration")
+    @patch("tasks.jobs.integrations.rls_transaction")
+    @patch("tasks.jobs.integrations.Integration")
+    def test_upload_s3_integration_saves_failed_connection_within_tenant_context(
+        self, mock_integration_model, mock_rls, mock_get_s3, connection_result
+    ):
+        """Without the tenant context, RLS rejects the update and the other integrations are skipped."""
+        rls_context = {"active": False}
+
+        @contextmanager
+        def fake_rls_transaction(value, **_):
+            assert value == "tenant-id"
+            rls_context["active"] = True
+            try:
+                yield
+            finally:
+                rls_context["active"] = False
+
+        mock_rls.side_effect = fake_rls_transaction
+
+        def save_with_rls():
+            if not rls_context["active"]:
+                raise ProgrammingError("new row violates row-level security policy")
+
+        broken_integration = MagicMock(id="i-1", connected=True)
+        broken_integration.save.side_effect = save_with_rls
+        working_integration = MagicMock(id="i-2", connected=True)
+        mock_integration_model.objects.filter.return_value = [
+            broken_integration,
+            working_integration,
+        ]
+        mock_s3 = MagicMock()
+        mock_get_s3.side_effect = [connection_result, (True, mock_s3)]
+
+        result = upload_s3_integration(
+            "tenant-id", "provider-id", "/tmp/prowler_output/scan123"
+        )
+
+        assert result is False
+        broken_integration.save.assert_called_once_with()
+        assert broken_integration.connected is False
+        mock_s3.send_to_bucket.assert_called_once()
 
     @patch("tasks.jobs.integrations.rls_transaction")
     @patch("tasks.jobs.integrations.Integration.objects.filter")
