@@ -33,6 +33,10 @@ const nextConfig = {
   turbopack: {
     root: __dirname,
   },
+  experimental: {
+    // Unknown URLs match none of the root layouts: app/global-not-found.tsx.
+    globalNotFound: true,
+  },
   async headers() {
     const headers = [
       {
