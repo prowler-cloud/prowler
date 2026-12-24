@@ -69,3 +69,26 @@ describe("getRegionFlag — existing regions not broken", () => {
     expect(getRegionFlag("")).toBe("");
   });
 });
+
+describe("getRegionFlag — regions of every provider", () => {
+  it.each([
+    // Azure names the direction before the country
+    ["eastus", "🇺🇸"],
+    ["East US 2", "🇺🇸"],
+    ["westus3", "🇺🇸"],
+    ["southcentralus", "🇺🇸"],
+    // AWS Osaka is in Japan, only Seoul is in South Korea
+    ["ap-northeast-3", "🇯🇵"],
+    ["ap-northeast-2", "🇰🇷"],
+    // GCP names Montreal, Toronto and Mexico after North America
+    ["northamerica-northeast1", "🇨🇦"],
+    ["northamerica-northeast2", "🇨🇦"],
+    ["northamerica-south1", "🇲🇽"],
+    ["mx-central-1", "🇲🇽"],
+    // Names that contain "us" but are somewhere else
+    ["australiaeast", "🇦🇺"],
+    ["australiasoutheast", "🇦🇺"],
+  ])("should map %s to %s", (region, flag) => {
+    expect(getRegionFlag(region)).toBe(flag);
+  });
+});
