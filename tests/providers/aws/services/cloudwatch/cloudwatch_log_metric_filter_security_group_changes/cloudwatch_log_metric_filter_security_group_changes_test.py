@@ -1,5 +1,6 @@
 from unittest import mock
 
+import pytest
 from boto3 import client
 from moto import mock_aws
 
@@ -235,7 +236,7 @@ class Test_cloudwatch_log_metric_filter_unauthorized_api_calls:
         logs_client.put_metric_filter(
             logGroupName="/log-group/test",
             filterName="test-filter",
-            filterPattern="{($.eventName = AuthorizeSecurityGroupIngress) || ($.eventName = AuthorizeSecurityGroupEgress) || ($.eventName = RevokeSecurityGroupIngress) || ($.eventName = RevokeSecurityGroupEgress) || ($.eventName = CreateSecurityGroup) || ($.eventName = DeleteSecurityGroup) }",
+            filterPattern="{($.eventName = AuthorizeSecurityGroupIngress) || ($.eventName = AuthorizeSecurityGroupEgress) || ($.eventName = RevokeSecurityGroupIngress) || ($.eventName = RevokeSecurityGroupEgress) || ($.eventName = CreateSecurityGroup) || ($.eventName = DeleteSecurityGroup) || ($.eventName = ModifySecurityGroupRules) }",
             metricTransformations=[
                 {
                     "metricName": "my-metric",
@@ -306,8 +307,19 @@ class Test_cloudwatch_log_metric_filter_unauthorized_api_calls:
             )
             assert result[0].region == AWS_REGION_US_EAST_1
 
+    @pytest.mark.parametrize(
+        "include_modify, inventory_unavailable, expected_status",
+        [
+            (True, False, "PASS"),
+            (False, False, "FAIL"),
+            (False, True, "MANUAL"),
+            (True, True, "PASS"),
+        ],
+    )
     @mock_aws
-    def test_cloudwatch_trail_with_log_group_with_metric_and_alarm(self):
+    def test_cloudwatch_trail_with_log_group_with_metric_and_alarm(
+        self, include_modify, inventory_unavailable, expected_status
+    ):
         cloudtrail_client = client("cloudtrail", region_name=AWS_REGION_US_EAST_1)
         cloudwatch_client = client("cloudwatch", region_name=AWS_REGION_US_EAST_1)
         logs_client = client("logs", region_name=AWS_REGION_US_EAST_1)
@@ -319,10 +331,14 @@ class Test_cloudwatch_log_metric_filter_unauthorized_api_calls:
             S3BucketName="test",
             CloudWatchLogsLogGroupArn=f"arn:aws:logs:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:log-group:/log-group/test:*",
         )
+        pattern = "{($.eventName = AuthorizeSecurityGroupIngress) || ($.eventName = AuthorizeSecurityGroupEgress) || ($.eventName = RevokeSecurityGroupIngress) || ($.eventName = RevokeSecurityGroupEgress) || ($.eventName = CreateSecurityGroup) || ($.eventName = DeleteSecurityGroup)"
+        if include_modify:
+            pattern += " || ($.eventName = ModifySecurityGroupRules)"
+        pattern += " }"
         logs_client.put_metric_filter(
             logGroupName="/log-group/test",
             filterName="test-filter",
-            filterPattern="{($.eventName = AuthorizeSecurityGroupIngress) || ($.eventName = AuthorizeSecurityGroupEgress) || ($.eventName = RevokeSecurityGroupIngress) || ($.eventName = RevokeSecurityGroupEgress) || ($.eventName = CreateSecurityGroup) || ($.eventName = DeleteSecurityGroup) }",
+            filterPattern=pattern,
             metricTransformations=[
                 {
                     "metricName": "my-metric",
@@ -365,6 +381,9 @@ class Test_cloudwatch_log_metric_filter_unauthorized_api_calls:
             audit_progress=0,
         )
 
+        logs = Logs(aws_provider)
+        logs.metric_filters_unavailable = inventory_unavailable
+
         with (
             mock.patch(
                 "prowler.providers.common.provider.Provider.get_global_provider",
@@ -372,7 +391,7 @@ class Test_cloudwatch_log_metric_filter_unauthorized_api_calls:
             ),
             mock.patch(
                 "prowler.providers.aws.services.cloudwatch.cloudwatch_log_metric_filter_security_group_changes.cloudwatch_log_metric_filter_security_group_changes.logs_client",
-                new=Logs(aws_provider),
+                new=logs,
             ),
             mock.patch(
                 "prowler.providers.aws.services.cloudwatch.cloudwatch_log_metric_filter_security_group_changes.cloudwatch_log_metric_filter_security_group_changes.cloudwatch_client",
@@ -392,7 +411,19 @@ class Test_cloudwatch_log_metric_filter_unauthorized_api_calls:
             result = check.execute()
 
             assert len(result) == 1
-            assert result[0].status == "PASS"
+            assert result[0].status == expected_status
+            if expected_status == "MANUAL":
+                assert result[0].status_extended.startswith(
+                    "Cannot evaluate CloudWatch metric filters and alarms:"
+                )
+                return
+            if not include_modify:
+                assert (
+                    result[0].status_extended
+                    == "No CloudWatch log groups found with metric filters or alarms associated."
+                )
+                assert result[0].resource_id == AWS_ACCOUNT_NUMBER
+                return
             assert (
                 result[0].status_extended
                 == "CloudWatch log group /log-group/test found with metric filter test-filter and alarms set."
@@ -420,7 +451,7 @@ class Test_cloudwatch_log_metric_filter_unauthorized_api_calls:
         logs_client.put_metric_filter(
             logGroupName="/log-group/test",
             filterName="test-filter",
-            filterPattern='{($.eventName = "AuthorizeSecurityGroupIngress") || ($.eventName = "AuthorizeSecurityGroupEgress") || ($.eventName = "RevokeSecurityGroupIngress") || ($.eventName = "RevokeSecurityGroupEgress") || ($.eventName = "CreateSecurityGroup") || ($.eventName = "DeleteSecurityGroup") }',
+            filterPattern='{($.eventName = "AuthorizeSecurityGroupIngress") || ($.eventName = "AuthorizeSecurityGroupEgress") || ($.eventName = "RevokeSecurityGroupIngress") || ($.eventName = "RevokeSecurityGroupEgress") || ($.eventName = "CreateSecurityGroup") || ($.eventName = "DeleteSecurityGroup") || ($.eventName = "ModifySecurityGroupRules") }',
             metricTransformations=[
                 {
                     "metricName": "my-metric",
@@ -518,7 +549,7 @@ class Test_cloudwatch_log_metric_filter_unauthorized_api_calls:
         logs_client.put_metric_filter(
             logGroupName="/log-group/test",
             filterName="test-filter",
-            filterPattern='{($.eventName = "AuthorizeSecurityGroupIngress") ||\n ($.eventName = "AuthorizeSecurityGroupEgress") ||\n ($.eventName = "RevokeSecurityGroupIngress") ||\n ($.eventName = "RevokeSecurityGroupEgress") ||\n ($.eventName = "CreateSecurityGroup") ||\n ($.eventName = "DeleteSecurityGroup") }',
+            filterPattern='{($.eventName = "AuthorizeSecurityGroupIngress") ||\n ($.eventName = "AuthorizeSecurityGroupEgress") ||\n ($.eventName = "RevokeSecurityGroupIngress") ||\n ($.eventName = "RevokeSecurityGroupEgress") ||\n ($.eventName = "CreateSecurityGroup") ||\n ($.eventName = "DeleteSecurityGroup") || ($.eventName = "ModifySecurityGroupRules") }',
             metricTransformations=[
                 {
                     "metricName": "my-metric",
@@ -618,7 +649,7 @@ class Test_cloudwatch_log_metric_filter_unauthorized_api_calls:
         logs_client.put_metric_filter(
             logGroupName="/log-group/test",
             filterName="test-filter",
-            filterPattern="{ ($.eventName = DeleteSecurityGroup) || ($.eventName = CreateSecurityGroup) || ($.eventName = RevokeSecurityGroupEgress) || ($.eventName = RevokeSecurityGroupIngress) || ($.eventName = AuthorizeSecurityGroupEgress) || ($.eventName = AuthorizeSecurityGroupIngress) }",
+            filterPattern="{ ($.eventName = ModifySecurityGroupRules) || ($.eventName = DeleteSecurityGroup) || ($.eventName = CreateSecurityGroup) || ($.eventName = RevokeSecurityGroupEgress) || ($.eventName = RevokeSecurityGroupIngress) || ($.eventName = AuthorizeSecurityGroupEgress) || ($.eventName = AuthorizeSecurityGroupIngress) }",
             metricTransformations=[
                 {
                     "metricName": "my-metric",
