@@ -39,6 +39,7 @@ class cloudwatch_log_metric_filter_security_group_changes(Check):
                 "RevokeSecurityGroupEgress",
                 "CreateSecurityGroup",
                 "DeleteSecurityGroup",
+                "ModifySecurityGroupRules",
             ],
         )
         findings = []
