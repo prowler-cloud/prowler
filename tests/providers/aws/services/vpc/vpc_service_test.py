@@ -613,6 +613,49 @@ class Test_VPC_Service:
         assert target_subnet.public is False
         assert target_subnet.public_ipv6 is True
 
+    # Test VPC Describe VPC Subnets using the main route table of their own VPC
+    @mock_aws
+    def test_describe_vpc_subnets_main_route_table_of_other_vpc(self):
+        ec2_client = client("ec2", region_name=AWS_REGION_US_EAST_1)
+
+        def create_vpc_with_subnet(cidr_block):
+            vpc_id = ec2_client.create_vpc(CidrBlock=cidr_block)["Vpc"]["VpcId"]
+            subnet_id = ec2_client.create_subnet(
+                VpcId=vpc_id,
+                CidrBlock=cidr_block,
+                AvailabilityZone=f"{AWS_REGION_US_EAST_1}a",
+            )["Subnet"]["SubnetId"]
+            return vpc_id, subnet_id
+
+        public_vpc_id, public_subnet_id = create_vpc_with_subnet("10.0.0.0/16")
+        _, private_subnet_id = create_vpc_with_subnet("10.1.0.0/16")
+
+        # Only the main route table of the first VPC routes to the Internet
+        main_route_table_id = ec2_client.describe_route_tables(
+            Filters=[
+                {"Name": "vpc-id", "Values": [public_vpc_id]},
+                {"Name": "association.main", "Values": ["true"]},
+            ]
+        )["RouteTables"][0]["RouteTableId"]
+        igw_id = ec2_client.create_internet_gateway()["InternetGateway"][
+            "InternetGatewayId"
+        ]
+        ec2_client.attach_internet_gateway(
+            InternetGatewayId=igw_id, VpcId=public_vpc_id
+        )
+        ec2_client.create_route(
+            RouteTableId=main_route_table_id,
+            DestinationCidrBlock="0.0.0.0/0",
+            GatewayId=igw_id,
+        )
+
+        vpc = VPC(
+            set_mocked_aws_provider([AWS_REGION_US_EAST_1]),
+        )
+
+        assert vpc.vpc_subnets[public_subnet_id].public is True
+        assert vpc.vpc_subnets[private_subnet_id].public is False
+
     @mock_aws
     def test_vpc_subnet_with_open_nacl(self):
         # Generate VPC Client
