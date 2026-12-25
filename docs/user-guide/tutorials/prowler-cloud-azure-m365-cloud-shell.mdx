@@ -37,8 +37,10 @@ In a tenant without Exchange Online, the Microsoft 365 command skips `Exchange.M
 The person running the command needs:
 
 - **Microsoft Entra ID:** Privileged Role Administrator or Global Administrator, to grant admin consent.
-- **Azure:** Owner or User Access Administrator on the subscription, or on the tenant root Management Group for an organization, to assign `Reader`.
+- **Azure:** Owner or User Access Administrator on the subscription, or on the tenant root Management Group for an organization, to assign `Reader`. When `ProwlerRole` is not included, Role Based Access Control Administrator is enough.
 - **Microsoft Entra ID, when users cannot register applications in the tenant:** Application Developer or Cloud Application Administrator, to create the app.
+
+Microsoft Entra ID roles, Global Administrator included, do not grant Azure permissions: the Azure role is needed too, also when `ProwlerRole` is not included. Before changing anything, the command checks that the signed-in user holds the Privileged Role Administrator or Global Administrator role and, for Azure, the Azure role, directly, through a group or inherited from a parent scope. If one is missing, it stops without creating anything and lists, for Microsoft Entra ID and for Azure, the roles the user has and the ones missing, with a link to the "Access control (IAM)" page of the subscription or Management Group ("Check access" > "View my access"). It does not check whether users can register applications, nor the Application Developer or Cloud Application Administrator role that case needs. If the Azure role assignment has a condition, the command shows a warning and continues. A role eligible through Privileged Identity Management (PIM) must be activated first; then run `az account clear && az login` and run the command again.
 
 Global Administrators do not have Azure access to the tenant root Management Group by default. To grant it, see [Elevate access to manage all Azure subscriptions and management groups](https://learn.microsoft.com/en-us/azure/role-based-access-control/elevate-access-global-admin).
 
