@@ -42,10 +42,15 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
     - FAIL: any of the criteria above is not met, or the guardrail only passed
       on the working DRAFT/unknown version without confirming the deployed
       version selected by workloads.
-    - Unreadable regions (`ListGuardrails` failure) and guardrails whose
-      details could not be retrieved (`GetGuardrail` failure) are skipped
-      without emitting a finding, while readable guardrails continue to be
-      evaluated.
+    - Unreadable regions (`ListGuardrails` failure), failed published-version
+      lookups (`ListGuardrails(guardrailIdentifier=...)` /
+      `GetGuardrail(guardrailVersion=...)`), and guardrails whose details
+      could not be retrieved (`GetGuardrail` failure) are skipped without
+      emitting a finding, while readable guardrails continue to be evaluated.
+    - When a numbered version exists, the check evaluates the highest published
+      numbered version stored separately on `published_*` attributes so
+      existing Bedrock checks reading the shared `DRAFT` inventory are not
+      altered.
     """
 
     def execute(self) -> list[Check_Report_AWS]:
@@ -57,19 +62,34 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
         findings = []
 
         for guardrail in bedrock_client.guardrails.values():
-            if not guardrail.detail_retrieved:
+            if guardrail.published_detail_error:
                 continue
+
+            if guardrail.published_detail_retrieved and guardrail.published_version:
+                content_filters = guardrail.published_content_filters
+                has_blocked_input_messaging = (
+                    guardrail.published_has_blocked_input_messaging
+                )
+                has_blocked_outputs_messaging = (
+                    guardrail.published_has_blocked_outputs_messaging
+                )
+                evaluated_version = guardrail.published_version
+            else:
+                if not guardrail.detail_retrieved:
+                    continue
+                content_filters = guardrail.content_filters
+                has_blocked_input_messaging = guardrail.has_blocked_input_messaging
+                has_blocked_outputs_messaging = guardrail.has_blocked_outputs_messaging
+                evaluated_version = guardrail.version
 
             report = Check_Report_AWS(metadata=self.metadata(), resource=guardrail)
 
             reasons = []
-            if not guardrail.content_filters:
+            if not content_filters:
                 reasons.append("no content policy filters are configured")
             else:
                 harmful_filters = [
-                    f
-                    for f in guardrail.content_filters
-                    if f.type in HARMFUL_CONTENT_FILTER_TYPES
+                    f for f in content_filters if f.type in HARMFUL_CONTENT_FILTER_TYPES
                 ]
                 missing_types = HARMFUL_CONTENT_FILTER_TYPES - {
                     f.type for f in harmful_filters
@@ -99,9 +119,7 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
                         )
 
                 prompt_attack_filters = [
-                    f
-                    for f in guardrail.content_filters
-                    if f.type == PROMPT_ATTACK_FILTER_TYPE
+                    f for f in content_filters if f.type == PROMPT_ATTACK_FILTER_TYPE
                 ]
                 if not prompt_attack_filters:
                     reasons.append("PROMPT_ATTACK filter is missing")
@@ -117,21 +135,21 @@ class bedrock_guardrail_content_and_prompt_attack_filters_enabled(Check):
                             "PROMPT_ATTACK input action is NONE (detection-only)"
                         )
 
-            if not guardrail.has_blocked_input_messaging:
+            if not has_blocked_input_messaging:
                 reasons.append("blockedInputMessaging is empty or missing")
-            if not guardrail.has_blocked_outputs_messaging:
+            if not has_blocked_outputs_messaging:
                 reasons.append("blockedOutputsMessaging is empty or missing")
 
             if reasons:
                 report.status = "FAIL"
                 report.status_extended = f"Bedrock Guardrail {guardrail.name} does not enforce content and prompt-attack filters in region {guardrail.region}: {'; '.join(reasons)}."
-            elif not guardrail.version or guardrail.version.upper() == "DRAFT":
-                version_label = guardrail.version or "unknown"
+            elif not evaluated_version or evaluated_version.upper() == "DRAFT":
+                version_label = evaluated_version or "unknown"
                 report.status = "FAIL"
                 report.status_extended = f"Bedrock Guardrail {guardrail.name} passes content and prompt-attack filter checks on version {version_label} in region {guardrail.region}, but the deployed guardrail version used by workloads is unverified."
             else:
                 report.status = "PASS"
-                report.status_extended = f"Bedrock Guardrail {guardrail.name} (version {guardrail.version}) enforces content and prompt-attack filters with non-empty blocked input and output messaging in region {guardrail.region}."
+                report.status_extended = f"Bedrock Guardrail {guardrail.name} (version {evaluated_version}) enforces content and prompt-attack filters with non-empty blocked input and output messaging in region {guardrail.region}."
             findings.append(report)
 
         return findings

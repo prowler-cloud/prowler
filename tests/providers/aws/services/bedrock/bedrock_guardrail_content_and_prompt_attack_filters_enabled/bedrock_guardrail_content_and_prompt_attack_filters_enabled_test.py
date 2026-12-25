@@ -52,16 +52,52 @@ def _guardrail_mock(
     blocked_output="Output blocked.",
     version="1",
     list_version=None,
+    published_versions=None,
+    draft_content_policy=None,
+    draft_sensitive_policy=None,
+    published_sensitive_policy=None,
     fail_list=False,
     fail_get=False,
+    fail_list_versions=False,
+    fail_get_published=False,
     empty=False,
 ):
-    effective_list_version = version if list_version is None else list_version
+    effective_list_version = "DRAFT" if list_version is None else list_version
+    if published_versions is None:
+        if isinstance(version, str) and version.isdigit():
+            effective_published_versions = ["DRAFT", version]
+        else:
+            effective_published_versions = ["DRAFT"]
+    else:
+        effective_published_versions = published_versions
 
     def _mock(self, operation_name, kwarg):
         if operation_name in _UNUSED_OPERATIONS:
             return {}
         if operation_name == "ListGuardrails":
+            if "guardrailIdentifier" in kwarg:
+                if fail_list_versions:
+                    raise ClientError(
+                        {
+                            "Error": {
+                                "Code": "AccessDeniedException",
+                                "Message": "denied",
+                            }
+                        },
+                        operation_name,
+                    )
+                return {
+                    "guardrails": [
+                        {
+                            "id": GUARDRAIL_ID,
+                            "name": GUARDRAIL_NAME,
+                            "arn": GUARDRAIL_ARN,
+                            "status": "READY",
+                            "version": v,
+                        }
+                        for v in effective_published_versions
+                    ]
+                }
             if fail_list:
                 raise ClientError(
                     {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
@@ -79,6 +115,35 @@ def _guardrail_mock(
                 summary["version"] = effective_list_version
             return {"guardrails": [summary]}
         if operation_name == "GetGuardrail":
+            requested_version = kwarg.get("guardrailVersion")
+            if requested_version is not None:
+                if fail_get_published:
+                    raise ClientError(
+                        {
+                            "Error": {
+                                "Code": "AccessDeniedException",
+                                "Message": "denied",
+                            }
+                        },
+                        operation_name,
+                    )
+                response = {
+                    "guardrailId": GUARDRAIL_ID,
+                    "guardrailArn": GUARDRAIL_ARN,
+                    "name": GUARDRAIL_NAME,
+                    "status": "READY",
+                    "version": requested_version,
+                }
+                if content_policy is not None:
+                    response["contentPolicy"] = content_policy
+                if published_sensitive_policy is not None:
+                    response["sensitiveInformationPolicy"] = published_sensitive_policy
+                if blocked_input is not None:
+                    response["blockedInputMessaging"] = blocked_input
+                if blocked_output is not None:
+                    response["blockedOutputsMessaging"] = blocked_output
+                return response
+
             if fail_get:
                 raise ClientError(
                     {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
@@ -90,13 +155,19 @@ def _guardrail_mock(
                 "name": GUARDRAIL_NAME,
                 "status": "READY",
             }
-            requested_version = kwarg.get("guardrailVersion")
-            if requested_version is not None:
-                response["version"] = requested_version
-            elif version is not None:
-                response["version"] = version
-            if content_policy is not None:
-                response["contentPolicy"] = content_policy
+            if version is not None:
+                response["version"] = (
+                    "DRAFT"
+                    if isinstance(version, str) and version.isdigit()
+                    else version
+                )
+            effective_draft_policy = (
+                content_policy if draft_content_policy is None else draft_content_policy
+            )
+            if effective_draft_policy is not None:
+                response["contentPolicy"] = effective_draft_policy
+            if draft_sensitive_policy is not None:
+                response["sensitiveInformationPolicy"] = draft_sensitive_policy
             if blocked_input is not None:
                 response["blockedInputMessaging"] = blocked_input
             if blocked_output is not None:
@@ -366,7 +437,10 @@ class Test_bedrock_guardrail_content_and_prompt_attack_filters_enabled:
 
     @mock_aws
     def test_skip_when_get_guardrail_fails(self):
-        assert _run_check(_guardrail_mock(fail_get=True)) == []
+        assert (
+            _run_check(_guardrail_mock(fail_get=True, published_versions=["DRAFT"]))
+            == []
+        )
 
     @mock_aws
     def test_skip_when_list_guardrails_fails(self):
@@ -374,26 +448,90 @@ class Test_bedrock_guardrail_content_and_prompt_attack_filters_enabled:
 
     @mock_aws
     def test_collector_fetches_numbered_version_for_pass(self):
-        captured_kwargs = []
+        captured_list_kwargs = []
+        captured_get_kwargs = []
         base_mock = _guardrail_mock(
             content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]},
+            draft_content_policy={"filters": []},
             version="DRAFT",
-            list_version="2",
+            list_version="DRAFT",
+            published_versions=["DRAFT", "1", "2", "10"],
         )
 
         def _spy_mock(self, operation_name, kwarg):
+            if operation_name == "ListGuardrails":
+                captured_list_kwargs.append(dict(kwarg))
             if operation_name == "GetGuardrail":
-                captured_kwargs.append(dict(kwarg))
+                captured_get_kwargs.append(dict(kwarg))
             return base_mock(self, operation_name, kwarg)
 
         result = _run_check(_spy_mock)
 
-        assert captured_kwargs == [
-            {"guardrailIdentifier": GUARDRAIL_ID, "guardrailVersion": "2"}
+        assert captured_list_kwargs == [{}, {"guardrailIdentifier": GUARDRAIL_ARN}]
+        assert captured_get_kwargs == [
+            {"guardrailIdentifier": GUARDRAIL_ID},
+            {"guardrailIdentifier": GUARDRAIL_ARN, "guardrailVersion": "10"},
         ]
         assert len(result) == 1
         assert result[0].status == "PASS"
-        assert "version 2" in result[0].status_extended
+        assert "version 10" in result[0].status_extended
+
+    @mock_aws
+    def test_published_lookup_does_not_overwrite_draft_policies(self):
+        draft_pii = {"piiEntities": [{"type": "EMAIL", "action": "NONE"}]}
+        published_pii = {"piiEntities": [{"type": "EMAIL", "action": "BLOCK"}]}
+        mock_fn = _guardrail_mock(
+            content_policy={"filters": _harmful_filters() + [_prompt_attack_filter()]},
+            draft_content_policy={"filters": []},
+            draft_sensitive_policy=draft_pii,
+            published_sensitive_policy=published_pii,
+            version="DRAFT",
+            list_version="DRAFT",
+            published_versions=["DRAFT", "1", "2"],
+        )
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with mock.patch("botocore.client.BaseClient._make_api_call", new=mock_fn):
+            from prowler.providers.aws.services.bedrock.bedrock_service import Bedrock
+
+            bedrock = Bedrock(aws_provider)
+
+        guardrail = bedrock.guardrails[GUARDRAIL_ARN]
+        assert guardrail.version == "DRAFT"
+        assert guardrail.content_filters == []
+        assert len(guardrail.sensitive_information_entries) == 1
+        assert guardrail.sensitive_information_entries[0].action == "NONE"
+        assert guardrail.published_version == "2"
+        assert guardrail.published_detail_retrieved is True
+        assert len(guardrail.published_content_filters) == 6
+
+    @mock_aws
+    def test_skip_when_published_version_lookup_fails(self):
+        assert (
+            _run_check(
+                _guardrail_mock(
+                    content_policy={
+                        "filters": _harmful_filters() + [_prompt_attack_filter()]
+                    },
+                    fail_list_versions=True,
+                )
+            )
+            == []
+        )
+
+    @mock_aws
+    def test_skip_when_get_published_version_fails(self):
+        assert (
+            _run_check(
+                _guardrail_mock(
+                    content_policy={
+                        "filters": _harmful_filters() + [_prompt_attack_filter()]
+                    },
+                    published_versions=["DRAFT", "1"],
+                    fail_get_published=True,
+                )
+            )
+            == []
+        )
 
     @mock_aws
     def test_fail_when_only_draft_version_passes(self):
