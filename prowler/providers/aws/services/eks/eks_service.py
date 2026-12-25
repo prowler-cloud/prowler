@@ -18,6 +18,18 @@ class EKS(AWSService):
         self.clusters = []
         self.__threading_call__(self._list_clusters)
         self._describe_cluster(self.regional_clients)
+        self.cluster_version_statuses: dict[str, dict[str, str]] = {}
+        if (
+            "eks_cluster_uses_a_supported_version" in self.audited_checks
+            and not self.audit_config.get("eks_cluster_oldest_version_supported")
+        ):
+            cluster_regions = {
+                cluster.region for cluster in self.clusters if cluster.version
+            }
+            self.__threading_call__(
+                self._describe_cluster_versions,
+                [self.regional_clients[region] for region in sorted(cluster_regions)],
+            )
         self.__threading_call__(self._describe_cluster_addons, self.clusters)
 
     def _list_clusters(self, regional_client):
@@ -95,6 +107,28 @@ class EKS(AWSService):
                 cluster.tags = [describe_cluster["cluster"].get("tags")]
                 cluster.version = describe_cluster["cluster"].get("version", "")
 
+        except Exception as error:
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+    def _describe_cluster_versions(self, regional_client) -> None:
+        """Collect the current Kubernetes version support status once per region.
+
+        Publish the region's version map only after all pages are retrieved.
+        A missing region indicates the version inventory could not be retrieved.
+        """
+        logger.info("EKS describing cluster versions...")
+        try:
+            version_statuses = {}
+            paginator = regional_client.get_paginator("describe_cluster_versions")
+            for page in paginator.paginate(includeAll=True):
+                for version in page["clusterVersions"]:
+                    if version.get("clusterVersion") and version.get("versionStatus"):
+                        version_statuses[version["clusterVersion"]] = version[
+                            "versionStatus"
+                        ]
+            self.cluster_version_statuses[regional_client.region] = version_statuses
         except Exception as error:
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"

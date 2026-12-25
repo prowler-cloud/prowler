@@ -438,8 +438,8 @@ aws:
     ]
 
   # aws.eks_cluster_uses_a_supported_version
-  # EKS clusters must be version 1.28 or higher
-  eks_cluster_oldest_version_supported: "1.28"
+  # Use AWS version support status by default; set a version string to override.
+  eks_cluster_oldest_version_supported: null
 
   # AWS CodeBuild Configuration
   # aws.codebuild_project_no_secrets_in_variables

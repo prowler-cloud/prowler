@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import botocore
+import pytest
 from boto3 import client
 from moto import mock_aws
 
@@ -295,3 +296,127 @@ class Test_EKS_Service_Addons:
         assert cluster.addons["vpc-cni"].configuration_discovery_failed
         assert cluster.addons["vpc-cni"].configuration_values is None
         assert cluster.addons["vpc-cni"].arn is None
+
+    @pytest.mark.parametrize(
+        "deny_page, expected_checks, audit_config, cluster_names, expected_calls",
+        [
+            (
+                None,
+                ["eks_cluster_uses_a_supported_version"],
+                {},
+                ["first", "second"],
+                2,
+            ),
+            (1, ["eks_cluster_uses_a_supported_version"], {}, ["first"], 1),
+            (2, ["eks_cluster_uses_a_supported_version"], {}, ["first"], 2),
+            (
+                None,
+                ["eks_cluster_uses_a_supported_version"],
+                {"eks_cluster_oldest_version_supported": "1.28"},
+                ["first"],
+                0,
+            ),
+            (None, ["eks_cluster_private_nodes_enabled"], {}, ["first"], 0),
+            (None, ["eks_cluster_uses_a_supported_version"], {}, [], 0),
+        ],
+    )
+    @mock_aws
+    def test__describe_cluster_versions(
+        self, deny_page, expected_checks, audit_config, cluster_names, expected_calls
+    ):
+        """Collect complete regional version status only when the check needs it."""
+        version_calls = []
+
+        def mock_api_call(client, operation_name, kwargs):
+            if operation_name == "ListClusters":
+                return mocked_api_response(
+                    "eks", operation_name, {"clusters": cluster_names}
+                )
+            if operation_name == "DescribeCluster":
+                return mocked_api_response(
+                    "eks",
+                    operation_name,
+                    {
+                        "cluster": {
+                            "name": kwargs["name"],
+                            "arn": f"arn:aws:eks:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:cluster/{kwargs['name']}",
+                            "version": "1.34",
+                            "resourcesVpcConfig": {},
+                        }
+                    },
+                )
+            if operation_name == "ListAddons":
+                return mocked_api_response("eks", operation_name, {"addons": []})
+            if operation_name == "DescribeClusterVersions":
+                version_calls.append(kwargs.copy())
+                if deny_page == len(version_calls):
+                    raise botocore.exceptions.ClientError(
+                        {
+                            "Error": {
+                                "Code": "AccessDeniedException",
+                                "Message": "denied",
+                            }
+                        },
+                        operation_name,
+                    )
+                if kwargs.get("nextToken") is None:
+                    return mocked_api_response(
+                        "eks",
+                        operation_name,
+                        {
+                            "clusterVersions": [
+                                {
+                                    "clusterVersion": "1.35",
+                                    "versionStatus": "STANDARD_SUPPORT",
+                                },
+                                {
+                                    "clusterVersion": "1.28",
+                                    "versionStatus": "UNSUPPORTED",
+                                },
+                            ],
+                            "nextToken": "second-page",
+                        },
+                    )
+                return mocked_api_response(
+                    "eks",
+                    operation_name,
+                    {
+                        "clusterVersions": [
+                            {
+                                "clusterVersion": "1.34",
+                                "versionStatus": "EXTENDED_SUPPORT",
+                            },
+                            {"clusterVersion": "1.33"},
+                        ]
+                    },
+                )
+            return make_api_call(client, operation_name, kwargs)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_api_call):
+            aws_provider = set_mocked_aws_provider(
+                [AWS_REGION_EU_WEST_1],
+                expected_checks=expected_checks,
+                audit_config=audit_config,
+            )
+            eks = EKS(aws_provider)
+
+        assert len(eks.clusters) == len(cluster_names)
+        assert all(cluster.version == "1.34" for cluster in eks.clusters)
+        assert len(version_calls) == expected_calls
+        if expected_calls:
+            assert version_calls[0] == {"includeAll": True}
+        if expected_calls == 2:
+            assert version_calls[1] == {
+                "includeAll": True,
+                "nextToken": "second-page",
+            }
+        if expected_calls == 2 and deny_page is None:
+            assert eks.cluster_version_statuses == {
+                AWS_REGION_EU_WEST_1: {
+                    "1.35": "STANDARD_SUPPORT",
+                    "1.28": "UNSUPPORTED",
+                    "1.34": "EXTENDED_SUPPORT",
+                }
+            }
+        else:
+            assert eks.cluster_version_statuses == {}
