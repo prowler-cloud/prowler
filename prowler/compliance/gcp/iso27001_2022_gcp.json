@@ -1257,14 +1257,14 @@
     },
     {
       "Id": "A.8.22",
-      "Description": "Security mechanisms, service levels and service requirements of network services should be identified, implemented and monitored.",
+      "Description": "Groups of information services, users and information systems should be segregated in the organization's networks.",
       "Name": "Segregation of Networks",
       "Attributes": [
         {
           "Category": "A.8 Technological controls",
           "Objetive_ID": "A.8.22",
           "Objetive_Name": "Segregation of Networks",
-          "Check_Summary": "Security mechanisms, service levels and service requirements of network services should be identified, implemented and monitored."
+          "Check_Summary": "Groups of information services, users and information systems should be segregated in the organization's networks."
         }
       ],
       "Checks": [
@@ -1343,6 +1343,20 @@
           "Objetive_ID": "A.8.27",
           "Objetive_Name": "Secure Systems Architecture and Engineering Principles",
           "Check_Summary": "Principles for engineering secure systems should be established, documented, maintained and applied to any information system development activities."
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "A.8.28",
+      "Description": "Secure coding principles should be applied to software development.",
+      "Name": "Secure Coding",
+      "Attributes": [
+        {
+          "Category": "A.8 Technological controls",
+          "Objetive_ID": "A.8.28",
+          "Objetive_Name": "Secure Coding",
+          "Check_Summary": "Secure coding principles should be applied to software development."
         }
       ],
       "Checks": []
