@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import botocore
 import pytest
@@ -6,6 +6,7 @@ from boto3 import client
 from moto import mock_aws
 
 from prowler.providers.aws.services.eks.eks_service import EKS
+from prowler.providers.common.models import Audit_Metadata
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
     AWS_REGION_EU_WEST_1,
@@ -298,33 +299,17 @@ class Test_EKS_Service_Addons:
         assert cluster.addons["vpc-cni"].arn is None
 
     @pytest.mark.parametrize(
-        "deny_page, expected_checks, audit_config, cluster_names, expected_calls",
+        "deny_page, cluster_names, expected_calls",
         [
-            (
-                None,
-                ["eks_cluster_uses_a_supported_version"],
-                {},
-                ["first", "second"],
-                2,
-            ),
-            (1, ["eks_cluster_uses_a_supported_version"], {}, ["first"], 1),
-            (2, ["eks_cluster_uses_a_supported_version"], {}, ["first"], 2),
-            (
-                None,
-                ["eks_cluster_uses_a_supported_version"],
-                {"eks_cluster_oldest_version_supported": "1.28"},
-                ["first"],
-                0,
-            ),
-            (None, ["eks_cluster_private_nodes_enabled"], {}, ["first"], 0),
-            (None, ["eks_cluster_uses_a_supported_version"], {}, [], 0),
+            (None, ["first", "second"], 2),
+            (1, ["first"], 1),
+            (2, ["first"], 2),
+            (None, [], 0),
         ],
     )
     @mock_aws
-    def test__describe_cluster_versions(
-        self, deny_page, expected_checks, audit_config, cluster_names, expected_calls
-    ):
-        """Collect complete regional version status only when the check needs it."""
+    def test__describe_cluster_versions(self, deny_page, cluster_names, expected_calls):
+        """Collect a complete regional version inventory only on demand."""
         version_calls = []
 
         def mock_api_call(client, operation_name, kwargs):
@@ -395,10 +380,11 @@ class Test_EKS_Service_Addons:
         with patch("botocore.client.BaseClient._make_api_call", new=mock_api_call):
             aws_provider = set_mocked_aws_provider(
                 [AWS_REGION_EU_WEST_1],
-                expected_checks=expected_checks,
-                audit_config=audit_config,
+                expected_checks=["eks_cluster_uses_a_supported_version"],
             )
             eks = EKS(aws_provider)
+            assert version_calls == []
+            version_statuses = eks.get_cluster_version_statuses()
 
         assert len(eks.clusters) == len(cluster_names)
         assert all(cluster.version == "1.34" for cluster in eks.clusters)
@@ -411,7 +397,7 @@ class Test_EKS_Service_Addons:
                 "nextToken": "second-page",
             }
         if expected_calls == 2 and deny_page is None:
-            assert eks.cluster_version_statuses == {
+            assert version_statuses == {
                 AWS_REGION_EU_WEST_1: {
                     "1.35": "STANDARD_SUPPORT",
                     "1.28": "UNSUPPORTED",
@@ -419,4 +405,108 @@ class Test_EKS_Service_Addons:
                 }
             }
         else:
-            assert eks.cluster_version_statuses == {}
+            assert version_statuses == {}
+
+    @pytest.mark.parametrize(
+        "support_statuses, expected_findings",
+        [
+            (("UNSUPPORTED",), (["FAIL"],)),
+            (("EXTENDED_SUPPORT", "UNSUPPORTED"), (["PASS"], ["FAIL"])),
+            (("STANDARD_SUPPORT", None), (["PASS"], [])),
+            ((None, "UNSUPPORTED"), ([], ["FAIL"])),
+        ],
+    )
+    @mock_aws
+    def test_reused_client_collects_version_status_when_check_is_selected(
+        self, support_statuses, expected_findings
+    ):
+        """A reused client must fetch fresh status and never reuse a stale result."""
+        version_calls = []
+
+        def mock_api_call(client, operation_name, kwargs):
+            if operation_name == "ListClusters":
+                return mocked_api_response(
+                    "eks", operation_name, {"clusters": [cluster_name]}
+                )
+            if operation_name == "DescribeCluster":
+                return mocked_api_response(
+                    "eks",
+                    operation_name,
+                    {
+                        "cluster": {
+                            "name": cluster_name,
+                            "arn": cluster_arn,
+                            "version": "1.28",
+                            "resourcesVpcConfig": {},
+                        }
+                    },
+                )
+            if operation_name == "ListAddons":
+                return mocked_api_response("eks", operation_name, {"addons": []})
+            if operation_name == "DescribeClusterVersions":
+                version_calls.append(kwargs.copy())
+                support_status = support_statuses[len(version_calls) - 1]
+                if support_status is None:
+                    raise botocore.exceptions.ClientError(
+                        {
+                            "Error": {
+                                "Code": "AccessDeniedException",
+                                "Message": "denied",
+                            }
+                        },
+                        operation_name,
+                    )
+                return mocked_api_response(
+                    "eks",
+                    operation_name,
+                    {
+                        "clusterVersions": [
+                            {
+                                "clusterVersion": "1.28",
+                                "versionStatus": support_status,
+                            }
+                        ]
+                    },
+                )
+            return make_api_call(client, operation_name, kwargs)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_api_call):
+            aws_provider = set_mocked_aws_provider(
+                [AWS_REGION_EU_WEST_1],
+                expected_checks=["eks_cluster_private_nodes_enabled"],
+            )
+            eks = EKS(aws_provider)
+            assert version_calls == []
+
+            with (
+                patch("prowler.providers.aws.services.eks.eks_service.EKS", MagicMock),
+                patch(
+                    "prowler.providers.common.provider.Provider.get_global_provider",
+                    return_value=aws_provider,
+                ),
+                patch(
+                    "prowler.providers.aws.services.eks.eks_cluster_uses_a_supported_version.eks_cluster_uses_a_supported_version.eks_client",
+                    new=eks,
+                ),
+            ):
+                from prowler.providers.aws.services.eks.eks_cluster_uses_a_supported_version.eks_cluster_uses_a_supported_version import (
+                    eks_cluster_uses_a_supported_version,
+                )
+
+                for expected_statuses in expected_findings:
+                    # Scan.scan replaces the provider's metadata, but retains
+                    # the already imported EKS service singleton.
+                    aws_provider.audit_metadata = Audit_Metadata(
+                        services_scanned=0,
+                        expected_checks=["eks_cluster_uses_a_supported_version"],
+                        completed_checks=0,
+                        audit_progress=0,
+                    )
+                    findings = eks_cluster_uses_a_supported_version().execute()
+
+                    assert [finding.status for finding in findings] == expected_statuses
+                    assert all(
+                        finding.resource_arn == cluster_arn for finding in findings
+                    )
+
+            assert version_calls == [{"includeAll": True}] * len(support_statuses)

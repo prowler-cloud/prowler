@@ -23,7 +23,7 @@ class Test_eks_cluster_uses_a_supported_version:
         eks_client = mock.MagicMock()
         eks_client.clusters = clusters
         eks_client.audit_config = audit_config
-        eks_client.cluster_version_statuses = version_statuses
+        eks_client.get_cluster_version_statuses.return_value = version_statuses
 
         with (
             # Other EKS suites still mock the EKS constructor at first import.
@@ -45,7 +45,12 @@ class Test_eks_cluster_uses_a_supported_version:
                 eks_cluster_uses_a_supported_version,
             )
 
-            return eks_cluster_uses_a_supported_version().execute()
+            findings = eks_cluster_uses_a_supported_version().execute()
+            if audit_config.get("eks_cluster_oldest_version_supported"):
+                eks_client.get_cluster_version_statuses.assert_not_called()
+            else:
+                eks_client.get_cluster_version_statuses.assert_called_once_with()
+            return findings
 
     @mock_aws
     def test_no_clusters(self):

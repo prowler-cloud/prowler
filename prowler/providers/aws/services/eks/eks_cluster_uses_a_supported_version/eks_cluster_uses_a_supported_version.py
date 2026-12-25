@@ -13,6 +13,10 @@ class eks_cluster_uses_a_supported_version(Check):
             "eks_cluster_oldest_version_supported"
         )
 
+        version_statuses = (
+            {} if minimum_version else eks_client.get_cluster_version_statuses()
+        )
+
         for cluster in eks_client.clusters:
             if not cluster.version:
                 continue
@@ -28,9 +32,9 @@ class eks_cluster_uses_a_supported_version(Check):
                     report.status = "PASS"
                     report.status_extended = f"EKS cluster {cluster.name} is using version {cluster.version} that meets the configured minimum version {minimum_version}."
             else:
-                support_status = eks_client.cluster_version_statuses.get(
-                    cluster.region, {}
-                ).get(cluster.version)
+                support_status = version_statuses.get(cluster.region, {}).get(
+                    cluster.version
+                )
                 if support_status == "STANDARD_SUPPORT":
                     report.status = "PASS"
                     report.status_extended = f"EKS cluster {cluster.name} is using version {cluster.version} that is in standard support."
@@ -42,7 +46,7 @@ class eks_cluster_uses_a_supported_version(Check):
                     report.status_extended = f"EKS cluster {cluster.name} is using version {cluster.version} that is no longer supported by AWS."
                 else:
                     # A failed inventory was already logged by the service.
-                    if cluster.region in eks_client.cluster_version_statuses:
+                    if cluster.region in version_statuses:
                         logger.warning(
                             f"{cluster.region} -- Support status for EKS cluster {cluster.name} version {cluster.version} is unavailable."
                         )
