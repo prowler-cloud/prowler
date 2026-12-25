@@ -36,7 +36,7 @@ CUSTOM_ROLE_ACTIONS=(Microsoft.Web/sites/host/listkeys/action Microsoft.Web/site
 # Roles the person running the script needs, checked before any change. Built-in role IDs are the
 # same in every tenant and cloud. Entra ID roles grant no Azure RBAC permission, and the reverse.
 OWNER_ROLE_ID="8e3af657-a8ff-443c-a75c-2fe8c4bcb635"
-USER_ACCESS_ADMIN_ROLE_ID="18d7d88d-d35e-4fb5-a5c3-7773c20a72c9"
+USER_ACCESS_ADMIN_ROLE_ID="18d7d88d-d35e-4fb5-a5c3-7773c20a72d9"
 GLOBAL_ADMIN_TEMPLATE_ID="62e90394-69f5-4237-9190-012177145e10"
 PRIVILEGED_ROLE_ADMIN_TEMPLATE_ID="e8611ab8-c189-46e8-94e1-60213ab1f814"
 
@@ -144,8 +144,9 @@ Roles the person running it needs:
                            roles, Global Administrator included, do not grant it.
 Before changing anything (and in a dry run) the script checks that the
 signed-in user holds these roles, directly, through a group or inherited from
-a parent scope, and stops if one is missing. Roles eligible through PIM must be
-activated first; then run 'az account clear && az login'.
+a parent scope, and stops if one is missing. It does not check whether users can
+register applications, nor the two roles that case needs. Roles eligible through
+PIM must be activated first; then run 'az account clear && az login'.
 EOF
 }
 
@@ -172,14 +173,18 @@ custom_role_ok() {
 # Prints one line per item of a Microsoft Graph collection, following every @odata.nextLink:
 # a page may hold only part of the results. $2 is the JMESPath of each line, applied to the item.
 # $3 names the next-page link: Azure Resource Manager collections call it nextLink.
+# $4, when given, is a JMESPath condition: only the items that meet it are printed.
 graph_list() {
   local url="$1" next="${3:-\"@odata.nextLink\"}" page
   while [ -n "$url" ]; do
-    page=$(az rest --method get --url "$url" --query "[$next || '', value[].$2] | []" -o tsv) || return 1
+    page=$(az rest --method get --url "$url" --query "[$next || '', value[${4:+?$4}].$2] | []" -o tsv) || return 1
     printf '%s\n' "$page" | sed 1d
     url=$(printf '%s\n' "$page" | sed -n 1p)
   done
 }
+
+# True when a line of $1 ("roleDefinitionId|" plus "conditional" or nothing) ends in /$2, ignoring case.
+has_role() { printf '%s\n' "$1" | grep -qi "/$2\$"; }
 
 # One line per item, without empty or repeated lines, joined with ", ".
 join_lines() { { grep . || true; } | sort -u | paste -sd ',' - | sed 's/,/, /g'; }
@@ -239,7 +244,7 @@ command_failed() {
   error=$(cat "$ERR_FILE")
   # Without this, the next run stops at the app registration this run created.
   if [ "$APP_IS_NEW" -eq 1 ] && [ "$APP_ID" != "<appId>" ]; then
-    rerun=" This run created the app registration \"$APP_NAME\": add --use-existing-app when you run the script again."
+    rerun=" This run created the app registration \"$APP_NAME\" (application ID $APP_ID): add --use-existing-app when you run the script again."
   fi
   case "$error" in
     *AuthorizationFailed*)
@@ -412,8 +417,9 @@ if [ "$UNINSTALL" -eq 0 ]; then
       die "Could not read the signed-in user from Microsoft Entra ID (the Azure CLI error is above)."
 
     # Microsoft Entra ID: directory roles, directly or through a group. Matched by template ID,
-    # the same in every tenant and cloud.
-    directory_roles=$(graph_list "$GRAPH_URL/v1.0/me/transitiveMemberOf/microsoft.graph.directoryRole" "join('|', [roleTemplateId, displayName])") ||
+    # the same in every tenant and cloud. Roles are picked out here, not with an OData cast in the
+    # URL: a cast needs ConsistencyLevel: eventual, whose index can miss a role just activated.
+    directory_roles=$(graph_list "$GRAPH_URL/v1.0/me/transitiveMemberOf" "join('|', [roleTemplateId, displayName])" "" "\"@odata.type\"=='#microsoft.graph.directoryRole'") ||
       die "Could not read the Microsoft Entra ID roles of $SIGNED_IN_AS (the Azure CLI error is above)."
     held=$(printf '%s\n' "$directory_roles" | cut -s -d'|' -f2 | join_lines)
     enough=$(printf '%s\n' "$directory_roles" | { grep -i -e "^$GLOBAL_ADMIN_TEMPLATE_ID|" -e "^$PRIVILEGED_ROLE_ADMIN_TEMPLATE_ID|" || true; } | cut -d'|' -f2 | join_lines)
@@ -427,18 +433,26 @@ if [ "$UNINSTALL" -eq 0 ]; then
 
     # Azure RBAC: role assignments that apply on each scope, directly, through a group or
     # inherited from a parent scope (atScope). Needed with --skip-custom-role too, to assign Reader.
+    # Each line is "roleDefinitionId|", ending in "conditional" when the assignment has a condition.
     for scope in ${SCOPES[@]+"${SCOPES[@]}"}; do
       held=""
       enough=""
-      if role_ids=$(graph_list "$ARM_URL$scope/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=atScope() and assignedTo('$USER_ID')" "properties.roleDefinitionId" nextLink); then
-        if printf '%s\n' "$role_ids" | grep -qi "/$OWNER_ROLE_ID\$"; then
+      conditional=0
+      if assignments=$(graph_list "$ARM_URL$scope/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=atScope() and assignedTo('$USER_ID')" "join('|', [properties.roleDefinitionId, properties.condition && 'conditional' || ''])" nextLink); then
+        if has_role "$assignments" "$OWNER_ROLE_ID|"; then
           enough="Owner"
-        elif printf '%s\n' "$role_ids" | grep -qi "/$USER_ACCESS_ADMIN_ROLE_ID\$"; then
+        elif has_role "$assignments" "$USER_ACCESS_ADMIN_ROLE_ID|"; then
           enough="User Access Administrator"
+        elif has_role "$assignments" "$OWNER_ROLE_ID|conditional"; then
+          enough="Owner"
+          conditional=1
+        elif has_role "$assignments" "$USER_ACCESS_ADMIN_ROLE_ID|conditional"; then
+          enough="User Access Administrator"
+          conditional=1
         else
           # Names of the roles held, to show what is there instead.
           held=$(
-            printf '%s\n' "$role_ids" | sort -u | while read -r role_id; do
+            printf '%s\n' "$assignments" | cut -d'|' -f1 | sort -u | while read -r role_id; do
               [ -n "$role_id" ] || continue
               az rest --method get --url "$ARM_URL$role_id?api-version=2022-04-01" --query properties.roleName -o tsv 2>/dev/null || printf '%s\n' "${role_id##*/}"
             done | join_lines
@@ -450,6 +464,8 @@ if [ "$UNINSTALL" -eq 0 ]; then
       fi
       if [ -n "$enough" ]; then
         say "  [ok]      Azure on $scope: $enough"
+        [ "$conditional" -eq 0 ] ||
+          warn "The $enough assignment on $scope has a condition, which may not allow assigning the roles the script needs. If a role assignment fails, review the condition: $(iam_link "$scope")"
       else
         missing_roles=1
         missing_azure=1
