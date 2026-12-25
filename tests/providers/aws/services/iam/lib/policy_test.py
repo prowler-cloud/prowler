@@ -3126,6 +3126,36 @@ class Test_has_restrictive_source_arn_condition:
         }
         assert has_restrictive_source_arn_condition(statement) is True
 
+    def test_source_arn_negated_or_ifexists_operator_not_restrictive(self):
+        """Test negated or IfExists operators on aws:SourceArn do not restrict access"""
+        for operator in (
+            "ArnNotLike",
+            "ArnNotEquals",
+            "StringNotEquals",
+            "ArnLikeIfExists",
+        ):
+            statement = {
+                "Effect": "Allow",
+                "Principal": "*",
+                "Action": "sns:Publish",
+                "Condition": {
+                    operator: {"aws:SourceArn": "arn:aws:s3:::example-bucket"}
+                },
+            }
+            assert has_restrictive_source_arn_condition(statement) is False, operator
+
+        # A negated operator must not hide a positive restrictive condition in the same block
+        statement = {
+            "Effect": "Allow",
+            "Principal": "*",
+            "Action": "sns:Publish",
+            "Condition": {
+                "ArnNotLike": {"aws:SourceArn": "arn:aws:s3:::other-bucket"},
+                "ArnLike": {"aws:SourceArn": "arn:aws:s3:::my-bucket"},
+            },
+        }
+        assert has_restrictive_source_arn_condition(statement) is True
+
 
 class Test_iam_pattern_matches:
     """IAM wildcard matching: only * and ? are metacharacters, and it must stay linear."""

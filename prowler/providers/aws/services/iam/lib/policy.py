@@ -317,8 +317,11 @@ def has_restrictive_source_arn_condition(
     Check if a policy statement has a restrictive aws:SourceArn condition.
 
     A SourceArn condition is considered restrictive if:
-    1. It doesn't contain overly permissive wildcards (like "*" or "arn:aws:s3:::*")
-    2. When source_account is provided, the ARN either contains no account field (like S3 buckets)
+    1. It uses a positive operator (ArnLike, ArnEquals, StringLike, StringEquals). Negated
+       operators (ArnNotLike, ArnNotEquals, StringNotEquals, ...) and IfExists variants do not
+       restrict the source, so they are ignored
+    2. It doesn't contain overly permissive wildcards (like "*" or "arn:aws:s3:::*")
+    3. When source_account is provided, the ARN either contains no account field (like S3 buckets)
        or contains the source_account
 
     Args:
@@ -331,7 +334,11 @@ def has_restrictive_source_arn_condition(
     if "Condition" not in statement:
         return False
 
+    positive_operators = ("arnlike", "arnequals", "stringlike", "stringequals")
+
     for condition_operator in statement["Condition"]:
+        if condition_operator.lower() not in positive_operators:
+            continue
         for condition_key, condition_value in statement["Condition"][
             condition_operator
         ].items():
