@@ -268,8 +268,8 @@ command_failed() {
         [ -z "$scope" ] || links="$links
   $scope: $(iam_link "$scope")"
       done 3<<<"$scopes"
-      die "Your account ($SIGNED_IN_AS) does not have $AZURE_ROLES_NEEDED on $(printf '%s' "$scopes" | join_lines). Entra ID roles such as Global Administrator do not grant Azure permissions.
-Ask an Owner of this subscription or management group to run the script, or to grant you User Access Administrator on it. A role eligible through PIM must be activated first; then run 'az account clear && az login'.
+      die "Azure refused the command above. Your account ($SIGNED_IN_AS) needs $AZURE_ROLES_NEEDED on $(printf '%s' "$scopes" | join_lines): either it does not have the role, or its role assignment has a condition that does not allow this. Entra ID roles such as Global Administrator do not grant Azure permissions.
+Ask an Owner of this subscription or management group to run the script, or to grant you User Access Administrator on it without that condition. A role eligible through PIM must be activated first; then run 'az account clear && az login'.
 To see your roles, open the Access control (IAM) page and select \"Check access\" > \"View my access\":$links${rerun:+
 ${rerun# }}"
       ;;

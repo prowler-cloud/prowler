@@ -134,7 +134,19 @@ The person running the script needs the Privileged Role Administrator or Global 
 
 6. Copy the Tenant ID and Client ID from the output. Wait about a minute before the first scan: a new application registration and its credential take a moment to become usable for sign-in.
 
-The script is safe to run again: anything that already exists is reported as `[exists]` and left unchanged. When an application registration with the same name already exists, the script shows how many owners and credentials it has and stops; to continue, for example on a second run, add `--use-existing-app`. To make sure that the name still belongs to the same application, also add `--app-id` with its application ID: the script stops if it is different. If a permission does not exist in the signed-in cloud, or the tenant has no Exchange Online, the script skips it and repeats the warning at the end of the output. To use one identity for Microsoft 365 and Azure, pass `--m365` and `--azure` together.
+The script is safe to run again: anything that already exists is reported as `[exists]` and left unchanged. When an application registration with the same name already exists, the script shows how many owners and credentials it has and stops; to continue, for example on a second run, add `--use-existing-app`. If a permission does not exist in the signed-in cloud, or the tenant has no Exchange Online, the script skips it and repeats the warning at the end of the output. To use one identity for Microsoft 365 and Azure, pass `--m365` and `--azure` together.
+
+##### Confirming the Existing Application Registration
+
+<VersionBadge version="5.56.0" />
+
+To make sure that the name still belongs to the same application, add `--app-id` with its application (client) ID next to `--use-existing-app`:
+
+```bash
+bash prowler-azure-m365-scan-identity.sh --m365 --use-existing-app --app-id <application-id>
+```
+
+The script stops before changing anything if the application registration with that name has a different ID or no longer exists.
 
 #### Removing What the Script Created
 

@@ -124,7 +124,19 @@ Before changing anything, in a dry run too, the script checks that the signed-in
 
 5. Copy the Tenant ID, Client ID and client secret from the output. The client secret is shown only once. Wait about a minute before the first scan: a new app registration and its credential take a moment to become usable for sign-in.
 
-The script is safe to run again: anything that already exists is reported as `[exists]` and left unchanged. When an app registration with the same name already exists, the script shows how many owners and credentials it has and stops; to continue, for example on a second run, add `--use-existing-app`. To make sure that the name still belongs to the same app, also add `--app-id` with its application ID: the script stops if it is different. To use one identity for Azure and Microsoft 365, pass `--azure` and `--m365` together.
+The script is safe to run again: anything that already exists is reported as `[exists]` and left unchanged. When an app registration with the same name already exists, the script shows how many owners and credentials it has and stops; to continue, for example on a second run, add `--use-existing-app`. To use one identity for Azure and Microsoft 365, pass `--azure` and `--m365` together.
+
+#### Confirming the Existing App Registration
+
+<VersionBadge version="5.56.0" />
+
+To make sure that the name still belongs to the same app, add `--app-id` with its application (client) ID next to `--use-existing-app`:
+
+```bash
+bash prowler-azure-m365-scan-identity.sh --azure --subscription <subscription-id> --use-existing-app --app-id <application-id>
+```
+
+The script stops before changing anything if the app registration with that name has a different ID or no longer exists.
 
 ### Removing What the Script Created
 
