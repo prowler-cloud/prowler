@@ -8,7 +8,7 @@
   "ResourceIdTemplate": "arn:partition:acm:region:account-id:certificate/certificate-id",
   "Severity": "high",
   "ResourceType": "AwsCertificateManagerCertificate",
-  "Description": "ACM certificates are evaluated for ECDSA P-256 CA certificates in their chain. Browser and OS trust programs will reject publicly trusted chains containing a P-256 CA from 2027-03-15. The leaf key algorithm does not affect the verdict.",
+  "Description": "ACM certificates are evaluated for ECDSA P-256 CA certificates in their chain. Browser and OS trust programs will reject publicly trusted chains containing a P-256 CA from 2027-03-15. The leaf key algorithm does not affect the verdict. When the presented chain does not include a verifiable root CA, the check reports MANUAL rather than PASS.",
   "Risk": "Certificates chained to a P-256 CA will be rejected by Chrome, Edge, Safari, and Firefox from 2027-03-15, causing full-page security warnings and API client failures even though the leaf certificate has not expired.",
   "RelatedUrl": "",
   "Remediation": {

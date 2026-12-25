@@ -209,25 +209,34 @@ def _parse_with_cryptography(pem: str, depth: int):
     return parsed, cert
 
 
-def _openssl_verify(issuer_pem: str, cert_pem: str) -> bool:
-    """Verify cert_pem was signed by issuer_pem using the openssl CLI."""
+def _openssl_verify(issuer_pem: str, cert_pem: str, partial_chain: bool = True) -> bool:
+    """Verify cert_pem was signed by issuer_pem using the openssl CLI.
+
+    ``-partial_chain`` lets a non-self-signed intermediate in ``issuer_pem``
+    act as the trust anchor for a chain link. It must be turned off when
+    verifying a root's self-signature: with ``-partial_chain`` OpenSSL
+    trusts the presented certificate as an anchor without checking its
+    self-signature, so a forged root would pass.
+    """
     try:
         with tempfile.TemporaryDirectory() as tmp:
             issuer_path = Path(tmp) / "issuer.pem"
             cert_path = Path(tmp) / "cert.pem"
             issuer_path.write_text(issuer_pem)
             cert_path.write_text(cert_pem)
+            command = [
+                "openssl",
+                "verify",
+                "-check_ss_sig",
+                "-no_check_time",
+                "-CAfile",
+                str(issuer_path),
+                str(cert_path),
+            ]
+            if partial_chain:
+                command.insert(2, "-partial_chain")
             proc = subprocess.run(
-                [
-                    "openssl",
-                    "verify",
-                    "-partial_chain",
-                    "-check_ss_sig",
-                    "-no_check_time",
-                    "-CAfile",
-                    str(issuer_path),
-                    str(cert_path),
-                ],
+                command,
                 capture_output=True,
                 text=True,
                 timeout=10,
@@ -273,7 +282,7 @@ def _parse_with_openssl(pem: str, depth: int) -> ChainCertificate:
         is_self_signed=is_self_signed,
         fingerprint=_fingerprint(pem),
         self_signature_verified=(
-            _openssl_verify(pem, pem) if is_self_signed else False
+            _openssl_verify(pem, pem, partial_chain=False) if is_self_signed else False
         ),
     )
 
@@ -322,9 +331,11 @@ def _chain_linkage_verified(blocks: list, certs: list) -> bool:
 def evaluate_chain(leaf_pem: str, chain_pem: str = "") -> ChainVerdict:
     """Evaluate a leaf plus its presented chain for a P-256 CA.
 
-    ``chain_pem`` may already include the leaf (GCP style) or start at the
-    intermediate (AWS ACM ``CertificateChain`` style). A duplicated leaf
-    entry is de-duplicated by certificate fingerprint, never by name.
+    ``leaf_pem`` may hold a full leaf-first chain (GCP style) and
+    ``chain_pem`` the remaining chain starting at the intermediate (AWS
+    ACM ``CertificateChain`` style), which may repeat the leaf. Every
+    supplied block is evaluated; duplicates are removed by certificate
+    fingerprint, never by name.
 
     Args:
         leaf_pem: PEM leaf certificate, or a full leaf-first chain.
@@ -334,30 +345,54 @@ def evaluate_chain(leaf_pem: str, chain_pem: str = "") -> ChainVerdict:
         FAIL if a CA certificate (depth >= 1) uses P-256; PASS only if no
         P-256 CA is present and the chain terminates in a root whose
         self-signature and every chain link verified; MANUAL otherwise
-        (missing/unverifiable root, unparsable block, no material).
+        (missing leaf or root, unverifiable root, incomplete or unparsable
+        block, no material).
     """
     leaf_blocks = split_pem_chain(leaf_pem)
     chain_blocks = split_pem_chain(chain_pem)
-    # An incomplete (truncated) PEM block must not be silently dropped:
-    # the remaining chain could otherwise return PASS on partial material.
-    for pem, blocks in ((leaf_pem, leaf_blocks), (chain_pem, chain_blocks)):
-        begins = (pem or "").count("-----BEGIN CERTIFICATE-----")
-        ends = (pem or "").count("-----END CERTIFICATE-----")
-        if begins != ends or begins != len(blocks):
+    # An incomplete (truncated) PEM block or any other text outside
+    # complete blocks must not be silently dropped: the remaining chain
+    # could otherwise return PASS on partial material.
+    for pem in (leaf_pem, chain_pem):
+        residue = re.sub(
+            r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+            "",
+            pem or "",
+            flags=re.S,
+        )
+        if residue.strip():
             return ChainVerdict(
                 "MANUAL",
                 "The presented chain contains an incomplete certificate "
-                "block, so the CA chain could not be verified.",
+                "block or data outside certificate blocks, so the CA chain "
+                "could not be verified.",
             )
     if not leaf_blocks and not chain_blocks:
         return ChainVerdict("MANUAL", "No certificate material was available.")
+    if not leaf_blocks:
+        # Without a leaf, chain_pem's first CA would silently take the
+        # depth 0 position and escape P-256 CA detection.
+        return ChainVerdict(
+            "MANUAL",
+            "No leaf certificate was presented, so the CA chain could not "
+            "be evaluated.",
+        )
 
-    # GCP style: the full chain (leaf first) may arrive in ``leaf_pem``.
-    blocks = (
-        leaf_blocks + chain_blocks
-        if not chain_blocks
-        else leaf_blocks[:1] + chain_blocks
-    )
+    # GCP style puts the full leaf-first chain in ``leaf_pem``; ACM style
+    # passes the leaf separately and may repeat the leaf at the start of
+    # ``chain_pem``. Merge all supplied blocks and drop duplicate
+    # certificates by fingerprint (identical DER bytes), never by
+    # subject/issuer names, which distinct certificates can share.
+    blocks = []
+    seen_fingerprints = set()
+    for block in leaf_blocks + chain_blocks:
+        fingerprint = _fingerprint(block)
+        if fingerprint and fingerprint in seen_fingerprints:
+            continue
+        if fingerprint:
+            seen_fingerprints.add(fingerprint)
+        blocks.append(block)
+
     certificates = []
     parsed_certs = []
     for depth, block in enumerate(blocks):
@@ -374,19 +409,6 @@ def evaluate_chain(leaf_pem: str, chain_pem: str = "") -> ChainVerdict:
             )
         certificates.append(parsed)
         parsed_certs.append(cert)
-
-    # De-duplicate a repeated leaf by fingerprint (identical DER bytes),
-    # not by subject/issuer names, which distinct certs can share.
-    if (
-        len(certificates) > 1
-        and certificates[0].fingerprint
-        and certificates[0].fingerprint == certificates[1].fingerprint
-    ):
-        blocks = blocks[:1] + blocks[2:]
-        certificates = certificates[:1] + certificates[2:]
-        parsed_certs = parsed_certs[:1] + parsed_certs[2:]
-        for depth, certificate in enumerate(certificates):
-            certificate.depth = depth
 
     ca_certificates = [c for c in certificates if c.depth >= 1]
     p256_cas = [c for c in ca_certificates if c.is_p256]

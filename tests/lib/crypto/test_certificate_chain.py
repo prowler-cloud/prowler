@@ -8,6 +8,7 @@ import subprocess
 
 import pytest
 
+from prowler.lib.crypto import certificate_chain
 from prowler.lib.crypto.certificate_chain import evaluate_chain
 
 
@@ -180,6 +181,24 @@ def test_no_chain_is_manual(chains):
     assert verdict.status == "MANUAL"
 
 
+def test_missing_leaf_with_chain_is_manual_not_pass(chains):
+    # Without a leaf, the first CA must not be promoted to depth 0 where
+    # it would escape P-256 CA detection and return PASS.
+    verdict = evaluate_chain("", chains["inter256"] + chains["root384"])
+    assert verdict.status == "MANUAL"
+    assert verdict.certificates == []
+
+
+def test_intermediate_in_leaf_pem_preserved_with_separate_chain(chains):
+    # leaf_pem carries the leaf plus a P-256 intermediate; chain_pem
+    # carries only the root. The intermediate must not be discarded.
+    verdict = evaluate_chain(
+        chains["leaf384_under256"] + chains["inter256"], chains["root384"]
+    )
+    assert verdict.status == "FAIL"
+    assert any("inter256" in subject for subject in verdict.p256_ca_subjects)
+
+
 def test_gcp_style_chain_including_leaf(chains):
     pem_chain = chains["leaf384_under256"] + chains["inter256"] + chains["root384"]
     verdict = evaluate_chain(pem_chain, "")
@@ -239,7 +258,7 @@ def test_broken_chain_linkage_is_manual_not_pass(chains):
     assert verdict.root_verified is False
 
 
-def test_forged_root_self_signature_is_manual_not_pass(tmp_path):
+def test_forged_root_self_signature_is_manual_not_pass(tmp_path, monkeypatch):
     # Root candidate whose subject == issuer but whose signature was made
     # by a different key than its own public key: name equality alone
     # must not verify the root. The intermediate is signed by the root
@@ -337,6 +356,31 @@ def test_forged_root_self_signature_is_manual_not_pass(tmp_path):
     assert verdict.certificates[-1].is_self_signed is True
     assert verdict.certificates[-1].self_signature_verified is False
 
+    # The OpenSSL fallback must reject the same forged root: -partial_chain
+    # must not be used for root self-signature verification.
+    def _no_cryptography(*args, **kwargs):
+        raise ImportError("cryptography disabled for fallback test")
+
+    monkeypatch.setattr(certificate_chain, "_parse_with_cryptography", _no_cryptography)
+    fallback = evaluate_chain(leaf, intermediate + forged_root)
+    assert fallback.status == "MANUAL"
+    assert fallback.root_verified is False
+    assert fallback.certificates[-1].is_self_signed is True
+    assert fallback.certificates[-1].self_signature_verified is False
+
+
+def test_openssl_fallback_verifies_valid_root_self_signature(chains, monkeypatch):
+    def _no_cryptography(*args, **kwargs):
+        raise ImportError("cryptography disabled for fallback test")
+
+    monkeypatch.setattr(certificate_chain, "_parse_with_cryptography", _no_cryptography)
+    verdict = evaluate_chain(
+        chains["leaf384_under384"], chains["inter384"] + chains["root384"]
+    )
+    assert verdict.status == "PASS"
+    assert verdict.root_verified is True
+    assert verdict.certificates[-1].self_signature_verified is True
+
 
 def test_truncated_pem_block_is_manual_not_pass(chains):
     leaf = chains["leaf384_under384"]
@@ -348,3 +392,18 @@ def test_truncated_pem_block_is_manual_not_pass(chains):
         leaf, intermediate + root + "-----BEGIN CERTIFICATE-----\nMIIBtruncated\n"
     )
     assert truncated.status == "MANUAL"
+
+
+def test_partial_pem_header_is_manual_not_pass(chains):
+    # A fragment that is not a complete certificate block (a partial
+    # header here) must not be silently dropped while complete blocks
+    # verify.
+    leaf = chains["leaf384_under384"]
+    intermediate = chains["inter384"]
+    root = chains["root384"]
+    assert evaluate_chain(leaf, intermediate + root).status == "PASS"
+    partial = evaluate_chain(
+        leaf,
+        intermediate + root + "-----BEGIN CERTIFICATE----\nMIIBpartial\n",
+    )
+    assert partial.status == "MANUAL"

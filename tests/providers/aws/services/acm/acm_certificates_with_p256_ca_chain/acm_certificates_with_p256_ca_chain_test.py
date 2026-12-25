@@ -37,7 +37,7 @@ def _make_certificate(cn, curve, issuer=None, issuer_key=None, ca=False):
     return cert, key, cert_pem, key_pem
 
 
-def _import_chain(acm, intermediate_curve):
+def _import_chain(acm, intermediate_curve, include_root=True):
     """Import a leaf chained through an intermediate of the given curve."""
     root, root_key, root_pem, _ = _make_certificate(
         "synthetic-root", ec.SECP384R1(), ca=True
@@ -55,10 +55,11 @@ def _import_chain(acm, intermediate_curve):
         issuer=intermediate,
         issuer_key=intermediate_key,
     )
+    chain_pem = intermediate_pem + root_pem if include_root else intermediate_pem
     return acm.import_certificate(
         Certificate=leaf_pem,
         PrivateKey=leaf_key_pem,
-        CertificateChain=intermediate_pem + root_pem,
+        CertificateChain=chain_pem,
     )["CertificateArn"]
 
 
@@ -157,4 +158,43 @@ class Test_acm_certificates_with_p256_ca_chain:
                 == f"ACM Certificate {certificate_id} for example.com: "
                 "Certificate chain contains a P-256 CA: "
                 "CN=synthetic-intermediate."
+            )
+
+    @mock_aws
+    def test_acm_certificate_without_root_is_manual(self):
+        # AWS GetCertificate may omit the root, presenting only the
+        # intermediate. Without a verifiable root the check must report
+        # MANUAL rather than PASS.
+        acm = client("acm", region_name=AWS_REGION_EU_WEST_1)
+        certificate_arn = _import_chain(acm, ec.SECP384R1(), include_root=False)
+        certificate_id = certificate_arn.split("/")[-1]
+
+        aws_mocked_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_mocked_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.acm.acm_certificates_with_p256_ca_chain.acm_certificates_with_p256_ca_chain.acm_client",
+                new=ACM(aws_mocked_provider),
+            ),
+        ):
+            from prowler.providers.aws.services.acm.acm_certificates_with_p256_ca_chain.acm_certificates_with_p256_ca_chain import (
+                acm_certificates_with_p256_ca_chain,
+            )
+
+            check = acm_certificates_with_p256_ca_chain()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "MANUAL"
+            assert result[0].resource_id == certificate_id
+            assert result[0].resource_arn == certificate_arn
+            assert (
+                result[0].status_extended
+                == f"ACM Certificate {certificate_id} for example.com: "
+                "No P-256 intermediate CA found, but the root CA was not "
+                "present in the chain or its signature could not be verified."
             )
