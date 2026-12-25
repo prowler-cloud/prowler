@@ -1,0 +1,1 @@
+AWS subnets without an explicit route table association are now classified as public or private using the main route table of their own VPC, instead of the main route tables of every VPC in the region
