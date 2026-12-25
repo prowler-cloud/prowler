@@ -11,7 +11,7 @@
   "Severity": "low",
   "ResourceType": "AwsElbv2LoadBalancer",
   "ResourceGroup": "network",
-  "Description": "**ELBv2 HTTPS and TLS listeners** are assessed for use of **post-quantum (PQ) TLS security policies**. Listeners whose `SslPolicy` is not in the approved PQ set lack hybrid key exchange (ML-KEM 768 + ECDHE), which can increase harvest-now-decrypt-later exposure for recorded traffic.",
+  "Description": "**ELBv2 HTTPS and TLS listeners** are assessed for use of **post-quantum (PQ) TLS security policies**. Listeners whose `SslPolicy` is not in the approved PQ set lack post-quantum key exchange (hybrid ML-KEM + ECDHE, or ML-KEM-1024), which can increase harvest-now-decrypt-later exposure for recorded traffic.",
   "Risk": "Without PQ-ready TLS policies, encrypted traffic captured today may be stored for future cryptanalysis if a **cryptographically relevant quantum computer** becomes available (**harvest-now, decrypt-later** attack). PQ-ready TLS policies reduce this long-term confidentiality risk for sensitive data, credentials, and session tokens transmitted through the load balancer.",
   "RelatedUrl": "",
   "AdditionalURLs": [

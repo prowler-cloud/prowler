@@ -50,6 +50,9 @@ class elbv2_insecure_ssl_ciphers(Check):
             "ELBSecurityPolicy-TLS13-1-2-FIPS-PQ-2025-09",
             "ELBSecurityPolicy-TLS13-1-2-Res-FIPS-PQ-2025-09",
             "ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09",
+            # AWS FIPS CNSA 2.0 interop TLS policies (TLS 1.2+ minimum)
+            "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07",
+            "ELBSecurityPolicy-TLS13-1-2-CNSA2-INTEROP2-FIPS-PQ-2026-07",
         ]
         for lb in elbv2_client.loadbalancersv2.values():
             report = Check_Report_AWS(metadata=self.metadata(), resource=lb)

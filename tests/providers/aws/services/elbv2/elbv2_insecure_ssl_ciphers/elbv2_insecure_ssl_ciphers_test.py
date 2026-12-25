@@ -262,6 +262,8 @@ class Test_elbv2_insecure_ssl_ciphers:
             "ELBSecurityPolicy-TLS13-1-2-Ext0-FIPS-PQ-2025-09",
             "ELBSecurityPolicy-TLS13-1-2-Ext1-FIPS-PQ-2025-09",
             "ELBSecurityPolicy-TLS13-1-2-Ext2-FIPS-PQ-2025-09",
+            "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07",
+            "ELBSecurityPolicy-TLS13-1-2-CNSA2-INTEROP2-FIPS-PQ-2026-07",
         ],
     )
     @mock_aws
