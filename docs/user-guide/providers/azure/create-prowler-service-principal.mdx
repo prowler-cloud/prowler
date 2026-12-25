@@ -88,7 +88,7 @@ Every role and permission the identity gets is read-only. To leave a permission 
 The person running the script needs:
 
 - **Microsoft Entra ID:** Privileged Role Administrator or Global Administrator, to grant the Microsoft Graph application permissions. If users cannot register applications in the tenant, also Application Developer or Cloud Application Administrator.
-- **Azure:** Owner or User Access Administrator on each subscription or on the management group, to create the custom role and assign roles. Also needed with `--skip-custom-role`, to assign `Reader`. Microsoft Entra ID roles, Global Administrator included, do not grant it.
+- **Azure:** Owner or User Access Administrator on each subscription or on the management group, to create the custom role and assign roles. Also needed with `--skip-custom-role`, to assign `Reader`; in that case, Role Based Access Control Administrator is enough. Microsoft Entra ID roles, Global Administrator included, do not grant it.
 
 Before changing anything, in a dry run too, the script checks that the signed-in user holds the Privileged Role Administrator or Global Administrator role and the Azure role, directly, through a group or inherited from a parent scope. If one is missing, it stops without creating anything and lists the roles the user has and the ones missing, with a link to the "Access control (IAM)" page of each scope. It does not check whether users can register applications, nor the Application Developer or Cloud Application Administrator role that case needs. If the Azure role assignment has a condition, the script shows a warning and continues. A role eligible through Privileged Identity Management (PIM) must be activated first; then run `az account clear && az login`.
 
@@ -124,7 +124,7 @@ Before changing anything, in a dry run too, the script checks that the signed-in
 
 5. Copy the Tenant ID, Client ID and client secret from the output. The client secret is shown only once. Wait about a minute before the first scan: a new app registration and its credential take a moment to become usable for sign-in.
 
-The script is safe to run again: anything that already exists is reported as `[exists]` and left unchanged. When an app registration with the same name already exists, the script shows how many owners and credentials it has and stops; to continue, for example on a second run, add `--use-existing-app`. To use one identity for Azure and Microsoft 365, pass `--azure` and `--m365` together.
+The script is safe to run again: anything that already exists is reported as `[exists]` and left unchanged. When an app registration with the same name already exists, the script shows how many owners and credentials it has and stops; to continue, for example on a second run, add `--use-existing-app`. To make sure that the name still belongs to the same app, also add `--app-id` with its application ID: the script stops if it is different. To use one identity for Azure and Microsoft 365, pass `--azure` and `--m365` together.
 
 ### Removing What the Script Created
 

@@ -37,6 +37,7 @@ CUSTOM_ROLE_ACTIONS=(Microsoft.Web/sites/host/listkeys/action Microsoft.Web/site
 # same in every tenant and cloud. Entra ID roles grant no Azure RBAC permission, and the reverse.
 OWNER_ROLE_ID="8e3af657-a8ff-443c-a75c-2fe8c4bcb635"
 USER_ACCESS_ADMIN_ROLE_ID="18d7d88d-d35e-4fb5-a5c3-7773c20a72d9"
+RBAC_ADMIN_ROLE_ID="f58310d9-a9f6-439a-9e8d-f62e7b41a168" # Role Based Access Control Administrator
 GLOBAL_ADMIN_TEMPLATE_ID="62e90394-69f5-4237-9190-012177145e10"
 PRIVILEGED_ROLE_ADMIN_TEMPLATE_ID="e8611ab8-c189-46e8-94e1-60213ab1f814"
 
@@ -51,6 +52,7 @@ GRAPH_ONLY=0
 SKIP_CUSTOM_ROLE=0
 CLIENT_SECRET=0
 USE_EXISTING_APP=0
+EXPECTED_APP_ID=""
 UNINSTALL=0
 CERTIFICATE=""
 CERTIFICATE_END_DATE=""
@@ -106,6 +108,8 @@ Identity:
   --use-existing-app       Allow adding these permissions to an app registration
                            that already has this name, for example one created
                            by an earlier run of this script.
+  --app-id ID              With --use-existing-app: stop unless that app registration
+                           has this application (client) ID.
   --certificate FILE       Add this PUBLIC certificate (PEM, .cer/.pem) as a
                            credential. The private key never leaves your machine.
   --client-secret          Create a client secret, valid for 180 days, and print
@@ -140,7 +144,8 @@ Roles the person running it needs:
                            Also Application Developer (or Cloud Application
                            Administrator) if users cannot register applications.
   Azure (--azure)          Owner or User Access Administrator on each scope, also
-                           with --skip-custom-role (to assign Reader). Entra ID
+                           with --skip-custom-role (to assign Reader), where Role
+                           Based Access Control Administrator is enough. Entra ID
                            roles, Global Administrator included, do not grant it.
 Before changing anything (and in a dry run) the script checks that the
 signed-in user holds these roles, directly, through a group or inherited from
@@ -157,8 +162,9 @@ warn() {
   WARNINGS+=("$*")
 }
 
-# True when the list $1 (one item per line) contains the line $2, ignoring case.
-has() { printf '%s\n' "$1" | grep -qixF -- "$2"; }
+# True when the list $1 (one item per line) contains the line $2, ignoring case. No pipe into
+# grep -q: it exits at the first match, and with pipefail a long list would then count as no match.
+has() { grep -qixF -- "$2" <<<"$1"; }
 
 # One action per line, lower case, sorted: to compare two lists of actions.
 normalize() { tr -s '[:space:]' '\n' | tr '[:upper:]' '[:lower:]' | grep . | sort; }
@@ -184,7 +190,7 @@ graph_list() {
 }
 
 # True when a line of $1 ("roleDefinitionId|" plus "conditional" or nothing) ends in /$2, ignoring case.
-has_role() { printf '%s\n' "$1" | grep -qi "/$2\$"; }
+has_role() { grep -qi "/$2\$" <<<"$1"; }
 
 # One line per item, without empty or repeated lines, joined with ", ".
 join_lines() { { grep . || true; } | sort -u | paste -sd ',' - | sed 's/,/, /g'; }
@@ -244,7 +250,7 @@ command_failed() {
   error=$(cat "$ERR_FILE")
   # Without this, the next run stops at the app registration this run created.
   if [ "$APP_IS_NEW" -eq 1 ] && [ "$APP_ID" != "<appId>" ]; then
-    rerun=" This run created the app registration \"$APP_NAME\" (application ID $APP_ID): add --use-existing-app when you run the script again."
+    rerun=" This run created the app registration \"$APP_NAME\" (application ID $APP_ID): add --use-existing-app --app-id $APP_ID when you run the script again."
   fi
   case "$error" in
     *AuthorizationFailed*)
@@ -262,7 +268,7 @@ command_failed() {
         [ -z "$scope" ] || links="$links
   $scope: $(iam_link "$scope")"
       done 3<<<"$scopes"
-      die "Your account ($SIGNED_IN_AS) does not have Owner or User Access Administrator on $(printf '%s' "$scopes" | join_lines). Entra ID roles such as Global Administrator do not grant Azure permissions.
+      die "Your account ($SIGNED_IN_AS) does not have $AZURE_ROLES_NEEDED on $(printf '%s' "$scopes" | join_lines). Entra ID roles such as Global Administrator do not grant Azure permissions.
 Ask an Owner of this subscription or management group to run the script, or to grant you User Access Administrator on it. A role eligible through PIM must be activated first; then run 'az account clear && az login'.
 To see your roles, open the Access control (IAM) page and select \"Check access\" > \"View my access\":$links${rerun:+
 ${rerun# }}"
@@ -294,6 +300,7 @@ while [ "$#" -gt 0 ]; do
       ;;
     --management-group) need_value "$@"; MANAGEMENT_GROUP="$2"; shift ;;
     --app-name) need_value "$@"; APP_NAME="$2"; shift ;;
+    --app-id) need_value "$@"; EXPECTED_APP_ID="$2"; shift ;;
     --certificate) need_value "$@"; CERTIFICATE="$2"; shift ;;
     -h | --help) usage; exit 0 ;;
     *) die "Unknown option: $1. See --help." ;;
@@ -303,7 +310,7 @@ done
 
 if [ "$UNINSTALL" -eq 1 ]; then
   [ "$CLIENT_SECRET" -eq 0 ] && [ -z "$CERTIFICATE" ] && [ "$GRAPH_ONLY" -eq 0 ] &&
-    [ "$SKIP_CUSTOM_ROLE" -eq 0 ] && [ "$USE_EXISTING_APP" -eq 0 ] && [ "$DO_M365" -eq 0 ] ||
+    [ "$SKIP_CUSTOM_ROLE" -eq 0 ] && [ "$USE_EXISTING_APP" -eq 0 ] && [ -z "$EXPECTED_APP_ID" ] && [ "$DO_M365" -eq 0 ] ||
     die "--uninstall only takes --azure with its scope, --app-name and --apply."
 else
   [ "$DO_AZURE" -eq 1 ] || [ "$DO_M365" -eq 1 ] || die "Choose --azure, --m365 or both. See --help."
@@ -329,6 +336,20 @@ fi
 
 SCOPES=()
 GUID='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+if [ -n "$EXPECTED_APP_ID" ]; then
+  [ "$USE_EXISTING_APP" -eq 1 ] || die "--app-id only applies with --use-existing-app."
+  [[ "$EXPECTED_APP_ID" =~ $GUID ]] || die "Not a valid application ID: $EXPECTED_APP_ID"
+fi
+# The Azure roles that are enough on each scope, as "roleDefinitionId|name". Assigning Reader alone
+# only takes the right to assign roles; creating the custom role takes one of the first two.
+AZURE_ROLES=("$OWNER_ROLE_ID|Owner" "$USER_ACCESS_ADMIN_ROLE_ID|User Access Administrator")
+AZURE_ROLES_NEEDED="Owner or User Access Administrator"
+AZURE_ROLES_USE="create $CUSTOM_ROLE and assign roles"
+if [ "$SKIP_CUSTOM_ROLE" -eq 1 ]; then
+  AZURE_ROLES+=("$RBAC_ADMIN_ROLE_ID|Role Based Access Control Administrator")
+  AZURE_ROLES_NEEDED="Owner, User Access Administrator or Role Based Access Control Administrator"
+  AZURE_ROLES_USE="assign $BUILTIN_ROLE"
+fi
 if [ "$DO_AZURE" -eq 1 ]; then
   if [ -n "$MANAGEMENT_GROUP" ]; then
     [ "${#SUBSCRIPTIONS[@]}" -eq 0 ] || die "Use --subscription or --management-group, not both."
@@ -438,29 +459,26 @@ if [ "$UNINSTALL" -eq 0 ]; then
       held=""
       enough=""
       conditional=0
-      if assignments=$(graph_list "$ARM_URL$scope/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=atScope() and assignedTo('$USER_ID')" "join('|', [properties.roleDefinitionId, properties.condition && 'conditional' || ''])" nextLink); then
-        if has_role "$assignments" "$OWNER_ROLE_ID|"; then
-          enough="Owner"
-        elif has_role "$assignments" "$USER_ACCESS_ADMIN_ROLE_ID|"; then
-          enough="User Access Administrator"
-        elif has_role "$assignments" "$OWNER_ROLE_ID|conditional"; then
-          enough="Owner"
-          conditional=1
-        elif has_role "$assignments" "$USER_ACCESS_ADMIN_ROLE_ID|conditional"; then
-          enough="User Access Administrator"
-          conditional=1
-        else
-          # Names of the roles held, to show what is there instead.
-          held=$(
-            printf '%s\n' "$assignments" | cut -d'|' -f1 | sort -u | while read -r role_id; do
-              [ -n "$role_id" ] || continue
-              az rest --method get --url "$ARM_URL$role_id?api-version=2022-04-01" --query properties.roleName -o tsv 2>/dev/null || printf '%s\n' "${role_id##*/}"
-            done | join_lines
-          )
-          held="${held:-no Azure role}"
-        fi
-      else
-        held="could not be read (the Azure CLI error is above)"
+      assignments=$(graph_list "$ARM_URL$scope/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=atScope() and assignedTo('$USER_ID')" "join('|', [properties.roleDefinitionId, properties.condition && 'conditional' || ''])" nextLink) ||
+        die "Could not read the Azure role assignments of $SIGNED_IN_AS on $scope (the Azure CLI error is above). Nothing was changed: run the script again once that error is solved."
+      # An assignment without a condition is preferred over one that has it.
+      for condition in "" conditional; do
+        for role in "${AZURE_ROLES[@]}"; do
+          if [ -z "$enough" ] && has_role "$assignments" "${role%%|*}|$condition"; then
+            enough="${role#*|}"
+            [ -z "$condition" ] || conditional=1
+          fi
+        done
+      done
+      if [ -z "$enough" ]; then
+        # Names of the roles held, to show what is there instead.
+        held=$(
+          printf '%s\n' "$assignments" | cut -d'|' -f1 | sort -u | while read -r role_id; do
+            [ -n "$role_id" ] || continue
+            az rest --method get --url "$ARM_URL$role_id?api-version=2022-04-01" --query properties.roleName -o tsv 2>/dev/null || printf '%s\n' "${role_id##*/}"
+          done | join_lines
+        )
+        held="${held:-no Azure role}"
       fi
       if [ -n "$enough" ]; then
         say "  [ok]      Azure on $scope: $enough"
@@ -469,7 +487,7 @@ if [ "$UNINSTALL" -eq 0 ]; then
       else
         missing_roles=1
         missing_azure=1
-        say "  [missing] Azure on $scope: Owner or User Access Administrator, to create $CUSTOM_ROLE and assign roles."
+        say "  [missing] Azure on $scope: $AZURE_ROLES_NEEDED, to $AZURE_ROLES_USE."
         say "            Has:   $held"
         say "            Check: $(iam_link "$scope") (\"Check access\" > \"View my access\")"
       fi
@@ -478,7 +496,7 @@ if [ "$UNINSTALL" -eq 0 ]; then
     if [ "$missing_roles" -eq 1 ]; then
       advice=""
       [ "$missing_azure" -eq 0 ] ||
-        advice=" Entra ID roles, Global Administrator included, do not grant Azure permissions: Azure needs Owner or User Access Administrator on each scope, also with --skip-custom-role (to assign Reader)."
+        advice=" Entra ID roles, Global Administrator included, do not grant Azure permissions: Azure needs $AZURE_ROLES_NEEDED on each scope, to $AZURE_ROLES_USE."
       die "The signed-in account ($SIGNED_IN_AS) is missing the roles marked [missing] above, so the script stopped before changing anything.$advice
 A role eligible through Privileged Identity Management (PIM) must be activated first; then run 'az account clear && az login' and run the script again. Otherwise, ask someone who holds these roles to run it."
     fi
@@ -648,6 +666,7 @@ NEEDS="Creating an app registration needs the Application Developer role, or a t
 found=$(az ad app list --filter "displayName eq '$APP_NAME'" --query "[].appId" -o tsv)
 case "$(printf '%s' "$found" | grep -c . || true)" in
   0)
+    [ -z "$EXPECTED_APP_ID" ] || die "No app registration is named \"$APP_NAME\", so none has the application ID $EXPECTED_APP_ID given with --app-id. Nothing was changed."
     say "  [create] App registration, single tenant, no redirect URI, no permissions yet."
     # A plain Graph POST always creates; "az ad app create" would update an app that took the name meanwhile.
     run az rest --method post --url "$GRAPH_URL/v1.0/applications" \
@@ -659,13 +678,15 @@ case "$(printf '%s' "$found" | grep -c . || true)" in
     # An existing app: whoever owns it or holds one of its credentials gains what is granted below.
     APP_ID="$found"
     say "  [exists] App registration $APP_ID"
+    [ -z "$EXPECTED_APP_ID" ] || has "$APP_ID" "$EXPECTED_APP_ID" ||
+      die "The app registration \"$APP_NAME\" has the application ID $APP_ID, not $EXPECTED_APP_ID given with --app-id: it is a different app. Nothing was changed. Review it, or pick another --app-name."
     app=$(az ad app show --id "$APP_ID" --query "[signInAudience, length(passwordCredentials), length(keyCredentials)]" -o tsv)
     audience=$(printf '%s\n' "$app" | sed -n 1p)
     credentials=$(($(printf '%s\n' "$app" | sed -n 2p) + $(printf '%s\n' "$app" | sed -n 3p)))
     owners=$(az ad app owner list --id "$APP_ID" --query "length(@)" -o tsv)
     [ "$audience" = "AzureADMyOrg" ] || die "The app registration \"$APP_NAME\" accepts sign-ins from outside this tenant (signInAudience: $audience). Use a single-tenant app: pick another --app-name."
     warn "The app registration \"$APP_NAME\" already exists: $owners owner(s) and $credentials existing credential(s) will also gain this access."
-    [ "$USE_EXISTING_APP" -eq 1 ] || die "Stopped before changing an app registration this run did not create. If it is the one an earlier run of this script created, or you reviewed it, run again with --use-existing-app. Otherwise pick a unique --app-name."
+    [ "$USE_EXISTING_APP" -eq 1 ] || die "Stopped before changing an app registration this run did not create. If it is the one an earlier run of this script created, or you reviewed it, run again with --use-existing-app --app-id $APP_ID. Otherwise pick a unique --app-name."
     ;;
   *) die "More than one app registration is named \"$APP_NAME\". Remove the duplicates or pick another --app-name." ;;
 esac
@@ -792,7 +813,7 @@ assign_role() {
 if [ "$DO_AZURE" -eq 1 ]; then
   say ""
   say "== Azure roles"
-  NEEDS="Assigning roles needs Owner or User Access Administrator on the scope."
+  NEEDS="Assigning roles needs $AZURE_ROLES_NEEDED on the scope."
 
   custom_role_id=""
   if [ "$SKIP_CUSTOM_ROLE" -eq 0 ]; then
@@ -823,7 +844,7 @@ if [ "$DO_AZURE" -eq 1 ]; then
         "{\"Name\":\"$CUSTOM_ROLE\",\"IsCustom\":true,\"Description\":\"$CUSTOM_ROLE_DESCRIPTION\",\"AssignableScopes\":[${scopes_json%,}],\"Actions\":[${actions_json%,}]}"
       custom_role_id="${OUT:-$CUSTOM_ROLE}"
       ROLE_IS_NEW=1
-      NEEDS="Assigning roles needs Owner or User Access Administrator on the scope."
+      NEEDS="Assigning roles needs $AZURE_ROLES_NEEDED on the scope."
     fi
   fi
 
