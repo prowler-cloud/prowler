@@ -25,6 +25,9 @@ class Bedrock(AWSService):
         self.__threading_call__(self._get_model_invocation_logging_configuration)
         self.__threading_call__(self._list_guardrails)
         self.__threading_call__(self._get_guardrail, self.guardrails.values())
+        self.__threading_call__(
+            self._get_guardrail_published_version, self.guardrails.values()
+        )
         self.__threading_call__(self._list_tags_for_resource, self.guardrails.values())
         self.__threading_call__(self._list_custom_models)
         self.__threading_call__(self._get_custom_model, self.custom_models.values())
@@ -164,6 +167,7 @@ class Bedrock(AWSService):
                             name=guardrail["name"],
                             arn=guardrail["arn"],
                             region=regional_client.region,
+                            version=guardrail.get("version"),
                         )
             self.guardrails_scanned_regions.add(regional_client.region)
         except ClientError as error:
@@ -208,6 +212,27 @@ class Bedrock(AWSService):
                     guardrail.prompt_attack_filter_strength = filter.get(
                         "inputStrength", "NONE"
                     )
+            guardrail.content_filters = [
+                ContentFilter(
+                    type=f.get("type"),
+                    input_strength=f.get("inputStrength"),
+                    output_strength=f.get("outputStrength"),
+                    input_action=f.get("inputAction"),
+                    output_action=f.get("outputAction"),
+                    input_enabled=f.get("inputEnabled"),
+                    output_enabled=f.get("outputEnabled"),
+                )
+                for f in guardrail_info.get("contentPolicy", {}).get("filters", [])
+            ]
+            guardrail.version = guardrail_info.get("version")
+            blocked_input_messaging = guardrail_info.get("blockedInputMessaging")
+            blocked_outputs_messaging = guardrail_info.get("blockedOutputsMessaging")
+            guardrail.has_blocked_input_messaging = bool(
+                (blocked_input_messaging or "").strip()
+            )
+            guardrail.has_blocked_outputs_messaging = bool(
+                (blocked_outputs_messaging or "").strip()
+            )
             # Absent from the response when no grounding policy is configured.
             guardrail.contextual_grounding_filters = [
                 ContextualGroundingFilter(
@@ -251,6 +276,76 @@ class Bedrock(AWSService):
             )
         except Exception as error:
             guardrail.detail_error = error.__class__.__name__
+            logger.error(
+                f"{guardrail.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+    def _get_guardrail_published_version(self, guardrail):
+        """Fetch the highest published numbered version of a guardrail without altering DRAFT fields.
+
+        Unqualified `ListGuardrails` returns only the working `DRAFT` entry, and `GetGuardrail`
+        without `guardrailVersion` returns `DRAFT`. Existing Bedrock checks rely on that shared
+        `DRAFT` inventory, so published-version policy data is stored on separate `published_*`
+        attributes populated via `ListGuardrails(guardrailIdentifier=<arn>)`.
+        """
+        logger.info("Bedrock - Getting Guardrail Published Version...")
+        client = self.regional_clients[guardrail.region]
+        try:
+            paginator = client.get_paginator("list_guardrails")
+            numbered_versions = []
+            for page in paginator.paginate(guardrailIdentifier=guardrail.arn):
+                for entry in page.get("guardrails", []):
+                    version = entry.get("version")
+                    if isinstance(version, str) and version.isdigit():
+                        numbered_versions.append(version)
+
+            if not numbered_versions:
+                guardrail.published_version = None
+                guardrail.published_detail_retrieved = False
+                guardrail.published_detail_error = None
+                return
+
+            highest_version = max(numbered_versions, key=int)
+            guardrail_info = client.get_guardrail(
+                guardrailIdentifier=guardrail.arn,
+                guardrailVersion=highest_version,
+            )
+            guardrail.published_version = (
+                guardrail_info.get("version") or highest_version
+            )
+            guardrail.published_content_filters = [
+                ContentFilter(
+                    type=f.get("type"),
+                    input_strength=f.get("inputStrength"),
+                    output_strength=f.get("outputStrength"),
+                    input_action=f.get("inputAction"),
+                    output_action=f.get("outputAction"),
+                    input_enabled=f.get("inputEnabled"),
+                    output_enabled=f.get("outputEnabled"),
+                )
+                for f in guardrail_info.get("contentPolicy", {}).get("filters", [])
+            ]
+            blocked_input_messaging = guardrail_info.get("blockedInputMessaging")
+            blocked_outputs_messaging = guardrail_info.get("blockedOutputsMessaging")
+            guardrail.published_has_blocked_input_messaging = bool(
+                (blocked_input_messaging or "").strip()
+            )
+            guardrail.published_has_blocked_outputs_messaging = bool(
+                (blocked_outputs_messaging or "").strip()
+            )
+            guardrail.published_detail_retrieved = True
+            guardrail.published_detail_error = None
+        except ClientError as error:
+            guardrail.published_detail_error = error.response["Error"].get(
+                "Code", error.__class__.__name__
+            )
+            guardrail.published_detail_retrieved = False
+            logger.error(
+                f"{guardrail.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+        except Exception as error:
+            guardrail.published_detail_error = error.__class__.__name__
+            guardrail.published_detail_retrieved = False
             logger.error(
                 f"{guardrail.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -392,6 +487,18 @@ class SensitiveInformationEntry(BaseModel):
     output_enabled: Optional[bool] = None
 
 
+class ContentFilter(BaseModel):
+    """One filter of a guardrail's contentPolicy."""
+
+    type: Optional[str] = None
+    input_strength: Optional[str] = None
+    output_strength: Optional[str] = None
+    input_action: Optional[str] = None
+    output_action: Optional[str] = None
+    input_enabled: Optional[bool] = None
+    output_enabled: Optional[bool] = None
+
+
 class ContextualGroundingFilter(BaseModel):
     """One filter of a guardrail's contextualGroundingPolicy.
 
@@ -413,11 +520,23 @@ class Guardrail(BaseModel):
     tags: Optional[list] = []
     sensitive_information_filter: bool = False
     prompt_attack_filter_strength: Optional[str] = None
+    content_filters: list[ContentFilter] = []
+    version: Optional[str] = None
+    has_blocked_input_messaging: Optional[bool] = None
+    has_blocked_outputs_messaging: Optional[bool] = None
     contextual_grounding_filters: list[ContextualGroundingFilter] = []
     # False when GetGuardrail failed: absent policy is unknown, not unset.
     detail_retrieved: bool = False
     detail_error: Optional[str] = None
     sensitive_information_entries: list[SensitiveInformationEntry] = []
+    # Separate snapshot for the highest published numbered version so existing
+    # checks reading the shared DRAFT fields keep their original contract.
+    published_version: Optional[str] = None
+    published_content_filters: list[ContentFilter] = []
+    published_has_blocked_input_messaging: Optional[bool] = None
+    published_has_blocked_outputs_messaging: Optional[bool] = None
+    published_detail_retrieved: bool = False
+    published_detail_error: Optional[str] = None
 
 
 class CustomModel(BaseModel):
