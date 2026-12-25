@@ -1,0 +1,1 @@
+`elbv2_insecure_ssl_ciphers` and `elbv2_listener_pqc_tls_enabled` now accept the AWS CNSA 2.0 interop TLS policies `ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07` and `ELBSecurityPolicy-TLS13-1-2-CNSA2-INTEROP2-FIPS-PQ-2026-07`
