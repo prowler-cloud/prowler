@@ -100,6 +100,52 @@ class EKS(AWSService):
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def get_cluster_version_statuses(self) -> dict[str, dict[str, str]]:
+        """Collect current version support data on demand for a version check.
+
+        SDK scans can reuse this service instance while changing the selected
+        checks. Fetch fresh status each time the version check needs it, not
+        when the service is first constructed.
+        """
+        version_statuses = {}
+        cluster_regions = {
+            cluster.region for cluster in self.clusters if cluster.version
+        }
+
+        def collect_region(regional_client):
+            statuses = self._describe_cluster_versions(regional_client)
+            if statuses is not None:
+                version_statuses[regional_client.region] = statuses
+
+        self.__threading_call__(
+            collect_region,
+            [self.regional_clients[region] for region in sorted(cluster_regions)],
+        )
+        return version_statuses
+
+    def _describe_cluster_versions(self, regional_client) -> Optional[dict[str, str]]:
+        """Collect the current Kubernetes version support status once per region.
+
+        Return the region's complete version map only after all pages are
+        retrieved. Return None when the version inventory could not be retrieved.
+        """
+        logger.info("EKS describing cluster versions...")
+        try:
+            version_statuses = {}
+            paginator = regional_client.get_paginator("describe_cluster_versions")
+            for page in paginator.paginate(includeAll=True):
+                for version in page["clusterVersions"]:
+                    if version.get("clusterVersion") and version.get("versionStatus"):
+                        version_statuses[version["clusterVersion"]] = version[
+                            "versionStatus"
+                        ]
+            return version_statuses
+        except Exception as error:
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+            return None
+
     def _describe_cluster_addons(self, cluster):
         """Attach the add-ons named in COLLECTED_ADDONS, with their configuration, to a cluster.
 

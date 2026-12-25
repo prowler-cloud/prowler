@@ -79,7 +79,7 @@ The following list includes all the AWS checks with configurable variables that 
 | `ecs_service_fargate_latest_platform_version`                          | `fargate_linux_latest_version`                    | String          | `"1.4.0"`                                                                                                                            |
 | `ecs_service_fargate_latest_platform_version`                          | `fargate_windows_latest_version`                  | String          | `"1.0.0"`                                                                                                                            |
 | `ecs_task_definitions_no_environment_secrets`                          | `secrets_ignore_patterns`                         | List of Strings | `[]`                                                                                                                                 |
-| `eks_cluster_uses_a_supported_version`                                 | `eks_cluster_oldest_version_supported`            | String          | `"1.28"`                                                                                                                             |
+| `eks_cluster_uses_a_supported_version`                                 | `eks_cluster_oldest_version_supported`            | String or null  | `null` (AWS version support status)                                                                                                  |
 | `eks_control_plane_logging_all_types_enabled`                          | `eks_required_log_types`                          | List of Strings | `["api", "audit", "authenticator", "controllerManager", "scheduler"]`                                                                |
 | `elasticache_redis_cluster_backup_enabled`                             | `minimum_snapshot_retention_period`               | Integer         | `7`                                                                                                                                  |
 | `elb_is_in_multiple_az`                                                | `elb_min_azs`                                     | Integer         | `2`                                                                                                                                  |
@@ -755,8 +755,8 @@ aws:
     ]
 
   # aws.eks_cluster_uses_a_supported_version
-  # EKS clusters must be version 1.28 or higher
-  eks_cluster_oldest_version_supported: "1.28"
+  # Use AWS version support status by default; set a version string to override.
+  eks_cluster_oldest_version_supported: null
 
   # AWS CodeBuild Configuration
   # aws.codebuild_project_no_secrets_in_variables
