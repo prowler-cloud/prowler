@@ -561,8 +561,12 @@ class Test_entra_admin_users_phishing_resistant_mfa_enabled:
 
     @pytest.mark.parametrize(
         "included_users, included_roles",
-        [(["All"], []), ([], [role.value for role in AdminRoles])],
-        ids=["all_users", "all_admin_roles"],
+        [
+            (["All"], []),
+            ([], [role.value for role in AdminRoles]),
+            ([], [role.value for role in AdminRoles] + ["other-role"]),
+        ],
+        ids=["all_users", "all_admin_roles", "admin_and_other_roles"],
     )
     @pytest.mark.parametrize(
         "excluded_users, excluded_roles, expected_status",
