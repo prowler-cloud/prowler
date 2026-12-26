@@ -50,7 +50,7 @@ class GKE(GCPService):
             )
             for cluster in response.get("clusters", []):
                 node_pools = []
-                for node_pool in cluster["nodePools"]:
+                for node_pool in cluster.get("nodePools", []):
                     node_pools.append(
                         NodePool(
                             name=node_pool["name"],
@@ -64,7 +64,9 @@ class GKE(GCPService):
                     id=cluster["id"],
                     location=cluster["location"],
                     region=cluster["location"].rsplit("-", 1)[0],
-                    service_account=cluster["nodeConfig"]["serviceAccount"],
+                    service_account=cluster.get("nodeConfig", {}).get(
+                        "serviceAccount", ""
+                    ),
                     node_pools=node_pools,
                     project_id=location.project_id,
                 )
