@@ -1,4 +1,4 @@
-apiVersion: batch/v1beta1
+apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: devsecops-prowler-cronjob-secret
@@ -15,10 +15,7 @@ spec:
           containers:
           - name: prowler
             image: toniblyx/prowler:latest
-            imagePullPolicy: Always
-            command:
-            - "./prowler-cli.py"
-            args: [ "-B", "$(awsS3Bucket)" ]
+            args: [ "aws", "-B", "$(awsS3Bucket)" ]
             env:
             - name: AWS_ACCESS_KEY_ID
               valueFrom:
