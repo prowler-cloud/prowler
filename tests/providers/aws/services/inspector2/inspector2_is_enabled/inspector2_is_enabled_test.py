@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 from unittest import mock
 
+import pytest
+
 from prowler.providers.aws.services.inspector2.inspector2_service import Inspector
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
@@ -967,7 +969,9 @@ class Test_inspector2_is_enabled:
         awslambda_client.functions = {}
         awslambda_client.regions_with_functions = {AWS_REGION_EU_WEST_1}
         ec2_client = mock.MagicMock()
-        ec2_client.instances = [SimpleNamespace(region=AWS_REGION_EU_WEST_1)]
+        ec2_client.instances = [
+            SimpleNamespace(region=AWS_REGION_EU_WEST_1, state="running")
+        ]
         ecr_client = mock.MagicMock()
         ecr_client.registries = {AWS_REGION_EU_WEST_1: SimpleNamespace(repositories=[])}
         aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
@@ -1007,7 +1011,12 @@ class Test_inspector2_is_enabled:
             == "Inspector2 is not enabled for the following services: EC2."
         )
 
-    def test_ec2_scanning_disabled_with_instances_in_other_region(self):
+    @pytest.mark.parametrize(
+        "region, state",
+        [("us-east-1", "running"), (AWS_REGION_EU_WEST_1, "terminated")],
+        ids=["other_region", "terminated"],
+    )
+    def test_ec2_scanning_disabled_without_instances_in_region(self, region, state):
         inspector2_client = mock.MagicMock()
         inspector2_client.provider = SimpleNamespace(scan_unused_services=False)
         inspector2_client.inspectors = [
@@ -1026,7 +1035,7 @@ class Test_inspector2_is_enabled:
         awslambda_client.functions = {}
         awslambda_client.regions_with_functions = {AWS_REGION_EU_WEST_1}
         ec2_client = mock.MagicMock()
-        ec2_client.instances = [SimpleNamespace(region="us-east-1")]
+        ec2_client.instances = [SimpleNamespace(region=region, state=state)]
         ecr_client = mock.MagicMock()
         ecr_client.registries = {AWS_REGION_EU_WEST_1: SimpleNamespace(repositories=[])}
         aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])

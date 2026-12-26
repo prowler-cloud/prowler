@@ -20,6 +20,7 @@ class inspector2_is_enabled(Check):
                 )
                 ec2_in_region = any(
                     instance.region == inspector.region
+                    and instance.state != "terminated"
                     for instance in ec2_client.instances
                 )
                 failed_services = []
