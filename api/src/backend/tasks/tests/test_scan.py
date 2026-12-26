@@ -2561,6 +2561,91 @@ class TestProcessFindingMicroBatch:
         assert resource_cache[finding.resource_uid].service == finding.service_name
         assert tag_cache.keys() == {("team", "devsec")}
 
+    def test_process_finding_micro_batch_removes_outdated_tags(
+        self, tenants_fixture, scans_fixture
+    ):
+        tenant = tenants_fixture[0]
+        scan = scans_fixture[0]
+        provider = scan.provider
+
+        def create_resource(name):
+            resource = Resource.objects.create(
+                tenant_id=tenant.id,
+                provider=provider,
+                uid=f"arn:aws:ec2:us-east-1:123456789012:instance/{name}",
+                name=name,
+                region="us-east-1",
+                service="ec2",
+                type="instance",
+            )
+            resource.upsert_or_delete_tags(
+                [
+                    ResourceTag.objects.get_or_create(
+                        tenant_id=tenant.id, key=key, value=value
+                    )[0]
+                    for key, value in (("env", "dev"), ("team", "a"), ("old", "tag"))
+                ]
+            )
+            return resource
+
+        retagged = create_resource("i-retagged")
+        untagged_finding = create_resource("i-untagged-finding")
+
+        def create_finding(resource, check_id, tags):
+            return FakeFinding(
+                uid=f"{check_id}-{resource.name}",
+                status=StatusChoices.PASS,
+                status_extended="passing",
+                severity=Severity.low,
+                check_id=check_id,
+                resource_uid=resource.uid,
+                resource_name=resource.name,
+                region=resource.region,
+                service_name=resource.service,
+                resource_type=resource.type,
+                resource_tags=tags,
+                resource_metadata={},
+                resource_details="",
+                partition="aws",
+                raw={},
+                compliance={},
+                metadata={},
+                muted=False,
+            )
+
+        with (
+            patch("tasks.jobs.scan.rls_transaction", new=noop_rls_transaction),
+            patch("api.db_utils.rls_transaction", new=noop_rls_transaction),
+        ):
+            _process_finding_micro_batch(
+                str(tenant.id),
+                [
+                    create_finding(retagged, "check_1", {"env": "prod", "team": "a"}),
+                    create_finding(retagged, "check_2", {}),
+                    create_finding(untagged_finding, "check_1", {}),
+                ],
+                scan,
+                provider,
+                {},
+                {},
+                {},
+                {},
+                set(),
+                set(),
+                {},
+                {},
+                {},
+                {},
+            )
+
+        # The new value replaces the previous one and the removed tag disappears
+        assert set(retagged.tags.values_list("key", "value")) == {
+            ("env", "prod"),
+            ("team", "a"),
+        }
+        # Checks that do not report tags leave the known ones untouched
+        assert untagged_finding.tags.count() == 3
+
     def test_process_finding_micro_batch_skips_unchanged_resource(
         self, tenants_fixture, scans_fixture
     ):
