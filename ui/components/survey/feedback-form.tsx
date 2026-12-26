@@ -100,7 +100,7 @@ export function FeedbackForm<TReason extends string = string>({
         className="min-h-32"
       />
       {error ? (
-        <p role="alert" className="text-text-error text-sm">
+        <p role="alert" className="text-text-error-primary text-sm">
           {error}
         </p>
       ) : null}

@@ -260,7 +260,9 @@ export const ConnectLLMProvider = ({
     <div>
       <label htmlFor={id} className="mb-2 block text-sm font-medium">
         {label}{" "}
-        {!isEditMode && required && <span className="text-text-error">*</span>}
+        {!isEditMode && required && (
+          <span className="text-text-error-primary">*</span>
+        )}
         {isEditMode && (
           <span className="text-text-neutral-tertiary text-xs">
             (leave empty to keep existing)
@@ -283,7 +285,7 @@ export const ConnectLLMProvider = ({
   if (!providerConfig) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <div className="text-text-error text-sm">
+        <div className="text-text-error-primary text-sm">
           Provider configuration not found: {provider}
         </div>
       </div>
@@ -341,8 +343,8 @@ export const ConnectLLMProvider = ({
       </div>
 
       {error && (
-        <div className="border-border-error-primary bg-bg-fail-secondary rounded-lg border p-4">
-          <p className="text-text-error text-sm">{error}</p>
+        <div className="border-border-error bg-bg-fail-secondary rounded-lg border p-4">
+          <p className="text-text-error-primary text-sm">{error}</p>
         </div>
       )}
 
@@ -350,11 +352,11 @@ export const ConnectLLMProvider = ({
         {isBedrockProvider ? (
           <>
             {bedrockMode === BEDROCK_CREDENTIAL_MODES.API_KEY && (
-              <div className="border-border-warning-primary bg-bg-warning-secondary rounded-lg border p-4">
-                <p className="text-text-warning text-sm font-medium">
+              <div className="border-bg-warning bg-bg-warning-secondary rounded-lg border p-4">
+                <p className="text-text-warning-primary text-sm font-medium">
                   Recommended only for exploration of Amazon Bedrock.
                 </p>
-                <p className="text-text-warning mt-1 text-xs">
+                <p className="text-text-warning-primary mt-1 text-xs">
                   Please ensure you&apos;re using long-term Bedrock API keys.
                 </p>
               </div>
@@ -406,7 +408,7 @@ export const ConnectLLMProvider = ({
               >
                 {field.label}{" "}
                 {!isEditMode && field.required && (
-                  <span className="text-text-error">*</span>
+                  <span className="text-text-error-primary">*</span>
                 )}
                 {isEditMode && (
                   <span className="text-text-neutral-tertiary text-xs">

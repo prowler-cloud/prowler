@@ -150,7 +150,7 @@ export function ActionDropdownItem({
       className={cn(
         "hover:bg-border-neutral-secondary flex cursor-pointer items-start gap-2 rounded-lg transition-colors",
         destructive &&
-          "text-text-error-primary focus:text-text-error-primary hover:bg-destructive/10",
+          "text-text-error-primary focus:text-text-error-primary hover:bg-bg-fail/10",
         // A disabled item with a tooltip stays interactive so hover can fire,
         // which means Radix never stamps data-disabled — mirror its disabled
         // styling manually.

@@ -371,7 +371,7 @@ const SendToJiraModalContent = ({
                     closeOnSelect
                     resetOnDefaultValueChange
                   />
-                  <FormMessage className="text-text-error text-xs" />
+                  <FormMessage className="text-text-error-primary text-xs" />
                 </div>
               )}
             />
@@ -409,7 +409,7 @@ const SendToJiraModalContent = ({
                       closeOnSelect
                       resetOnDefaultValueChange
                     />
-                    <FormMessage className="text-text-error text-xs" />
+                    <FormMessage className="text-text-error-primary text-xs" />
                   </div>
                 )}
               />
@@ -447,7 +447,7 @@ const SendToJiraModalContent = ({
                     closeOnSelect
                     resetOnDefaultValueChange
                   />
-                  <FormMessage className="text-text-error text-xs" />
+                  <FormMessage className="text-text-error-primary text-xs" />
                 </div>
               )}
             />
@@ -493,7 +493,7 @@ const SendToJiraModalContent = ({
                       </span>
                     </CustomRadio>
                   </RadioGroup>
-                  <FormMessage className="text-text-error text-xs" />
+                  <FormMessage className="text-text-error-primary text-xs" />
                 </div>
               )}
             />
