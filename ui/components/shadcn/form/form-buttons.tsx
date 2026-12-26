@@ -61,7 +61,7 @@ const FormCancelButton = ({
       variant="outline"
       size="lg"
       onClick={handleCancel}
-      className="w-40"
+      className="w-40 shrink"
     >
       {leftIcon}
       {children}
@@ -85,7 +85,7 @@ const FormSubmitButton = ({
       variant={submitVariant}
       size="lg"
       disabled={isDisabled || pending}
-      className="w-40"
+      className="w-40 shrink"
     >
       {pending ? <Loader2 className="animate-spin" /> : rightIcon}
       {pending ? loadingText : children}
