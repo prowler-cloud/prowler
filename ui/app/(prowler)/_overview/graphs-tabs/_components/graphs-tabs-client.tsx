@@ -32,12 +32,12 @@ export const GraphsTabsClient = ({ tabsContent }: GraphsTabsClientProps) => {
       onValueChange={handleValueChange}
       className="flex flex-1 flex-col"
     >
-      <TabsList className="flex w-fit gap-2">
+      <TabsList className="no-scrollbar flex gap-2 overflow-x-auto">
         {GRAPH_TABS.map((tab) => (
           <TabsTrigger
             key={tab.id}
             value={tab.id}
-            className="whitespace-nowrap"
+            className="shrink-0 whitespace-nowrap"
           >
             {tab.label}
           </TabsTrigger>

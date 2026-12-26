@@ -38,7 +38,7 @@ export const LinkCard = ({
             <div className="bg-bg-neutral-tertiary flex h-10 w-10 items-center justify-center rounded-lg">
               <Icon size={24} className="text-gray-700 dark:text-gray-200" />
             </div>
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1">
               <div className="flex items-center gap-2">
                 <h4 className="text-lg font-bold text-gray-900 dark:text-gray-100">
                   {title}
@@ -46,7 +46,7 @@ export const LinkCard = ({
                 {titleBadge}
               </div>
               <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-                <p className="text-xs text-nowrap text-gray-500 dark:text-gray-300">
+                <p className="text-xs text-gray-500 dark:text-gray-300">
                   {description}
                 </p>
                 <CustomLink
