@@ -89,7 +89,7 @@ export const ApiKeysCardClient = ({
   return (
     <>
       <Card variant="inner" padding="none" className="gap-4 p-4 md:p-5">
-        <CardHeader>
+        <CardHeader className="flex flex-wrap justify-between gap-4">
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
               <CardTitle>API Keys</CardTitle>

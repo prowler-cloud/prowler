@@ -244,7 +244,7 @@ export const MembershipsCardClient = ({
         </Modal>
       )}
       <Card variant="inner" padding="none" className="gap-4 p-4 md:p-5">
-        <CardHeader>
+        <CardHeader className="flex flex-wrap justify-between gap-4">
           <div className="flex flex-col gap-1">
             <CardTitle>Organizations</CardTitle>
             <p className="text-xs text-gray-500">
