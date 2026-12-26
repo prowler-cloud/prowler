@@ -64,7 +64,7 @@ class TestOCSF:
         assert output_data.activity_name == ActivityID.Create.name
         assert output_data.message == findings[0].status_extended
         assert output_data.finding_info.created_time == int(
-            findings[0].timestamp.timestamp()
+            findings[0].timestamp.timestamp() * 1000
         )
         assert output_data.finding_info.created_time_dt == findings[0].timestamp
         assert output_data.finding_info.desc == findings[0].metadata.Description
@@ -73,7 +73,7 @@ class TestOCSF:
         assert output_data.finding_info.types == [
             "Software and Configuration Checks/AWS Security Best Practices/Network Reachability"
         ]
-        assert output_data.time == int(findings[0].timestamp.timestamp())
+        assert output_data.time == int(findings[0].timestamp.timestamp() * 1000)
         assert output_data.time_dt == findings[0].timestamp
         assert (
             output_data.remediation.desc
@@ -139,7 +139,8 @@ class TestOCSF:
         # Test with int timestamp (UNIX timestamp)
         output_data = ocsf.data[1]
 
-        assert output_data.time == 1619600000
+        assert output_data.time == 1619600000000
+        assert output_data.finding_info.created_time == 1619600000000
         assert output_data.time_dt == datetime.fromtimestamp(
             1619600000, tz=timezone.utc
         )
@@ -454,7 +455,7 @@ class TestOCSF:
                         "type": "Rule",
                         "category": "service",
                     },
-                    "created_time": int(datetime.now().timestamp()),
+                    "created_time": int(datetime.now().timestamp() * 1000),
                     "created_time_dt": datetime.now().isoformat(),
                     "desc": "check description",
                     "title": "service_test_check_id",
@@ -499,7 +500,7 @@ class TestOCSF:
                     "provider": "aws",
                     "region": "eu-west-1",
                 },
-                "time": int(datetime.now().timestamp()),
+                "time": int(datetime.now().timestamp() * 1000),
                 "time_dt": datetime.now().isoformat(),
                 "remediation": {"desc": "", "references": []},
                 "risk_details": "test-risk",
@@ -575,7 +576,7 @@ class TestOCSF:
 
         assert isinstance(finding_information, FindingInformation)
         assert finding_information.created_time == int(
-            finding_output.timestamp.timestamp()
+            finding_output.timestamp.timestamp() * 1000
         )
         assert finding_information.created_time_dt == finding_output.timestamp
         assert finding_information.desc == finding_output.metadata.Description
@@ -583,7 +584,7 @@ class TestOCSF:
         assert finding_information.uid == finding_output.uid
 
         # Event time
-        assert finding_ocsf.time == int(finding_output.timestamp.timestamp())
+        assert finding_ocsf.time == int(finding_output.timestamp.timestamp() * 1000)
         assert finding_ocsf.time_dt == finding_output.timestamp
 
         # Remediation

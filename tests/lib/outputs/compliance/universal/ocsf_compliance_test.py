@@ -807,3 +807,29 @@ class TestProviderFiltering:
             compliance_finding.status_code for compliance_finding in output.data
         )
         assert statuses == ["FAIL", "PASS"]
+
+    def test_timestamps_written_in_milliseconds(self):
+        """Both regular and manual ComplianceFinding events write time & created_time in ms."""
+        framework = _make_framework(
+            [
+                _simple_requirement("REQ-1", ["check_a"]),
+                _simple_requirement("REQ-MANUAL", []),
+            ]
+        )
+        dt_finding = _make_finding("check_a", "PASS")
+        int_finding = _make_finding("check_a", "FAIL")
+        int_finding.timestamp = 1619600000
+
+        output_dt = OCSFComplianceOutput(
+            findings=[dt_finding], framework=framework, provider="aws"
+        )
+        assert output_dt.data[0].time == 1736942400000
+        assert output_dt.data[0].finding_info.created_time == 1736942400000
+        assert output_dt.data[1].time > 10**12
+        assert output_dt.data[1].time == output_dt.data[1].finding_info.created_time
+
+        output_int = OCSFComplianceOutput(
+            findings=[int_finding], framework=framework, provider="aws"
+        )
+        assert output_int.data[0].time == 1619600000000
+        assert output_int.data[0].finding_info.created_time == 1619600000000
