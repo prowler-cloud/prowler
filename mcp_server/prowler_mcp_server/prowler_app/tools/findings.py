@@ -223,7 +223,7 @@ class FindingsTools(BaseTool):
         """
         params = {
             # Return comprehensive fields including temporal metadata
-            "fields[findings]": "uid,status,severity,check_id,check_metadata,status_extended,delta,muted,muted_reason,inserted_at,updated_at,first_seen_at",
+            "fields[findings]": "uid,status,severity,check_id,check_metadata,status_extended,delta,muted,muted_reason,inserted_at,updated_at,first_seen_at,scan,resources",
             # Include relationships to scan and resources
             "include": "scan,resources",
         }
