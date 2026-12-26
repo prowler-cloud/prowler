@@ -12,8 +12,8 @@ def get_tagged_resources(input_resource_tags: list, provider):
         resource_tags = []
         tagged_resources = []
         for tag in input_resource_tags:
-            key = tag.split("=")[0]
-            value = tag.split("=")[1]
+            # Tag values can contain "="
+            key, value = tag.split("=", 1)
             resource_tags.append({"Key": key, "Values": [value]})
         # Get Resources with resource_tags for all regions
         for regional_client in provider.generate_regional_clients(
