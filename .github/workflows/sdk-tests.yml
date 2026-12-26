@@ -230,7 +230,8 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         with:
-          flags: prowler-py${{ matrix.python-version }}-aws
+          # A run limited to some services must not replace the coverage of the whole provider
+          flags: prowler-py${{ matrix.python-version }}-aws${{ steps.aws-services.outputs.run_all != 'true' && '-partial' || '' }}
           files: ./aws_coverage.xml
 
       # Azure Provider

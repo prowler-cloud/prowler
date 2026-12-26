@@ -10,15 +10,29 @@ component_management:
       paths:
         - "mcp_server/**"
 
-flags:
-  api:
-    paths:
-      - "api/**"
+flag_management:
+  # CI only uploads the flags of the code a commit touches. Carry the rest forward so
+  # that codecov/project compares the same code on both sides.
+  default_rules:
     carryforward: true
-  mcp:
-    paths:
-      - "mcp_server/**"
-    carryforward: true
+  individual_flags:
+    - name: api
+      paths:
+        - "api/**"
+      carryforward: true
+    - name: mcp
+      paths:
+        - "mcp_server/**"
+      carryforward: true
+    # Runs limited to some AWS services add to the carried "aws" flag and are not reused
+    - name: prowler-py3.10-aws-partial
+      carryforward: false
+    - name: prowler-py3.11-aws-partial
+      carryforward: false
+    - name: prowler-py3.12-aws-partial
+      carryforward: false
+    - name: prowler-py3.13-aws-partial
+      carryforward: false
 
 comment:
   layout: "header, diff, flags, components"
