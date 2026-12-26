@@ -1,6 +1,7 @@
 """Helper functions for OCI Events service checks."""
 
 import json
+import re
 from typing import List, Optional
 
 from prowler.lib.logger import logger
@@ -37,9 +38,20 @@ def check_event_rule_has_event_types(
         # Check if all required event types are in the condition
         if "eventtype" in condition_dict:
             event_types = condition_dict["eventtype"]
+            # OCI accepts a single event type as a string
+            if isinstance(event_types, str):
+                event_types = [event_types]
             if isinstance(event_types, list):
-                # Check if all required event types are present
-                has_all = all(evt in event_types for evt in required_event_types)
+                # Check if all required event types are present. OCI supports the
+                # asterisk as a wildcard
+                patterns = [
+                    re.compile(re.escape(str(event_type)).replace(r"\*", ".*"))
+                    for event_type in event_types
+                ]
+                has_all = all(
+                    any(pattern.fullmatch(evt) for pattern in patterns)
+                    for evt in required_event_types
+                )
                 return has_all, condition_dict
 
         return False, condition_dict
