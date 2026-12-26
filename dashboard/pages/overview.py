@@ -536,7 +536,6 @@ else:
         status_dropdown,
         category_dropdown,
         table_div_header,
-        len(data["PROVIDER"].unique()),
     )
 
 
