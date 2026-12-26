@@ -1,7 +1,10 @@
 from unittest import mock
 from uuid import uuid4
 
+import pytest
+
 from prowler.providers.m365.services.entra.entra_service import (
+    AdminRoles,
     ApplicationEnforcedRestrictions,
     ApplicationsConditions,
     ConditionalAccessPolicyState,
@@ -838,3 +841,95 @@ class Test_entra_admin_users_sign_in_frequency_enabled:
             result = check.execute()
             assert len(result) == 1
             assert result[0].status == "PASS"
+
+    @pytest.mark.parametrize(
+        "included_users, included_roles",
+        [(["All"], []), ([], [role.value for role in AdminRoles])],
+        ids=["all_users", "all_admin_roles"],
+    )
+    @pytest.mark.parametrize(
+        "excluded_users, excluded_roles, expected_status",
+        [
+            ([], ["62e90394-69f5-4237-9190-012177145e10"], "FAIL"),
+            ([], ["non-admin-role"], "PASS"),
+            (["break-glass-user"], [], "PASS"),
+        ],
+        ids=["admin_role", "other_role", "break_glass_user"],
+    )
+    def test_entra_policy_with_exclusions(
+        self,
+        included_users,
+        included_roles,
+        excluded_users,
+        excluded_roles,
+        expected_status,
+    ):
+        id = str(uuid4())
+        freq = 4
+        display_name = "Test"
+        entra_client = mock.MagicMock
+        entra_client.audited_tenant = "audited_tenant"
+        entra_client.audited_domain = DOMAIN
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_m365_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.m365.services.entra.entra_admin_users_sign_in_frequency_enabled.entra_admin_users_sign_in_frequency_enabled.entra_client",
+                new=entra_client,
+            ),
+        ):
+            from prowler.providers.m365.services.entra.entra_admin_users_sign_in_frequency_enabled.entra_admin_users_sign_in_frequency_enabled import (
+                entra_admin_users_sign_in_frequency_enabled,
+            )
+            from prowler.providers.m365.services.entra.entra_service import (
+                ConditionalAccessPolicy,
+            )
+
+            entra_client.audit_config = {"sign_in_frequency": freq}
+            entra_client.conditional_access_policies = {
+                id: ConditionalAccessPolicy(
+                    id=id,
+                    display_name=display_name,
+                    conditions=Conditions(
+                        application_conditions=ApplicationsConditions(
+                            included_applications=["All"],
+                            excluded_applications=[],
+                            included_user_actions=[],
+                        ),
+                        user_conditions=UsersConditions(
+                            included_groups=[],
+                            excluded_groups=[],
+                            included_users=included_users,
+                            excluded_users=excluded_users,
+                            included_roles=included_roles,
+                            excluded_roles=excluded_roles,
+                        ),
+                    ),
+                    grant_controls=GrantControls(
+                        built_in_controls=[], operator=GrantControlOperator.AND
+                    ),
+                    session_controls=SessionControls(
+                        persistent_browser=PersistentBrowser(
+                            is_enabled=True, mode="never"
+                        ),
+                        sign_in_frequency=SignInFrequency(
+                            is_enabled=True,
+                            frequency=freq,
+                            type=SignInFrequencyType.HOURS,
+                            interval=SignInFrequencyInterval.TIME_BASED,
+                        ),
+                        application_enforced_restrictions=ApplicationEnforcedRestrictions(
+                            is_enabled=False
+                        ),
+                    ),
+                    state=ConditionalAccessPolicyState.ENABLED,
+                )
+            }
+
+            check = entra_admin_users_sign_in_frequency_enabled()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].status == expected_status

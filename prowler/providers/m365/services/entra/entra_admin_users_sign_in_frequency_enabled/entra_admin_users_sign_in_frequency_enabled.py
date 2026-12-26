@@ -26,14 +26,19 @@ class entra_admin_users_sign_in_frequency_enabled(Check):
         )
         recommended_frequency = entra_client.audit_config.get("sign_in_frequency", 4)
 
+        admin_roles = {role.value for role in AdminRoles}
+
         for policy in entra_client.conditional_access_policies.values():
             if (
                 policy.state == ConditionalAccessPolicyState.DISABLED
                 or (
                     "All" not in policy.conditions.user_conditions.included_users
-                    and not {role.value for role in AdminRoles}.issubset(
+                    and not admin_roles.issubset(
                         policy.conditions.user_conditions.included_roles
                     )
+                )
+                or admin_roles.intersection(
+                    policy.conditions.user_conditions.excluded_roles
                 )
                 or "All"
                 not in policy.conditions.application_conditions.included_applications
