@@ -43,17 +43,7 @@ class VirtualMachines(AzureService):
                             DataDisk(
                                 lun=data_disk.lun,
                                 name=data_disk.name,
-                                managed_disk=ManagedDiskParameters(
-                                    id=(
-                                        getattr(
-                                            getattr(data_disk, "managed_disk", None),
-                                            "id",
-                                            None,
-                                        )
-                                        if data_disk.managed_disk
-                                        else None
-                                    )
-                                ),
+                                managed_disk=self._get_managed_disk(data_disk),
                             )
                             for data_disk in getattr(storage_profile, "data_disks", [])
                         ]
@@ -117,14 +107,8 @@ class VirtualMachines(AzureService):
                                             operating_system_type=getattr(
                                                 os_disk, "os_type", None
                                             ),
-                                            managed_disk=ManagedDiskParameters(
-                                                id=getattr(
-                                                    getattr(
-                                                        os_disk, "managed_disk", None
-                                                    ),
-                                                    "id",
-                                                    None,
-                                                )
+                                            managed_disk=self._get_managed_disk(
+                                                os_disk
                                             ),
                                         ),
                                         data_disks=data_disks,
@@ -158,6 +142,12 @@ class VirtualMachines(AzureService):
                 )
 
         return virtual_machines
+
+    @staticmethod
+    def _get_managed_disk(disk) -> Optional["ManagedDiskParameters"]:
+        """The managed disk behind a VM disk, or None when the disk is an unmanaged VHD."""
+        managed_disk_id = getattr(getattr(disk, "managed_disk", None), "id", None)
+        return ManagedDiskParameters(id=managed_disk_id) if managed_disk_id else None
 
     @staticmethod
     def _get_image_details(image_reference) -> Optional["VirtualMachineImage"]:
