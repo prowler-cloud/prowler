@@ -16,6 +16,7 @@ import {
   isLighthouseChatRoute,
   LIGHTHOUSE_ROUTE,
 } from "@/lib/lighthouse-routes";
+import { cn } from "@/lib/utils";
 import { useCloudUpgradeStore } from "@/store";
 import {
   CLOUD_UPGRADE_FEATURE,
@@ -89,7 +90,11 @@ export function AppSidebarModeToggle({
     <div
       role="group"
       aria-label="Sidebar view"
-      className="border-border-sidebar-toggle bg-bg-sidebar-toggle grid grid-cols-2 gap-1 rounded-xl border p-1"
+      className={cn(
+        "border-border-sidebar-toggle bg-bg-sidebar-toggle grid gap-1 rounded-xl border p-1",
+        // The Premium tag needs more than half of the row.
+        chatEnabled ? "grid-cols-2" : "grid-cols-[1fr_auto]",
+      )}
     >
       {MODES.map((item) => {
         const Icon = item.icon;
