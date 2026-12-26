@@ -290,9 +290,7 @@ class RAM(AlibabaCloudService):
                 if response and response.body and response.body.login_profile:
                     profile = response.body.login_profile
                     user.has_console_access = True
-                    user.password_last_used = getattr(
-                        profile, "password_last_used", None
-                    )
+                    user.password_last_used = self._get_user_last_login(user.name)
                     user.mfa_bind_required = getattr(profile, "mfabind_required", False)
 
             except Exception:
@@ -300,6 +298,27 @@ class RAM(AlibabaCloudService):
                 user.has_console_access = False
                 user.password_last_used = None
                 user.mfa_bind_required = False
+
+    def _get_user_last_login(self, user_name: str) -> Optional[datetime]:
+        """Get the last console login of a user, or None if there is none.
+
+        GetLoginProfile does not return it: only GetUser does, as LastLoginDate.
+        """
+        try:
+            response = self.client.get_user(
+                ram_models.GetUserRequest(user_name=user_name)
+            )
+            if response and response.body and response.body.user:
+                last_login_date = response.body.user.last_login_date
+                if last_login_date:
+                    return datetime.fromisoformat(
+                        last_login_date.replace("Z", "+00:00")
+                    )
+        except Exception as error:
+            logger.error(
+                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+        return None
 
     def _list_policies_for_user(self):
         """List policies attached to each user."""
