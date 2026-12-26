@@ -5833,6 +5833,44 @@ class TestAggregateAttackSurface:
         assert overviews["secrets"].failed_findings == 0
         assert overviews["secrets"].muted_failed_findings == 0
 
+    @pytest.mark.parametrize(
+        "check_id, expected_surfaces",
+        [
+            ("ec2_instance_imdsv2_enabled", {"secrets", "ec2-imdsv1"}),
+            (
+                "secretsmanager_not_publicly_accessible",
+                {"internet-exposed", "secrets"},
+            ),
+        ],
+    )
+    def test_aggregate_attack_surface_counts_shared_check_in_every_surface(
+        self, check_id, expected_surfaces, tenants_fixture, scans_fixture
+    ):
+        tenant = tenants_fixture[0]
+        scan = scans_fixture[0]
+        Finding.objects.create(
+            tenant_id=tenant.id,
+            uid="shared_check_fail",
+            scan=scan,
+            status=Status.FAIL,
+            status_extended="status extended",
+            impact=Severity.high,
+            severity=Severity.high,
+            raw_result={},
+            check_id=check_id,
+            check_metadata={"CheckId": check_id},
+            first_seen_at="2024-01-02T00:00:00Z",
+        )
+
+        aggregate_attack_surface(str(tenant.id), str(scan.id))
+
+        failed_by_surface = dict(
+            AttackSurfaceOverview.objects.filter(
+                tenant_id=tenant.id, scan_id=scan.id
+            ).values_list("attack_surface_type", "failed_findings")
+        )
+        assert failed_by_surface == dict.fromkeys(expected_surfaces, 1)
+
     @patch("tasks.jobs.scan.Scan.all_objects.select_related")
     @patch("tasks.jobs.scan.rls_transaction")
     def test_aggregate_attack_surface_uses_select_related(

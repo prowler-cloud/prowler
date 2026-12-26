@@ -2174,11 +2174,12 @@ def aggregate_attack_surface(tenant_id: str, scan_id: str):
         logger.info(f"No attack surface overview records created for scan {scan_id}")
         return
 
-    # Map every check_id to its attack surface, so we can aggregate with a single query
-    check_id_to_surface: dict[str, str] = {}
+    # Map every check_id to its attack surfaces, so we can aggregate with a single
+    # query. A check can belong to several of them.
+    check_id_to_surfaces: dict[str, list[str]] = defaultdict(list)
     for attack_surface_type, check_ids in supported_mappings.items():
         for check_id in check_ids:
-            check_id_to_surface[check_id] = attack_surface_type
+            check_id_to_surfaces[check_id].append(attack_surface_type)
 
     aggregated_counts = {
         attack_surface_type: {"total": 0, "failed": 0, "muted": 0}
@@ -2190,7 +2191,7 @@ def aggregate_attack_surface(tenant_id: str, scan_id: str):
             Finding.all_objects.filter(
                 tenant_id=tenant_id,
                 scan_id=scan_id,
-                check_id__in=list(check_id_to_surface.keys()),
+                check_id__in=list(check_id_to_surfaces.keys()),
             )
             .values("check_id")
             .annotate(
@@ -2203,13 +2204,11 @@ def aggregate_attack_surface(tenant_id: str, scan_id: str):
         )
 
         for stats in finding_stats:
-            attack_surface_type = check_id_to_surface.get(stats["check_id"])
-            if not attack_surface_type:
-                continue
-
-            aggregated_counts[attack_surface_type]["total"] += stats["total"] or 0
-            aggregated_counts[attack_surface_type]["failed"] += stats["failed"] or 0
-            aggregated_counts[attack_surface_type]["muted"] += stats["muted_count"] or 0
+            for attack_surface_type in check_id_to_surfaces.get(stats["check_id"], []):
+                surface_counts = aggregated_counts[attack_surface_type]
+                surface_counts["total"] += stats["total"] or 0
+                surface_counts["failed"] += stats["failed"] or 0
+                surface_counts["muted"] += stats["muted_count"] or 0
 
     overview_objects = []
     for attack_surface_type, counts in aggregated_counts.items():
