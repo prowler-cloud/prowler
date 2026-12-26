@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import botocore
+import pytest
 from boto3 import client
 from moto import mock_aws
 
@@ -414,6 +415,35 @@ class Test_Cloudtrail_Service:
             {"Field": "resources.type", "Equals": [MEMORY_RESOURCE_TYPE]},
         ]
 
+    @pytest.mark.parametrize(
+        "status, expected",
+        [
+            ({"LatestDeliveryError": "AccessDenied"}, True),
+            ({"LatestDeliveryError": ""}, False),
+            ({"LatestDeliveryError": "  "}, False),
+            ({"LatestDigestDeliveryError": "AccessDenied"}, False),
+            ({"LatestCloudWatchLogsDeliveryError": "AccessDenied"}, False),
+        ],
+    )
+    @mock_aws
+    def test_get_trail_status_records_s3_delivery_errors(
+        self, status: dict, expected: bool
+    ) -> None:
+        """Only a nonempty S3 log delivery error affects the trail's flag."""
+        _create_trail(AWS_REGION_US_EAST_1, "trail_test", "bucket_test")
+
+        def mock_make_api_call(self, operation_name, kwarg):
+            if operation_name == "GetTrailStatus":
+                return {"IsLogging": True, **status}
+            return make_api_call(self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call):
+            cloudtrail = Cloudtrail(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        trail = next(iter(cloudtrail.trails.values()))
+        assert trail.status_error is None
+        assert trail.has_s3_delivery_error is expected
+
     @mock_aws
     def test_get_trail_status_error_is_recorded_per_trail(self):
         """A denied GetTrailStatus is recorded, not left as is_logging False."""
@@ -434,8 +464,10 @@ class Test_Cloudtrail_Service:
         trails = {trail.name: trail for trail in cloudtrail.trails.values()}
         assert trails["trail_denied"].status_error == "ClientError"
         assert trails["trail_denied"].is_logging is False
+        assert trails["trail_denied"].has_s3_delivery_error is None
         assert trails["trail_readable"].status_error is None
         assert trails["trail_readable"].is_logging is True
+        assert trails["trail_readable"].has_s3_delivery_error is False
 
     @mock_aws
     def test_get_trail_status_without_is_logging_is_recorded(self):
@@ -454,6 +486,7 @@ class Test_Cloudtrail_Service:
         trails = {trail.name: trail for trail in cloudtrail.trails.values()}
         assert trails["trail_test"].status_error == "KeyError"
         assert trails["trail_test"].is_logging is False
+        assert trails["trail_test"].has_s3_delivery_error is None
 
     @mock_aws
     def test_list_tags_for_resource(self):
