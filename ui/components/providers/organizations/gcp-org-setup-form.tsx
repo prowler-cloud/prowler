@@ -343,7 +343,7 @@ export function GcpOrgSetupForm({
               />
             )}
 
-            <p className="text-muted-foreground text-sm">
+            <p className="text-text-neutral-tertiary text-sm">
               Enter the Google Cloud organization ID for the projects you want
               to add to Prowler.
             </p>
@@ -421,7 +421,7 @@ export function GcpOrgSetupForm({
               isRequired={false}
             />
 
-            <p className="text-muted-foreground text-sm">
+            <p className="text-text-neutral-tertiary text-sm">
               {organizationNameFallbackHint(ORGANIZATION_TYPE.GCP)}
             </p>
           </div>
