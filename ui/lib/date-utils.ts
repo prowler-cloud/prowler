@@ -106,8 +106,9 @@ export function getFailingForLabel(firstSeenAt: string | null): string | null {
   if (diffDays < 30) return `${diffDays} day${diffDays > 1 ? "s" : ""}`;
 
   const diffMonths = Math.floor(diffDays / 30);
-  if (diffMonths < 12) return `${diffMonths} month${diffMonths > 1 ? "s" : ""}`;
+  // 360 to 364 days are 12 months of 30 days but not a full year yet.
+  if (diffDays < 365) return `${diffMonths} month${diffMonths > 1 ? "s" : ""}`;
 
-  const diffYears = Math.floor(diffMonths / 12);
+  const diffYears = Math.floor(diffDays / 365);
   return `${diffYears} year${diffYears > 1 ? "s" : ""}`;
 }
