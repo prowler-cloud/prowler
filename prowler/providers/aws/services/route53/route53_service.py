@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Optional
 
 from pydantic.v1 import BaseModel
@@ -198,6 +199,8 @@ class Route53Domains(AWSService):
                         name=domain_name,
                         arn=f"arn:{self.audited_partition}:route53:::domain/{domain_name}",
                         region=self.region,
+                        auto_renew=domain.get("AutoRenew"),
+                        expiry=domain.get("Expiry"),
                     )
 
         except Exception as error:
@@ -210,6 +213,10 @@ class Route53Domains(AWSService):
         try:
             for domain in self.domains.values():
                 domain_detail = self.client.get_domain_detail(DomainName=domain.name)
+                if domain.auto_renew is None:
+                    domain.auto_renew = domain_detail.get("AutoRenew")
+                if domain.expiry is None:
+                    domain.expiry = domain_detail.get("ExpirationDate")
                 self.domains[domain.name].admin_privacy = domain_detail["AdminPrivacy"]
                 self.domains[domain.name].status_list = domain_detail.get("StatusList")
 
@@ -236,6 +243,8 @@ class Domain(BaseModel):
     name: str
     arn: str
     region: str
+    auto_renew: Optional[bool] = None
+    expiry: Optional[datetime] = None
     admin_privacy: bool = False
     status_list: list[str] = None
     tags: Optional[list] = []
