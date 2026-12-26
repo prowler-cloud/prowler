@@ -51,7 +51,11 @@ def _make_ca(
             "-subj",
             subject,
             "-addext",
-            "basicConstraints=critical,CA:TRUE",
+            (
+                "basicConstraints=critical,CA:TRUE"
+                if ca
+                else "basicConstraints=critical,CA:FALSE"
+            ),
             cwd=tmp_path,
         )
     else:
@@ -211,6 +215,12 @@ def edge_chains(tmp_path_factory):
     # P-256 certificate with an explicit CA:FALSE at depth 1.
     nonca256 = _make_ca(tmp, "nonca256", curve="prime256v1", issuer="root384", ca=False)
     leaf_under_nonca = _make_leaf(tmp, "leaf384_nonca", "secp384r1", issuer="nonca256")
+    # Self-signed P-256 certificate with an explicit CA:FALSE, and a P-384
+    # leaf it signed: the chain presents no CA at all.
+    self_nonca256 = _make_ca(tmp, "nonca256root", curve="prime256v1", ca=False)
+    leaf_under_self_nonca = _make_leaf(
+        tmp, "leaf384_self_nonca", "secp384r1", issuer="nonca256root"
+    )
     # P-256 certificate at depth 1 with no BasicConstraints extension.
     nobc256 = _make_without_basic_constraints(tmp, "nobc256", "prime256v1", "root384")
     leaf_under_nobc = _make_leaf(tmp, "leaf384_nobc", "secp384r1", issuer="nobc256")
@@ -222,6 +232,8 @@ def edge_chains(tmp_path_factory):
         "ca256_leaf_slot": ca256_leaf_slot,
         "nonca256": nonca256,
         "leaf384_under_nonca": leaf_under_nonca,
+        "self_nonca256": self_nonca256,
+        "leaf384_under_self_nonca": leaf_under_self_nonca,
         "nobc256": nobc256,
         "leaf384_under_nobc": leaf_under_nobc,
         "root_empty": root_empty,
@@ -533,11 +545,15 @@ def test_p256_ca_in_leaf_slot_fails(edge_chains, monkeypatch):
 
 def test_p256_certificate_with_ca_false_is_not_a_p256_ca(edge_chains, monkeypatch):
     # A P-256 certificate with an explicit CA:FALSE at depth 1 is not a
-    # CA, so it must not be reported as a P-256 CA in either parser.
+    # CA, so it must not be reported as a P-256 CA in either parser. It is
+    # also not an eligible issuer, so the link below the root cannot
+    # verify and both parsers stay MANUAL instead of reporting FAIL or
+    # PASS.
     leaf = edge_chains["leaf384_under_nonca"]
     chain = edge_chains["nonca256"] + edge_chains["root384"]
     verdict = evaluate_chain(leaf, chain)
-    assert verdict.status == "PASS"
+    assert verdict.status == "MANUAL"
+    assert verdict.root_verified is False
     assert verdict.certificates[1].is_ca is False
     assert verdict.p256_ca_subjects == []
 
@@ -545,6 +561,27 @@ def test_p256_certificate_with_ca_false_is_not_a_p256_ca(edge_chains, monkeypatc
     # OpenSSL refuses a CA:FALSE certificate as an issuer, so the fallback
     # cannot verify the link and stays MANUAL instead of reporting FAIL.
     assert fallback.status == "MANUAL"
+    assert fallback.certificates[1].is_ca is False
+    assert fallback.p256_ca_subjects == []
+
+
+def test_self_signed_p256_ca_false_issuer_is_manual_not_pass(edge_chains, monkeypatch):
+    # A P-384 CA:FALSE leaf signed by a self-signed P-256 certificate that
+    # is itself CA:FALSE presents no CA at all. The cryptography path used
+    # to accept the signature and return PASS because the depth >= 1
+    # certificate slipped into ca_certificates; it must be MANUAL, like
+    # the OpenSSL fallback.
+    leaf = edge_chains["leaf384_under_self_nonca"]
+    chain = edge_chains["self_nonca256"]
+    verdict = evaluate_chain(leaf, chain)
+    assert verdict.status == "MANUAL"
+    assert verdict.root_verified is False
+    assert verdict.certificates[1].is_ca is False
+    assert verdict.p256_ca_subjects == []
+
+    fallback = _evaluate_openssl_fallback(monkeypatch, leaf, chain)
+    assert fallback.status == "MANUAL"
+    assert fallback.root_verified is False
     assert fallback.certificates[1].is_ca is False
     assert fallback.p256_ca_subjects == []
 
