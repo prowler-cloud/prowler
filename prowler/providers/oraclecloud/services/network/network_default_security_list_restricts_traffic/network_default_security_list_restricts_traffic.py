@@ -3,6 +3,9 @@
 import ipaddress
 
 from prowler.lib.check.models import Check, Check_Report_OCI
+from prowler.providers.oraclecloud.services.network.lib.security_rules import (
+    is_public_cidr,
+)
 from prowler.providers.oraclecloud.services.network.network_client import network_client
 
 
@@ -99,11 +102,11 @@ class network_default_security_list_restricts_traffic(Check):
                     if protocol == "1":
                         continue
 
-                    # Check if destination is to internet (0.0.0.0/0) for non-ICMP
-                    if destination == "0.0.0.0/0" and protocol and protocol != "1":
+                    # Check if destination is to internet (0.0.0.0/0 or ::/0) for non-ICMP
+                    if is_public_cidr(destination) and protocol:
                         has_permissive_rules = True
                         permissive_rule_details.append(
-                            f"egress to 0.0.0.0/0 with protocol {protocol}"
+                            f"egress to {destination} with protocol {protocol}"
                         )
 
                 if has_permissive_rules:
