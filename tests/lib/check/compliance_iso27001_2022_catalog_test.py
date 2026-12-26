@@ -84,4 +84,4 @@ class TestIso270012022CatalogIntegrity:
         assert a828["Attributes"][0]["Objetive_ID"] == "A.8.28"
         assert a828["Attributes"][0]["Objetive_Name"] == "Secure Coding"
         assert a828["Attributes"][0]["Check_Summary"] == a828["Description"]
-        assert isinstance(a828["Checks"], list)
+        assert a828["Checks"] == []
