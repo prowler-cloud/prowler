@@ -1,0 +1,41 @@
+{
+  "Provider": "aws",
+  "CheckID": "route53_domains_not_expiring_soon",
+  "CheckTitle": "Route 53 domain registration expires in more than 45 days, or more than 7 days with automatic renewal enabled",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "route53",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "Other",
+  "ResourceGroup": "network",
+  "Description": "**Route 53 domain registrations** need attention when they expire within **45 days** with automatic renewal disabled. Any registration that has expired or expires within **7 days** needs review, even with automatic renewal enabled. The expiration date alone cannot confirm whether a renewal attempt failed.",
+  "Risk": "An expired registration can interrupt **web and email services**. If the registry releases the domain, a new owner could redirect traffic or receive messages intended for the previous owner.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-renew.html",
+    "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-enable-disable-auto-renewal.html",
+    "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-extend.html",
+    "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-restore-expired.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "",
+      "Other": "1. In Route 53, open Registered domains and select the domain. Confirm that you intend to keep it.\n2. Review the registry's renewal deadline and any outstanding renewal requests.\n3. For an active domain, choose Actions > Turn on auto-renew if disabled and review the fee. If expiration is imminent, extend the registration manually where supported.\n4. For an expired domain, check late renewal or restoration options with AWS Support.\n5. Confirm that the expiration date has advanced.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Enable **automatic renewal** for domains you intend to keep. Monitor the registrant email address, resolve billing issues promptly and confirm that each renewal extends the registration before the registry deadline. Review remaining dependencies before deliberately retiring a domain.",
+      "Url": "https://hub.prowler.com/check/route53_domains_not_expiring_soon"
+    }
+  },
+  "Categories": [
+    "resilience"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}
