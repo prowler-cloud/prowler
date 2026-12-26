@@ -37,89 +37,87 @@ class CS(AlibabaCloudService):
         try:
             # DescribeClustersV1 returns cluster list
             request = cs_models.DescribeClustersV1Request()
-            response = self._call_with_retries(
-                regional_client.describe_clusters_v1, request
-            )
+            for cluster_data in self._iterate_pages(
+                regional_client.describe_clusters_v1,
+                request,
+                page_size=50,
+                get_items=lambda body: body.clusters,
+                get_total=lambda body: getattr(
+                    getattr(body, "page_info", None), "total_count", 0
+                ),
+            ):
+                cluster_id = getattr(cluster_data, "cluster_id", "")
+                cluster_region = getattr(cluster_data, "region_id", "") or region
 
-            if response and response.body and response.body.clusters:
-                for cluster_data in response.body.clusters:
-                    cluster_id = getattr(cluster_data, "cluster_id", "")
-                    cluster_region = getattr(cluster_data, "region_id", "") or region
+                if cluster_region != region and cluster_region in self.regional_clients:
+                    continue
 
-                    if (
-                        cluster_region != region
-                        and cluster_region in self.regional_clients
-                    ):
-                        continue
+                if not self.audit_resources or is_resource_filtered(
+                    cluster_id, self.audit_resources
+                ):
+                    cluster_client = self.regional_clients.get(
+                        cluster_region, regional_client
+                    )
+                    # Get detailed information for each cluster
+                    cluster_detail = self._get_cluster_detail(
+                        cluster_client, cluster_id
+                    )
 
-                    if not self.audit_resources or is_resource_filtered(
-                        cluster_id, self.audit_resources
-                    ):
-                        cluster_client = self.regional_clients.get(
-                            cluster_region, regional_client
-                        )
-                        # Get detailed information for each cluster
-                        cluster_detail = self._get_cluster_detail(
+                    if cluster_detail:
+                        # Extract audit project name from meta_data
+                        meta_data = cluster_detail.get("meta_data", {})
+                        audit_project_name = meta_data.get("AuditProjectName", "")
+
+                        # Check RBAC status - by default RBAC is enabled on ACK clusters
+                        # We check if there are any indicators that RBAC is disabled
+                        rbac_enabled = self._check_rbac_enabled(cluster_detail, region)
+
+                        # Get node pools to check CloudMonitor
+                        cloudmonitor_enabled = self._check_cloudmonitor_enabled(
                             cluster_client, cluster_id
                         )
 
-                        if cluster_detail:
-                            # Extract audit project name from meta_data
-                            meta_data = cluster_detail.get("meta_data", {})
-                            audit_project_name = meta_data.get("AuditProjectName", "")
+                        # Check if cluster checks have been run in the last week
+                        last_check_time = self._get_last_cluster_check(
+                            cluster_client, cluster_id
+                        )
 
-                            # Check RBAC status - by default RBAC is enabled on ACK clusters
-                            # We check if there are any indicators that RBAC is disabled
-                            rbac_enabled = self._check_rbac_enabled(
-                                cluster_detail, region
-                            )
+                        # Check addons for dashboard, network policy, etc.
+                        addons_status = self._check_cluster_addons(
+                            cluster_detail, region
+                        )
 
-                            # Get node pools to check CloudMonitor
-                            cloudmonitor_enabled = self._check_cloudmonitor_enabled(
-                                cluster_client, cluster_id
-                            )
+                        # Check for public API server endpoint
+                        public_access_enabled = self._check_public_access(
+                            cluster_detail, region
+                        )
 
-                            # Check if cluster checks have been run in the last week
-                            last_check_time = self._get_last_cluster_check(
-                                cluster_client, cluster_id
-                            )
+                        cluster = Cluster(
+                            id=cluster_id,
+                            name=getattr(cluster_data, "name", cluster_id),
+                            region=cluster_region,
+                            cluster_type=getattr(cluster_data, "cluster_type", ""),
+                            state=getattr(cluster_data, "state", ""),
+                            audit_project_name=audit_project_name,
+                            log_service_enabled=bool(audit_project_name),
+                            cloudmonitor_enabled=cloudmonitor_enabled,
+                            rbac_enabled=rbac_enabled,
+                            last_check_time=last_check_time,
+                            dashboard_enabled=addons_status["dashboard_enabled"],
+                            network_policy_enabled=addons_status[
+                                "network_policy_enabled"
+                            ],
+                            eni_multiple_ip_enabled=addons_status[
+                                "eni_multiple_ip_enabled"
+                            ],
+                            private_cluster_enabled=not public_access_enabled,
+                        )
 
-                            # Check addons for dashboard, network policy, etc.
-                            addons_status = self._check_cluster_addons(
-                                cluster_detail, region
-                            )
-
-                            # Check for public API server endpoint
-                            public_access_enabled = self._check_public_access(
-                                cluster_detail, region
-                            )
-
-                            cluster = Cluster(
-                                id=cluster_id,
-                                name=getattr(cluster_data, "name", cluster_id),
-                                region=cluster_region,
-                                cluster_type=getattr(cluster_data, "cluster_type", ""),
-                                state=getattr(cluster_data, "state", ""),
-                                audit_project_name=audit_project_name,
-                                log_service_enabled=bool(audit_project_name),
-                                cloudmonitor_enabled=cloudmonitor_enabled,
-                                rbac_enabled=rbac_enabled,
-                                last_check_time=last_check_time,
-                                dashboard_enabled=addons_status["dashboard_enabled"],
-                                network_policy_enabled=addons_status[
-                                    "network_policy_enabled"
-                                ],
-                                eni_multiple_ip_enabled=addons_status[
-                                    "eni_multiple_ip_enabled"
-                                ],
-                                private_cluster_enabled=not public_access_enabled,
-                            )
-
-                            with self._cluster_ids_lock:
-                                if cluster_id in self._seen_cluster_ids:
-                                    continue
-                                self._seen_cluster_ids.add(cluster_id)
-                                self.clusters.append(cluster)
+                        with self._cluster_ids_lock:
+                            if cluster_id in self._seen_cluster_ids:
+                                continue
+                            self._seen_cluster_ids.add(cluster_id)
+                            self.clusters.append(cluster)
 
         except Exception as error:
             logger.error(
