@@ -16,9 +16,12 @@ def _run(*args, cwd):
     subprocess.run(args, cwd=cwd, check=True, capture_output=True, text=True)
 
 
-def _make_ca(tmp_path, name, curve=None, rsa_bits=None, issuer=None):
+def _make_ca(
+    tmp_path, name, curve=None, rsa_bits=None, issuer=None, ca=True, subject=None
+):
     key = tmp_path / f"{name}.key"
     cert = tmp_path / f"{name}.pem"
+    subject = subject or f"/CN={name}"
     if rsa_bits:
         _run("openssl", "genrsa", "-out", str(key), str(rsa_bits), cwd=tmp_path)
     else:
@@ -46,7 +49,7 @@ def _make_ca(tmp_path, name, curve=None, rsa_bits=None, issuer=None):
             "-days",
             "30",
             "-subj",
-            f"/CN={name}",
+            subject,
             "-addext",
             "basicConstraints=critical,CA:TRUE",
             cwd=tmp_path,
@@ -62,10 +65,62 @@ def _make_ca(tmp_path, name, curve=None, rsa_bits=None, issuer=None):
             "-out",
             str(csr),
             "-subj",
-            f"/CN={name}",
+            subject,
             cwd=tmp_path,
         )
-        _sign(tmp_path, name, issuer, csr, cert, ca=True)
+        _sign(tmp_path, name, issuer, csr, cert, ca=ca)
+    return cert.read_text()
+
+
+def _make_without_basic_constraints(tmp_path, name, curve, issuer):
+    """Issue an intermediate signed by issuer with no BasicConstraints."""
+    key = tmp_path / f"{name}.key"
+    csr = tmp_path / f"{name}.csr"
+    cert = tmp_path / f"{name}.pem"
+    ext = tmp_path / f"{name}.ext"
+    ext.write_text("subjectAltName=DNS:example.com\n")
+    _run(
+        "openssl",
+        "ecparam",
+        "-genkey",
+        "-name",
+        curve,
+        "-noout",
+        "-out",
+        str(key),
+        cwd=tmp_path,
+    )
+    _run(
+        "openssl",
+        "req",
+        "-new",
+        "-key",
+        str(key),
+        "-out",
+        str(csr),
+        "-subj",
+        f"/CN={name}",
+        cwd=tmp_path,
+    )
+    _run(
+        "openssl",
+        "x509",
+        "-req",
+        "-in",
+        str(csr),
+        "-CA",
+        str(tmp_path / f"{issuer}.pem"),
+        "-CAkey",
+        str(tmp_path / f"{issuer}.key"),
+        "-CAcreateserial",
+        "-out",
+        str(cert),
+        "-days",
+        "30",
+        "-extfile",
+        str(ext),
+        cwd=tmp_path,
+    )
     return cert.read_text()
 
 
@@ -145,6 +200,41 @@ def chains(tmp_path_factory):
         "leaf256_under384": leaf256_under384,
         "leaf384_under384": leaf384_under384,
     }
+
+
+@pytest.fixture(scope="module")
+def edge_chains(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("edge_chains")
+    root384 = _make_ca(tmp, "root384", curve="secp384r1")
+    # P-256 CA (CA:TRUE) that ends up in the leaf slot.
+    ca256_leaf_slot = _make_ca(tmp, "ca256leaf", curve="prime256v1", issuer="root384")
+    # P-256 certificate with an explicit CA:FALSE at depth 1.
+    nonca256 = _make_ca(tmp, "nonca256", curve="prime256v1", issuer="root384", ca=False)
+    leaf_under_nonca = _make_leaf(tmp, "leaf384_nonca", "secp384r1", issuer="nonca256")
+    # P-256 certificate at depth 1 with no BasicConstraints extension.
+    nobc256 = _make_without_basic_constraints(tmp, "nobc256", "prime256v1", "root384")
+    leaf_under_nobc = _make_leaf(tmp, "leaf384_nobc", "secp384r1", issuer="nobc256")
+    # Self-signed root with an empty subject and issuer.
+    root_empty = _make_ca(tmp, "rootempty", curve="secp384r1", subject="/")
+    leaf_under_empty = _make_leaf(tmp, "leaf384_empty", "secp384r1", issuer="rootempty")
+    return {
+        "root384": root384,
+        "ca256_leaf_slot": ca256_leaf_slot,
+        "nonca256": nonca256,
+        "leaf384_under_nonca": leaf_under_nonca,
+        "nobc256": nobc256,
+        "leaf384_under_nobc": leaf_under_nobc,
+        "root_empty": root_empty,
+        "leaf384_under_empty": leaf_under_empty,
+    }
+
+
+def _evaluate_openssl_fallback(monkeypatch, leaf_pem, chain_pem=""):
+    def _no_cryptography(*args, **kwargs):
+        raise ImportError("cryptography disabled for fallback test")
+
+    monkeypatch.setattr(certificate_chain, "_parse_with_cryptography", _no_cryptography)
+    return evaluate_chain(leaf_pem, chain_pem)
 
 
 def test_p256_intermediate_fails_even_with_p384_leaf(chains):
@@ -407,3 +497,70 @@ def test_partial_pem_header_is_manual_not_pass(chains):
         intermediate + root + "-----BEGIN CERTIFICATE----\nMIIBpartial\n",
     )
     assert partial.status == "MANUAL"
+
+
+def test_empty_subject_self_signed_root_verifies(edge_chains, monkeypatch):
+    # A self-signed root with an empty subject and issuer must verify in
+    # both parsers; the OpenSSL fallback used to skip the self-signature
+    # check whenever the subject was empty.
+    leaf = edge_chains["leaf384_under_empty"]
+    root = edge_chains["root_empty"]
+    verdict = evaluate_chain(leaf, root)
+    assert verdict.status == "PASS"
+    assert verdict.root_verified is True
+    assert verdict.certificates[-1].is_self_signed is True
+    assert verdict.certificates[-1].self_signature_verified is True
+
+    fallback = _evaluate_openssl_fallback(monkeypatch, leaf, root)
+    assert fallback.status == "PASS"
+    assert fallback.root_verified is True
+    assert fallback.certificates[-1].is_self_signed is True
+    assert fallback.certificates[-1].self_signature_verified is True
+
+
+def test_p256_ca_in_leaf_slot_fails(edge_chains, monkeypatch):
+    # A P-256 CA (CA:TRUE) presented as the first block must still FAIL
+    # even though its depth is 0.
+    chain = edge_chains["ca256_leaf_slot"] + edge_chains["root384"]
+    verdict = evaluate_chain(chain, "")
+    assert verdict.status == "FAIL"
+    assert any("ca256leaf" in subject for subject in verdict.p256_ca_subjects)
+
+    fallback = _evaluate_openssl_fallback(monkeypatch, chain, "")
+    assert fallback.status == "FAIL"
+    assert any("ca256leaf" in subject for subject in fallback.p256_ca_subjects)
+
+
+def test_p256_certificate_with_ca_false_is_not_a_p256_ca(edge_chains, monkeypatch):
+    # A P-256 certificate with an explicit CA:FALSE at depth 1 is not a
+    # CA, so it must not be reported as a P-256 CA in either parser.
+    leaf = edge_chains["leaf384_under_nonca"]
+    chain = edge_chains["nonca256"] + edge_chains["root384"]
+    verdict = evaluate_chain(leaf, chain)
+    assert verdict.status == "PASS"
+    assert verdict.certificates[1].is_ca is False
+    assert verdict.p256_ca_subjects == []
+
+    fallback = _evaluate_openssl_fallback(monkeypatch, leaf, chain)
+    # OpenSSL refuses a CA:FALSE certificate as an issuer, so the fallback
+    # cannot verify the link and stays MANUAL instead of reporting FAIL.
+    assert fallback.status == "MANUAL"
+    assert fallback.certificates[1].is_ca is False
+    assert fallback.p256_ca_subjects == []
+
+
+def test_missing_basic_constraints_at_depth_one_still_counts_as_ca(
+    edge_chains, monkeypatch
+):
+    # Without a BasicConstraints extension both parsers infer CA status
+    # from depth >= 1, so a P-256 intermediate without the extension
+    # still FAILs in both.
+    leaf = edge_chains["leaf384_under_nobc"]
+    chain = edge_chains["nobc256"] + edge_chains["root384"]
+    verdict = evaluate_chain(leaf, chain)
+    assert verdict.status == "FAIL"
+    assert verdict.certificates[1].is_ca is True
+
+    fallback = _evaluate_openssl_fallback(monkeypatch, leaf, chain)
+    assert fallback.status == "FAIL"
+    assert fallback.certificates[1].is_ca is True

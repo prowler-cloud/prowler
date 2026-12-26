@@ -3,8 +3,9 @@
 Why: browser/OS trust programs will reject publicly trusted chains that
 contain an ECDSA P-256 CA key (Chrome/Edge/Safari/Firefox from 2027-03-15,
 Windows root distrust from 2027-02-23, Apple issuance stop from 2027-01-15).
-The verdict therefore depends on CA certificates at depth >= 1, never on
-the leaf key.
+The verdict therefore depends on CA certificates: any certificate marked
+CA:TRUE, plus depth >= 1 certificates that omit BasicConstraints. An
+end-entity leaf key never decides the verdict.
 
 Parsing uses the ``cryptography`` package when available (it is a Prowler
 dependency) and falls back to the ``openssl`` CLI so the logic can be
@@ -27,12 +28,15 @@ class ChainCertificate:
     """A single certificate parsed from a presented chain.
 
     Attributes:
-        depth: Position in the chain; 0 is the leaf, >= 1 are CA certs.
+        depth: Position in the chain; 0 is the first presented block (the
+            leaf slot), >= 1 are the certificates after it.
         subject: RFC 4514 subject name.
         issuer: RFC 4514 issuer name.
         key_algorithm: Public key algorithm, e.g. ``EC`` or ``RSA-2048``.
         curve: EC curve name (e.g. ``secp256r1``), empty for non-EC keys.
-        is_ca: Whether the basicConstraints extension marks it as a CA.
+        is_ca: Whether the certificate is a CA: the basicConstraints
+            CA:TRUE flag, or (when the extension is absent) a position at
+            depth >= 1.
         is_self_signed: Whether subject and issuer names are equal. This
             is a naming property only; it does not prove the signature.
         fingerprint: SHA-256 fingerprint of the DER encoding, hex encoded.
@@ -270,8 +274,16 @@ def _parse_with_openssl(pem: str, depth: int) -> ChainCertificate:
     match = re.search(r"(?:ASN1 OID|NIST CURVE):\s*([A-Za-z0-9\- ]+)", text)
     if match:
         curve = match.group(1).strip()
-    is_ca = "CA:TRUE" in text or depth > 0
-    is_self_signed = bool(subject) and subject == issuer
+    # Follow an explicit BasicConstraints CA flag (including CA:FALSE at
+    # depth >= 1); infer from depth only when the extension is absent,
+    # matching the cryptography parser.
+    basic_constraints = re.search(
+        r"X509v3 Basic Constraints:[^\n]*\n\s*CA:(TRUE|FALSE)", text
+    )
+    is_ca = basic_constraints.group(1) == "TRUE" if basic_constraints else depth > 0
+    # Compare names only; the self-signature check below stays the gate,
+    # so an empty subject/issuer pair matches the cryptography parser.
+    is_self_signed = subject == issuer
     return ChainCertificate(
         depth=depth,
         subject=subject,
@@ -342,8 +354,11 @@ def evaluate_chain(leaf_pem: str, chain_pem: str = "") -> ChainVerdict:
         chain_pem: PEM chain starting at the intermediate, if separate.
 
     Returns:
-        FAIL if a CA certificate (depth >= 1) uses P-256; PASS only if no
-        P-256 CA is present and the chain terminates in a root whose
+        FAIL if a CA certificate uses P-256. A certificate counts as a CA
+        when basicConstraints marks CA:TRUE at any position (including
+        the leaf slot) or when depth >= 1 and the extension is absent; an
+        end-entity leaf (CA:FALSE) never counts. PASS only if no P-256 CA
+        is present and the chain terminates in a root whose
         self-signature and every chain link verified; MANUAL otherwise
         (missing leaf or root, unverifiable root, incomplete or unparsable
         block, no material).
@@ -371,7 +386,8 @@ def evaluate_chain(leaf_pem: str, chain_pem: str = "") -> ChainVerdict:
         return ChainVerdict("MANUAL", "No certificate material was available.")
     if not leaf_blocks:
         # Without a leaf, chain_pem's first CA would silently take the
-        # depth 0 position and escape P-256 CA detection.
+        # depth 0 position and be evaluated as an end-entity leaf (e.g. a
+        # CA without BasicConstraints would escape P-256 CA detection).
         return ChainVerdict(
             "MANUAL",
             "No leaf certificate was presented, so the CA chain could not "
@@ -410,8 +426,10 @@ def evaluate_chain(leaf_pem: str, chain_pem: str = "") -> ChainVerdict:
         certificates.append(parsed)
         parsed_certs.append(cert)
 
-    ca_certificates = [c for c in certificates if c.depth >= 1]
-    p256_cas = [c for c in ca_certificates if c.is_p256]
+    # A CA-flagged certificate in the leaf slot still counts as a CA, so
+    # the depth 0 exclusion applies only to end-entity (CA:FALSE) leaves.
+    ca_certificates = [c for c in certificates if c.depth >= 1 or c.is_ca]
+    p256_cas = [c for c in ca_certificates if c.is_p256 and c.is_ca]
     # The root need not be the last presented certificate: providers may
     # append extra (e.g. cross-signed) certificates after it. The root
     # counts as verified when a self-signed certificate whose
