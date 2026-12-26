@@ -65,11 +65,11 @@ class Kms(OCIService):
                                     )
                                 )
 
-                            # List keys in this vault
-                            keys = oci.pagination.list_call_get_all_results(
-                                kms_management_client.list_keys,
-                                compartment_id=compartment.id,
-                            ).data
+                            # A key can live in a different compartment than its
+                            # vault, so look for keys in every audited compartment
+                            keys = self.__list_vault_keys__(
+                                kms_management_client, regional_client.region
+                            )
 
                             for key_summary in keys:
                                 if key_summary.lifecycle_state == "ENABLED":
@@ -105,7 +105,7 @@ class Kms(OCIService):
                                                 if hasattr(key_details, "display_name")
                                                 else key_details.id
                                             ),
-                                            compartment_id=compartment.id,
+                                            compartment_id=key_summary.compartment_id,
                                             region=regional_client.region,
                                             lifecycle_state=key_details.lifecycle_state,
                                             is_auto_rotation_enabled=(
@@ -141,6 +141,32 @@ class Kms(OCIService):
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
+
+    def __list_vault_keys__(self, kms_management_client, region):
+        """List the keys of a vault across the audited compartments.
+
+        Args:
+            kms_management_client: KMS management client of the vault.
+            region: Region of the vault.
+
+        Returns:
+            The key summaries found. Compartments that cannot be listed are
+            logged and skipped.
+        """
+        keys = []
+        for compartment in self.audited_compartments:
+            try:
+                keys.extend(
+                    oci.pagination.list_call_get_all_results(
+                        kms_management_client.list_keys,
+                        compartment_id=compartment.id,
+                    ).data
+                )
+            except Exception as error:
+                logger.error(
+                    f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
+        return keys
 
 
 # Service Models
