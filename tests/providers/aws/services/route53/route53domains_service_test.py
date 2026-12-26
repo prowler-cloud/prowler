@@ -123,3 +123,32 @@ class Test_Route53_Service:
         domain = route53domains.domains["example.org"]
         assert domain.auto_renew is True
         assert domain.expiry == datetime(2016, 1, 1)
+
+    def test_get_domain_detail_continues_after_error(self) -> None:
+        """Keep list data for a denied domain and fetch missing fields for the next."""
+
+        def deny_first_detail(client, operation_name, params):
+            if (
+                operation_name == "GetDomainDetail"
+                and params["DomainName"] == "test.domain.com"
+            ):
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDenied", "Message": "Access denied"}},
+                    operation_name,
+                )
+            return mock_make_api_call(client, operation_name, params)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=deny_first_detail):
+            route53domains = Route53Domains(
+                set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+            )
+
+        denied = route53domains.domains["test.domain.com"]
+        assert denied.status_list is None
+        assert denied.auto_renew is False
+        assert denied.expiry == datetime(2015, 1, 1)
+        later = route53domains.domains["example.org"]
+        assert later.auto_renew is True
+        assert later.expiry == datetime(2016, 1, 1)
+        assert later.admin_privacy is True
+        assert later.status_list == ["clientTransferProhibited"]

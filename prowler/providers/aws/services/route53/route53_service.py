@@ -210,8 +210,8 @@ class Route53Domains(AWSService):
 
     def _get_domain_detail(self):
         logger.info("Route53Domains - Getting Domain Detail...")
-        try:
-            for domain in self.domains.values():
+        for domain in self.domains.values():
+            try:
                 domain_detail = self.client.get_domain_detail(DomainName=domain.name)
                 if domain.auto_renew is None:
                     domain.auto_renew = domain_detail.get("AutoRenew")
@@ -219,11 +219,10 @@ class Route53Domains(AWSService):
                     domain.expiry = domain_detail.get("ExpirationDate")
                 self.domains[domain.name].admin_privacy = domain_detail["AdminPrivacy"]
                 self.domains[domain.name].status_list = domain_detail.get("StatusList")
-
-        except Exception as error:
-            logger.error(
-                f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            except Exception as error:
+                logger.error(
+                    f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
     def _list_tags_for_domain(self):
         logger.info("Route53Domains - List Tags...")
