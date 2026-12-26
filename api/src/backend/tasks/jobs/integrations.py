@@ -68,6 +68,13 @@ def get_s3_client_from_integration(
     return False, connection
 
 
+def _mark_integration_as_disconnected(tenant_id: str, integration: Integration) -> None:
+    """Persist that the integration connection failed, within the tenant RLS context."""
+    with rls_transaction(tenant_id, using=MainRouter.default_db):
+        integration.connected = False
+        integration.save()
+
+
 def upload_s3_integration(
     tenant_id: str, provider_id: str, output_directory: str
 ) -> bool:
@@ -110,8 +117,7 @@ def upload_s3_integration(
                 logger.info(
                     f"S3 connection failed for integration {integration.id}: {e}"
                 )
-                integration.connected = False
-                integration.save()
+                _mark_integration_as_disconnected(tenant_id, integration)
                 continue
 
             if connected:
@@ -160,8 +166,7 @@ def upload_s3_integration(
                     continue
                 integration_executions += 1
             else:
-                integration.connected = False
-                integration.save()
+                _mark_integration_as_disconnected(tenant_id, integration)
                 logger.error(
                     f"S3 upload failed, connection failed for integration {integration.id}: {s3.error}"
                 )
