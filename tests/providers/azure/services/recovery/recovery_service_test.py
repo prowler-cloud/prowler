@@ -2,10 +2,12 @@ from types import SimpleNamespace
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
+import pytest
 from azure.mgmt.recoveryservicesbackup.activestamp.models import (
     AzureIaaSVMProtectionPolicy,
     AzureVmWorkloadProtectionPolicy,
     DailyRetentionSchedule,
+    DataSourceType,
     LongTermRetentionPolicy,
     ProtectionPolicyResource,
     RetentionDuration,
@@ -14,6 +16,7 @@ from azure.mgmt.recoveryservicesbackup.activestamp.models import (
 )
 
 from prowler.providers.azure.services.recovery.recovery_service import (
+    BackupItem,
     BackupVault,
     Recovery,
     RecoveryBackup,
@@ -28,6 +31,10 @@ from tests.providers.azure.azure_fixtures import (
 VAULT_ID = (
     f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/rg1/"
     "providers/Microsoft.RecoveryServices/vaults/test-vault"
+)
+VM_ID = (
+    f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/rg1/"
+    "providers/Microsoft.Compute/virtualMachines/web"
 )
 POLICY_ID = f"{VAULT_ID}/backupPolicies/ShortPolicy"
 
@@ -171,7 +178,67 @@ class Test_Recovery_get_vaults:
         )
 
 
+class Test_BackupItem_protects_vm:
+    @pytest.mark.parametrize(
+        "workload_type, source_resource_id, expected",
+        [
+            (DataSourceType.VM, VM_ID.upper(), True),
+            (DataSourceType.VM, VM_ID.replace("rg1", "rg2"), False),
+            (DataSourceType.VM, None, True),
+            (DataSourceType.SQL_DATA_BASE, VM_ID, False),
+        ],
+        ids=["same_vm", "same_name_other_group", "no_source_id", "not_a_vm"],
+    )
+    def test_protects_vm(self, workload_type, source_resource_id, expected):
+        item = BackupItem(
+            id="item",
+            name="VM;iaasvmcontainerv2;rg1;web",
+            workload_type=workload_type,
+            source_resource_id=source_resource_id,
+        )
+
+        assert item.protects_vm(VM_ID, "web") is expected
+
+    def test_protects_vm_without_source_id_compares_the_name(self):
+        item = BackupItem(
+            id="item",
+            name="VM;iaasvmcontainerv2;rg1;web",
+            workload_type=DataSourceType.VM,
+        )
+
+        assert not item.protects_vm(VM_ID, "database")
+
+
 class Test_RecoveryBackup_Service:
+    def test_get_backup_protected_items_reads_the_protected_resource(self):
+        client = MagicMock()
+        client.backup_protected_items.list.return_value = [
+            SimpleNamespace(
+                id="item",
+                name="VM;iaasvmcontainerv2;rg1;web",
+                properties=SimpleNamespace(
+                    workload_type=DataSourceType.VM,
+                    policy_id=POLICY_ID,
+                    source_resource_id=VM_ID,
+                ),
+            )
+        ]
+        vault = BackupVault(
+            id=VAULT_ID,
+            name="test-vault",
+            location="eastus",
+            backup_protected_items={},
+        )
+        recovery_backup = object.__new__(RecoveryBackup)
+        recovery_backup.clients = {AZURE_SUBSCRIPTION_ID: client}
+
+        items = recovery_backup._get_backup_protected_items(
+            subscription_id=AZURE_SUBSCRIPTION_ID, vault=vault
+        )
+
+        assert items["item"].source_resource_id == VM_ID
+        assert items["item"].backup_policy_id == POLICY_ID
+
     def test_get_backup_policies_lists_unprotected_vault_policies(self):
         policy = SimpleNamespace(
             id=POLICY_ID,
