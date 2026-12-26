@@ -85,6 +85,9 @@ class CloudFront(AWSService):
                                     response_headers_policy_id=item.get(
                                         "DefaultCacheBehavior", {}
                                     ).get("ResponseHeadersPolicyId", ""),
+                                    viewer_protocol_policy=item.get(
+                                        "DefaultCacheBehavior", {}
+                                    ).get("ViewerProtocolPolicy"),
                                 )
                             ]
                             for cache_behavior in item.get("CacheBehaviors", {}).get(
@@ -97,6 +100,9 @@ class CloudFront(AWSService):
                                         ),
                                         response_headers_policy_id=cache_behavior.get(
                                             "ResponseHeadersPolicyId", ""
+                                        ),
+                                        viewer_protocol_policy=cache_behavior.get(
+                                            "ViewerProtocolPolicy"
                                         ),
                                     )
                                 )
@@ -315,10 +321,13 @@ class CacheBehavior(BaseModel):
             default cache behavior.
         response_headers_policy_id: ID of the attached response headers
             policy, empty if none is attached.
+        viewer_protocol_policy: Protocols that viewers can use to access the
+            files that match the path pattern.
     """
 
     path_pattern: str
     response_headers_policy_id: str = ""
+    viewer_protocol_policy: Optional[ViewerProtocolPolicy] = None
 
 
 class ResponseHeadersPolicy(BaseModel):

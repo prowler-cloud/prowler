@@ -569,6 +569,7 @@ class Test_CloudFront_Service:
                                     {
                                         "PathPattern": "/api/*",
                                         "ResponseHeadersPolicyId": "secure-policy",
+                                        "ViewerProtocolPolicy": "allow-all",
                                     },
                                     {"PathPattern": "/static/*"},
                                 ],
@@ -590,7 +591,9 @@ class Test_CloudFront_Service:
                 response_headers_policy_id="secure-policy",
             ),
             CacheBehavior(
-                path_pattern="/api/*", response_headers_policy_id="secure-policy"
+                path_pattern="/api/*",
+                response_headers_policy_id="secure-policy",
+                viewer_protocol_policy=ViewerProtocolPolicy.allow_all,
             ),
             CacheBehavior(path_pattern="/static/*", response_headers_policy_id=""),
         ]

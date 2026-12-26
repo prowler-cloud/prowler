@@ -3,6 +3,7 @@ from prowler.providers.aws.services.cloudfront.cloudfront_client import (
     cloudfront_client,
 )
 from prowler.providers.aws.services.cloudfront.cloudfront_service import (
+    DEFAULT_PATH_PATTERN,
     ViewerProtocolPolicy,
 )
 
@@ -12,6 +13,13 @@ class cloudfront_distributions_https_enabled(Check):
         findings = []
         for distribution in cloudfront_client.distributions.values():
             report = Check_Report_AWS(metadata=self.metadata(), resource=distribution)
+            http_path_patterns = [
+                cache_behavior.path_pattern
+                for cache_behavior in distribution.cache_behaviors
+                if cache_behavior.path_pattern != DEFAULT_PATH_PATTERN
+                and cache_behavior.viewer_protocol_policy
+                == ViewerProtocolPolicy.allow_all
+            ]
 
             if (
                 distribution.default_cache_config
@@ -34,6 +42,12 @@ class cloudfront_distributions_https_enabled(Check):
             else:
                 report.status = "FAIL"
                 report.status_extended = f"CloudFront Distribution {distribution.id} viewers can use HTTP or HTTPS."
+
+            # The default cache behavior does not apply to the paths that match
+            # any other cache behavior
+            if report.status == "PASS" and http_path_patterns:
+                report.status = "FAIL"
+                report.status_extended = f"CloudFront Distribution {distribution.id} viewers can use HTTP or HTTPS in the cache behaviors: {', '.join(http_path_patterns)}."
 
             findings.append(report)
 
