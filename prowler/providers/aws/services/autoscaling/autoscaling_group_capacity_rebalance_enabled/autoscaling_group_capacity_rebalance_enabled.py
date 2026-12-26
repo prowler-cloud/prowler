@@ -8,7 +8,7 @@ class autoscaling_group_capacity_rebalance_enabled(Check):
     def execute(self):
         findings = []
         for group in autoscaling_client.groups:
-            if group.load_balancers and group.target_groups:
+            if group.load_balancers or group.target_groups:
                 report = Check_Report_AWS(metadata=self.metadata(), resource=group)
 
                 report.status = "FAIL"
