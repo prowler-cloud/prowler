@@ -85,16 +85,13 @@ function LocationDetails({
     <div className="flex w-full flex-col">
       <div className="mb-4">
         <div className="mb-1 flex items-center">
-          <MapPin size={21} className="text-text-error" />
-          <div
-            aria-hidden="true"
-            className="bg-pass-primary h-2 w-2 rounded-full"
-          />
-          <h4 className="text-neutral-primary text-base font-semibold">
+          <MapPin size={21} className="text-text-error-primary" />
+          <div aria-hidden="true" className="bg-bg-pass h-2 w-2 rounded-full" />
+          <h4 className="text-text-neutral-primary text-base font-semibold">
             {location.name}
           </h4>
         </div>
-        <p className="text-neutral-tertiary text-xs">
+        <p className="text-text-neutral-tertiary text-xs">
           {location.totalFindings.toLocaleString()} Total Findings
         </p>
       </div>
