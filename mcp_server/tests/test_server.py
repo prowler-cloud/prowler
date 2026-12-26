@@ -5,8 +5,12 @@ Reference for later branches: open the client inline with
 a fixture because it causes hard-to-diagnose event-loop problems.
 """
 
+import re
+from pathlib import Path
+
 from fastmcp import Client
 
+import prowler_mcp_server
 from tests.helpers.assertions import (
     assert_namespaced,
     assert_tool_contract,
@@ -49,6 +53,28 @@ async def test_every_tool_and_parameter_is_described(mcp_root_server):
 
     for tool in tools:
         assert_tool_contract(tool)
+
+
+async def test_every_tool_mentioned_in_the_code_exists(mcp_root_server):
+    """Descriptions and errors send the model to other tools by name.
+
+    A name that is not registered makes it call a tool that does not exist.
+    """
+    async with Client(mcp_root_server) as client:
+        registered = {tool.name for tool in await client.list_tools()}
+
+    package = Path(prowler_mcp_server.__file__).parent
+    tool_name = re.compile(
+        r"\bprowler_(?:hub_)?(?:list|search|semantic_search|get)_[a-z_]+\b"
+    )
+    unknown = {
+        f"{path.relative_to(package)}: {name}"
+        for path in package.rglob("*.py")
+        for name in tool_name.findall(path.read_text(encoding="utf-8"))
+        if name not in registered
+    }
+
+    assert not unknown
 
 
 async def test_every_tool_says_whether_it_is_read_only_or_destructive(mcp_root_server):
