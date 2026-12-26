@@ -4,7 +4,8 @@ Why: browser/OS trust programs will reject publicly trusted chains that
 contain an ECDSA P-256 CA key (Chrome/Edge/Safari/Firefox from 2027-03-15,
 Windows root distrust from 2027-02-23, Apple issuance stop from 2027-01-15).
 The verdict therefore depends on CA certificates: any certificate marked
-CA:TRUE, plus depth >= 1 certificates that omit BasicConstraints. An
+CA:TRUE, plus depth >= 1 certificates that omit BasicConstraints. A
+certificate explicitly marked CA:FALSE never counts as a CA, and an
 end-entity leaf key never decides the verdict.
 
 Parsing uses the ``cryptography`` package when available (it is a Prowler
@@ -319,6 +320,25 @@ def parse_certificate(pem: str, depth: int) -> ChainCertificate:
         return _parse_with_openssl(pem, depth)
 
 
+def _issuer_is_ca(cert) -> bool:
+    """Whether a cryptography certificate may act as an issuer.
+
+    An explicit BasicConstraints ``CA:FALSE`` disqualifies the certificate.
+    A certificate without BasicConstraints stays eligible, matching the
+    OpenSSL fallback, which infers CA status from depth when the extension
+    is absent.
+    """
+    from cryptography import x509
+
+    try:
+        constraints = cert.extensions.get_extension_for_class(
+            x509.BasicConstraints
+        ).value
+    except x509.ExtensionNotFound:
+        return True
+    return bool(constraints.ca)
+
+
 def _chain_linkage_verified(blocks: list, certs: list) -> bool:
     """Verify every certificate was signed by the next one in the chain.
 
@@ -328,11 +348,14 @@ def _chain_linkage_verified(blocks: list, certs: list) -> bool:
             openssl fallback parsed the chain.
 
     Returns:
-        True only if every link verifies; a single-certificate chain has
-        no links and returns True.
+        True only if every link verifies and each issuer is eligible to
+        act as a CA (its BasicConstraints is not CA:FALSE); a
+        single-certificate chain has no links and returns True.
     """
     for index in range(len(blocks) - 1):
         if certs[index] is not None and certs[index + 1] is not None:
+            if not _issuer_is_ca(certs[index + 1]):
+                return False
             if not _verify_signature(certs[index + 1].public_key(), certs[index]):
                 return False
         elif not _openssl_verify(blocks[index + 1], blocks[index]):
@@ -426,10 +449,12 @@ def evaluate_chain(leaf_pem: str, chain_pem: str = "") -> ChainVerdict:
         certificates.append(parsed)
         parsed_certs.append(cert)
 
-    # A CA-flagged certificate in the leaf slot still counts as a CA, so
-    # the depth 0 exclusion applies only to end-entity (CA:FALSE) leaves.
-    ca_certificates = [c for c in certificates if c.depth >= 1 or c.is_ca]
-    p256_cas = [c for c in ca_certificates if c.is_p256 and c.is_ca]
+    # A CA-flagged certificate in the leaf slot still counts as a CA, while
+    # an explicit CA:FALSE at any depth never does. Both parsers infer CA
+    # status from depth >= 1 only when BasicConstraints is absent, so
+    # ``is_ca`` alone is the CA test.
+    ca_certificates = [c for c in certificates if c.is_ca]
+    p256_cas = [c for c in ca_certificates if c.is_p256]
     # The root need not be the last presented certificate: providers may
     # append extra (e.g. cross-signed) certificates after it. The root
     # counts as verified when a self-signed certificate whose
