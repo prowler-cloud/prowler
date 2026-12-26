@@ -16,7 +16,13 @@ This adds an nginx container that unifies both services behind a single port, co
 
 ## Quick Start
 
-From the prowler root directory:
+Set the URL you will use to access Prowler in the `.env` file:
+
+    AUTH_URL=http://localhost
+
+If it is not `localhost`, also add its hostname to `DJANGO_ALLOWED_HOSTS`.
+
+Then, from the prowler root directory:
 
     docker compose -f docker-compose.yml \
       -f contrib/reverse-proxy/docker-compose.reverse-proxy.yml \
@@ -59,6 +65,5 @@ If using SAML SSO behind a reverse proxy, also set the SAML_ACS_BASE_URL environ
 ## Architecture
 
     Internet -> External Reverse Proxy -> prowler-nginx:80
-                                            |-- /api/*          -> prowler-api:8080
-                                            |-- /accounts/saml/ -> prowler-api:8080
-                                            +-- /*              -> prowler-ui:3000
+                                            |-- /api/v1/* -> api:8080
+                                            +-- /*        -> ui:3000
