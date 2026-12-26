@@ -383,3 +383,53 @@ class Test_sagemaker_full_access_policy_attached:
             check = sagemaker_full_access_policy_attached()
             result = check.execute()
             assert len(result) == 0
+
+    @mock_aws(config={"iam": {"load_aws_managed_policies": True}})
+    def test_role_with_full_access_policy_in_other_partition(self):
+        iam_client = mock.MagicMock
+        iam_client.region = AWS_REGION_US_EAST_1
+        iam_client.roles = []
+        iam_client.roles.append(
+            Role(
+                name="test",
+                arn="arn:aws-us-gov:iam::106908755756:role/test",
+                assume_role_policy={
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        {
+                            "Effect": "Allow",
+                            "Principal": {"Service": "sagemaker.amazonaws.com"},
+                            "Action": "sts:AssumeRole",
+                        }
+                    ],
+                },
+                is_service_role=False,
+                attached_policies=[
+                    {
+                        "PolicyName": "AmazonSageMakerFullAccess",
+                        "PolicyArn": "arn:aws-us-gov:iam::aws:policy/AmazonSageMakerFullAccess",
+                    }
+                ],
+            )
+        )
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sagemaker.sagemaker_full_access_policy_attached.sagemaker_full_access_policy_attached.iam_client",
+                new=iam_client,
+            ),
+        ):
+            from prowler.providers.aws.services.sagemaker.sagemaker_full_access_policy_attached.sagemaker_full_access_policy_attached import (
+                sagemaker_full_access_policy_attached,
+            )
+
+            check = sagemaker_full_access_policy_attached()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
