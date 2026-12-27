@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { apiBaseUrl, getAuthHeaders } from "@/lib";
@@ -142,9 +141,9 @@ export const addRole = async (formData: FormData) => {
       body,
     });
 
-    return handleApiResponse(response, "/roles", false);
+    return await handleApiResponse(response, "/roles", false);
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -205,9 +204,9 @@ export const updateRole = async (formData: FormData, roleId: string) => {
       body,
     });
 
-    return handleApiResponse(response, "/roles", false);
+    return await handleApiResponse(response, "/roles", false);
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -221,23 +220,8 @@ export const deleteRole = async (roleId: string) => {
       headers,
     });
 
-    if (!response.ok) {
-      try {
-        const errorData = await response.json();
-        throw new Error(errorData?.message || "Failed to delete the role");
-      } catch {
-        throw new Error("Failed to delete the role");
-      }
-    }
-
-    let data = null;
-    if (response.status !== 204) {
-      data = await response.json();
-    }
-
-    revalidatePath("/roles");
-    return data || { success: true };
+    return await handleApiResponse(response, "/roles");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
