@@ -95,6 +95,9 @@ class Entra(M365Service):
         # throttling, mid-pagination error), so checks can emit a MANUAL
         # finding instead of silently evaluating an empty group list.
         self.groups_error: Optional[str] = None
+        # Set when the Microsoft Graph named locations request fails, so checks
+        # can emit a MANUAL finding instead of reporting that none exist.
+        self.named_locations_error: Optional[str] = None
         self.exchange_mailbox_permission_service_principals_error: Optional[str] = None
         attributes = loop.run_until_complete(
             gather(
@@ -1677,7 +1680,8 @@ OAuthAppInfo
 
         Fetches ``identity/conditionalAccess/namedLocations`` as raw JSON to handle
         the polymorphic ipNamedLocation / countryNamedLocation types and extract
-        their trust and IP-range attributes.
+        their trust and IP-range attributes. If a request fails,
+        ``self.named_locations_error`` is set.
 
         Returns:
             List[NamedLocation]: The parsed named locations.
@@ -1721,6 +1725,10 @@ OAuthAppInfo
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+            self.named_locations_error = (
+                f"Unable to retrieve named locations from Microsoft Graph "
+                f"({error.__class__.__name__})"
             )
         return named_locations
 

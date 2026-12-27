@@ -11,7 +11,7 @@ NO_TRUSTED_LOCATION = (
 
 
 class Test_entra_conditional_access_trusted_named_location_exists:
-    def _run(self, named_locations):
+    def _run(self, named_locations, named_locations_error=None):
         entra_client = mock.MagicMock
         with (
             mock.patch(
@@ -25,6 +25,7 @@ class Test_entra_conditional_access_trusted_named_location_exists:
             )
 
             entra_client.named_locations = named_locations
+            entra_client.named_locations_error = named_locations_error
             return entra_conditional_access_trusted_named_location_exists().execute()
 
     def test_no_named_locations(self):
@@ -35,6 +36,19 @@ class Test_entra_conditional_access_trusted_named_location_exists:
         assert result[0].status == "FAIL"
         assert result[0].status_extended == NO_TRUSTED_LOCATION
         assert result[0].resource_name == "Named Locations"
+        assert result[0].resource_id == "namedLocations"
+
+    def test_named_locations_not_retrieved(self):
+        result = self._run(
+            [],
+            "Unable to retrieve named locations from Microsoft Graph (ODataError)",
+        )
+        assert len(result) == 1
+        assert result[0].status == "MANUAL"
+        assert (
+            result[0].status_extended
+            == "Cannot verify trusted named locations: Unable to retrieve named locations from Microsoft Graph (ODataError)."
+        )
         assert result[0].resource_id == "namedLocations"
 
     def test_trusted_ip_location(self):

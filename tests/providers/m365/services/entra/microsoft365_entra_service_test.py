@@ -1830,6 +1830,30 @@ class Test_Entra_Service:
         with_url_mock.assert_called_once_with("next-link")
         assert [location.id for location in named_locations] == ["loc-2"]
 
+    def test__get_named_locations_sets_error_when_request_fails(self):
+        entra_service = Entra.__new__(Entra)
+        entra_service.named_locations_error = None
+        entra_service.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(
+                    named_locations=SimpleNamespace(
+                        to_get_request_information=MagicMock(return_value="req-info")
+                    )
+                )
+            ),
+            request_adapter=SimpleNamespace(
+                send_primitive_async=AsyncMock(side_effect=RuntimeError("throttled"))
+            ),
+        )
+
+        named_locations = asyncio.run(entra_service._get_named_locations())
+
+        assert named_locations == []
+        assert (
+            entra_service.named_locations_error
+            == "Unable to retrieve named locations from Microsoft Graph (RuntimeError)"
+        )
+
     def test__get_activity_based_timeout_policies_uses_default_application(self):
         entra_service = Entra.__new__(Entra)
         policy = SimpleNamespace(

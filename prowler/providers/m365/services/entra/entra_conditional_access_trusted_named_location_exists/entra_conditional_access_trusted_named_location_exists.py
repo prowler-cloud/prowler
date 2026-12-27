@@ -11,6 +11,7 @@ class entra_conditional_access_trusted_named_location_exists(Check):
 
     - PASS: A trusted IP-range named location with at least one IP range exists.
     - FAIL: No trusted IP-range named location with an IP range is defined.
+    - MANUAL: The named locations could not be retrieved.
     """
 
     def execute(self) -> list[CheckReportM365]:
@@ -41,7 +42,7 @@ class entra_conditional_access_trusted_named_location_exists(Check):
             findings.append(report)
 
         # One qualifying location meets the requirement, so the other named
-        # locations are not findings. With none, the tenant fails once.
+        # locations are not findings. With none, the tenant gets one finding.
         if not findings:
             report = CheckReportM365(
                 metadata=self.metadata(),
@@ -49,7 +50,11 @@ class entra_conditional_access_trusted_named_location_exists(Check):
                 resource_name="Named Locations",
                 resource_id="namedLocations",
             )
-            report.status = "FAIL"
-            report.status_extended = "No trusted IP-range named location with at least one IP range is defined."
+            if entra_client.named_locations_error:
+                report.status = "MANUAL"
+                report.status_extended = f"Cannot verify trusted named locations: {entra_client.named_locations_error}."
+            else:
+                report.status = "FAIL"
+                report.status_extended = "No trusted IP-range named location with at least one IP range is defined."
             findings.append(report)
         return findings
