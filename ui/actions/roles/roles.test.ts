@@ -228,14 +228,51 @@ describe("getAllRoles", () => {
     ]);
   });
 
-  it("returns nothing when a page fails", async () => {
+  it("reads every reported page, however many there are", async () => {
     // Given
+    const pages = 60;
+    handleApiResponseMock.mockImplementation(async () => ({
+      data: [{ id: `role-${fetchMock.mock.calls.length}` }],
+      meta: { pagination: { pages } },
+    }));
+
+    // When
+    const result = await getAllRoles();
+
+    // Then
+    expect(result?.data).toHaveLength(pages);
+  });
+
+  it.each([
+    [
+      "returns an error",
+      () => Promise.resolve({ error: "Forbidden", status: 403 }),
+    ],
+    ["is rejected", () => Promise.reject(new Error("Server error"))],
+  ])("keeps the roles already loaded when a later page %s", async (_, fail) => {
+    // Given
+    vi.spyOn(console, "error").mockImplementation(() => {});
     handleApiResponseMock
       .mockResolvedValueOnce({
         data: [{ id: "role-1" }],
-        meta: { pagination: { page: 1, pages: 2 } },
+        meta: { pagination: { page: 1, pages: 3 } },
       })
-      .mockResolvedValueOnce({ error: "Forbidden", status: 403 });
+      .mockImplementationOnce(fail);
+
+    // When
+    const result = await getAllRoles();
+
+    // Then
+    expect(requestedPages()).toEqual(["1", "2"]);
+    expect(result?.data.map((role) => role.id)).toEqual(["role-1"]);
+  });
+
+  it("returns nothing when the first page returns an error", async () => {
+    // Given
+    handleApiResponseMock.mockResolvedValueOnce({
+      error: "Forbidden",
+      status: 403,
+    });
 
     // When
     const result = await getAllRoles();
