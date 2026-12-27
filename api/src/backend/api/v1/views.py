@@ -1240,6 +1240,16 @@ class UserViewSet(BaseUserViewset):
             )
 
         user = self.get_object()
+        tenant_ids = (
+            Membership.objects.using(MainRouter.admin_db)
+            .filter(user_id=user.id)
+            .values_list("tenant_id", flat=True)
+        )
+        if any(_is_last_manage_account_user(user.id, tid) for tid in tenant_ids):
+            raise ValidationError(
+                "You cannot delete your account as the last user with MANAGE_ACCOUNT "
+                "in a tenant with other members."
+            )
         user.delete(using=MainRouter.admin_db)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1447,6 +1457,21 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def _is_last_manage_account_user(user_id, tenant_id):
+    """Whether the other members of the tenant depend on this user for MANAGE_ACCOUNT."""
+    assignments = UserRoleRelationship.objects.using(MainRouter.admin_db).filter(
+        tenant_id=tenant_id, role__manage_account=True
+    )
+    return (
+        assignments.filter(user_id=user_id).exists()
+        and not assignments.exclude(user_id=user_id).exists()
+        and Membership.objects.using(MainRouter.admin_db)
+        .filter(tenant_id=tenant_id)
+        .exclude(user_id=user_id)
+        .exists()
+    )
+
+
 def _tenants_reachable_from(request):
     """Tenants of the user that the current session is allowed to act on."""
     queryset = Tenant.objects.filter(membership__user=request.user)
@@ -1612,8 +1637,8 @@ class MembershipViewSet(BaseTenantViewset):
         description="Delete a user's membership from a tenant. This action: (1) removes the membership, "
         "(2) revokes all refresh tokens for the expelled user, (3) removes their role grants for this tenant, "
         "(4) cleans up orphaned roles, and (5) deletes the user account if this was their last membership. "
-        "You must be a tenant owner to delete another user's membership. The last owner of a tenant cannot "
-        "delete their own membership.",
+        "You must be a tenant owner to delete another user's membership. The last owner of a tenant, and the "
+        "last user with MANAGE_ACCOUNT, cannot delete their own membership.",
         tags=["Tenant"],
     ),
 )
@@ -1679,6 +1704,14 @@ class TenantMembersViewSet(BaseTenantViewset):
                 raise PermissionDenied(
                     "You do not have permission to delete this membership."
                 )
+
+        if membership_to_delete.user == request.user and _is_last_manage_account_user(
+            request.user.id, tenant.id
+        ):
+            raise PermissionDenied(
+                "You cannot delete your own membership as the last user with "
+                "MANAGE_ACCOUNT."
+            )
 
         user_to_check_id = membership_to_delete.user_id
         tenant_id = membership_to_delete.tenant_id

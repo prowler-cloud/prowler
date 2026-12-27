@@ -907,6 +907,87 @@ class TestTenantDeletionTransactions:
 
 
 @pytest.mark.django_db
+class TestLastManageAccountUser:
+    """The last user with MANAGE_ACCOUNT cannot leave while others need it"""
+
+    @pytest.fixture
+    def last_admin(self, tenants_fixture, authenticated_client_for_tenant_factory):
+        tenant = tenants_fixture[2]
+        user = User.objects.create_user(
+            name="last admin", email="last_admin@prowler.com", password=TEST_PASSWORD
+        )
+        membership = Membership.objects.create(user=user, tenant=tenant)
+        role = Role.objects.create(
+            name="last_admin", tenant=tenant, manage_account=True, manage_users=True
+        )
+        UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+        return SimpleNamespace(
+            user=user,
+            tenant=tenant,
+            membership=membership,
+            client=authenticated_client_for_tenant_factory(user, tenant),
+        )
+
+    @staticmethod
+    def add_member(tenant, manage_account):
+        user = User.objects.create_user(
+            name="other", email="other_member@prowler.com", password=TEST_PASSWORD
+        )
+        Membership.objects.create(
+            user=user, tenant=tenant, role=Membership.RoleChoices.OWNER
+        )
+        role = Role.objects.create(
+            name="other", tenant=tenant, manage_account=manage_account
+        )
+        UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+
+    @pytest.mark.parametrize(
+        "other_manages_account, expected_status",
+        [(False, status.HTTP_403_FORBIDDEN), (True, status.HTTP_204_NO_CONTENT)],
+    )
+    def test_leave_tenant(self, last_admin, other_manages_account, expected_status):
+        self.add_member(last_admin.tenant, other_manages_account)
+
+        response = last_admin.client.delete(
+            reverse(
+                "tenant-membership-detail",
+                kwargs={
+                    "tenant_pk": last_admin.tenant.id,
+                    "pk": last_admin.membership.id,
+                },
+            )
+        )
+
+        assert response.status_code == expected_status
+        assert (
+            Membership.objects.filter(id=last_admin.membership.id).exists()
+            is not other_manages_account
+        )
+
+    @pytest.mark.parametrize(
+        "other_manages_account, expected_status",
+        [
+            (False, status.HTTP_400_BAD_REQUEST),
+            (True, status.HTTP_204_NO_CONTENT),
+            # Nobody else in the tenant
+            (None, status.HTTP_204_NO_CONTENT),
+        ],
+    )
+    def test_delete_account(self, last_admin, other_manages_account, expected_status):
+        if other_manages_account is not None:
+            self.add_member(last_admin.tenant, other_manages_account)
+
+        response = last_admin.client.delete(
+            reverse("user-detail", kwargs={"pk": last_admin.user.id})
+        )
+
+        assert response.status_code == expected_status
+        assert User.objects.filter(id=last_admin.user.id).exists() is (
+            expected_status == status.HTTP_400_BAD_REQUEST
+        )
+
+
+@pytest.mark.django_db
 class TestTenantViewSet:
     @pytest.fixture
     def valid_tenant_payload(self):
@@ -1277,6 +1358,14 @@ class TestTenantViewSet:
     ):
         # With extra_users, tenant2 has 2 owners
         _, tenant2, _ = tenants_fixture
+        (other_owner, _), _ = extra_users
+        # Another user must keep MANAGE_ACCOUNT
+        other_role = Role.objects.create(
+            name="other_owner", tenant=tenant2, manage_account=True
+        )
+        UserRoleRelationship.objects.create(
+            user=other_owner, role=other_role, tenant=tenant2
+        )
         user_membership = Membership.objects.get(tenant=tenant2, user__email=TEST_USER)
         response = authenticated_client.delete(
             reverse(
