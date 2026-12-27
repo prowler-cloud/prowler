@@ -4800,8 +4800,19 @@ class RoleViewSet(BaseRLSViewSet):
             ma_roles = Role.objects.filter(
                 tenant_id=instance.tenant_id, manage_account=True
             )
+            assignments = UserRoleRelationship.objects.filter(
+                tenant_id=instance.tenant_id
+            )
             # Lock the roles, always in the same order, so that concurrent deletions
-            # check one after the other and cannot remove the last two at once
+            # check one after the other and cannot remove the last two at once. Lock
+            # the assignments before them, as the membership removal does, to avoid a
+            # deadlock between both
+            list(
+                assignments.filter(role=instance)
+                .select_for_update()
+                .order_by("id")
+                .values_list("id")
+            )
             list(ma_roles.select_for_update().order_by("id").values_list("id"))
             other_ma_roles = ma_roles.exclude(id=instance.id)
             if not other_ma_roles.exists():
@@ -4812,9 +4823,6 @@ class RoleViewSet(BaseRLSViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            assignments = UserRoleRelationship.objects.filter(
-                tenant_id=instance.tenant_id
-            )
             if (
                 assignments.filter(role=instance).exists()
                 and not assignments.filter(role__in=other_ma_roles).exists()

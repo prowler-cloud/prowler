@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from threading import Event, Lock
+from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, Mock, patch
 from urllib.parse import parse_qs, urlparse
@@ -11747,12 +11748,26 @@ class TestUserRoleRelationshipViewSet:
             client = authenticated_client_for_tenant_factory(user, tenant)
             requests.append((client, role.id))
 
-        # Without the lock, both requests pass the checks and get here before either
-        # deletes its role. With it, the first one times out while the second waits.
+        # The first deletion only goes on once the second request waits for its lock,
+        # or gets here too because nothing made it wait
         second_deletion_reached = Event()
+        second_request_blocked = Event()
         deletion_count_lock = Lock()
         deletion_count = 0
         original_perform_destroy = RoleViewSet.perform_destroy
+
+        def wait_for_second_request():
+            deadline = monotonic() + 10
+            while monotonic() < deadline and not second_deletion_reached.is_set():
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                        "WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
+                    )
+                    if cursor.fetchone()[0]:
+                        second_request_blocked.set()
+                        return
+                sleep(0.05)
 
         def synchronize_deletions(view, instance):
             nonlocal deletion_count
@@ -11760,7 +11775,7 @@ class TestUserRoleRelationshipViewSet:
                 deletion_count += 1
                 is_first_deletion = deletion_count == 1
             if is_first_deletion:
-                second_deletion_reached.wait(timeout=1)
+                wait_for_second_request()
             else:
                 second_deletion_reached.set()
             return original_perform_destroy(view, instance)
@@ -11784,6 +11799,7 @@ class TestUserRoleRelationshipViewSet:
         ):
             responses = list(executor.map(delete_role, requests))
 
+        assert second_request_blocked.is_set()
         assert sorted(response.status_code for response in responses) == [
             status.HTTP_204_NO_CONTENT,
             status.HTTP_400_BAD_REQUEST,
