@@ -80,7 +80,6 @@ class VPC(AWSService):
                         is_resource_filtered(arn, self.audit_resources)
                     ):
                         try:
-                            conn["AccepterVpcInfo"]["CidrBlock"] = None
                             self.vpc_peering_connections.append(
                                 VpcPeeringConnection(
                                     arn=arn,
