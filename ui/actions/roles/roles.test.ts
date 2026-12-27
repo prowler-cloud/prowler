@@ -190,4 +190,28 @@ describe("role actions", () => {
       "manage_lighthouse_ai_configuration",
     );
   });
+
+  it("removes every provider group from a role when the list is sent empty", async () => {
+    // Given
+    const formData = makeRoleFormData();
+    formData.append("groups[]", "");
+
+    // When
+    await updateRole(formData, "role-1");
+
+    // Then
+    expect(lastRequestBody().data.relationships.provider_groups).toEqual({
+      data: [],
+    });
+  });
+
+  it("leaves the provider groups of a role alone when they are not sent", async () => {
+    // When
+    await updateRole(makeRoleFormData(), "role-1");
+
+    // Then
+    expect(lastRequestBody().data.relationships).not.toHaveProperty(
+      "provider_groups",
+    );
+  });
 });

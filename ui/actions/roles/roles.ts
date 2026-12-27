@@ -152,7 +152,7 @@ export const updateRole = async (formData: FormData, roleId: string) => {
   const headers = await getAuthHeaders({ contentType: true });
 
   const name = formData.get("name") as string;
-  const groups = formData.getAll("groups[]") as string[];
+  const groups = (formData.getAll("groups[]") as string[]).filter(Boolean);
 
   const payload: any = {
     data: {
@@ -185,8 +185,9 @@ export const updateRole = async (formData: FormData, roleId: string) => {
       formData.get("manage_prowler_realtime") === "true";
   }
 
-  // Add provider groups relationships only if there are items
-  if (groups.length > 0) {
+  // Add provider groups relationships only if they changed. An empty list is a
+  // change too: it removes every group from the role.
+  if (formData.has("groups[]")) {
     payload.data.relationships.provider_groups = {
       data: groups.map((groupId: string) => ({
         type: "provider-groups",
