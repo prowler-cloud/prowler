@@ -11591,6 +11591,60 @@ class TestUserRoleRelationshipViewSet:
         relationships = UserRoleRelationship.objects.filter(user=other_user.id)
         assert relationships.count() == 0
 
+    @pytest.mark.parametrize("as_list", [True, False])
+    def test_destroy_relationship_removes_only_named_role(
+        self, authenticated_client, roles_fixture, tenants_fixture, as_list
+    ):
+        tenant = tenants_fixture[0]
+        other_user = User.objects.create_user(
+            name="other",
+            email="other_user@prowler.com",
+            password="TmpPass123@",
+        )
+        Membership.objects.create(user=other_user, tenant=tenant)
+        for role in roles_fixture[:2]:
+            UserRoleRelationship.objects.create(
+                user=other_user, role=role, tenant_id=tenant.id
+            )
+
+        identifier = {"type": "roles", "id": str(roles_fixture[0].id)}
+        response = authenticated_client.delete(
+            reverse("user-roles-relationship", kwargs={"pk": other_user.id}),
+            data={"data": [identifier] if as_list else identifier},
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert set(
+            UserRoleRelationship.objects.filter(user=other_user).values_list(
+                "role_id", flat=True
+            )
+        ) == {roles_fixture[1].id}
+
+    def test_destroy_relationship_invalid_role_id(
+        self, authenticated_client, roles_fixture, tenants_fixture
+    ):
+        tenant = tenants_fixture[0]
+        other_user = User.objects.create_user(
+            name="other",
+            email="other_user@prowler.com",
+            password="TmpPass123@",
+        )
+        Membership.objects.create(user=other_user, tenant=tenant)
+        UserRoleRelationship.objects.create(
+            user=other_user, role=roles_fixture[0], tenant_id=tenant.id
+        )
+
+        response = authenticated_client.delete(
+            reverse("user-roles-relationship", kwargs={"pk": other_user.id}),
+            data={"data": [{"type": "roles", "id": "not-a-uuid"}]},
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "valid UUID" in response.json()["errors"][0]["detail"]
+        assert UserRoleRelationship.objects.filter(user=other_user).count() == 1
+
     def test_cannot_delete_own_roles(self, authenticated_client, create_test_user):
         # Attempt to delete own roles should be forbidden
         response = authenticated_client.delete(
@@ -11820,6 +11874,42 @@ class TestRoleProviderGroupRelationshipViewSet:
         )
         assert relationships.count() == 0
 
+    def test_destroy_relationship_removes_only_named_group(
+        self,
+        authenticated_client,
+        roles_fixture,
+        provider_groups_fixture,
+        tenants_fixture,
+    ):
+        role = roles_fixture[1]
+        RoleProviderGroupRelationship.objects.filter(role=role).delete()
+        for provider_group in provider_groups_fixture[:2]:
+            RoleProviderGroupRelationship.objects.create(
+                role=role,
+                provider_group=provider_group,
+                tenant_id=tenants_fixture[0].id,
+            )
+
+        response = authenticated_client.delete(
+            reverse("role-provider-groups-relationship", kwargs={"pk": role.id}),
+            data={
+                "data": [
+                    {
+                        "type": "provider-groups",
+                        "id": str(provider_groups_fixture[0].id),
+                    }
+                ]
+            },
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert set(
+            RoleProviderGroupRelationship.objects.filter(role=role).values_list(
+                "provider_group_id", flat=True
+            )
+        ) == {provider_groups_fixture[1].id}
+
     def test_invalid_provider_group_id(self, authenticated_client, roles_fixture):
         invalid_id = "non-existent-id"
         data = {"data": [{"type": "provider-groups", "id": invalid_id}]}
@@ -11991,6 +12081,38 @@ class TestProviderGroupMembershipViewSet:
             provider_group=provider_group.id
         )
         assert relationships.count() == 0
+
+    def test_destroy_relationship_removes_only_named_provider(
+        self,
+        authenticated_client,
+        provider_groups_fixture,
+        aws_provider_pair,
+        tenants_fixture,
+    ):
+        provider_group = provider_groups_fixture[0]
+        ProviderGroupMembership.objects.filter(provider_group=provider_group).delete()
+        for provider in aws_provider_pair:
+            ProviderGroupMembership.objects.create(
+                provider_group=provider_group,
+                provider=provider,
+                tenant_id=tenants_fixture[0].id,
+            )
+
+        response = authenticated_client.delete(
+            reverse(
+                "provider_group-providers-relationship",
+                kwargs={"pk": provider_group.id},
+            ),
+            data={"data": [{"type": "providers", "id": str(aws_provider_pair[0].id)}]},
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert set(
+            ProviderGroupMembership.objects.filter(
+                provider_group=provider_group
+            ).values_list("provider_id", flat=True)
+        ) == {aws_provider_pair[1].id}
 
     def test_invalid_provider_group_id(
         self, authenticated_client, provider_groups_fixture

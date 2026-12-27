@@ -1317,6 +1317,31 @@ class UserViewSet(BaseUserViewset):
         return Response(data=UserSerializer(user).data, status=status.HTTP_201_CREATED)
 
 
+def _relationship_ids_to_remove(request) -> list[uuid.UUID] | None:
+    """Return the IDs named in a relationship DELETE, or None to remove them all.
+
+    The JSON:API parser hands relationship views the content of `data` itself, and
+    an empty mapping when the request has no body.
+
+    Args:
+        request: The relationship DELETE request.
+
+    Returns:
+        The IDs to remove, or None when the request has no body.
+
+    Raises:
+        ValidationError: If any of the IDs is not a valid UUID.
+    """
+    if not request.data and not isinstance(request.data, list):
+        return None
+
+    identifiers = request.data if isinstance(request.data, list) else [request.data]
+    try:
+        return [uuid.UUID(str(item["id"])) for item in identifiers]
+    except ValueError:
+        raise ValidationError(detail="Every ID must be a valid UUID.")
+
+
 @extend_schema_view(
     create=extend_schema(
         tags=["User"],
@@ -1387,24 +1412,13 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         tenant_id = self.request.tenant_id
-        payload = request.data if isinstance(request.data, dict) else None
-
-        # If a user has more than one role, we will delete the relationship with the roles in the payload
-        data = payload.get("data") if payload else None
-        if data:
-            try:
-                role_ids = [item["id"] for item in data]
-            except KeyError:
-                role_ids = []
-            roles_to_remove = Role.objects.filter(id__in=role_ids, tenant_id=tenant_id)
-        else:
-            roles_to_remove = user.roles.filter(tenant_id=tenant_id)
-
-        UserRoleRelationship.objects.filter(
-            user=user,
-            tenant_id=tenant_id,
-            role_id__in=roles_to_remove.values_list("id", flat=True),
-        ).delete()
+        relationships = UserRoleRelationship.objects.filter(
+            user=user, tenant_id=tenant_id
+        )
+        role_ids = _relationship_ids_to_remove(request)
+        if role_ids is not None:
+            relationships = relationships.filter(role_id__in=role_ids)
+        relationships.delete()
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -1918,7 +1932,13 @@ class ProviderGroupProvidersRelationshipView(
 
     def destroy(self, request, *args, **kwargs):
         provider_group = self.get_object()
-        provider_group.providers.clear()
+        memberships = ProviderGroupMembership.objects.filter(
+            provider_group=provider_group, tenant_id=self.request.tenant_id
+        )
+        provider_ids = _relationship_ids_to_remove(request)
+        if provider_ids is not None:
+            memberships = memberships.filter(provider_id__in=provider_ids)
+        memberships.delete()
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -4899,7 +4919,15 @@ class RoleProviderGroupRelationshipView(RelationshipView, BaseRLSViewSet):
 
     def destroy(self, request, *args, **kwargs):
         role = self.get_object()
-        role.provider_groups.clear()
+        relationships = RoleProviderGroupRelationship.objects.filter(
+            role=role, tenant_id=self.request.tenant_id
+        )
+        provider_group_ids = _relationship_ids_to_remove(request)
+        if provider_group_ids is not None:
+            relationships = relationships.filter(
+                provider_group_id__in=provider_group_ids
+            )
+        relationships.delete()
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
