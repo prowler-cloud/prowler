@@ -1419,7 +1419,7 @@
       ]
     },
     {
-      "Id": "9.2.c.vi",
+      "Id": "9.2.c.ix",
       "Description": "backing up or archiving keys;",
       "Checks": [
         "keyvault_key_expiration_set_in_non_rbac",
@@ -1435,7 +1435,7 @@
       ]
     },
     {
-      "Id": "9.2.c.vii",
+      "Id": "9.2.c.xi",
       "Description": "logging and auditing of key management-related activities;",
       "Checks": [
         "monitor_storage_account_with_activity_logs_cmk_encrypted",
