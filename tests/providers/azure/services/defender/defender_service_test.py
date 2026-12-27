@@ -1,6 +1,8 @@
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from prowler.providers.azure.models import AzureRegionConfig
 from prowler.providers.azure.services.defender.defender_service import (
     Assesment,
@@ -669,3 +671,38 @@ class Test_Defender_get_security_contacts_sovereign_cloud:
             f"https://management.usgovcloudapi.net/subscriptions/{AZURE_SUBSCRIPTION_ID}/"
         )
         assert "management.azure.com" not in url
+
+
+class Test_Defender_get_security_contacts_emails:
+    @pytest.mark.parametrize(
+        "properties, expected",
+        [
+            ({"emails": ""}, []),
+            ({"emails": None}, []),
+            ({}, []),
+            ({"emails": "a@test.com; b@test.com;"}, ["a@test.com", "b@test.com"]),
+        ],
+    )
+    def test_get_security_contacts_emails(self, properties, expected):
+        with (
+            patch(DEFENDER_INIT_PATCHES[0], return_value={}),
+            patch(DEFENDER_INIT_PATCHES[1], return_value={}),
+            patch(DEFENDER_INIT_PATCHES[2], return_value={}),
+            patch(DEFENDER_INIT_PATCHES[3], return_value={}),
+            patch(DEFENDER_INIT_PATCHES[4], return_value={}),
+            patch(DEFENDER_INIT_PATCHES[5], return_value={}),
+            patch(DEFENDER_INIT_PATCHES[6], return_value={}),
+        ):
+            defender = Defender(set_mocked_azure_provider())
+
+        response = MagicMock()
+        response.json.return_value = {
+            "value": [{"name": "default", "properties": properties}]
+        }
+        with patch(
+            "prowler.providers.azure.services.defender.defender_service.requests.get",
+            return_value=response,
+        ):
+            contacts = defender._get_security_contacts(token="token")
+
+        assert contacts[AZURE_SUBSCRIPTION_ID]["default"].emails == expected

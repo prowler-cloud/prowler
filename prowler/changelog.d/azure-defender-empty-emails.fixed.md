@@ -1,0 +1,1 @@
+Azure `defender_additional_email_configured_with_a_security_contact` check passing for security contacts without any email
