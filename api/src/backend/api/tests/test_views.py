@@ -20429,6 +20429,39 @@ class TestMuteRuleViewSet:
         )
 
     @patch("api.v1.views.mute_findings_in_latest_scans_task.apply_async")
+    def test_mute_rules_create_keeps_long_finding_uids(
+        self,
+        _mock_task,
+        authenticated_client,
+        findings_fixture,
+    ):
+        """Test that the UIDs of a mute rule are not cut, so they match the findings."""
+        finding = findings_fixture[0]
+        finding.uid = "prowler-aws-check-".ljust(300, "x")
+        finding.save()
+
+        response = authenticated_client.post(
+            reverse("mute-rule-list"),
+            data=json.dumps(
+                {
+                    "data": {
+                        "type": "mute-rules",
+                        "attributes": {
+                            "name": "Long UID Rule",
+                            "reason": "Security exception approved",
+                            "finding_ids": [str(finding.id)],
+                        },
+                    }
+                }
+            ),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        mute_rule = MuteRule.objects.get(id=response.json()["data"]["id"])
+        assert mute_rule.finding_uids == [finding.uid]
+
+    @patch("api.v1.views.mute_findings_in_latest_scans_task.apply_async")
     def test_mute_rules_create_converts_finding_ids_to_uids(
         self,
         mock_task,
