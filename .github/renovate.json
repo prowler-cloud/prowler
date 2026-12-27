@@ -19,7 +19,9 @@
   "labels": [
     "dependencies"
   ],
-  "dependencyDashboardTitle": "Dependency Dashboard",
+  "dependencyDashboard": {
+    "title": "Dependency Dashboard"
+  },
   "prConcurrentLimit": 20,
   "prHourlyLimit": 10,
   "vulnerabilityAlerts": {
