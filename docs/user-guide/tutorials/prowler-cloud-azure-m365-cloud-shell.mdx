@@ -1,5 +1,5 @@
 ---
-title: 'Connecting Azure and Microsoft 365 With Azure Cloud Shell'
+title: 'Connecting Azure and Microsoft 365 with Azure Cloud Shell'
 description: 'Create the read-only app Prowler needs with one command in Azure Cloud Shell, and remove it with one command when the provider is deleted'
 ---
 
@@ -16,7 +16,7 @@ To create the app from a local terminal instead, or to change what it gets, see 
 
 ## How It Works
 
-The command downloads [`permissions/prowler-azure-m365-scan-identity.sh`](https://github.com/prowler-cloud/prowler/blob/master/permissions/prowler-azure-m365-scan-identity.sh) from the Prowler repository, pinned to one commit, and runs it with the Azure CLI already signed in to Cloud Shell. Prowler never receives administrator access: the person running the command does, in their own Cloud Shell session.
+The command downloads [`permissions/prowler-azure-m365-scan-identity.sh`](https://github.com/prowler-cloud/prowler/blob/master/permissions/prowler-azure-m365-scan-identity.sh) from the Prowler repository, pinned to one commit, and runs it with the Azure CLI already signed in to Cloud Shell. Prowler never receives administrator access. The command runs with the permissions of the account signed in to Cloud Shell.
 
 Each Prowler tenant gets its own app, named after the Prowler tenant ID, so it can be removed on its own:
 
@@ -105,6 +105,6 @@ Subscriptions onboarded through an Azure organization use the organization's app
 A subscription first connected on its own and later onboarded through its organization keeps its own app in the tenant. To remove that app, run this in Azure Cloud Shell:
 
 ```console
-curl -fsSL https://raw.githubusercontent.com/prowler-cloud/prowler/master/permissions/prowler-azure-m365-scan-identity.sh -o prowler-azure-m365-scan-identity.sh
+curl -fsSL https://raw.githubusercontent.com/prowler-cloud/prowler/d60b169a190f8b111bf66361c5e37f20f915be1a/permissions/prowler-azure-m365-scan-identity.sh -o prowler-azure-m365-scan-identity.sh
 bash prowler-azure-m365-scan-identity.sh --uninstall --azure --subscription <subscription-id> --app-name "Prowler <prowler-tenant-id> Azure <subscription-id>" --apply
 ```
