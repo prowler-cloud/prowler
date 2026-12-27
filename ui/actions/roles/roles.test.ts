@@ -240,6 +240,9 @@ describe("getAllRoles", () => {
     const result = await getAllRoles();
 
     // Then
+    expect(requestedPages()).toEqual(
+      Array.from({ length: pages }, (_, index) => String(index + 1)),
+    );
     expect(result?.data).toHaveLength(pages);
   });
 
