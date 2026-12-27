@@ -146,7 +146,7 @@ overrides:
   # source-map-js: GHSA-68fv-2mgg-jv7q.
   "source-map-js": "1.2.2"
   # postcss-selector-parser: GHSA-rj75-hqrm-r3gf.
-  "postcss-selector-parser@<7": "6.1.5"
+  "postcss-selector-parser@<7": "6.1.6"
   # @ai-sdk/provider-utils: GHSA-866g-f22w-33x8.
   "@ai-sdk/provider-utils": "4.0.33"
 
