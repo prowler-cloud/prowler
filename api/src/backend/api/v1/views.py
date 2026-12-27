@@ -145,8 +145,10 @@ from api.rbac.permissions import (
 from api.renderers import APIJSONRenderer, PlainTextRenderer
 from api.rls import Tenant
 from api.utils import (
+    MIN_SUBSTRING_SEARCH_LENGTH,
     CustomOAuth2Client,
     accept_invitation_for_user,
+    build_prefix_search_query,
     get_findings_categories,
     get_findings_metadata_no_aggregations,
     initialize_prowler_integration,
@@ -281,6 +283,7 @@ from django.db.models import (
     Exists,
     ExpressionWrapper,
     F,
+    Func,
     IntegerField,
     Max,
     Min,
@@ -1180,7 +1183,7 @@ class UserViewSet(BaseUserViewset):
                 )
             # Email and password belong to the user, not to this tenant.
             self._reject_credential_changes_for_other_user(user, request.data)
-        elif session_reaches_other_tenants(request):
+        elif session_bound_tenant_id(request):
             self._reject_credential_changes_from_bound_session(user, request.data)
 
         serializer = self.get_serializer(user, data=request.data, partial=True)
@@ -1208,20 +1211,21 @@ class UserViewSet(BaseUserViewset):
 
     @staticmethod
     def _reject_credential_changes_from_bound_session(user, data):
-        # Email and password are shared by every tenant the user belongs to.
+        # Credentials set here would outlive the session and reach tenants the
+        # user joins later, so only a password session may change them.
         errors = {}
         if "password" in data:
             errors["password"] = (
-                "This session is limited to one organization and cannot change a "
-                "password shared with your other organizations."
+                "This session is limited to one organization and cannot change "
+                "the account password."
             )
         new_email = data.get("email")
         if new_email is not None and (
             not isinstance(new_email, str) or new_email.strip().lower() != user.email
         ):
             errors["email"] = (
-                "This session is limited to one organization and cannot change an "
-                "email shared with your other organizations."
+                "This session is limited to one organization and cannot change "
+                "the account email."
             )
         if errors:
             raise ValidationError(errors)
@@ -3535,14 +3539,29 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
                 tenant_id=self.request.tenant_id, provider__in=get_providers(user_roles)
             )
 
-        search_value = self.request.query_params.get("filter[search]", None)
+        search_value = (self.request.query_params.get("filter[search]") or "").strip()
         if search_value:
-            search_query = SearchQuery(
+            # Whole-token match, as before: keeps values Postgres stores as one
+            # lexeme (versions, emails, hostnames, IPs) searchable, mainly in tags.
+            plain_query = SearchQuery(
                 search_value, config="simple", search_type="plain"
             )
-            queryset = queryset.filter(
-                Q(text_search=search_query) | Q(tags__text_search=search_query)
-            ).distinct()
+            search_filter = Q(text_search=plain_query) | Q(
+                tags__text_search=plain_query
+            )
+            # Substring match on uid and name, backed by the res_uid_trgm_idx and
+            # res_name_trgm_idx trigram indexes. Trigram indexes can't serve
+            # patterns shorter than three characters, so skip those.
+            if len(search_value) >= MIN_SUBSTRING_SEARCH_LENGTH:
+                search_filter |= Q(uid__icontains=search_value) | Q(
+                    name__icontains=search_value
+                )
+            prefix_query = build_prefix_search_query(search_value)
+            if prefix_query is not None:
+                search_filter |= Q(text_search=prefix_query) | Q(
+                    tags__text_search=prefix_query
+                )
+            queryset = queryset.filter(search_filter).distinct()
 
         return queryset
 
@@ -7676,9 +7695,36 @@ class MuteRuleViewSet(BaseRLSViewSet):
     ]
     required_permissions = [Permissions.MANAGE_SCANS]
 
+    def _visible_providers(self):
+        role = self.user_role
+        return None if role.unlimited_visibility else get_providers(role)
+
     def get_queryset(self):
-        queryset = MuteRule.objects.filter(tenant_id=self.request.tenant_id)
+        tenant_id = self.request.tenant_id
+        queryset = MuteRule.objects.filter(tenant_id=tenant_id)
+        visible_providers = self._visible_providers()
+        if visible_providers is not None:
+            # A rule is shown only when its findings are all on providers the role
+            # can see, and at least one of them still exists
+            uid_in_rule = Func(
+                F("uid"),
+                OuterRef("finding_uids"),
+                arg_joiner=" = ANY(",
+                template="%(expressions)s)",
+                output_field=BooleanField(),
+            )
+            rule_findings = Finding.all_objects.filter(uid_in_rule, tenant_id=tenant_id)
+            queryset = queryset.filter(
+                Exists(rule_findings.filter(scan__provider__in=visible_providers))
+            ).exclude(
+                Exists(rule_findings.exclude(scan__provider__in=visible_providers))
+            )
         return queryset.select_related("created_by")
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["visible_providers"] = self._visible_providers()
+        return context
 
     def get_serializer_class(self):
         if self.action == "create":
