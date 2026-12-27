@@ -33,7 +33,7 @@ overrides:
   # 4.13.16 / 1.19.18 close GHSA-4h7h-rv7c-7m2v, GHSA-h7mg-cq63-vhpq, GHSA-3gg2-335m-rxc6,
   # GHSA-4m76-xfj5-7975, GHSA-46wx-v44x-9hh2 and GHSA-jpvv-r467-5p4w.
   # @hono/node-server 2.x: GHSA-rmxm-3fg6-px4f is only fixed in 2.1.3; @modelcontextprotocol/sdk allows ^2.0.5.
-  "hono": "4.13.16"
+  "hono": "4.13.26"
   "@hono/node-server": "2.1.11"
   "@isaacs/brace-expansion": "5.0.1"
   # GHSA-7cfw-w2rf-f3jc (quadratic-time DoS in XMLValidator), fixed in 5.12.1.
