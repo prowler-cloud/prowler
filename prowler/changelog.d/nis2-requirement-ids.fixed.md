@@ -1,0 +1,1 @@
+NIS2 compliance for AWS, Azure and GCP now lists key backup and key-management logging under points `9.2.c.ix` and `9.2.c.xi` of the Annex to Implementing Regulation (EU) 2024/2690, not `9.2.c.vi` and `9.2.c.vii`, and AWS requirement `2.1.1` under section 2.1 Risk management framework
