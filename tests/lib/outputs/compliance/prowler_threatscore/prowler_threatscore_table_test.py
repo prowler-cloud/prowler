@@ -145,3 +145,59 @@ class TestProwlerThreatScoreTable:
         # The provider of the unrelated trailing framework must NOT leak into
         # the rendered table.
         assert "leaked_provider" not in captured.out
+
+    def test_no_findings_pillar_keeps_columns_aligned_when_sorted(
+        self, capsys, tmp_path
+    ):
+        """A framework pillar without findings that sorts before pillars with
+        findings must keep every column aligned with its own pillar."""
+        bulk_metadata = {
+            "check_a": SimpleNamespace(
+                Compliance=[_make_compliance("aws", ["2. Attack Surface"])]
+            ),
+            "check_b": SimpleNamespace(
+                Compliance=[_make_compliance("aws", ["2. Attack Surface"])]
+            ),
+            "check_c": SimpleNamespace(
+                Compliance=[_make_compliance("aws", ["4. Encryption"])]
+            ),
+        }
+        findings = [
+            _make_finding("check_c", "PASS", muted=True),
+            _make_finding("check_a", "FAIL"),
+            _make_finding("check_b", "PASS"),
+        ]
+        bulk_compliance = _make_compliance(
+            "aws",
+            ["4. Encryption", "3. Logging", "1. IAM", "2. Attack Surface"],
+        )
+
+        with mock.patch(COMPLIANCE_PATH) as compliance_mock:
+            compliance_mock.get_bulk.return_value = {
+                "prowler_threatscore_aws": bulk_compliance
+            }
+            get_prowler_threatscore_table(
+                findings,
+                bulk_metadata,
+                "prowler_threatscore_aws",
+                "output",
+                str(tmp_path),
+                False,
+            )
+
+        captured = capsys.readouterr()
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", captured.out)
+        pillar_rows = [
+            [cell.strip() for cell in line.strip().strip("│").split("│")]
+            for line in plain.splitlines()
+            if line.startswith("│")
+        ]
+        pillar_rows = [row for row in pillar_rows if len(row) == 5]
+
+        assert pillar_rows == [
+            ["Provider", "Pillar", "Status", "Score", "Muted"],
+            ["aws", "1. IAM", "PASS", "100%", "0"],
+            ["aws", "2. Attack Surface", "FAIL(1)", "50.00%", "0"],
+            ["aws", "3. Logging", "PASS", "100%", "0"],
+            ["aws", "4. Encryption", "PASS(0)", "100.00%", "1"],
+        ]
