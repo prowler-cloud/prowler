@@ -13537,7 +13537,8 @@ paths:
     delete:
       operationId: api_v1_roles_destroy
       description: Delete the specified role. The API rejects deletion of the last
-        role in the tenant that grants MANAGE_ACCOUNT.
+        role in the tenant that grants MANAGE_ACCOUNT, and of the last one assigned
+        to a user.
       summary: Delete a role
       parameters:
       - in: path
