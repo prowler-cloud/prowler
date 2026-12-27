@@ -152,6 +152,61 @@ class Test_networking_security_group_allows_all_ingress_from_internet:
                 == "Security group wide-open (sg-2) allows all ingress traffic (any protocol, any port) from the Internet via rule rule-all (0.0.0.0/0)."
             )
 
+    def test_security_group_with_all_ingress_protocol_zero(self):
+        """Test SG with all ingress by protocol 0, which Neutron treats as all protocols (FAIL)."""
+        network_client = mock.MagicMock()
+        network_client.security_groups = [
+            SecurityGroup(
+                id="sg-2",
+                name="wide-open",
+                description="Wide open security group",
+                security_group_rules=[
+                    SecurityGroupRule(
+                        id="rule-all",
+                        security_group_id="sg-2",
+                        direction="ingress",
+                        protocol="0",
+                        ethertype="IPv4",
+                        port_range_min=None,
+                        port_range_max=None,
+                        remote_ip_prefix="0.0.0.0/0",
+                        remote_group_id=None,
+                    ),
+                ],
+                project_id=OPENSTACK_PROJECT_ID,
+                region=OPENSTACK_REGION,
+                is_default=False,
+                tags=[],
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_openstack_provider(),
+            ),
+            mock.patch(
+                f"{CHECK_PATH}.networking_client",
+                new=network_client,
+            ),
+        ):
+            from prowler.providers.openstack.services.networking.networking_security_group_allows_all_ingress_from_internet.networking_security_group_allows_all_ingress_from_internet import (
+                networking_security_group_allows_all_ingress_from_internet,
+            )
+
+            check = networking_security_group_allows_all_ingress_from_internet()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert result[0].resource_id == "sg-2"
+            assert result[0].resource_name == "wide-open"
+            assert result[0].region == OPENSTACK_REGION
+            assert (
+                result[0].status_extended
+                == "Security group wide-open (sg-2) allows all ingress traffic (any protocol, any port) from the Internet via rule rule-all (0.0.0.0/0)."
+            )
+
     def test_security_group_with_all_ingress_ipv6(self):
         """Test SG with all ingress from IPv6 internet (FAIL)."""
         network_client = mock.MagicMock()

@@ -1,7 +1,10 @@
 from typing import List
 
 from prowler.lib.check.models import Check, CheckReportOpenStack
-from prowler.providers.openstack.lib.security_groups import is_cidr_public
+from prowler.providers.openstack.lib.security_groups import (
+    is_any_protocol,
+    is_cidr_public,
+)
 from prowler.providers.openstack.services.networking.networking_client import (
     networking_client,
 )
@@ -26,7 +29,7 @@ class networking_security_group_allows_all_ingress_from_internet(Check):
                 # Only match rules that allow ALL protocols AND ALL ports
                 if rule.direction != "ingress":
                     continue
-                if rule.protocol is not None:
+                if not is_any_protocol(rule.protocol):
                     continue
                 if rule.port_range_min is not None or rule.port_range_max is not None:
                     continue

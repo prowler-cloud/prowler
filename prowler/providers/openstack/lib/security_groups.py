@@ -12,6 +12,15 @@ from prowler.providers.openstack.services.networking.networking_service import (
 PROTOCOL_NUMBERS = {"icmp": "1", "tcp": "6", "udp": "17"}
 
 
+def is_any_protocol(protocol: Optional[str]) -> bool:
+    """Return True if a rule's protocol means all protocols.
+
+    Neutron uses no protocol for "any", and also treats protocol "0" as
+    every protocol when it builds the firewall rules.
+    """
+    return protocol is None or protocol == "0"
+
+
 def check_security_group_rule(
     rule: SecurityGroupRule,
     protocol: Optional[str] = None,
@@ -38,8 +47,8 @@ def check_security_group_rule(
 
     # Check protocol
     if protocol is not None:
-        # None protocol means all protocols in OpenStack
-        if rule.protocol is not None and rule.protocol not in (
+        # A rule with no protocol, or protocol "0", allows all protocols
+        if not is_any_protocol(rule.protocol) and rule.protocol not in (
             protocol,
             PROTOCOL_NUMBERS.get(protocol),
         ):

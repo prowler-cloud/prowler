@@ -481,3 +481,56 @@ class Test_networking_security_group_allows_rdp_from_internet:
             assert len(result) == 2
             assert len([r for r in result if r.status == "PASS"]) == 1
             assert len([r for r in result if r.status == "FAIL"]) == 1
+
+    def test_security_group_with_rdp_from_internet_protocol_zero(self):
+        """Test a rule that uses protocol 0, which Neutron treats as all protocols (FAIL)."""
+        network_client = mock.MagicMock()
+        network_client.security_groups = [
+            SecurityGroup(
+                id="sg-proto-zero",
+                name="windows-servers",
+                description="RDP open by protocol 0",
+                security_group_rules=[
+                    SecurityGroupRule(
+                        id="rule-rdp-0",
+                        security_group_id="sg-proto-zero",
+                        direction="ingress",
+                        protocol="0",
+                        ethertype="IPv4",
+                        port_range_min=None,
+                        port_range_max=None,
+                        remote_ip_prefix="0.0.0.0/0",
+                        remote_group_id=None,
+                    ),
+                ],
+                project_id=OPENSTACK_PROJECT_ID,
+                region=OPENSTACK_REGION,
+                is_default=False,
+                tags=[],
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_openstack_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.openstack.services.networking.networking_security_group_allows_rdp_from_internet.networking_security_group_allows_rdp_from_internet.networking_client",
+                new=network_client,
+            ),
+        ):
+            from prowler.providers.openstack.services.networking.networking_security_group_allows_rdp_from_internet.networking_security_group_allows_rdp_from_internet import (
+                networking_security_group_allows_rdp_from_internet,
+            )
+
+            check = networking_security_group_allows_rdp_from_internet()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert result[0].resource_id == "sg-proto-zero"
+            assert (
+                result[0].status_extended
+                == "Security group windows-servers (sg-proto-zero) allows unrestricted RDP access (port 3389) from the Internet via rule rule-rdp-0 (0/0.0.0.0/0:None-None)."
+            )
