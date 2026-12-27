@@ -370,6 +370,59 @@ class Test_networking_security_group_allows_rdp_from_internet:
             assert result[0].resource_name == "all-tcp-open"
             assert result[0].region == OPENSTACK_REGION
 
+    def test_security_group_with_rdp_from_internet_protocol_number(self):
+        """Test a rule that gives TCP by its protocol number, as Neutron stores it (FAIL)."""
+        network_client = mock.MagicMock()
+        network_client.security_groups = [
+            SecurityGroup(
+                id="sg-proto-number",
+                name="windows-servers",
+                description="RDP open by protocol number",
+                security_group_rules=[
+                    SecurityGroupRule(
+                        id="rule-rdp-6",
+                        security_group_id="sg-proto-number",
+                        direction="ingress",
+                        protocol="6",
+                        ethertype="IPv4",
+                        port_range_min=3389,
+                        port_range_max=3389,
+                        remote_ip_prefix="0.0.0.0/0",
+                        remote_group_id=None,
+                    ),
+                ],
+                project_id=OPENSTACK_PROJECT_ID,
+                region=OPENSTACK_REGION,
+                is_default=False,
+                tags=[],
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_openstack_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.openstack.services.networking.networking_security_group_allows_rdp_from_internet.networking_security_group_allows_rdp_from_internet.networking_client",
+                new=network_client,
+            ),
+        ):
+            from prowler.providers.openstack.services.networking.networking_security_group_allows_rdp_from_internet.networking_security_group_allows_rdp_from_internet import (
+                networking_security_group_allows_rdp_from_internet,
+            )
+
+            check = networking_security_group_allows_rdp_from_internet()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert result[0].resource_id == "sg-proto-number"
+            assert (
+                result[0].status_extended
+                == "Security group windows-servers (sg-proto-number) allows unrestricted RDP access (port 3389) from the Internet via rule rule-rdp-6 (6/0.0.0.0/0:3389-3389)."
+            )
+
     def test_multiple_security_groups_mixed(self):
         """Test multiple security groups with mixed results."""
         network_client = mock.MagicMock()
