@@ -429,10 +429,10 @@ class Mutelist(ABC):
                 if tag:
                     is_item_matched = True
                 for item in matched_items:
-                    if "*" in item:
-                        item = item.replace("*", ".*")
                     try:
-                        item_found = bool(re.search(item, finding_items))
+                        item_found = bool(
+                            re.search(item.replace("*", ".*"), finding_items)
+                        )
                     except re.error as error:
                         # An invalid pattern matches nothing, the rest still apply
                         logger.error(
