@@ -679,8 +679,7 @@
       "Name": "Cloud Administration Command",
       "Id": "T1651",
       "Tactics": [
-        "Privilege Escalation",
-        "Persistence"
+        "Execution"
       ],
       "SubTechniques": [],
       "Platforms": [
@@ -844,7 +843,7 @@
         "Defense Evasion"
       ],
       "SubTechniques": [
-        "T1562.006 - Disable or Modify Tools",
+        "T1562.006 - Indicator Blocking",
         "T1562.007 - Disable or Modify Cloud Firewall",
         "T1562.008 - Disable Cloud Logs"
       ],
@@ -1704,7 +1703,7 @@
       ]
     },
     {
-      "Name": "Data from Cloud Storage",
+      "Name": "Data Staged",
       "Id": "T1074",
       "Tactics": [
         "Collection"
