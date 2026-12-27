@@ -431,12 +431,20 @@ class Mutelist(ABC):
                 for item in matched_items:
                     if "*" in item:
                         item = item.replace("*", ".*")
+                    try:
+                        item_found = bool(re.search(item, finding_items))
+                    except re.error as error:
+                        # An invalid pattern matches nothing, the rest still apply
+                        logger.error(
+                            f"Mutelist pattern '{item}' is not a valid regular expression: {error}"
+                        )
+                        item_found = False
                     if tag:
-                        if not re.search(item, finding_items):
+                        if not item_found:
                             is_item_matched = False
                             break
                     else:
-                        if re.search(item, finding_items):
+                        if item_found:
                             is_item_matched = True
                             break
             return is_item_matched
