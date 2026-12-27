@@ -247,23 +247,36 @@ def test_list_error_is_not_a_successful_empty_result(code):
     assert not resolver.association_collection_complete[REGION]
 
 
-def test_partial_direct_association_collection():
+@pytest.mark.parametrize(
+    "second_page",
+    [
+        api_error("ListFirewallRuleGroupAssociations", "ThrottlingException"),
+        {"FirewallRuleGroupAssociations": [{}]},
+    ],
+)
+def test_partial_direct_association_collection(second_page):
     resolver = collect(
         {
             (REGION, "ListFirewallRuleGroupAssociations", None, None): {
-                "FirewallRuleGroupAssociations": [association()],
+                "FirewallRuleGroupAssociations": [
+                    association(),
+                    association(OTHER_VPC_ID, suffix="2"),
+                ],
                 "NextToken": "page-2",
             },
-            (REGION, "ListFirewallRuleGroupAssociations", None, "page-2"): api_error(
-                "ListFirewallRuleGroupAssociations", "ThrottlingException"
-            ),
+            (REGION, "ListFirewallRuleGroupAssociations", None, "page-2"): second_page,
         }
     )
-    config = resolver.vpc_firewall_configs[(REGION, VPC_ID)]
-    assert config.has_active_association
-    assert not config.association_collection_complete
-    assert not config.firewall_config_retrieved
-    assert config.arn is None
+    assert not resolver.association_collection_complete[REGION]
+    assert set(resolver.vpc_firewall_configs) == {
+        (REGION, VPC_ID),
+        (REGION, OTHER_VPC_ID),
+    }
+    for config in resolver.vpc_firewall_configs.values():
+        assert config.has_active_association
+        assert not config.association_collection_complete
+        assert not config.firewall_config_retrieved
+        assert config.arn is None
 
 
 @pytest.mark.parametrize(
@@ -515,8 +528,45 @@ def test_conflicting_duplicate_association_is_not_active_evidence():
             },
         }
     )
-    assert not resolver.association_collection_complete[REGION]
-    assert not resolver.vpc_firewall_configs[(REGION, VPC_ID)].firewall_config_retrieved
+    assert resolver.association_collection_complete[REGION]
+    config = resolver.vpc_firewall_configs[(REGION, VPC_ID)]
+    assert not config.association_collection_complete
+    assert not config.firewall_config_retrieved
+
+
+@pytest.mark.parametrize("fail_open", ["ENABLED", "DISABLED"])
+def test_conflicting_duplicate_association_does_not_affect_other_vpc(fail_open):
+    resolver = collect(
+        {
+            (REGION, "ListFirewallRuleGroupAssociations", None, None): {
+                "FirewallRuleGroupAssociations": [
+                    association(),
+                    association(OTHER_VPC_ID, suffix="2"),
+                ],
+                "NextToken": "page-2",
+            },
+            (REGION, "ListFirewallRuleGroupAssociations", None, "page-2"): {
+                "FirewallRuleGroupAssociations": [association(status="DELETING")]
+            },
+            (REGION, "GetFirewallConfig", OTHER_VPC_ID, None): firewall_config(
+                OTHER_VPC_ID, fail_open
+            ),
+            (REGION, "ListProfileAssociations", None, None): {
+                "ProfileAssociations": []
+            },
+        }
+    )
+    conflicting = resolver.vpc_firewall_configs[(REGION, VPC_ID)]
+    unaffected = resolver.vpc_firewall_configs[(REGION, OTHER_VPC_ID)]
+    assert resolver.association_collection_complete[REGION]
+    assert not conflicting.association_collection_complete
+    assert not conflicting.firewall_config_retrieved
+    assert unaffected.association_collection_complete
+    assert unaffected.firewall_config_retrieved
+    assert unaffected.firewall_fail_open == fail_open
+    assert unaffected.profile_association_state == "ABSENT"
+    assert unaffected.owner_id == AWS_ACCOUNT_NUMBER
+    assert unaffected.arn == VPC_ARN.replace(VPC_ID, OTHER_VPC_ID)
 
 
 def test_malformed_association_does_not_create_a_phantom_vpc():

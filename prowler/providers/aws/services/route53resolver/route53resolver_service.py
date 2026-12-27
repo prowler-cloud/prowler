@@ -115,6 +115,7 @@ class Route53Resolver(AWSService):
         region = regional_client.region
         self.association_collection_complete[region] = False
         vpcs: dict[str, VpcFirewallConfig] = {}
+        conflicting_vpc_ids: set[str] = set()
         complete = True
         try:
             paginator = regional_client.get_paginator(
@@ -148,7 +149,7 @@ class Route53Resolver(AWSService):
                         existing.id == model.id and existing != model
                         for existing in resource.associations
                     ):
-                        complete = False
+                        conflicting_vpc_ids.add(vpc_id)
                         logger.warning(
                             f"{region} -- Conflicting DNS Firewall association {model.id}."
                         )
@@ -162,7 +163,9 @@ class Route53Resolver(AWSService):
             )
         self.association_collection_complete[region] = complete
         for vpc_id, config in vpcs.items():
-            config.association_collection_complete = complete
+            config.association_collection_complete = (
+                complete and vpc_id not in conflicting_vpc_ids
+            )
             self.vpc_firewall_configs[(region, vpc_id)] = config
 
     def _get_firewall_config(self, config: VpcFirewallConfig) -> None:
