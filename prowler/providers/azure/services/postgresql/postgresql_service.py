@@ -66,6 +66,7 @@ class PostgreSQL(AzureService):
                         location = server_details.location
                         backup = getattr(server_details, "backup", None)
                         ha = getattr(server_details, "high_availability", None)
+                        network = getattr(server_details, "network", None)
                         flexible_servers[subscription].append(
                             Server(
                                 id=postgresql_server.id,
@@ -85,6 +86,9 @@ class PostgreSQL(AzureService):
                                     backup, "geo_redundant_backup", None
                                 ),
                                 high_availability_mode=getattr(ha, "mode", None),
+                                public_network_access=getattr(
+                                    network, "public_network_access", None
+                                ),
                             )
                         )
                     except Exception as error:
@@ -279,3 +283,4 @@ class Server:
     firewall: list[Firewall]
     geo_redundant_backup: Optional[str] = None
     high_availability_mode: Optional[str] = None
+    public_network_access: Optional[str] = None

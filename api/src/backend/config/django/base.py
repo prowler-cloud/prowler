@@ -328,8 +328,8 @@ ATTACK_PATHS_SCAN_INACTIVITY_THRESHOLD_MINUTES = env.int(
     "ATTACK_PATHS_SCAN_INACTIVITY_THRESHOLD_MINUTES", 30
 )
 ATTACK_PATHS_SCAN_STALE_THRESHOLD_MINUTES = env.int(
-    "ATTACK_PATHS_SCAN_STALE_THRESHOLD_MINUTES", 960
-)  # 16h
+    "ATTACK_PATHS_SCAN_STALE_THRESHOLD_MINUTES", 1440
+)  # 24h
 
 # Minimum age (of the scan row, or of the scan id itself when the row is gone) before
 # the periodic reaper will drop an orphaned temp Neo4j database. Keeps a scan that is
