@@ -138,8 +138,8 @@
       ],
       "Attributes": [
         {
-          "Section": "1 POLICY ON THE SECURITY OF NETWORK AND INFORMATION SYSTEMS (ARTICLE 21(2), POINT (A) OF DIRECTIVE (EU) 2022/2555)",
-          "SubSection": "1.2 Roles, responsibilities and authorities",
+          "Section": "2 RISK MANAGEMENT POLICY (ARTICLE 21(2), POINT (A) OF DIRECTIVE (EU) 2022/2555)",
+          "SubSection": "2.1 Risk management framework",
           "Service": "generic"
         }
       ]
@@ -1620,7 +1620,7 @@
       ]
     },
     {
-      "Id": "9.2.c.vi",
+      "Id": "9.2.c.ix",
       "Description": "backing up or archiving keys;",
       "Checks": [
         "backup_vaults_encrypted"
@@ -1634,7 +1634,7 @@
       ]
     },
     {
-      "Id": "9.2.c.vii",
+      "Id": "9.2.c.xi",
       "Description": "logging and auditing of key management-related activities;",
       "Checks": [
         "cloudwatch_log_metric_filter_root_usage",
