@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { apiBaseUrl, getAuthHeaders } from "@/lib";
 import { handleApiError, handleApiResponse } from "@/lib/server-actions-helper";
 import { isCloud } from "@/lib/shared/env";
+import type { Role } from "@/types/components";
 
 export const getRoles = async ({
   page = 1,
@@ -42,6 +43,35 @@ export const getRoles = async ({
     console.error("Error fetching roles:", error);
     return undefined;
   }
+};
+
+/**
+ * Fetches every role by iterating through all the pages.
+ * Used to populate the role selectors without the pagination cap that
+ * `getRoles` applies for the roles table.
+ */
+export const getAllRoles = async (): Promise<{ data: Role[] } | undefined> => {
+  const pageSize = 100; // Largest page the API allows
+  const maxPages = 50; // Safety limit: 50 pages × 100 = 5000 roles max
+  const allRoles: Role[] = [];
+
+  for (let page = 1; page <= maxPages; page++) {
+    const response = await getRoles({ page, pageSize });
+
+    // Abort on a failed page instead of returning a list with roles missing
+    if (!response?.data) return undefined;
+
+    allRoles.push(...response.data);
+
+    if (page >= (response.meta?.pagination?.pages ?? 1)) {
+      return { data: allRoles };
+    }
+  }
+
+  console.error(
+    `Error fetching all roles: exceeded max page limit (${maxPages})`,
+  );
+  return undefined;
 };
 
 export const getRoleInfoById = async (roleId: string) => {

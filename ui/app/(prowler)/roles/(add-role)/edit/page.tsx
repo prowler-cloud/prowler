@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { getProviderGroups } from "@/actions/manage-groups/manage-groups";
+import { getAllProviderGroups } from "@/actions/manage-groups/manage-groups";
 import { getRoleInfoById } from "@/actions/roles/roles";
 import { SkeletonRoleForm } from "@/components/roles/workflow";
 import { EditRoleForm } from "@/components/roles/workflow/forms/edit-role-form";
@@ -39,7 +39,7 @@ const SSRDataRole = async ({
     return <div>Role not found</div>;
   }
 
-  const groupsResponse = await getProviderGroups({});
+  const groupsResponse = await getAllProviderGroups();
   const groups =
     groupsResponse?.data?.map(
       (group: { id: string; attributes: { name: string } }) => ({

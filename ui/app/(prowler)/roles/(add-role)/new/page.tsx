@@ -1,11 +1,11 @@
 import React from "react";
 
-import { getProviderGroups } from "@/actions/manage-groups/manage-groups";
+import { getAllProviderGroups } from "@/actions/manage-groups/manage-groups";
 import { AddRoleForm } from "@/components/roles/workflow/forms/add-role-form";
 import { ProviderGroup } from "@/types";
 
 export default async function AddRolePage() {
-  const groupsResponse = await getProviderGroups({});
+  const groupsResponse = await getAllProviderGroups();
 
   const groupsData =
     groupsResponse?.data?.map((group: ProviderGroup) => ({
