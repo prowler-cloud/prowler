@@ -2727,6 +2727,31 @@ aws:
         assert recovered_checks == expected_checks
 
     @mock_aws
+    def test_get_checks_from_input_arn_vpc_dns_firewall(self):
+        aws_provider = AwsProvider()
+        aws_provider._audit_resources = [
+            f"arn:aws:ec2:us-east-1:{AWS_ACCOUNT_NUMBER}:vpc/vpc-0123456789abcdef0",
+            f"arn:aws:ec2:us-east-1:{AWS_ACCOUNT_NUMBER}:security-group/sg-1111111111",
+        ]
+        recovered_checks = aws_provider.get_checks_from_input_arn()
+        assert "route53resolver_dns_firewall_fail_open_disabled" in recovered_checks
+        assert (
+            "ec2_securitygroup_allow_ingress_from_internet_to_any_port"
+            in recovered_checks
+        )
+
+    @mock_aws
+    def test_get_checks_from_input_arn_non_vpc_does_not_select_dns_firewall(self):
+        aws_provider = AwsProvider()
+        aws_provider._audit_resources = [
+            f"arn:aws:ec2:us-east-1:{AWS_ACCOUNT_NUMBER}:security-group/sg-1111111111"
+        ]
+        assert (
+            "route53resolver_dns_firewall_fail_open_disabled"
+            not in aws_provider.get_checks_from_input_arn()
+        )
+
+    @mock_aws
     def test_get_regions_from_audit_resources_with_regions(self):
         audit_resources = [
             f"arn:aws:lambda:us-east-1:{AWS_ACCOUNT_NUMBER}:function:test-lambda",

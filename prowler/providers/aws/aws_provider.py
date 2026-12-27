@@ -982,6 +982,7 @@ class AwsProvider(Provider):
             checks = get_checks_from_input_arn()
         """
         checks_from_arn = set()
+        cross_service_checks = set()
         is_subservice_in_checks = False
         # Handle if there are audit resources so only their services are executed
         if self._audit_resources:
@@ -1000,6 +1001,13 @@ class AwsProvider(Provider):
             for resource in self._audit_resources:
                 service = resource.split(":")[2]
                 sub_service = resource.split(":")[5].split("/")[0].replace("-", "_")
+                # DNS Firewall failure mode applies to the VPC, whose ARN is EC2.
+                # Add only the VPC-level Resolver check, without changing the
+                # existing service/subservice selection and fallback behavior.
+                if service == "ec2" and sub_service == "vpc":
+                    cross_service_checks.add(
+                        "route53resolver_dns_firewall_fail_open_disabled"
+                    )
                 # WAF Services does not have checks
                 if service != "wafv2" and service != "waf":
                     # Parse services when they are different in the ARNs
@@ -1050,7 +1058,7 @@ class AwsProvider(Provider):
                 checks_from_arn = checks
 
         # Return final checks list
-        return sorted(checks_from_arn)
+        return sorted(checks_from_arn | cross_service_checks)
 
     # TODO: This can be moved to another class since it doesn't need self
     def get_regions_from_audit_resources(self, audit_resources: list) -> set:
