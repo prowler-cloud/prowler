@@ -42,6 +42,7 @@ class emr_cluster_publicly_accesible(Check):
                                     if check_security_group(
                                         ingress_rule,
                                         "-1",
+                                        any_address=True,
                                         all_ports=True,
                                         prefix_lists=ec2_client.managed_prefix_lists,
                                     ):
@@ -69,6 +70,7 @@ class emr_cluster_publicly_accesible(Check):
                                     if check_security_group(
                                         ingress_rule,
                                         "-1",
+                                        any_address=True,
                                         all_ports=True,
                                         prefix_lists=ec2_client.managed_prefix_lists,
                                     ):
