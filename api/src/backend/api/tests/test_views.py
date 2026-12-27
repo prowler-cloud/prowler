@@ -71,6 +71,7 @@ from api.v1.serializers import MembershipIncludeSerializer
 from api.v1.views import (
     ComplianceOverviewViewSet,
     CustomSAMLLoginView,
+    RoleViewSet,
     TenantFinishACSView,
 )
 from botocore.exceptions import ClientError, NoCredentialsError
@@ -11724,6 +11725,75 @@ class TestUserRoleRelationshipViewSet:
         else:
             assert response.status_code == status.HTTP_400_BAD_REQUEST
             assert UserRoleRelationship.objects.filter(role=assigned_role).exists()
+
+    @pytest.mark.django_db(transaction=True)
+    def test_role_destroy_concurrent_last_assigned_manage_account(
+        self,
+        authenticated_client_for_tenant_factory,
+        tenants_fixture,
+    ):
+        # Use a tenant without default admin role (tenant3)
+        tenant = tenants_fixture[2]
+        requests = []
+        for name in ("first", "second"):
+            user = User.objects.create_user(
+                name=name, email=f"{name}_ma@prowler.com", password=TEST_PASSWORD
+            )
+            Membership.objects.create(user=user, tenant=tenant)
+            role = Role.objects.create(
+                name=f"{name}_ma", tenant=tenant, manage_account=True
+            )
+            UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+            client = authenticated_client_for_tenant_factory(user, tenant)
+            requests.append((client, role.id))
+
+        # Without the lock, both requests pass the checks and get here before either
+        # deletes its role. With it, the first one times out while the second waits.
+        second_deletion_reached = Event()
+        deletion_count_lock = Lock()
+        deletion_count = 0
+        original_perform_destroy = RoleViewSet.perform_destroy
+
+        def synchronize_deletions(view, instance):
+            nonlocal deletion_count
+            with deletion_count_lock:
+                deletion_count += 1
+                is_first_deletion = deletion_count == 1
+            if is_first_deletion:
+                second_deletion_reached.wait(timeout=1)
+            else:
+                second_deletion_reached.set()
+            return original_perform_destroy(view, instance)
+
+        def delete_role(client_and_role):
+            client, role_id = client_and_role
+            close_old_connections()
+            try:
+                return client.delete(reverse("role-detail", kwargs={"pk": role_id}))
+            finally:
+                connections.close_all()
+
+        with (
+            patch.object(
+                RoleViewSet,
+                "perform_destroy",
+                autospec=True,
+                side_effect=synchronize_deletions,
+            ),
+            ThreadPoolExecutor(max_workers=2) as executor,
+        ):
+            responses = list(executor.map(delete_role, requests))
+
+        assert sorted(response.status_code for response in responses) == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_400_BAD_REQUEST,
+        ]
+        assert (
+            UserRoleRelationship.objects.filter(
+                tenant=tenant, role__manage_account=True
+            ).count()
+            == 1
+        )
 
     def test_invalid_provider_group_id(self, authenticated_client, create_test_user):
         invalid_id = "non-existent-id"

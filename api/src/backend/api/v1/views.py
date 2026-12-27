@@ -4797,9 +4797,13 @@ class RoleViewSet(BaseRLSViewSet):
         # Prevent leaving the tenant without a MANAGE_ACCOUNT role, or without any user
         # holding one: nobody could then assign the remaining roles
         if instance.manage_account:
-            other_ma_roles = Role.objects.filter(
+            ma_roles = Role.objects.filter(
                 tenant_id=instance.tenant_id, manage_account=True
-            ).exclude(id=instance.id)
+            )
+            # Lock the roles, always in the same order, so that concurrent deletions
+            # check one after the other and cannot remove the last two at once
+            list(ma_roles.select_for_update().order_by("id").values_list("id"))
+            other_ma_roles = ma_roles.exclude(id=instance.id)
             if not other_ma_roles.exists():
                 return Response(
                     data={
