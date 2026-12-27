@@ -1651,8 +1651,9 @@ class MembershipViewSet(BaseTenantViewset):
         description="Delete a user's membership from a tenant. This action: (1) removes the membership, "
         "(2) revokes all refresh tokens for the expelled user, (3) removes their role grants for this tenant, "
         "(4) cleans up orphaned roles, and (5) deletes the user account if this was their last membership. "
-        "You must be a tenant owner to delete another user's membership. The last owner of a tenant, and the "
-        "last user with MANAGE_ACCOUNT, cannot delete their own membership.",
+        "You must be a tenant owner to delete another user's membership. The last owner of a tenant cannot "
+        "delete their own membership, and neither can the last user with MANAGE_ACCOUNT while other members "
+        "remain.",
         tags=["Tenant"],
     ),
 )

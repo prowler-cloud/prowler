@@ -1042,6 +1042,9 @@ class TestConcurrentRoleAndMembershipChanges:
             deadline = monotonic() + 10
             while monotonic() < deadline and not second_change_reached.is_set():
                 with connection.cursor() as cursor:
+                    # PostgreSQL keeps the first read of the activity for the
+                    # rest of the transaction
+                    cursor.execute("SELECT pg_stat_clear_snapshot()")
                     cursor.execute(
                         "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
                         "WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
