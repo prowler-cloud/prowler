@@ -7,8 +7,10 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from threading import Event, Lock
+from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, Mock, patch
 from urllib.parse import parse_qs, urlparse
@@ -86,7 +88,7 @@ from conftest import (
 from django.conf import settings
 from django.db import close_old_connections, connection, connections
 from django.db.models import Count
-from django.db.models.signals import pre_delete
+from django.db.models.signals import m2m_changed, pre_delete
 from django.http import JsonResponse
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -985,6 +987,269 @@ class TestLastManageAccountUser:
         assert User.objects.filter(id=last_admin.user.id).exists() is (
             expected_status == status.HTTP_400_BAD_REQUEST
         )
+
+
+class TestConcurrentRoleAndMembershipChanges:
+    """Requests that change who manages a tenant run one after the other"""
+
+    @pytest.fixture
+    def tenant(self, tenants_fixture):
+        return tenants_fixture[2]
+
+    @pytest.fixture
+    def make_admin(self, tenant, authenticated_client_for_tenant_factory):
+        def _make_admin(name):
+            user = User.objects.create_user(
+                name=name, email=f"{name}@prowler.com", password=TEST_PASSWORD
+            )
+            membership = Membership.objects.create(
+                user=user, tenant=tenant, role=Membership.RoleChoices.OWNER
+            )
+            role = Role.objects.create(
+                name=name, tenant=tenant, manage_account=True, manage_users=True
+            )
+            UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+            return SimpleNamespace(
+                user=user,
+                membership=membership,
+                role=role,
+                client=authenticated_client_for_tenant_factory(user, tenant),
+            )
+
+        return _make_admin
+
+    @staticmethod
+    def run_together(signal, sender, *requests):
+        """Send two requests, holding the first change until the other one waits for it.
+
+        Fails if the second request gets to change the data too instead of waiting.
+        """
+        second_change_reached = Event()
+        second_request_blocked = Event()
+        first_backend = []
+        lock = Lock()
+
+        def wait_for_second_request(**kwargs):
+            backend = connection.connection.info.backend_pid
+            with lock:
+                is_first_call = not first_backend
+                if is_first_call:
+                    first_backend.append(backend)
+            if not is_first_call:
+                if backend != first_backend[0]:
+                    second_change_reached.set()
+                return
+            deadline = monotonic() + 10
+            while monotonic() < deadline and not second_change_reached.is_set():
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                        "WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
+                    )
+                    if cursor.fetchone()[0]:
+                        second_request_blocked.set()
+                        return
+                sleep(0.05)
+
+        def send(request):
+            close_old_connections()
+            try:
+                return request()
+            finally:
+                connections.close_all()
+
+        signal.connect(wait_for_second_request, sender=sender)
+        try:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                responses = list(executor.map(send, requests))
+        finally:
+            signal.disconnect(wait_for_second_request, sender=sender)
+
+        assert second_request_blocked.is_set()
+        return sorted(response.status_code for response in responses)
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_owners_leave(self, tenant, make_admin):
+        admins = [make_admin("first"), make_admin("second")]
+
+        status_codes = self.run_together(
+            pre_delete,
+            Membership,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse(
+                        "tenant-membership-detail",
+                        kwargs={"tenant_pk": tenant.id, "pk": admin.membership.id},
+                    ),
+                )
+                for admin in admins
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
+        ]
+        assert Membership.objects.filter(tenant=tenant).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_admins_delete_their_accounts(self, tenant, make_admin):
+        admins = [make_admin("first"), make_admin("second")]
+        # Someone else stays in the tenant
+        Membership.objects.create(user=User.objects.get(email=TEST_USER), tenant=tenant)
+
+        status_codes = self.run_together(
+            pre_delete,
+            User,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse("user-detail", kwargs={"pk": admin.user.id}),
+                )
+                for admin in admins
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_400_BAD_REQUEST,
+        ]
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_admins_remove_each_other(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+
+        status_codes = self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse("user-roles-relationship", kwargs={"pk": other.user.id}),
+                    content_type="application/vnd.api+json",
+                )
+                for admin, other in ((first, second), (second, first))
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
+        ]
+        assert UserRoleRelationship.objects.filter(tenant=tenant).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_replace_the_roles_of_a_user(self, tenant, make_admin):
+        first, second, target = (
+            make_admin(name) for name in ("first", "second", "target")
+        )
+
+        status_codes = self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            *(
+                partial(
+                    admin.client.patch,
+                    reverse("user-roles-relationship", kwargs={"pk": target.user.id}),
+                    data=json.dumps(
+                        {"data": [{"type": "roles", "id": str(admin.role.id)}]}
+                    ),
+                    content_type="application/vnd.api+json",
+                )
+                for admin in (first, second)
+            ),
+        )
+
+        assert status_codes == [status.HTTP_204_NO_CONTENT] * 2
+        assert target.user.roles.count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_replace_the_provider_groups_of_a_role(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+        role = Role.objects.create(name="target", tenant=tenant)
+        groups = [
+            ProviderGroup.objects.create(name=name, tenant=tenant)
+            for name in ("group one", "group two")
+        ]
+
+        status_codes = self.run_together(
+            m2m_changed,
+            RoleProviderGroupRelationship,
+            *(
+                partial(
+                    admin.client.patch,
+                    reverse(
+                        "role-provider-groups-relationship", kwargs={"pk": role.id}
+                    ),
+                    data=json.dumps(
+                        {"data": [{"type": "provider-groups", "id": str(group.id)}]}
+                    ),
+                    content_type="application/vnd.api+json",
+                )
+                for admin, group in zip((first, second), groups)
+            ),
+        )
+
+        assert status_codes == [status.HTTP_204_NO_CONTENT] * 2
+        assert role.provider_groups.count() == 1
+
+
+@pytest.mark.django_db
+class TestUnknownRelationshipIds:
+    """An ID that does not exist is rejected instead of being ignored"""
+
+    @pytest.mark.parametrize("method", ["post", "patch"])
+    @pytest.mark.parametrize("with_known_id", [False, True])
+    def test_user_roles(
+        self, authenticated_client, roles_fixture, method, with_known_id
+    ):
+        user = User.objects.create_user(
+            name="target", email="target@prowler.com", password=TEST_PASSWORD
+        )
+        current_role, new_role = roles_fixture[0], roles_fixture[1]
+        tenant = current_role.tenant
+        Membership.objects.create(user=user, tenant=tenant)
+        UserRoleRelationship.objects.create(user=user, role=current_role, tenant=tenant)
+        ids = [uuid4(), new_role.id] if with_known_id else [uuid4()]
+
+        response = getattr(authenticated_client, method)(
+            reverse("user-roles-relationship", kwargs={"pk": user.id}),
+            data=json.dumps({"data": [{"type": "roles", "id": str(i)} for i in ids]}),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert list(user.roles.all()) == [current_role]
+
+    @pytest.mark.parametrize("method", ["post", "patch"])
+    @pytest.mark.parametrize("with_known_id", [False, True])
+    def test_role_provider_groups(
+        self,
+        authenticated_client,
+        roles_fixture,
+        provider_groups_fixture,
+        method,
+        with_known_id,
+    ):
+        role = roles_fixture[0]
+        current_group, new_group = provider_groups_fixture[:2]
+        RoleProviderGroupRelationship.objects.filter(role=role).delete()
+        RoleProviderGroupRelationship.objects.create(
+            role=role, provider_group=current_group, tenant=role.tenant
+        )
+        ids = [uuid4(), new_group.id] if with_known_id else [uuid4()]
+
+        response = getattr(authenticated_client, method)(
+            reverse("role-provider-groups-relationship", kwargs={"pk": role.id}),
+            data=json.dumps(
+                {"data": [{"type": "provider-groups", "id": str(i)} for i in ids]}
+            ),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert list(role.provider_groups.all()) == [current_group]
 
 
 @pytest.mark.django_db

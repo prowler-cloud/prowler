@@ -589,10 +589,20 @@ class UserRoleRelationshipSerializer(RLSSerializer, BaseWriteSerializer):
         help_text="List of resource identifier objects representing roles.",
     )
 
+    def get_roles(self, validated_data):
+        role_ids = {item["id"] for item in validated_data["roles"]}
+        roles = Role.objects.filter(
+            id__in=role_ids, tenant_id=self.context.get("tenant_id")
+        )
+        if set(roles.values_list("id", flat=True)) != role_ids:
+            raise serializers.ValidationError(
+                {"roles": "One or more roles do not exist."}
+            )
+        return roles
+
     def create(self, validated_data):
-        role_ids = [item["id"] for item in validated_data["roles"]]
         tenant_id = self.context.get("tenant_id")
-        roles = Role.objects.filter(id__in=role_ids, tenant_id=tenant_id)
+        roles = self.get_roles(validated_data)
 
         new_relationships = [
             UserRoleRelationship(
@@ -605,9 +615,11 @@ class UserRoleRelationshipSerializer(RLSSerializer, BaseWriteSerializer):
         return self.context.get("user")
 
     def update(self, instance, validated_data):
-        role_ids = [item["id"] for item in validated_data["roles"]]
         tenant_id = self.context.get("tenant_id")
-        roles = Role.objects.filter(id__in=role_ids, tenant_id=tenant_id)
+        # Replace the roles one request at a time. The lock is on the tenant because the
+        # MANAGE_ACCOUNT check below depends on the roles of the other users
+        Tenant.objects.select_for_update(no_key=True).get(id=tenant_id)
+        roles = self.get_roles(validated_data)
 
         # Safeguard: A tenant must always have at least one user with MANAGE_ACCOUNT.
         # If the target roles do NOT include MANAGE_ACCOUNT, and the current user is
@@ -2743,9 +2755,21 @@ class RoleProviderGroupRelationshipSerializer(RLSSerializer, BaseWriteSerializer
         help_text="List of resource identifier objects representing provider groups.",
     )
 
+    def get_provider_groups(self, validated_data):
+        provider_group_ids = {item["id"] for item in validated_data["provider_groups"]}
+        provider_groups = list(
+            ProviderGroup.objects.filter(
+                id__in=provider_group_ids, tenant_id=self.context.get("tenant_id")
+            )
+        )
+        if {group.id for group in provider_groups} != provider_group_ids:
+            raise serializers.ValidationError(
+                {"provider_groups": "One or more provider groups do not exist."}
+            )
+        return provider_groups
+
     def create(self, validated_data):
-        provider_group_ids = [item["id"] for item in validated_data["provider_groups"]]
-        provider_groups = ProviderGroup.objects.filter(id__in=provider_group_ids)
+        provider_groups = self.get_provider_groups(validated_data)
         tenant_id = self.context.get("tenant_id")
 
         new_relationships = [
@@ -2759,9 +2783,10 @@ class RoleProviderGroupRelationshipSerializer(RLSSerializer, BaseWriteSerializer
         return self.context.get("role")
 
     def update(self, instance, validated_data):
-        provider_group_ids = [item["id"] for item in validated_data["provider_groups"]]
-        provider_groups = ProviderGroup.objects.filter(id__in=provider_group_ids)
+        provider_groups = self.get_provider_groups(validated_data)
         tenant_id = self.context.get("tenant_id")
+        # Replace the provider groups one request at a time
+        Role.objects.select_for_update(no_key=True).get(id=instance.id)
 
         instance.provider_groups.clear()
         new_relationships = [

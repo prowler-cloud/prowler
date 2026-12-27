@@ -1240,17 +1240,23 @@ class UserViewSet(BaseUserViewset):
             )
 
         user = self.get_object()
-        tenant_ids = (
-            Membership.objects.using(MainRouter.admin_db)
-            .filter(user_id=user.id)
-            .values_list("tenant_id", flat=True)
-        )
-        if any(_is_last_manage_account_user(user.id, tid) for tid in tenant_ids):
-            raise ValidationError(
-                "You cannot delete your account as the last user with MANAGE_ACCOUNT "
-                "in a tenant with other members."
+        with transaction.atomic(using=MainRouter.admin_db):
+            # Lock the tenants, always in the same order, so that nobody else can
+            # leave them between the check and the deletion
+            tenants = list(
+                Tenant.objects.using(MainRouter.admin_db)
+                .select_for_update(no_key=True, of=("self",))
+                .filter(membership__user_id=user.id)
+                .order_by("id")
             )
-        user.delete(using=MainRouter.admin_db)
+            if any(
+                _is_last_manage_account_user(user.id, tenant.id) for tenant in tenants
+            ):
+                raise ValidationError(
+                    "You cannot delete your account as the last user with "
+                    "MANAGE_ACCOUNT in a tenant with other members."
+                )
+            user.delete(using=MainRouter.admin_db)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
@@ -1396,6 +1402,14 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Users keep their own roles, so the tenant keeps one with MANAGE_ACCOUNT if the
+        # requester still has it. Lock the tenant, as another request may be removing it
+        Tenant.objects.select_for_update(no_key=True).get(id=request.tenant_id)
+        if not UserRoleRelationship.objects.filter(
+            user=request.user, tenant_id=request.tenant_id, role__manage_account=True
+        ).exists():
+            raise PermissionDenied("You no longer have MANAGE_ACCOUNT in the tenant.")
+
         tenant_id = self.request.tenant_id
         payload = request.data if isinstance(request.data, dict) else None
 
@@ -1678,6 +1692,27 @@ class TenantMembersViewSet(BaseTenantViewset):
             raise NotFound("Membership does not exist.")
         return membership
 
+    @staticmethod
+    def _check_can_leave(membership):
+        """Raise PermissionDenied if the tenant depends on the user of the membership."""
+        other_owners = (
+            Membership.objects.using(MainRouter.admin_db)
+            .filter(tenant_id=membership.tenant_id, role=Membership.RoleChoices.OWNER)
+            .exclude(user_id=membership.user_id)
+        )
+        if (
+            membership.role == Membership.RoleChoices.OWNER
+            and not other_owners.exists()
+        ):
+            raise PermissionDenied(
+                "You cannot delete your own membership as the last owner."
+            )
+        if _is_last_manage_account_user(membership.user_id, membership.tenant_id):
+            raise PermissionDenied(
+                "You cannot delete your own membership as the last user with "
+                "MANAGE_ACCOUNT."
+            )
+
     @extend_schema(exclude=True)
     def retrieve(self, request, *args, **kwargs):
         raise MethodNotAllowed(method="GET")
@@ -1689,28 +1724,13 @@ class TenantMembersViewSet(BaseTenantViewset):
         )
         requesting_membership = self.get_requesting_membership(tenant)
 
-        if requesting_membership.role == Membership.RoleChoices.OWNER:
-            if membership_to_delete.user == request.user:
-                # Check if the user is the last owner
-                other_owners = Membership.objects.filter(
-                    tenant=tenant, role=Membership.RoleChoices.OWNER
-                ).exclude(user=request.user)
-                if not other_owners.exists():
-                    raise PermissionDenied(
-                        "You cannot delete your own membership as the last owner."
-                    )
-        else:
-            if membership_to_delete.user != request.user:
-                raise PermissionDenied(
-                    "You do not have permission to delete this membership."
-                )
-
-        if membership_to_delete.user == request.user and _is_last_manage_account_user(
-            request.user.id, tenant.id
+        is_own_membership = membership_to_delete.user == request.user
+        if (
+            requesting_membership.role != Membership.RoleChoices.OWNER
+            and not is_own_membership
         ):
             raise PermissionDenied(
-                "You cannot delete your own membership as the last user with "
-                "MANAGE_ACCOUNT."
+                "You do not have permission to delete this membership."
             )
 
         user_to_check_id = membership_to_delete.user_id
@@ -1721,6 +1741,14 @@ class TenantMembersViewSet(BaseTenantViewset):
         # (prowler_user, RLS) and admin connections caused the admin side to
         # miss the just-deleted row and leave the User row orphaned.
         with transaction.atomic(using=MainRouter.admin_db):
+            # Lock the tenant so that the last two owners, or the last two users with
+            # MANAGE_ACCOUNT, cannot leave at the same time
+            Tenant.objects.using(MainRouter.admin_db).select_for_update(
+                no_key=True
+            ).get(id=tenant_id)
+            if is_own_membership:
+                self._check_can_leave(requesting_membership)
+
             Membership.objects.using(MainRouter.admin_db).filter(
                 id=membership_to_delete.id
             ).delete()
