@@ -1,0 +1,1 @@
+MITRE ATT&CK compliance for AWS, Azure and GCP: `T1651` Cloud Administration Command is under Execution, `T1074` is named Data Staged, and the `T1562` and `T1098` sub-techniques carry their ATT&CK names
