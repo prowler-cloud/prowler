@@ -3,6 +3,7 @@ from io import StringIO
 from json import loads
 from os import path
 
+import pytest
 from freezegun import freeze_time
 from mock import patch
 
@@ -597,6 +598,34 @@ class TestASFF:
         mock_file.seek(0)
         content = mock_file.read()
         assert loads(content) == expected_asff
+
+    @pytest.mark.parametrize("last_batch_is_empty", [True, False])
+    def test_batch_write_data_to_file_in_batches(self, tmp_path, last_batch_is_empty):
+        findings = [
+            generate_finding_output(resource_uid=f"arn:aws:s3:::bucket-{number}")
+            for number in range(3)
+        ]
+        batches = [[finding] for finding in findings]
+        if last_batch_is_empty:
+            batches.append([])
+
+        asff = ASFF(
+            findings=batches[0],
+            file_path=str(tmp_path / "output"),
+            file_extension=".asff.json",
+            from_cli=False,
+        )
+        asff.batch_write_data_to_file()
+        for batch in batches[1:]:
+            asff._data = []
+            asff.transform(batch)
+            asff.close_file = batch is batches[-1]
+            asff.batch_write_data_to_file()
+
+        content = loads((tmp_path / "output.asff.json").read_text())
+        assert [item["Resources"][0]["Id"] for item in content] == [
+            finding.resource_uid for finding in findings
+        ]
 
     def test_batch_write_data_to_file_without_findings(self):
         assert not ASFF([])._file_descriptor
