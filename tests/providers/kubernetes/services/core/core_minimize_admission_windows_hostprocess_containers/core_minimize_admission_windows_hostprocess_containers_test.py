@@ -22,14 +22,35 @@ def test_hostprocess_enabled_at_pod_level_fails():
     findings = run_check(MODULE, CHECK_ID, make_core_client({pod.uid: pod}))
 
     assert len(findings) == 1
-    assert findings[0].status == "FAIL"
+    finding = findings[0]
+    assert finding.status == "FAIL"
+    assert (
+        finding.status_extended
+        == "Pod test-pod has Windows HostProcess enabled in pod security context."
+    )
+    assert finding.resource_id == pod.uid
+    assert finding.resource_name == pod.name
+    assert finding.namespace == pod.namespace
 
 
 @pytest.mark.parametrize(
-    "container_group",
-    ["containers", "init_containers", "ephemeral_containers"],
+    "container_group, expected_message",
+    [
+        (
+            "containers",
+            "Pod test-pod has Windows HostProcess enabled in container app.",
+        ),
+        (
+            "init_containers",
+            "Pod test-pod has Windows HostProcess enabled in init container app.",
+        ),
+        (
+            "ephemeral_containers",
+            "Pod test-pod has Windows HostProcess enabled in ephemeral container app.",
+        ),
+    ],
 )
-def test_hostprocess_enabled_in_container_fails(container_group):
+def test_hostprocess_enabled_in_container_fails(container_group, expected_message):
     container = make_container(
         security_context={"windows_options": {"host_process": True}}
     )
@@ -38,7 +59,12 @@ def test_hostprocess_enabled_in_container_fails(container_group):
     findings = run_check(MODULE, CHECK_ID, make_core_client({pod.uid: pod}))
 
     assert len(findings) == 1
-    assert findings[0].status == "FAIL"
+    finding = findings[0]
+    assert finding.status == "FAIL"
+    assert finding.status_extended == expected_message
+    assert finding.resource_id == pod.uid
+    assert finding.resource_name == pod.name
+    assert finding.namespace == pod.namespace
 
 
 @pytest.mark.parametrize(
@@ -58,4 +84,12 @@ def test_hostprocess_disabled_or_unset_passes(security_context):
     findings = run_check(MODULE, CHECK_ID, make_core_client({pod.uid: pod}))
 
     assert len(findings) == 1
-    assert findings[0].status == "PASS"
+    finding = findings[0]
+    assert finding.status == "PASS"
+    assert (
+        finding.status_extended
+        == "Pod test-pod does not have the ability to run a Windows HostProcess."
+    )
+    assert finding.resource_id == pod.uid
+    assert finding.resource_name == pod.name
+    assert finding.namespace == pod.namespace
