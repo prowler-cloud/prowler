@@ -1,7 +1,9 @@
 name: 'Tools: PR Labeler'
 
 on:
-  # zizmor: ignore[dangerous-triggers] - intentional: needs write access to apply labels, no PR code checkout
+  # Intentional: labelling PRs from forks needs write access and a secret, which `pull_request` does not
+  # give them. Jobs here run with both, so never check out or run PR code, nor use PR text in `run:` expressions.
+  # zizmor: ignore[dangerous-triggers]
   pull_request_target:
     branches:
       - 'master'
@@ -39,7 +41,8 @@ jobs:
   label-community:
     name: Add 'community' label if the PR is from a community contributor
     needs: labeler
-    if: github.repository == 'prowler-cloud/prowler' && github.event.action == 'opened'
+    # Bots are never community contributors, and `[bot]` in their login is not valid in the API call below.
+    if: github.repository == 'prowler-cloud/prowler' && github.event.action == 'opened' && github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -54,51 +57,43 @@ jobs:
         id: check_membership
         env:
           AUTHOR: ${{ github.event.pull_request.user.login }}
+          # The default GITHUB_TOKEN and author_association only see public members.
+          # This token also sees private members. It can only read the organization
+          # members: do not replace it with one that has more permissions.
+          ORG_TOKEN: ${{ secrets.ORG_MEMBERS_READ_TOKEN }}
         run: |
-          # Hardcoded list of prowler-cloud organization members
-          # This list includes members who have set their organization membership as private
-          ORG_MEMBERS=(
-            "AdriiiPRodri"
-            "Alan-TheGentleman"
-            "alejandrobailo"
-            "amitsharm"
-            # "andoniaf"
-            "cesararroba"
-            "danibarranqueroo"
-            "HugoPBrito"
-            "jfagoagas"
-            "josema-xyz"
-            "lydiavilchez"
-            "mmuller88"
-            # "MrCloudSec"
-            "pedrooot"
-            "prowler-bot"
-            "puchy22"
-            "RosaRivasProwler"
-            "StylusFrost"
-            "toniblyx"
-            "davidm4r"
-            "pfe-nazaries"
-          )
+          echo "Checking if $AUTHOR is a member of the prowler-cloud organization"
 
-          echo "Checking if $AUTHOR is a member of prowler-cloud organization"
+          # 204 = member, 404 = not a member. Anything else (302 when the token
+          # cannot see the org, 401/403 for a bad token) fails the job.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${ORG_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/orgs/prowler-cloud/members/${AUTHOR}")
 
-          # Check if author is in the org members list
-          if printf '%s\n' "${ORG_MEMBERS[@]}" | grep -q "^${AUTHOR}$"; then
-            echo "is_member=true" >> "$GITHUB_OUTPUT"
-            echo "$AUTHOR is an organization member"
-          else
-            echo "is_member=false" >> "$GITHUB_OUTPUT"
-            echo "$AUTHOR is not an organization member"
-          fi
+          case "$status" in
+            204)
+              echo "is_member=true" >> "$GITHUB_OUTPUT"
+              echo "$AUTHOR is an organization member"
+              ;;
+            404)
+              echo "is_member=false" >> "$GITHUB_OUTPUT"
+              echo "$AUTHOR is not an organization member"
+              ;;
+            *)
+              echo "::error::Could not check organization membership for $AUTHOR (HTTP $status)"
+              exit 1
+              ;;
+          esac
 
       - name: Add community label
-        if: steps.check_membership.outputs.is_member == 'false' && github.event.pull_request.user.type != 'Bot'
+        if: steps.check_membership.outputs.is_member == 'false'
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "Adding 'community' label to PR #$PR_NUMBER"
-          gh api /repos/${{ github.repository }}/issues/${{ github.event.number }}/labels \
+          gh api "/repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" \
             -X POST \
             -f labels[]='community'
