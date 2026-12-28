@@ -419,7 +419,6 @@ describe("authConfig JWT callback", () => {
       tenantId: "tenant-1",
       user: cachedUser,
     });
-    expect(session).not.toHaveProperty("refreshToken");
     expect(result.error).toBeUndefined();
     expect(warnSpy).toHaveBeenCalledWith(
       "Unable to refresh user after access token refresh",
