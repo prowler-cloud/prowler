@@ -325,7 +325,7 @@ AWS_ELBV2_INTERNET_EXPOSED = AttackPathsQueryDefinition(
 AWS_EKS_PUBLIC_CLUSTER_ADMIN = AttackPathsQueryDefinition(
     id="aws-eks-public-cluster-admin",
     name="Admins of Public EKS Clusters",
-    short_description="Find IAM users with active access keys.",
+    short_description="Find IAM users with active access keys and cluster-admin access to internet-open EKS clusters.",
     description=(
         "Shows the unrestricted public endpoint, the same-account IAM user and the "
         "STANDARD access entry granting AmazonEKSClusterAdminPolicy at cluster scope. "
