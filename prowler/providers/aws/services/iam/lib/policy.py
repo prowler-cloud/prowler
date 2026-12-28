@@ -484,6 +484,33 @@ def is_condition_restricting_to_trusted_ips(
     return False
 
 
+def _statement_grants_any_action(statement: dict, actions: list) -> bool:
+    """
+    Check if the Action or NotAction element of an Allow statement grants any of the given actions.
+    Args:
+        statement (dict): The Allow statement to check
+        actions (list): The actions to look for. An entry with a wildcard, such as "s3:*", is not expanded: it only
+            matches an Action pattern that covers it as written.
+    Returns:
+        bool: True if the statement grants any of the actions, False otherwise.
+            A statement without Action and NotAction grants nothing.
+    """
+    if statement.get("NotAction"):
+        excluded = _get_patterns_from_standard_value(statement["NotAction"])
+        # NotAction grants part of "s3:*" even when it excludes every write action, so only the
+        # specific actions tell what is granted. Use the wildcards if there is nothing else.
+        specific_actions = [action for action in actions if "*" not in action]
+        return any(
+            not any(iam_pattern_matches(pattern, action) for pattern in excluded)
+            for action in specific_actions or actions
+        )
+    return any(
+        iam_pattern_matches(pattern, action)
+        for pattern in _get_patterns_from_standard_value(statement.get("Action"))
+        for action in actions
+    )
+
+
 # TODO: Add logic for deny statements
 def is_policy_public(
     policy: dict,
@@ -579,31 +606,7 @@ def is_policy_public(
 
                 if has_public_access and (
                     not not_allowed_actions  # If not_allowed_actions is empty, the function will not consider the actions in the policy
-                    or (
-                        statement.get(
-                            "Action"
-                        )  # If the statement has no action, it is not public
-                        and (
-                            (
-                                (
-                                    isinstance(statement.get("Action", ""), list)
-                                    and "*" in statement["Action"]
-                                )
-                                or (
-                                    isinstance(statement.get("Action", ""), str)
-                                    and statement.get("Action", "") == "*"
-                                )
-                            )
-                            or (
-                                isinstance(statement.get("Action", ""), list)
-                                and any(
-                                    action in not_allowed_actions
-                                    for action in statement["Action"]
-                                )
-                            )
-                            or (statement.get("Action", "") in not_allowed_actions)
-                        )
-                    )
+                    or _statement_grants_any_action(statement, not_allowed_actions)
                 ):
                     is_public = not statement.get("Condition", {}) or (
                         not is_condition_block_restrictive(

@@ -83,6 +83,60 @@ class Test_s3_bucket_policy_public_write_access_fixer:
                 s3_client_us_east_1.get_bucket_policy(Bucket=bucket_name_us)
             assert error.value.response["Error"]["Code"] == "NoSuchBucketPolicy"
 
+    @pytest.mark.parametrize(
+        "actions",
+        [{"NotAction": "s3:GetObject"}, {"Action": "s3:PutObjec*"}],
+        ids=["not_action", "partial_wildcard"],
+    )
+    @mock_aws
+    def test_bucket_public_write_policy_action_patterns(self, actions):
+        s3_client_us_east_1 = client("s3", region_name=AWS_REGION_US_EAST_1)
+        bucket_name_us = "bucket_test_us"
+        s3_client_us_east_1.create_bucket(
+            Bucket=bucket_name_us, ObjectOwnership="BucketOwnerEnforced"
+        )
+        public_write_policy = dumps(
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Effect": "Allow",
+                        "Principal": "*",
+                        "Resource": f"arn:aws:s3:::{bucket_name_us}/*",
+                        **actions,
+                    }
+                ],
+            }
+        )
+        s3_client_us_east_1.put_bucket_policy(
+            Bucket=bucket_name_us,
+            Policy=public_write_policy,
+        )
+
+        from prowler.providers.aws.services.s3.s3_service import S3
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.s3.s3_bucket_policy_public_write_access.s3_bucket_policy_public_write_access_fixer.s3_client",
+                new=S3(aws_provider),
+            ),
+        ):
+            # Test Fixer
+            from prowler.providers.aws.services.s3.s3_bucket_policy_public_write_access.s3_bucket_policy_public_write_access_fixer import (
+                fixer,
+            )
+
+            assert fixer(bucket_name_us, AWS_REGION_US_EAST_1)
+            with pytest.raises(s3_client_us_east_1.exceptions.ClientError) as error:
+                s3_client_us_east_1.get_bucket_policy(Bucket=bucket_name_us)
+            assert error.value.response["Error"]["Code"] == "NoSuchBucketPolicy"
+
     @mock_aws
     def test_bucket_public_write_policy_error(self):
         s3_client_us_east_1 = client("s3", region_name=AWS_REGION_US_EAST_1)

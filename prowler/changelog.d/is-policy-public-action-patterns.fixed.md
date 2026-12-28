@@ -1,0 +1,1 @@
+`s3_bucket_policy_public_write_access`, its fixer and `iam_role_cross_service_confused_deputy_prevention` now detect the actions granted through `NotAction`, partial wildcards such as `s3:PutObjec*` and any letter case
