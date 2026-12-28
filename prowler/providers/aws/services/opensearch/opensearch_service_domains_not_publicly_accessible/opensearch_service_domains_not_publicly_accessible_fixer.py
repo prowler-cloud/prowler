@@ -38,11 +38,12 @@ def fixer(resource_id: str, region: str) -> bool:
     try:
         regional_client = opensearch_client.regional_clients[region]
         trusted_ips = opensearch_client.audit_config.get("trusted_ips", [])
-        policy = json.loads(
-            regional_client.describe_domain(DomainName=resource_id)["DomainStatus"][
-                "AccessPolicies"
-            ]
-        )
+        raw_policy = regional_client.describe_domain(DomainName=resource_id)[
+            "DomainStatus"
+        ].get("AccessPolicies", "")
+        if not raw_policy:
+            return True
+        policy = json.loads(raw_policy)
         statements = policy.get("Statement", [])
         if isinstance(statements, dict):
             statements = [statements]

@@ -165,7 +165,7 @@ class Test_opensearch_service_domains_not_publicly_accessible_fixer:
             "Principal": {"AWS": "*"},
             "Action": ["es:ESHttpGet"],
             "Resource": domain_resource,
-            "Condition": {"IpAddress": {"aws:SourceIp": ["10.0.0.0/16"]}},
+            "Condition": {"IpAddress": {"aws:SourceIp": ["8.8.8.8/32"]}},
         }
         deny_statement = {
             "Effect": "Deny",
@@ -192,7 +192,7 @@ class Test_opensearch_service_domains_not_publicly_accessible_fixer:
         )
 
         aws_provider = set_mocked_aws_provider(
-            [AWS_REGION_US_WEST_2], audit_config={"trusted_ips": ["10.0.0.0/16"]}
+            [AWS_REGION_US_WEST_2], audit_config={"trusted_ips": ["8.8.8.8/32"]}
         )
 
         from prowler.providers.aws.services.opensearch.opensearch_service import (
@@ -225,3 +225,30 @@ class Test_opensearch_service_domains_not_publicly_accessible_fixer:
                 trusted_ip_statement,
                 deny_statement,
             ]
+
+    @mock_aws
+    def test_empty_policy_returns_true(self):
+        opensearch_client = client("opensearch", region_name=AWS_REGION_US_WEST_2)
+        opensearch_client.create_domain(DomainName=domain_name)
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_WEST_2])
+
+        from prowler.providers.aws.services.opensearch.opensearch_service import (
+            OpenSearchService,
+        )
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.opensearch.opensearch_service_domains_not_publicly_accessible.opensearch_service_domains_not_publicly_accessible_fixer.opensearch_client",
+                new=OpenSearchService(aws_provider),
+            ),
+        ):
+            from prowler.providers.aws.services.opensearch.opensearch_service_domains_not_publicly_accessible.opensearch_service_domains_not_publicly_accessible_fixer import (
+                fixer,
+            )
+
+            assert fixer(domain_name, AWS_REGION_US_WEST_2)
