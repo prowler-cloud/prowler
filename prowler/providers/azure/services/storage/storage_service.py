@@ -46,10 +46,9 @@ class Storage(AzureService):
                             resouce_group_name=resouce_group_name,
                             enable_https_traffic_only=storage_account.enable_https_traffic_only,
                             infrastructure_encryption=storage_account.encryption.require_infrastructure_encryption,
-                            # Azure omits this property until it is set explicitly
-                            allow_blob_public_access=bool(
-                                storage_account.allow_blob_public_access
-                            ),
+                            # Unset means allowed on accounts created before the 2023 change of defaults
+                            allow_blob_public_access=storage_account.allow_blob_public_access
+                            is not False,
                             public_network_access=getattr(
                                 storage_account, "public_network_access", None
                             ),

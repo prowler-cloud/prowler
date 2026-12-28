@@ -245,7 +245,8 @@ def mock_storage_get_storage_accounts_with_none(_):
         type="type",
         default_service_version="2019-07-07",
         container_delete_retention_policy=DeleteRetentionPolicy(
-            enabled=True, days=0  # None converted to 0
+            enabled=True,
+            days=0,  # None converted to 0
         ),
         versioning_enabled=False,
     )
@@ -255,7 +256,8 @@ def mock_storage_get_storage_accounts_with_none(_):
         type="type",
         default_service_version=None,
         container_delete_retention_policy=DeleteRetentionPolicy(
-            enabled=False, days=30  # None enabled converted to False
+            enabled=False,
+            days=30,  # None enabled converted to False
         ),
         versioning_enabled=True,
     )
@@ -264,7 +266,8 @@ def mock_storage_get_storage_accounts_with_none(_):
         name="name-file-none",
         type="type",
         share_delete_retention_policy=DeleteRetentionPolicy(
-            enabled=False, days=0  # None converted to 0
+            enabled=False,
+            days=0,  # None converted to 0
         ),
         smb_protocol_settings=SMBProtocolSettings(
             channel_encryption=[], supported_versions=[]
@@ -694,5 +697,6 @@ class Test_Storage_unset_properties:
 
         assert [account.name for account in accounts] == ["legacy", "current"]
         assert accounts[0].minimum_tls_version is None
-        assert accounts[0].allow_blob_public_access is False
+        assert accounts[0].allow_blob_public_access is True
         assert accounts[1].minimum_tls_version == "TLS1_2"
+        assert accounts[1].allow_blob_public_access is False
