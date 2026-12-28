@@ -3,11 +3,11 @@ from json import dumps
 from os import path
 
 import botocore
+import pytest
 import yaml
 from boto3 import client, resource
 from mock import MagicMock, patch
 from moto import mock_aws
-import pytest
 
 from prowler.config.config import encoding_format_utf_8
 from prowler.providers.aws.lib.mutelist.mutelist import AWSMutelist
@@ -1954,4 +1954,44 @@ class TestAWSMutelist:
             AWS_REGION_US_EAST_1,
             "prowler",
             "",
+        )
+
+    def test_is_item_matched_invalid_pattern_keeps_the_others(self):
+        assert AWSMutelist.is_item_matched(["[", "prod-*"], "prod-bucket")
+        assert AWSMutelist.is_item_matched(["prod-*", "["], "prod-bucket")
+        assert not AWSMutelist.is_item_matched(["["], "prod-bucket")
+
+    def test_is_item_matched_logs_the_invalid_pattern_as_written(self, caplog):
+        with caplog.at_level("ERROR"):
+            assert not AWSMutelist.is_item_matched(["prod-*("], "prod-bucket")
+
+        assert "Mutelist pattern 'prod-*('" in caplog.text
+
+    def test_is_item_matched_invalid_tag_pattern_does_not_match(self):
+        assert not AWSMutelist.is_item_matched(
+            ["[", "environment=dev"], "environment=dev", tag=True
+        )
+
+    def test_is_muted_exception_applies_next_to_an_invalid_pattern(self):
+        mutelist = AWSMutelist(
+            mutelist_content={
+                "Accounts": {
+                    "*": {
+                        "Checks": {
+                            "check_test": {
+                                "Regions": ["*"],
+                                "Resources": ["*"],
+                                "Exceptions": {"Resources": ["[", "prod-*"]},
+                            }
+                        }
+                    }
+                }
+            }
+        )
+
+        assert not mutelist.is_muted(
+            AWS_ACCOUNT_NUMBER, "check_test", AWS_REGION_US_EAST_1, "prod-bucket", ""
+        )
+        assert mutelist.is_muted(
+            AWS_ACCOUNT_NUMBER, "check_test", AWS_REGION_US_EAST_1, "dev-bucket", ""
         )
