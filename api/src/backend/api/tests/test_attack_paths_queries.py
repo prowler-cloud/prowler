@@ -280,7 +280,10 @@ class TestInternetExposedEC2CriticalVulnerabilityAdminRole:
 
     def test_requires_active_critical_package_finding_on_same_instance(self):
         cypher = AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE.cypher
-        assert "(ec2)<-[:AFFECTS]-(finding:AWSInspectorFinding)" in cypher
+        assert (
+            "MATCH path_finding = (ec2)<-[:AFFECTS]-(finding:AWSInspectorFinding)"
+            in {line.strip() for line in cypher.splitlines()}
+        )
         assert "WHERE finding.status = 'ACTIVE'" in cypher
         assert "AND finding.severity = 'CRITICAL'" in cypher
         assert "AND finding.type = 'PACKAGE_VULNERABILITY'" in cypher
