@@ -795,6 +795,46 @@ class TestLoadComplianceFrameworkUniversal:
         assert fw.icon == "prowlerthreatscore"
         assert fw.outputs.table_config.group_by == "Section"
 
+    def test_load_universal_reads_file_as_utf8(self, tmp_path, monkeypatch):
+        # U+201D is E2 80 9D in UTF-8, and 0x9D has no meaning in cp1252, the
+        # default encoding of open() on Windows. Mimic that default here so the
+        # test also fails on a POSIX runner when the loader does not ask for UTF-8.
+        data = {
+            "framework": "TestFW",
+            "name": "Café “quoted”",
+            "version": "1.0",
+            "description": "desc",
+            "attributes_metadata": [{"key": "Section", "type": "str"}],
+            "requirements": [
+                {
+                    "id": "1.1",
+                    "description": "Sécurité “x”",
+                    "attributes": {"Section": "IAM"},
+                    "checks": {"aws": ["check_a"]},
+                }
+            ],
+        }
+        path = tmp_path / "non_ascii.json"
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        real_open = open
+
+        def windows_default_open(file, mode="r", *args, **kwargs):
+            if "b" not in mode and kwargs.get("encoding") is None and not args:
+                kwargs["encoding"] = "cp1252"
+            return real_open(file, mode, *args, **kwargs)
+
+        monkeypatch.setattr(
+            "prowler.lib.check.compliance_models.open",
+            windows_default_open,
+            raising=False,
+        )
+
+        fw = load_compliance_framework_universal(str(path))
+        assert fw is not None
+        assert fw.name == "Café “quoted”"
+        assert fw.requirements[0].description == "Sécurité “x”"
+
     def test_load_universal_multi_provider(self, tmp_path):
         data = {
             "framework": "CSA_CCM",
