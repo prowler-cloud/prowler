@@ -92,6 +92,9 @@ class Storage(AzureService):
                                 )
                             ),
                             replication_settings=storage_account.sku.name,
+                            is_hns_enabled=bool(
+                                getattr(storage_account, "is_hns_enabled", False)
+                            ),
                             allow_cross_tenant_replication=(
                                 True
                                 if getattr(
@@ -319,6 +322,7 @@ class Account(BaseModel):
     replication_settings: str = "Standard_LRS"
     allow_cross_tenant_replication: bool = True
     allow_shared_key_access: bool = True
+    is_hns_enabled: bool = False
     blob_properties: Optional[BlobProperties] = None
     default_to_entra_authorization: bool = False
     file_service_properties: Optional[FileServiceProperties] = None

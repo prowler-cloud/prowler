@@ -654,3 +654,47 @@ class Test_Storage_get_storage_accounts:
         mock_client.storage_accounts.list_by_resource_group.assert_called_once_with(
             resource_group_name="RG"
         )
+
+
+@pytest.mark.parametrize(
+    "hns_properties,expected",
+    [({}, False), ({"isHnsEnabled": None}, False), ({"isHnsEnabled": True}, True)],
+    ids=["omitted", "null", "enabled"],
+)
+def test_get_storage_accounts_is_hns_enabled(hns_properties, expected):
+    account = StorageAccount.deserialize(
+        {
+            "id": f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/{RESOURCE_GROUP}/providers/Microsoft.Storage/storageAccounts/datalake",
+            "name": "datalake",
+            "location": "westeurope",
+            "sku": {"name": "Standard_LRS"},
+            "properties": {
+                "supportsHttpsTrafficOnly": True,
+                "allowBlobPublicAccess": False,
+                "minimumTlsVersion": "TLS1_2",
+                "networkAcls": {"bypass": "AzureServices", "defaultAction": "Deny"},
+                "encryption": {
+                    "keySource": "Microsoft.Storage",
+                    "requireInfrastructureEncryption": False,
+                },
+                **hns_properties,
+            },
+        }
+    )
+    mock_client = MagicMock()
+    mock_client.storage_accounts.list.return_value = [account]
+
+    with (
+        patch.object(Storage, "_get_storage_accounts", return_value={}),
+        patch.object(Storage, "_get_blob_properties"),
+        patch.object(Storage, "_get_file_share_properties"),
+    ):
+        storage = Storage(set_mocked_azure_provider())
+
+    storage.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+    storage.resource_groups = None
+
+    result = storage._get_storage_accounts()[AZURE_SUBSCRIPTION_ID]
+
+    assert len(result) == 1
+    assert result[0].is_hns_enabled is expected
