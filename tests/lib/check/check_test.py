@@ -6,6 +6,7 @@ from logging import ERROR
 from pkgutil import ModuleInfo
 from unittest import mock
 
+import pytest
 from boto3 import client
 from mock import Mock, patch
 from moto import mock_aws
@@ -1255,3 +1256,42 @@ class TestCheck:
 
         assert fixed_findings == 0
         import_check.assert_not_called()
+
+    def test_cli_reports_nothing_to_fix_when_all_fails_are_muted(
+        self, monkeypatch, capsys
+    ):
+        import prowler.__main__ as prowler_main
+
+        # A throwaway mapping, so the variable prowler() sets does not leak
+        monkeypatch.setattr(os, "environ", dict(os.environ))
+        monkeypatch.setattr(
+            "sys.argv",
+            ["prowler", "aws", "-c", "s3_bucket_public_access", "--fixer"],
+        )
+        provider = mock.MagicMock()
+        provider.is_tool_wrapper_provider.return_value = False
+        provider.get_global_provider.return_value = mock.MagicMock(_listing_only=False)
+
+        with (
+            mock.patch.object(prowler_main, "Provider", provider),
+            mock.patch.object(prowler_main, "set_logging_config"),
+            mock.patch.object(
+                prowler_main,
+                "AWSOutputOptions",
+                return_value=mock.MagicMock(fixer=True),
+            ),
+            mock.patch.object(
+                prowler_main,
+                "execute_checks",
+                return_value=[
+                    self._fixer_finding("muted", muted=True),
+                    self._fixer_finding("passed", status="PASS"),
+                ],
+            ),
+            mock.patch.object(prowler_main, "run_fixer") as run_fixer_mock,
+            pytest.raises(SystemExit),
+        ):
+            prowler_main.prowler()
+
+        run_fixer_mock.assert_not_called()
+        assert "No findings to fix!" in capsys.readouterr().out
