@@ -88,7 +88,7 @@ from conftest import (
 from django.conf import settings
 from django.db import close_old_connections, connection, connections
 from django.db.models import Count
-from django.db.models.signals import m2m_changed, pre_delete
+from django.db.models.signals import m2m_changed, pre_delete, pre_save
 from django.http import JsonResponse
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -966,6 +966,30 @@ class TestLastManageAccountUser:
             is not other_manages_account
         )
 
+    def test_former_members_do_not_count(self, last_admin):
+        self.add_member(last_admin.tenant, manage_account=False)
+        former_member = User.objects.create_user(
+            name="former", email="former_member@prowler.com", password=TEST_PASSWORD
+        )
+        UserRoleRelationship.objects.create(
+            user=former_member,
+            role=UserRoleRelationship.objects.get(user=last_admin.user).role,
+            tenant=last_admin.tenant,
+        )
+
+        response = last_admin.client.delete(
+            reverse(
+                "tenant-membership-detail",
+                kwargs={
+                    "tenant_pk": last_admin.tenant.id,
+                    "pk": last_admin.membership.id,
+                },
+            )
+        )
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert Membership.objects.filter(id=last_admin.membership.id).exists()
+
     @pytest.mark.parametrize(
         "other_manages_account, expected_status",
         [
@@ -991,6 +1015,21 @@ class TestLastManageAccountUser:
 
 class TestConcurrentRoleAndMembershipChanges:
     """Requests that change who manages a tenant run one after the other"""
+
+    SAML_METADATA = """<?xml version='1.0' encoding='UTF-8'?>
+    <md:EntityDescriptor entityID='TEST' xmlns:md='urn:oasis:names:tc:SAML:2.0:metadata'>
+    <md:IDPSSODescriptor WantAuthnRequestsSigned='false' protocolSupportEnumeration='urn:oasis:names:tc:SAML:2.0:protocol'>
+        <md:KeyDescriptor use='signing'>
+        <ds:KeyInfo xmlns:ds='http://www.w3.org/2000/09/xmldsig#'>
+            <ds:X509Data>
+            <ds:X509Certificate>TEST</ds:X509Certificate>
+            </ds:X509Data>
+        </ds:KeyInfo>
+        </md:KeyDescriptor>
+        <md:SingleSignOnService Binding='urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect' Location='https://TEST/sso/saml'/>
+    </md:IDPSSODescriptor>
+    </md:EntityDescriptor>
+    """
 
     @pytest.fixture
     def tenant(self, tenants_fixture):
@@ -1095,6 +1134,180 @@ class TestConcurrentRoleAndMembershipChanges:
             status.HTTP_403_FORBIDDEN,
         ]
         assert Membership.objects.filter(tenant=tenant).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_owners_expel_each_other(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+
+        status_codes = self.run_together(
+            pre_delete,
+            Membership,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse(
+                        "tenant-membership-detail",
+                        kwargs={"tenant_pk": tenant.id, "pk": other.membership.id},
+                    ),
+                )
+                for admin, other in ((first, second), (second, first))
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
+        ]
+        assert (
+            Membership.objects.filter(
+                tenant=tenant, role=Membership.RoleChoices.OWNER
+            ).count()
+            == 1
+        )
+
+    @pytest.mark.django_db(transaction=True)
+    def test_expelled_user_does_not_get_roles_back(
+        self, tenant, tenants_fixture, make_admin
+    ):
+        admin, target = make_admin("first"), make_admin("target")
+        # The account remains after the expulsion
+        Membership.objects.create(user=target.user, tenant=tenants_fixture[0])
+
+        self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            partial(
+                admin.client.delete,
+                reverse(
+                    "tenant-membership-detail",
+                    kwargs={"tenant_pk": tenant.id, "pk": target.membership.id},
+                ),
+            ),
+            partial(
+                admin.client.patch,
+                reverse("user-roles-relationship", kwargs={"pk": target.user.id}),
+                data=json.dumps(
+                    {"data": [{"type": "roles", "id": str(admin.role.id)}]}
+                ),
+                content_type="application/vnd.api+json",
+            ),
+        )
+
+        assert not UserRoleRelationship.objects.filter(
+            user=target.user, tenant=tenant
+        ).exists()
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_admins_edit_the_role_of_each_other(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+
+        status_codes = self.run_together(
+            pre_save,
+            Role,
+            *(
+                partial(
+                    admin.client.patch,
+                    reverse("role-detail", kwargs={"pk": other.role.id}),
+                    data=json.dumps(
+                        {
+                            "data": {
+                                "type": "roles",
+                                "id": str(other.role.id),
+                                "attributes": {"manage_account": False},
+                            }
+                        }
+                    ),
+                    content_type="application/vnd.api+json",
+                )
+                for admin, other in ((first, second), (second, first))
+            ),
+        )
+
+        assert status_codes == [status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST]
+        assert Role.objects.filter(tenant=tenant, manage_account=True).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_saml_maps_the_last_admins_to_another_role(
+        self, tenant, make_admin, monkeypatch
+    ):
+        monkeypatch.setenv("SAML_SSO_CALLBACK_URL", "http://localhost/sso-complete")
+        admins = [make_admin("first"), make_admin("second")]
+        domain = "prowler.com"
+        SAMLConfiguration.objects.create(
+            tenant=tenant, email_domain=domain, metadata_xml=self.SAML_METADATA
+        )
+        Role.objects.create(name="viewer", tenant=tenant)
+        for admin in admins:
+            SocialAccount.objects.create(
+                user=admin.user,
+                # Entity ID of the identity provider
+                provider="TEST",
+                uid=admin.user.email,
+                extra_data={"userType": ["viewer"]},
+            )
+
+        def sign_in(user):
+            request = RequestFactory().get(
+                reverse("saml_finish_acs", kwargs={"organization_slug": domain})
+            )
+            request.user = user
+            request.session = {}
+            return TenantFinishACSView.as_view()(request, organization_slug=domain)
+
+        with patch("allauth.socialaccount.providers.saml.views.get_app_or_404"):
+            self.run_together(
+                pre_delete,
+                UserRoleRelationship,
+                *(partial(sign_in, admin.user) for admin in admins),
+            )
+
+        assert (
+            UserRoleRelationship.objects.filter(
+                tenant=tenant, role__manage_account=True
+            ).count()
+            == 1
+        )
+
+    @pytest.mark.django_db(transaction=True)
+    def test_replace_provider_groups_from_both_role_endpoints(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+        role = Role.objects.create(name="target", tenant=tenant)
+        groups = [
+            ProviderGroup.objects.create(name=name, tenant=tenant)
+            for name in ("old group", "new group")
+        ]
+        RoleProviderGroupRelationship.objects.create(
+            role=role, provider_group=groups[0], tenant=tenant
+        )
+        new_groups = {"data": [{"type": "provider-groups", "id": str(groups[1].id)}]}
+
+        status_codes = self.run_together(
+            m2m_changed,
+            RoleProviderGroupRelationship,
+            partial(
+                first.client.patch,
+                reverse("role-detail", kwargs={"pk": role.id}),
+                data=json.dumps(
+                    {
+                        "data": {
+                            "type": "roles",
+                            "id": str(role.id),
+                            "relationships": {"provider_groups": new_groups},
+                        }
+                    }
+                ),
+                content_type="application/vnd.api+json",
+            ),
+            partial(
+                second.client.patch,
+                reverse("role-provider-groups-relationship", kwargs={"pk": role.id}),
+                data=json.dumps(new_groups),
+                content_type="application/vnd.api+json",
+            ),
+        )
+
+        assert status_codes == [status.HTTP_200_OK, status.HTTP_204_NO_CONTENT]
+        assert list(role.provider_groups.all()) == [groups[1]]
 
     @pytest.mark.django_db(transaction=True)
     def test_last_admins_delete_their_accounts(self, tenant, make_admin):
@@ -17689,6 +17902,9 @@ class TestTenantFinishACSView:
         # Create a second user with manage_account=True
         second_admin = User.objects.using(MainRouter.admin_db).create(
             email="admin2@prowler.com", name="Second Admin"
+        )
+        Membership.objects.using(MainRouter.admin_db).create(
+            user=second_admin, tenant=tenant
         )
         admin_role = admin_role_fixture
         viewer_role = roles_fixture[3]

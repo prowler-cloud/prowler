@@ -136,10 +136,12 @@ from api.rbac.permissions import (
     TASK_REVOKE_PERMISSIONS,
     Permissions,
     get_integrations,
+    get_manage_account_assignments,
     get_providers,
     get_role,
     get_tasks,
     get_user_roles,
+    lock_tenant,
     roles_have_permissions,
 )
 from api.renderers import APIJSONRenderer, PlainTextRenderer
@@ -975,6 +977,7 @@ class TenantFinishACSView(FinishACSView):
                         )
         if role_name:
             with transaction.atomic(using=MainRouter.admin_db):
+                lock_tenant(tenant.id, MainRouter.admin_db)
                 role = (
                     Role.objects.using(MainRouter.admin_db)
                     .filter(name=role_name, tenant=tenant)
@@ -983,8 +986,7 @@ class TenantFinishACSView(FinishACSView):
 
                 # Only skip mapping if it would remove the last MANAGE_ACCOUNT user
                 remaining_manage_account_users = (
-                    UserRoleRelationship.objects.using(MainRouter.admin_db)
-                    .filter(role__manage_account=True, tenant_id=tenant.id)
+                    get_manage_account_assignments(tenant.id, MainRouter.admin_db)
                     .exclude(user_id=user_id)
                     .values("user")
                     .distinct()
@@ -1095,6 +1097,15 @@ class TenantFinishACSView(FinishACSView):
         tags=["User"],
         summary="Delete the user account",
         description="Remove the current user account from the system.",
+        responses={
+            204: OpenApiResponse(
+                response=None, description="Account deleted successfully"
+            ),
+            400: OpenApiResponse(
+                description="Bad request (e.g., the last user with MANAGE_ACCOUNT in a "
+                "tenant with other members)"
+            ),
+        },
     ),
     me=extend_schema(
         tags=["User"],
@@ -1356,7 +1367,10 @@ class UserViewSet(BaseUserViewset):
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship updated successfully"
-            )
+            ),
+            400: OpenApiResponse(
+                description="Bad request (e.g., a role does not exist)"
+            ),
         },
     ),
     destroy=extend_schema(
@@ -1371,7 +1385,13 @@ class UserViewSet(BaseUserViewset):
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship deleted successfully"
-            )
+            ),
+            400: OpenApiResponse(
+                description="Bad request (e.g., users deleting their own roles)"
+            ),
+            403: OpenApiResponse(
+                description="The requester does not have MANAGE_ACCOUNT"
+            ),
         },
     ),
 )
@@ -1393,6 +1413,7 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
         users having MANAGE_ACCOUNT. Supports deleting specific roles via JSON:API
         relationship payload or clearing all roles for the user when no payload.
         """
+        lock_tenant(request.tenant_id)
         user = self.get_object()
         # Disallow deleting own roles
         if str(user.id) == str(request.user.id):
@@ -1403,11 +1424,12 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         # Users keep their own roles, so the tenant keeps one with MANAGE_ACCOUNT if the
-        # requester still has it. Lock the tenant, as another request may be removing it
-        Tenant.objects.select_for_update(no_key=True).get(id=request.tenant_id)
-        if not UserRoleRelationship.objects.filter(
-            user=request.user, tenant_id=request.tenant_id, role__manage_account=True
-        ).exists():
+        # requester still has it. Another request may have removed it before the lock
+        if (
+            not get_manage_account_assignments(request.tenant_id)
+            .filter(user=request.user)
+            .exists()
+        ):
             raise PermissionDenied("You no longer have MANAGE_ACCOUNT in the tenant.")
 
         tenant_id = self.request.tenant_id
@@ -1433,6 +1455,7 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def create(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         user = self.get_object()
 
         role_ids = [item["id"] for item in request.data]
@@ -1460,6 +1483,7 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def partial_update(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         user = self.get_object()
         serializer = self.get_serializer(
             instance=user,
@@ -1473,9 +1497,7 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
 
 def _is_last_manage_account_user(user_id, tenant_id):
     """Whether the other members of the tenant depend on this user for MANAGE_ACCOUNT."""
-    assignments = UserRoleRelationship.objects.using(MainRouter.admin_db).filter(
-        tenant_id=tenant_id, role__manage_account=True
-    )
+    assignments = get_manage_account_assignments(tenant_id, MainRouter.admin_db)
     return (
         assignments.filter(user_id=user_id).exists()
         and not assignments.exclude(user_id=user_id).exists()
@@ -1655,6 +1677,15 @@ class MembershipViewSet(BaseTenantViewset):
         "delete their own membership, and neither can the last user with MANAGE_ACCOUNT while other members "
         "remain.",
         tags=["Tenant"],
+        responses={
+            204: OpenApiResponse(
+                response=None, description="Membership deleted successfully"
+            ),
+            403: OpenApiResponse(
+                description="The requester is not an owner, or the tenant would be left "
+                "without an owner or a user with MANAGE_ACCOUNT"
+            ),
+        },
     ),
 )
 @method_decorator(CACHE_DECORATOR, name="list")
@@ -1744,11 +1775,16 @@ class TenantMembersViewSet(BaseTenantViewset):
         with transaction.atomic(using=MainRouter.admin_db):
             # Lock the tenant so that the last two owners, or the last two users with
             # MANAGE_ACCOUNT, cannot leave at the same time
-            Tenant.objects.using(MainRouter.admin_db).select_for_update(
-                no_key=True
-            ).get(id=tenant_id)
+            lock_tenant(tenant_id, MainRouter.admin_db)
             if is_own_membership:
                 self._check_can_leave(requesting_membership)
+            # Another owner may have expelled the requester before the lock
+            elif (
+                not Membership.objects.using(MainRouter.admin_db)
+                .filter(id=requesting_membership.id, role=Membership.RoleChoices.OWNER)
+                .exists()
+            ):
+                raise PermissionDenied("You are no longer an owner of the tenant.")
 
             Membership.objects.using(MainRouter.admin_db).filter(
                 id=membership_to_delete.id
@@ -4801,7 +4837,12 @@ class InvitationAcceptViewSet(BaseRLSViewSet):
     partial_update=extend_schema(
         tags=["Role"],
         summary="Partially update a role",
-        responses={200: RoleSerializer},
+        responses={
+            200: RoleSerializer,
+            400: OpenApiResponse(
+                description="Bad request (e.g., no user would keep MANAGE_ACCOUNT)"
+            ),
+        },
     ),
     destroy=extend_schema(
         tags=["Role"],
@@ -4832,10 +4873,12 @@ class RoleViewSet(BaseRLSViewSet):
             "Update selected fields on an existing role. When changing the `users` "
             "relationship of a role that grants MANAGE_ACCOUNT, the API blocks attempts "
             "that would leave the tenant without any MANAGE_ACCOUNT assignees and prevents "
-            "callers from removing their own assignment to that role."
+            "callers from removing their own assignment to that role. It also blocks removing "
+            "MANAGE_ACCOUNT from the only role that gives it to a user."
         )
     )
     def partial_update(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         user_role = get_role(request.user, request.tenant_id)
         # If the user is the owner of the role, the manage_account field is not editable
         if kwargs["pk"] == str(user_role.id):
@@ -4849,6 +4892,7 @@ class RoleViewSet(BaseRLSViewSet):
         )
     )
     def destroy(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         instance = self.get_object()
         if (
             instance.name == "admin"
@@ -4893,7 +4937,10 @@ class RoleViewSet(BaseRLSViewSet):
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship updated successfully"
-            )
+            ),
+            400: OpenApiResponse(
+                description="Bad request (e.g., a provider group does not exist)"
+            ),
         },
     ),
     destroy=extend_schema(
@@ -4949,6 +4996,7 @@ class RoleProviderGroupRelationshipView(RelationshipView, BaseRLSViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def partial_update(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         role = self.get_object()
         serializer = self.get_serializer(
             instance=role,
