@@ -846,7 +846,8 @@ class Repository(GithubService):
                 ),
                 private=repo.private,
                 archived=repo.archived,
-                pushed_at=repo.pushed_at,
+                # Empty repositories have never been pushed to
+                pushed_at=repo.pushed_at or repo.created_at,
                 securitymd=securitymd_exists,
                 codeowners_exists=codeowners_exists,
                 secret_scanning_enabled=secret_scanning_enabled,
