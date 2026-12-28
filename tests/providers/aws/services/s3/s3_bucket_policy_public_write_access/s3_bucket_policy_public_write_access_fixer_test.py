@@ -324,3 +324,65 @@ class Test_s3_bucket_policy_public_write_access_fixer:
             s3_client_us_east_1.get_bucket_policy(Bucket=bucket_name_us)["Policy"]
         )
         assert policy == original_policy
+
+    @mock_aws
+    def test_bucket_not_principal_public_write_policy_removed(self):
+        s3_client_us_east_1 = client("s3", region_name=AWS_REGION_US_EAST_1)
+        bucket_name_us = "bucket_test_us"
+        s3_client_us_east_1.create_bucket(
+            Bucket=bucket_name_us, ObjectOwnership="BucketOwnerEnforced"
+        )
+        cloudfront_statement = {
+            "Sid": "AllowCloudFrontRead",
+            "Effect": "Allow",
+            "Principal": {"Service": "cloudfront.amazonaws.com"},
+            "Action": "s3:GetObject",
+            "Resource": f"arn:aws:s3:::{bucket_name_us}/*",
+            "Condition": {"StringEquals": {"AWS:SourceAccount": AWS_ACCOUNT_NUMBER}},
+        }
+        s3_client_us_east_1.put_bucket_policy(
+            Bucket=bucket_name_us,
+            Policy=dumps(
+                {
+                    "Version": "2012-10-17",
+                    "Id": "PutObjPolicy",
+                    "Statement": [
+                        {
+                            "Sid": "NotPrincipalPublicWritePolicy",
+                            "Effect": "Allow",
+                            "NotPrincipal": {"AWS": AWS_ACCOUNT_NUMBER},
+                            "Action": "s3:PutObject",
+                            "Resource": f"arn:aws:s3:::{bucket_name_us}/*",
+                        },
+                        cloudfront_statement,
+                    ],
+                }
+            ),
+        )
+
+        from prowler.providers.aws.services.s3.s3_service import S3
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.s3.s3_bucket_policy_public_write_access.s3_bucket_policy_public_write_access_fixer.s3_client",
+                new=S3(aws_provider),
+            ),
+        ):
+            # Test Fixer
+            from prowler.providers.aws.services.s3.s3_bucket_policy_public_write_access.s3_bucket_policy_public_write_access_fixer import (
+                fixer,
+            )
+
+            assert fixer(bucket_name_us, AWS_REGION_US_EAST_1)
+
+            policy = loads(
+                s3_client_us_east_1.get_bucket_policy(Bucket=bucket_name_us)["Policy"]
+            )
+            assert policy["Id"] == "PutObjPolicy"
+            assert policy["Statement"] == [cloudfront_statement]
