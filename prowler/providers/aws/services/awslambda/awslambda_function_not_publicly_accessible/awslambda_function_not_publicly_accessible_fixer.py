@@ -40,12 +40,17 @@ def fixer(resource_id: str, region: str) -> bool:
             statements = [statements]
 
         for statement in statements:
-            statement_id = statement.get("Sid")
-            if statement_id and is_policy_public(
+            if is_policy_public(
                 {"Statement": [statement]},
                 awslambda_client.audited_account,
                 is_cross_account_allowed=True,
             ):
+                statement_id = statement.get("Sid")
+                if not statement_id:
+                    logger.error(
+                        f"{region} -- Public statement in Lambda policy for {resource_id} has no Sid and cannot be removed"
+                    )
+                    return False
                 regional_client.remove_permission(
                     FunctionName=resource_id, StatementId=statement_id
                 )

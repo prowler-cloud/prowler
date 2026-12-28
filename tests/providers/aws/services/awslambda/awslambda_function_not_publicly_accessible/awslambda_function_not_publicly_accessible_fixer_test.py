@@ -1,7 +1,9 @@
 from json import dumps, loads
 from unittest import mock
 
+import pytest
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from tests.providers.aws.utils import (
@@ -77,6 +79,10 @@ class Test_awslambda_function_not_publicly_accessible_fixer:
             )
 
             assert fixer(function_name, AWS_REGION_EU_WEST_1)
+
+            with pytest.raises(ClientError) as exc:
+                lambda_client.get_policy(FunctionName=function_name)
+            assert exc.value.response["Error"]["Code"] == "ResourceNotFoundException"
 
     @mock_aws
     def test_function_public_with_source_account(self):
@@ -315,7 +321,7 @@ class Test_awslambda_function_not_publicly_accessible_fixer:
             Publish=True,
         )
 
-        # One public permission and one permission for a specific account
+        # One public permission, one account permission, and one service grant with SourceArn
         lambda_client.add_permission(
             FunctionName=function_name,
             StatementId="public-access",
@@ -327,6 +333,13 @@ class Test_awslambda_function_not_publicly_accessible_fixer:
             StatementId="account-access",
             Action="lambda:InvokeFunction",
             Principal=AWS_ACCOUNT_NUMBER,
+        )
+        lambda_client.add_permission(
+            FunctionName=function_name,
+            StatementId="service-access",
+            Action="lambda:InvokeFunction",
+            Principal="s3.amazonaws.com",
+            SourceArn="arn:aws:s3:::example-bucket",
         )
 
         aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
@@ -354,5 +367,48 @@ class Test_awslambda_function_not_publicly_accessible_fixer:
                 lambda_client.get_policy(FunctionName=function_name)["Policy"]
             )
             assert [statement["Sid"] for statement in policy["Statement"]] == [
-                "account-access"
+                "account-access",
+                "service-access",
             ]
+
+    @mock_aws
+    def test_function_public_without_sid(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+
+        from prowler.providers.aws.services.awslambda.awslambda_service import Lambda
+
+        lambda_service = Lambda(aws_provider)
+        lambda_service.regional_clients[AWS_REGION_EU_WEST_1].get_policy = (
+            mock.MagicMock(
+                return_value={
+                    "Policy": dumps(
+                        {
+                            "Version": "2012-10-17",
+                            "Statement": [
+                                {
+                                    "Effect": "Allow",
+                                    "Principal": "*",
+                                    "Action": "lambda:InvokeFunction",
+                                }
+                            ],
+                        }
+                    )
+                }
+            )
+        )
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.awslambda.awslambda_function_not_publicly_accessible.awslambda_function_not_publicly_accessible_fixer.awslambda_client",
+                new=lambda_service,
+            ),
+        ):
+            from prowler.providers.aws.services.awslambda.awslambda_function_not_publicly_accessible.awslambda_function_not_publicly_accessible_fixer import (
+                fixer,
+            )
+
+            assert not fixer("test-lambda", AWS_REGION_EU_WEST_1)
