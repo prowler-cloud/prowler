@@ -14,6 +14,10 @@ def _allows_access_to_everyone(statement: dict) -> bool:
     """
     if statement.get("Effect") != "Allow":
         return False
+    # An Allow statement with NotPrincipal grants access to every principal
+    # except the listed ones, so it counts as public, as in the check
+    if "NotPrincipal" in statement:
+        return True
     principal = statement.get("Principal", {})
     return (
         "*" in principal

@@ -271,14 +271,31 @@ class Test_sqs_queues_not_publicly_accessible_fixer:
                 QueueUrl=queue_url, AttributeNames=["Policy"]
             )["Attributes"]["Policy"]
         )
+
         # The unrestricted NotPrincipal statement is removed, the one with a
-        # restrictive condition is kept (moto lowercases condition keys on
-        # round-trip, so compare the kept statement by Sid and NotPrincipal)
+        # restrictive condition is kept whole, Condition included (moto
+        # lowercases condition keys on round-trip, so normalize their casing
+        # before comparing the complete retained statement)
+        def normalize_condition_keys(value):
+            if isinstance(value, dict):
+                return {
+                    key.lower(): normalize_condition_keys(item)
+                    for key, item in value.items()
+                }
+            return value
+
         assert [statement["Sid"] for statement in policy["Statement"]] == [
             restrictive_statement["Sid"],
             "ProwlerFixerStatement",
         ]
-        assert policy["Statement"][0]["NotPrincipal"] == {"AWS": AWS_ACCOUNT_NUMBER}
+        kept_statement = policy["Statement"][0]
+        assert {
+            **kept_statement,
+            "Condition": normalize_condition_keys(kept_statement.get("Condition", {})),
+        } == {
+            **restrictive_statement,
+            "Condition": normalize_condition_keys(restrictive_statement["Condition"]),
+        }
         assert policy["Statement"][1] == {
             "Sid": "ProwlerFixerStatement",
             "Effect": "Allow",

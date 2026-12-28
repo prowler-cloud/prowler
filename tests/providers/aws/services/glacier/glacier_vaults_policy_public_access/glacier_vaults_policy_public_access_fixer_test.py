@@ -26,6 +26,14 @@ account_statement = {
     "Resource": vault_arn,
 }
 
+not_principal_statement = {
+    "Sid": "NotPrincipalPublic",
+    "Effect": "Allow",
+    "NotPrincipal": {"AWS": "arn:aws:iam::123456789012:root"},
+    "Action": "glacier:*",
+    "Resource": vault_arn,
+}
+
 deny_statement = {
     "Sid": "DenyDelete",
     "Effect": "Deny",
@@ -133,6 +141,43 @@ class Test_glacier_vaults_policy_public_access_fixer:
                 )
 
                 assert fixer(resource_id="test-vault", region=AWS_REGION_EU_WEST_1)
+                assert vault_policy["policy"]["Statement"] == [
+                    account_statement,
+                    deny_statement,
+                ]
+
+    @mock_aws
+    def test_glacier_vault_not_principal_keeps_non_public_statements(self):
+        vault_policy.clear()
+        vault_policy["policy"] = {
+            "Version": "2012-10-17",
+            "Statement": [not_principal_statement, account_statement, deny_statement],
+        }
+        with mock.patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_vault_policy,
+        ):
+            from prowler.providers.aws.services.glacier.glacier_service import Glacier
+
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+
+            with (
+                mock.patch(
+                    "prowler.providers.common.provider.Provider.get_global_provider",
+                    return_value=aws_provider,
+                ),
+                mock.patch(
+                    "prowler.providers.aws.services.glacier.glacier_vaults_policy_public_access.glacier_vaults_policy_public_access_fixer.glacier_client",
+                    new=Glacier(aws_provider),
+                ),
+            ):
+                from prowler.providers.aws.services.glacier.glacier_vaults_policy_public_access.glacier_vaults_policy_public_access_fixer import (
+                    fixer,
+                )
+
+                assert fixer(resource_id="test-vault", region=AWS_REGION_EU_WEST_1)
+                # Allow with NotPrincipal grants everyone except the listed
+                # principal, so it is removed like a public Principal grant
                 assert vault_policy["policy"]["Statement"] == [
                     account_statement,
                     deny_statement,
