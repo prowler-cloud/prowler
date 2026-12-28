@@ -583,11 +583,8 @@ export class AttackPathPageHarness extends BrowserHarness<PageFixture> {
   }
 
   /**
-   * Click every resource that the fixture's relationships connect to a finding.
-   * Findings are hidden by default in the full graph view (Tier 1) — clicking
-   * their adjacent resources reveals them. Restore the full view before each
-   * click because the contextual fit of the previous expansion, which can also
-   * land late, moves the next resource off-screen.
+   * Click every resource connected to a finding, to reveal the hidden findings.
+   * Restore the full view first: the previous expansion can move it off-screen.
    */
   async expandAllFindings(): Promise<void> {
     const findingIds = new Set(
