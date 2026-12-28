@@ -62,9 +62,9 @@ function Checkbox({
         className="grid place-content-center text-current transition-none"
       >
         {indeterminate || checked === "indeterminate" ? (
-          <MinusIcon className={sizeStyles.icon} />
+          <MinusIcon className={cn("text-current", sizeStyles.icon)} />
         ) : (
-          <CheckIcon className={sizeStyles.icon} />
+          <CheckIcon className={cn("text-current", sizeStyles.icon)} />
         )}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
