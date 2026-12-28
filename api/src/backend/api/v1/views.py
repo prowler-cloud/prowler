@@ -4900,9 +4900,6 @@ class RoleViewSet(BaseRLSViewSet):
         ):  # TODO: Move to a constant/enum (in case other roles are created by default)
             raise ValidationError(detail="The admin role cannot be deleted.")
 
-        # Requests that assign the role without locking the tenant wait for this one
-        self.get_queryset().select_for_update().get(id=instance.id)
-
         # Prevent leaving the tenant without a MANAGE_ACCOUNT role, or without any user
         # holding one: nobody could then assign the remaining roles
         if instance.manage_account:
