@@ -19,10 +19,6 @@ class Test_ssmincidents_enabled_with_plans:
             f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:root"
         )
         ssmincidents_client.region = AWS_REGION_US_EAST_1
-        ssmincidents_client.replication_set_arn_template = f"arn:{ssmincidents_client.audited_partition}:ssm-incidents:{ssmincidents_client.region}:{ssmincidents_client.audited_account}:replication-set"
-        ssmincidents_client.__get_replication_set_arn_template__ = mock.MagicMock(
-            return_value=ssmincidents_client.replication_set_arn_template
-        )
         ssmincidents_client.replication_set = []
         with mock.patch(
             "prowler.providers.aws.services.ssmincidents.ssmincidents_service.SSMIncidents",
@@ -36,17 +32,7 @@ class Test_ssmincidents_enabled_with_plans:
             check = ssmincidents_enabled_with_plans()
             result = check.execute()
 
-            assert len(result) == 1
-            assert result[0].status == "FAIL"
-            assert (
-                result[0].status_extended == "No SSM Incidents replication set exists."
-            )
-            assert result[0].resource_id == AWS_ACCOUNT_NUMBER
-            assert (
-                result[0].resource_arn
-                == f"arn:{ssmincidents_client.audited_partition}:ssm-incidents:{ssmincidents_client.region}:{ssmincidents_client.audited_account}:replication-set"
-            )
-            assert result[0].region == AWS_REGION_US_EAST_1
+            assert len(result) == 0
 
     def test_ssmincidents_replicationset_not_active(self):
         ssmincidents_client = mock.MagicMock
@@ -59,10 +45,6 @@ class Test_ssmincidents_enabled_with_plans:
             ReplicationSet(arn=REPLICATION_SET_ARN, status="CREATING")
         ]
         ssmincidents_client.audited_partition = "aws"
-        ssmincidents_client.replication_set_arn_template = f"arn:{ssmincidents_client.audited_partition}:ssm-incidents:{ssmincidents_client.region}:{ssmincidents_client.audited_account}:replication-set"
-        ssmincidents_client.__get_replication_set_arn_template__ = mock.MagicMock(
-            return_value=ssmincidents_client.replication_set_arn_template
-        )
         with mock.patch(
             "prowler.providers.aws.services.ssmincidents.ssmincidents_service.SSMIncidents",
             new=ssmincidents_client,
@@ -96,10 +78,6 @@ class Test_ssmincidents_enabled_with_plans:
             ReplicationSet(arn=REPLICATION_SET_ARN, status="ACTIVE")
         ]
         ssmincidents_client.audited_partition = "aws"
-        ssmincidents_client.replication_set_arn_template = f"arn:{ssmincidents_client.audited_partition}:ssm-incidents:{ssmincidents_client.region}:{ssmincidents_client.audited_account}:replication-set"
-        ssmincidents_client.__get_replication_set_arn_template__ = mock.MagicMock(
-            return_value=ssmincidents_client.replication_set_arn_template
-        )
         ssmincidents_client.response_plans = []
         with mock.patch(
             "prowler.providers.aws.services.ssmincidents.ssmincidents_service.SSMIncidents",
@@ -139,10 +117,6 @@ class Test_ssmincidents_enabled_with_plans:
             )
         ]
         ssmincidents_client.audited_partition = "aws"
-        ssmincidents_client.replication_set_arn_template = f"arn:{ssmincidents_client.audited_partition}:ssm-incidents:{ssmincidents_client.region}:{ssmincidents_client.audited_account}:replication-set"
-        ssmincidents_client.__get_replication_set_arn_template__ = mock.MagicMock(
-            return_value=ssmincidents_client.replication_set_arn_template
-        )
         with mock.patch(
             "prowler.providers.aws.services.ssmincidents.ssmincidents_service.SSMIncidents",
             new=ssmincidents_client,
@@ -173,10 +147,6 @@ class Test_ssmincidents_enabled_with_plans:
             f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:root"
         )
         ssmincidents_client.region = AWS_REGION_US_EAST_1
-        ssmincidents_client.replication_set_arn_template = f"arn:{ssmincidents_client.audited_partition}:ssm-incidents:{ssmincidents_client.region}:{ssmincidents_client.audited_account}:replication-set"
-        ssmincidents_client.__get_replication_set_arn_template__ = mock.MagicMock(
-            return_value=ssmincidents_client.replication_set_arn_template
-        )
         ssmincidents_client.replication_set = None
         with mock.patch(
             "prowler.providers.aws.services.ssmincidents.ssmincidents_service.SSMIncidents",
