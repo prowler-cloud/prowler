@@ -326,6 +326,12 @@ class Test_efs_not_publicly_accessible:
                 result[0].status_extended
                 == f"EFS {file_system['FileSystemId']} has a policy which allows access to any client within the VPC."
             )
+            assert result[0].region == AWS_REGION_US_EAST_1
+            assert result[0].resource_id == file_system["FileSystemId"]
+            assert (
+                result[0].resource_arn
+                == f"arn:aws:elasticfilesystem:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:file-system/{file_system['FileSystemId']}"
+            )
 
     @mock_aws
     def test_efs_no_policy(self):

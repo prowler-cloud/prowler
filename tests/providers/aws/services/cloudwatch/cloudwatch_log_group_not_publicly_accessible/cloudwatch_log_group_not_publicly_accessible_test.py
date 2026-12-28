@@ -185,6 +185,12 @@ class Test_cloudwatch_log_group_not_publicly_accessible:
                 result[0].status_extended
                 == "Log Group test-log-group is publicly accessible."
             )
+            assert result[0].region == AWS_REGION_US_EAST_1
+            assert result[0].resource_id == "test-log-group"
+            assert (
+                result[0].resource_arn
+                == f"arn:aws:logs:{AWS_REGION_US_EAST_1}:123456789012:log-group:test-log-group:*"
+            )
 
     @mock_aws
     def test_log_group_empty_principal(self):
