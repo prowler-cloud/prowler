@@ -4,6 +4,34 @@ All notable changes to the **Prowler SDK** are documented in this file.
 
 <!-- changelog: release notes start -->
 
+## [5.55.0] (Prowler v5.55.0)
+
+### 🚀 Added
+
+- HIPAA compliance framework for the M365 provider [(#13685)](https://github.com/prowler-cloud/prowler/pull/13685)
+- SOC 2 compliance framework for the M365 provider [(#13686)](https://github.com/prowler-cloud/prowler/pull/13686)
+
+### 🔄 Changed
+
+- Image provider reads the private network allowlist from `PROWLER_ALLOWED_PRIVATE_NETWORKS`, the variable the IaC, Kubernetes and OpenStack providers already use [(#13780)](https://github.com/prowler-cloud/prowler/pull/13780)
+
+### ⚠️ Deprecated
+
+- `PROWLER_IMAGE_PROVIDER_ALLOWED_PRIVATE_NETWORKS`, which the Image provider still reads and adds to `PROWLER_ALLOWED_PRIVATE_NETWORKS` [(#13780)](https://github.com/prowler-cloud/prowler/pull/13780)
+
+### 🐞 Fixed
+
+- IaC repository scans now authenticate against any Git host over HTTPS, not only `github.com` [(#13642)](https://github.com/prowler-cloud/prowler/pull/13642)
+- SOC 2 requirement `cc_a_1_1` in the AWS, Azure and GCP frameworks is now named A1.1 instead of carrying the A1.2 text [(#13758)](https://github.com/prowler-cloud/prowler/pull/13758)
+- M365 `exchange_user_mailbox_auditing_enabled`, `exchange_shared_mailbox_sign_in_disabled` and `exchange_mailbox_primary_smtp_uses_custom_domain` checks no longer return no findings when their Exchange Online mailbox query takes longer than 10 seconds: it now waits up to 300 seconds [(#13784)](https://github.com/prowler-cloud/prowler/pull/13784)
+
+### 🔐 Security
+
+- OpenSSL to 3.5.10-1~deb13u1 in the SDK container image, patching CVE-2026-107494 and CVE-2026-124709 [(#13674)](https://github.com/prowler-cloud/prowler/pull/13674)
+- PowerShell from 7.6.10 to 7.6.11 (.NET runtime 10.0.16) and Trivy from 0.76.2 to 0.77.0 in the SDK container image, patching CVE-2026-128145, CVE-2026-133285 and CVE-2026-116591 [(#13771)](https://github.com/prowler-cloud/prowler/pull/13771)
+
+---
+
 ## [5.54.0] (Prowler v5.54.0)
 
 ### 🚀 Added
