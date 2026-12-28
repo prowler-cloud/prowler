@@ -25,6 +25,7 @@ flag_management:
         - "mcp_server/**"
       carryforward: true
     # Runs limited to some AWS services add to the carried "aws" flag and are not reused
+    # Each new Python version needs its own entry: the default rule would carry it forward
     - name: prowler-py3.10-aws-partial
       carryforward: false
     - name: prowler-py3.11-aws-partial
