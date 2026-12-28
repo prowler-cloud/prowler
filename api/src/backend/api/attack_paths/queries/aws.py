@@ -63,6 +63,64 @@ AWS_INTERNET_EXPOSED_EC2_SENSITIVE_S3_ACCESS = AttackPathsQueryDefinition(
 )
 
 
+AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE = AttackPathsQueryDefinition(
+    id="aws-internet-exposed-ec2-critical-vulnerability-admin-role",
+    name="Internet-Exposed EC2 with Critical Vulnerabilities and Administrator Roles",
+    short_description="Find internet-exposed EC2 instances with active critical vulnerabilities and an attached administrator role.",
+    description=(
+        "Correlate running EC2 instances flagged as internet-exposed with active "
+        "critical package vulnerabilities reported by Amazon Inspector and an IAM "
+        "role attached through the instance profile that has the AWS-managed "
+        "AdministratorAccess policy. This identifies candidates for prioritized "
+        "review, not confirmed exploitable instances or effective administrator "
+        "permissions. Permissions boundaries, service control policies, and other "
+        "controls can restrict the role. Missing or stale Inspector data limits "
+        "coverage; an empty result does not demonstrate that instances are safe."
+    ),
+    provider="aws",
+    outcome=AttackPathsQueryOutcome.PUBLIC_EXPOSURE,
+    cypher=f"""
+        // Find running, internet-exposed EC2 instances with an attached administrator role
+        MATCH path_role = (aws:AWSAccount {{id: $provider_uid}})--(ec2:EC2Instance)-[:INSTANCE_PROFILE]->(profile:AWSInstanceProfile)-[:ASSOCIATED_WITH]->(role:AWSRole)-[:POLICY]->(policy:AWSManagedPolicy)
+        WHERE ec2.exposed_internet = true
+            AND ec2.state = 'running'
+            AND policy.arn IN [
+                'arn:aws:iam::aws:policy/AdministratorAccess',
+                'arn:aws-us-gov:iam::aws:policy/AdministratorAccess',
+                'arn:aws-cn:iam::aws:policy/AdministratorAccess'
+            ]
+
+        // Match active critical package vulnerabilities for the same account and EC2 instance
+        MATCH path_finding = (ec2)<-[:AFFECTS]-(finding:AWSInspectorFinding)
+        WHERE finding.status = 'ACTIVE'
+            AND finding.severity = 'CRITICAL'
+            AND finding.type = 'PACKAGE_VULNERABILITY'
+            AND finding.awsaccount = aws.id
+            AND finding.region = ec2.region
+            AND finding.instanceid = ec2.instanceid
+
+        // Include the Internet edge when it is present in the graph
+        OPTIONAL MATCH (internet:Internet)-[can_access:CAN_ACCESS]->(ec2)
+
+        WITH DISTINCT path_role, path_finding, internet, can_access
+        WITH collect(DISTINCT path_role) AS role_paths,
+            collect(DISTINCT path_finding) AS finding_paths,
+            head(collect(internet)) AS internet, collect(DISTINCT can_access) AS can_access
+        WITH role_paths + finding_paths AS paths, internet, can_access
+        UNWIND paths AS p
+        UNWIND nodes(p) AS n
+
+        WITH paths, internet, can_access, collect(DISTINCT n) AS unique_nodes
+        UNWIND unique_nodes AS n
+        // Overlay failed Prowler findings linked to the matched resources
+        OPTIONAL MATCH (n)-[pfr:HAS_FINDING]-(pf:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
+
+        RETURN paths, collect(DISTINCT pf) as dpf, collect(DISTINCT pfr) as dpfr, internet, can_access
+    """,
+    parameters=[],
+)
+
+
 # Basic Resource Queries
 
 AWS_RDS_INSTANCES = AttackPathsQueryDefinition(
@@ -4892,6 +4950,7 @@ AWS_STS_PRIVESC_WILDCARD_TRUST = AttackPathsQueryDefinition(
 
 AWS_QUERIES: list[AttackPathsQueryDefinition] = [
     AWS_INTERNET_EXPOSED_EC2_SENSITIVE_S3_ACCESS,
+    AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE,
     AWS_RDS_INSTANCES,
     AWS_RDS_UNENCRYPTED_STORAGE,
     AWS_S3_ANONYMOUS_ACCESS_BUCKETS,

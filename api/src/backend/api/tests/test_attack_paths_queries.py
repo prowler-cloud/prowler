@@ -19,6 +19,7 @@ from api.attack_paths.queries import get_query_by_id
 from api.attack_paths.queries.aws import (
     AWS_EKS_PUBLIC_CLUSTER_ADMIN,
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
+    AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE,
     AWS_QUERIES,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
     AWS_STS_PRIVESC_CROSS_ACCOUNT_TRUST,
@@ -36,7 +37,11 @@ PATHFINDING_CLOUD_QUERIES = [
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
 ]
-NEW_PATHFINDING_QUERIES = [*PATHFINDING_CLOUD_QUERIES, AWS_EKS_PUBLIC_CLUSTER_ADMIN]
+NEW_PATHFINDING_QUERIES = [
+    *PATHFINDING_CLOUD_QUERIES,
+    AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE,
+]
 
 # Cypher keywords that indicate a mutating query (not allowed; queries are read-only).
 MUTATING_KEYWORDS = re.compile(
@@ -252,6 +257,74 @@ def test_eks_public_cluster_admin_path():
     assert "[:ASSOCIATED_POLICY {scope: 'cluster'}]" in query.cypher
     assert "AmazonEKSClusterAdminPolicy" in query.cypher
     assert "(user)<-[:OWNED_BY]-(:AccountAccessKey {status: 'Active'})" in query.cypher
+
+
+class TestInternetExposedEC2CriticalVulnerabilityAdminRole:
+    """EC2 exposure, Inspector finding, and attached administrator role."""
+
+    def test_available_in_current_catalog(self):
+        query = get_query_by_id(
+            "aws-internet-exposed-ec2-critical-vulnerability-admin-role",
+            is_migrated=True,
+        )
+        assert query is not None
+        assert query in AWS_QUERIES
+        assert query.outcome is AttackPathsQueryOutcome.PUBLIC_EXPOSURE
+        assert query.parameters == []
+
+    def test_requires_running_and_internet_exposed_instance(self):
+        cypher = AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE.cypher
+        assert "(aws:AWSAccount {id: $provider_uid})--(ec2:EC2Instance)" in cypher
+        assert "ec2.exposed_internet = true" in cypher
+        assert "AND ec2.state = 'running'" in cypher
+
+    def test_requires_active_critical_package_finding_on_same_instance(self):
+        cypher = AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE.cypher
+        assert "(ec2)<-[:AFFECTS]-(finding:AWSInspectorFinding)" in cypher
+        assert "WHERE finding.status = 'ACTIVE'" in cypher
+        assert "AND finding.severity = 'CRITICAL'" in cypher
+        assert "AND finding.type = 'PACKAGE_VULNERABILITY'" in cypher
+        assert "AND finding.awsaccount = aws.id" in cypher
+        assert "AND finding.region = ec2.region" in cypher
+        assert "AND finding.instanceid = ec2.instanceid" in cypher
+
+    def test_requires_administrator_policy_on_the_attached_role(self):
+        cypher = AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE.cypher
+        assert (
+            "(ec2:EC2Instance)-[:INSTANCE_PROFILE]->(profile:AWSInstanceProfile)"
+            "-[:ASSOCIATED_WITH]->(role:AWSRole)-[:POLICY]->(policy:AWSManagedPolicy)"
+            in cypher
+        )
+        arns = re.search(r"AND policy\.arn IN \[(.*?)\]", cypher, re.DOTALL)
+        assert arns is not None
+        assert set(re.findall(r"'([^']+)'", arns.group(1))) == {
+            "arn:aws:iam::aws:policy/AdministratorAccess",
+            "arn:aws-cn:iam::aws:policy/AdministratorAccess",
+            "arn:aws-us-gov:iam::aws:policy/AdministratorAccess",
+        }
+
+    def test_returns_internet_edge_and_deduplicated_evidence_paths(self):
+        cypher = AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE.cypher
+        assert (
+            "OPTIONAL MATCH (internet:Internet)-[can_access:CAN_ACCESS]->(ec2)"
+            in cypher
+        )
+        assert "collect(DISTINCT path_role)" in cypher
+        assert "collect(DISTINCT path_finding)" in cypher
+        assert "collect(DISTINCT can_access)" in cypher
+        assert (
+            "RETURN paths, collect(DISTINCT pf) as dpf, "
+            "collect(DISTINCT pfr) as dpfr, internet, can_access" in cypher
+        )
+
+    def test_description_discloses_limits(self):
+        description = (
+            AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE.description
+        )
+        assert "not confirmed exploitable" in description
+        assert "Permissions boundaries" in description
+        assert "Missing or stale Inspector data" in description
+        assert "an empty result does not demonstrate" in description
 
 
 class TestAllQueriesUniqueIds:
