@@ -1,5 +1,7 @@
 from unittest import mock
 
+import pytest
+
 from prowler.providers.aws.services.acmpca.acmpca_service import CertificateAuthority
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
@@ -122,6 +124,14 @@ class Test_acmpca_certificate_authority_revocation_enabled:
         assert len(result) == 1
         assert result[0].status == "FAIL"
 
-    def test_deleted_ca_skipped(self):
-        result = _run_check(_build_client({CA_ARN: _ca(status="DELETED")}))
+    @pytest.mark.parametrize("status", ["DELETED", "EXPIRED", "FAILED"])
+    def test_inactive_ca_skipped(self, status):
+        result = _run_check(_build_client({CA_ARN: _ca(status=status)}))
         assert len(result) == 0
+
+    @pytest.mark.parametrize("status", ["CREATING", "PENDING_CERTIFICATE"])
+    def test_ca_being_set_up_is_evaluated(self, status):
+        result = _run_check(_build_client({CA_ARN: _ca(status=status)}))
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
