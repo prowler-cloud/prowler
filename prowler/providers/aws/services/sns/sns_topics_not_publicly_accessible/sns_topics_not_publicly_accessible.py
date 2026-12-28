@@ -5,6 +5,7 @@ from prowler.providers.aws.services.iam.lib.policy import (
     is_condition_block_restrictive,
     is_condition_block_restrictive_organization,
     is_condition_block_restrictive_sns_endpoint,
+    is_condition_restricting_from_private_ip,
 )
 from prowler.providers.aws.services.sns.sns_client import sns_client
 
@@ -21,8 +22,11 @@ class sns_topics_not_publicly_accessible(Check):
 
             if topic.policy:
                 for statement in topic.policy["Statement"]:
-                    if statement["Effect"] == "Allow" and has_public_principal(
-                        statement
+                    # An Allow statement with NotPrincipal grants access to
+                    # every principal except the listed ones, so it counts
+                    # as public unless its conditions restrict it below.
+                    if statement["Effect"] == "Allow" and (
+                        has_public_principal(statement) or "NotPrincipal" in statement
                     ):
                         if has_restrictive_source_arn_condition(statement):
                             continue
@@ -38,6 +42,11 @@ class sns_topics_not_publicly_accessible(Check):
                                     statement["Condition"]
                                 )
                             )
+                            condition_private_ip = (
+                                is_condition_restricting_from_private_ip(
+                                    statement["Condition"]
+                                )
+                            )
 
                             if condition_account and condition_org:
                                 report.status_extended = f"SNS topic {topic.name} is not public because its policy only allows access from the account {sns_client.audited_account} and an organization."
@@ -47,6 +56,8 @@ class sns_topics_not_publicly_accessible(Check):
                                 report.status_extended = f"SNS topic {topic.name} is not public because its policy only allows access from an organization."
                             elif condition_endpoint:
                                 report.status_extended = f"SNS topic {topic.name} is not public because its policy only allows access from an endpoint."
+                            elif condition_private_ip:
+                                report.status_extended = f"SNS topic {topic.name} is not public because its policy only allows access from private IP addresses."
                             else:
                                 report.status = "FAIL"
                                 report.status_extended = f"SNS topic {topic.name} is public because its policy allows public access."

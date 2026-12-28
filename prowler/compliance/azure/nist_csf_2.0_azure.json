@@ -1,0 +1,1714 @@
+{
+  "Framework": "NIST-CSF",
+  "Name": "National Institute of Standards and Technology (NIST) Cybersecurity Framework (CSF) v2.0",
+  "Version": "2.0",
+  "Provider": "Azure",
+  "Description": "The NIST Cybersecurity Framework (CSF) 2.0 offers a taxonomy of high-level cybersecurity outcomes that can be used by any organization regardless of its size, sector, or maturity to better understand, assess, prioritize, and communicate its cybersecurity efforts. The framework's core functions are organized into six key areas: Govern (new), Identify, Protect, Detect, Respond, and Recover. Together, these functions provide a comprehensive lifecycle approach to managing cybersecurity risk.",
+  "Requirements": [
+    {
+      "Id": "GV.OC-01",
+      "Name": "GV.OC-01",
+      "Description": "The organizational mission is understood and informs cybersecurity risk management",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-02",
+      "Name": "GV.OC-02",
+      "Description": "Internal and external stakeholders are understood, and their needs and expectations regarding cybersecurity risk management are understood and considered",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-03",
+      "Name": "GV.OC-03",
+      "Description": "Legal, regulatory, and contractual requirements regarding cybersecurity - including privacy and civil liberties obligations - are understood and managed",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-04",
+      "Name": "GV.OC-04",
+      "Description": "Critical objectives, capabilities, and services that external stakeholders depend on or expect from the organization are understood and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-05",
+      "Name": "GV.OC-05",
+      "Description": "Outcomes, capabilities, and services that the organization depends on are understood and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-05",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-01",
+      "Name": "GV.RM-01",
+      "Description": "Risk management objectives are established and agreed to by organizational stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-02",
+      "Name": "GV.RM-02",
+      "Description": "Risk appetite and risk tolerance statements are established, communicated, and maintained",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-03",
+      "Name": "GV.RM-03",
+      "Description": "Cybersecurity risk management activities and outcomes are included in enterprise risk management processes",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-04",
+      "Name": "GV.RM-04",
+      "Description": "Strategic direction that describes appropriate risk response options is established and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-05",
+      "Name": "GV.RM-05",
+      "Description": "Lines of communication across the organization are established for cybersecurity risks, including risks from suppliers and other third parties",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-05",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-06",
+      "Name": "GV.RM-06",
+      "Description": "A standardized method for calculating, documenting, categorizing, and prioritizing cybersecurity risks is established and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-06",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-07",
+      "Name": "GV.RM-07",
+      "Description": "Strategic opportunities (i.e., positive risks) are characterized and are included in organizational cybersecurity risk discussions",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-07",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-01",
+      "Name": "GV.RR-01",
+      "Description": "Organizational leadership is responsible and accountable for cybersecurity risk and fosters a culture that is risk-aware, ethical, and continually improving",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-02",
+      "Name": "GV.RR-02",
+      "Description": "Roles, responsibilities, and authorities related to cybersecurity risk management are established, communicated, understood, and enforced",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-03",
+      "Name": "GV.RR-03",
+      "Description": "Adequate resources are allocated commensurate with the cybersecurity risk strategy, roles, responsibilities, and policies",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-04",
+      "Name": "GV.RR-04",
+      "Description": "Cybersecurity is included in human resources practices",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.PO-01",
+      "Name": "GV.PO-01",
+      "Description": "Policy for managing cybersecurity risks is established based on organizational context, cybersecurity strategy, and priorities and is communicated and enforced",
+      "Attributes": [
+        {
+          "ItemId": "GV.PO-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Policy (GV.PO)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.PO-02",
+      "Name": "GV.PO-02",
+      "Description": "Policy for managing cybersecurity risks is reviewed, updated, communicated, and enforced to reflect changes in requirements, threats, technology, and organizational mission",
+      "Attributes": [
+        {
+          "ItemId": "GV.PO-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Policy (GV.PO)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OV-01",
+      "Name": "GV.OV-01",
+      "Description": "Cybersecurity risk management strategy outcomes are reviewed to inform and adjust strategy and direction",
+      "Attributes": [
+        {
+          "ItemId": "GV.OV-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Oversight (GV.OV)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OV-02",
+      "Name": "GV.OV-02",
+      "Description": "The cybersecurity risk management strategy is reviewed and adjusted to ensure coverage of organizational requirements and risks",
+      "Attributes": [
+        {
+          "ItemId": "GV.OV-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Oversight (GV.OV)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OV-03",
+      "Name": "GV.OV-03",
+      "Description": "Organizational cybersecurity risk management performance is evaluated and reviewed for adjustments needed",
+      "Attributes": [
+        {
+          "ItemId": "GV.OV-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Oversight (GV.OV)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-01",
+      "Name": "GV.SC-01",
+      "Description": "A cybersecurity supply chain risk management program, strategy, objectives, policies, and processes are established and agreed to by organizational stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-02",
+      "Name": "GV.SC-02",
+      "Description": "Cybersecurity roles and responsibilities for suppliers, customers, and partners are established, communicated, and coordinated internally and externally",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-03",
+      "Name": "GV.SC-03",
+      "Description": "Cybersecurity supply chain risk management is integrated into cybersecurity and enterprise risk management, risk assessment, and improvement processes",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-04",
+      "Name": "GV.SC-04",
+      "Description": "Suppliers are known and prioritized by criticality",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-05",
+      "Name": "GV.SC-05",
+      "Description": "Requirements to address cybersecurity risks in supply chains are established, prioritized, and integrated into contracts and other types of agreements with suppliers and other relevant third parties",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-05",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-06",
+      "Name": "GV.SC-06",
+      "Description": "Planning and due diligence are performed to reduce risks before entering into formal supplier or other third-party relationships",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-06",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-07",
+      "Name": "GV.SC-07",
+      "Description": "The risks posed by a supplier, their products and services, and other third parties are understood, recorded, prioritized, assessed, responded to, and monitored over the course of the relationship",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-07",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-08",
+      "Name": "GV.SC-08",
+      "Description": "Relevant suppliers and other third parties are included in incident planning, response, and recovery activities",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-08",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-09",
+      "Name": "GV.SC-09",
+      "Description": "Supply chain security practices are integrated into cybersecurity and enterprise risk management programs, and their performance is monitored throughout the technology product and service life cycle",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-09",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-10",
+      "Name": "GV.SC-10",
+      "Description": "Cybersecurity supply chain risk management plans include provisions for activities that occur after the conclusion of a partnership or service agreement",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-10",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-01",
+      "Name": "ID.AM-01",
+      "Description": "Inventories of hardware managed by the organization are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-01",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-02",
+      "Name": "ID.AM-02",
+      "Description": "Inventories of software, services, and systems managed by the organization are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-02",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-03",
+      "Name": "ID.AM-03",
+      "Description": "Representations of the organization's authorized network communication and internal and external network data flows are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-03",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-04",
+      "Name": "ID.AM-04",
+      "Description": "Inventories of services provided by suppliers are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-04",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-05",
+      "Name": "ID.AM-05",
+      "Description": "Assets are prioritized based on classification, criticality, resources, and impact on the mission",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-05",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-07",
+      "Name": "ID.AM-07",
+      "Description": "Inventories of data and corresponding metadata for designated data types are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-07",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-08",
+      "Name": "ID.AM-08",
+      "Description": "Systems, hardware, software, services, and data are managed throughout their life cycles",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-08",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-01",
+      "Name": "ID.RA-01",
+      "Description": "Vulnerabilities in assets are identified, validated, and recorded",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-01",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "defender_auto_provisioning_vulnerabilty_assessments_machines_on",
+        "defender_container_images_scan_enabled",
+        "defender_ensure_defender_cspm_is_on",
+        "sqlserver_vulnerability_assessment_enabled",
+        "sqlserver_va_periodic_recurring_scans_enabled",
+        "sqlserver_va_scan_reports_configured",
+        "sqlserver_va_emails_notifications_admins_enabled"
+      ]
+    },
+    {
+      "Id": "ID.RA-02",
+      "Name": "ID.RA-02",
+      "Description": "Cyber threat intelligence is received from information sharing forums and sources",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-02",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-03",
+      "Name": "ID.RA-03",
+      "Description": "Internal and external threats to the organization are identified and recorded",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-03",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-04",
+      "Name": "ID.RA-04",
+      "Description": "Potential impacts and likelihoods of threats exploiting vulnerabilities are identified and recorded",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-04",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-05",
+      "Name": "ID.RA-05",
+      "Description": "Threats, vulnerabilities, likelihoods, and impacts are used to understand inherent risk and inform risk response prioritization",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-05",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-06",
+      "Name": "ID.RA-06",
+      "Description": "Risk responses are chosen, prioritized, planned, tracked, and communicated",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-06",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-07",
+      "Name": "ID.RA-07",
+      "Description": "Changes and exceptions are managed, assessed for risk impact, recorded, and tracked",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-07",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-08",
+      "Name": "ID.RA-08",
+      "Description": "Processes for receiving, analyzing, and responding to vulnerability disclosures are established",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-08",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-09",
+      "Name": "ID.RA-09",
+      "Description": "The authenticity and integrity of hardware and software are assessed prior to acquisition and use",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-09",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-10",
+      "Name": "ID.RA-10",
+      "Description": "Critical suppliers are assessed prior to acquisition",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-10",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-01",
+      "Name": "ID.IM-01",
+      "Description": "Improvements are identified from evaluations",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-01",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-02",
+      "Name": "ID.IM-02",
+      "Description": "Improvements are identified from security tests and exercises, including those done in coordination with suppliers and relevant third parties",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-02",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-03",
+      "Name": "ID.IM-03",
+      "Description": "Improvements are identified from execution of operational processes, procedures, and activities",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-03",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-04",
+      "Name": "ID.IM-04",
+      "Description": "Incident response plans and other cybersecurity plans that affect operations are established, communicated, maintained, and improved",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-04",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AA-01",
+      "Name": "PR.AA-01",
+      "Description": "Identities and credentials for authorized users, services, and hardware are managed by the organization",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "entra_app_registration_credential_not_expired",
+        "entra_user_with_recent_sign_in",
+        "keyvault_non_rbac_secret_expiration_set",
+        "keyvault_rbac_secret_expiration_set",
+        "storage_key_rotation_90_days",
+        "app_register_with_identity",
+        "app_function_identity_is_configured",
+        "aiservices_account_managed_identity_enabled",
+        "containerregistry_admin_user_disabled",
+        "aks_cluster_local_accounts_disabled",
+        "cosmosdb_account_use_aad_and_rbac",
+        "storage_account_key_access_disabled",
+        "aiservices_account_local_auth_disabled",
+        "storage_default_to_entra_authorization_enabled",
+        "postgresql_flexible_server_entra_id_authentication_enabled",
+        "sqlserver_azuread_administrator_enabled",
+        "keyvault_key_expiration_set_in_non_rbac",
+        "keyvault_rbac_key_expiration_set",
+        "keyvault_key_rotation_enabled"
+      ]
+    },
+    {
+      "Id": "PR.AA-02",
+      "Name": "PR.AA-02",
+      "Description": "Identities are proofed and bound to credentials based on the context of interactions",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AA-03",
+      "Name": "PR.AA-03",
+      "Description": "Users, services, and hardware are authenticated",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-03",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "entra_authentication_methods_policy_strong_auth_enforced",
+        "entra_conditional_access_policy_require_mfa_for_admin_portals",
+        "entra_conditional_access_policy_require_mfa_for_management_api",
+        "entra_non_privileged_user_has_mfa",
+        "entra_privileged_user_has_mfa",
+        "entra_security_defaults_enabled",
+        "entra_user_with_vm_access_has_mfa",
+        "app_ensure_auth_is_set_up",
+        "app_client_certificates_on",
+        "app_function_access_keys_configured",
+        "vm_linux_enforce_ssh_authentication"
+      ]
+    },
+    {
+      "Id": "PR.AA-04",
+      "Name": "PR.AA-04",
+      "Description": "Identity assertions are protected, conveyed, and verified",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-04",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AA-05",
+      "Name": "PR.AA-05",
+      "Description": "Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-05",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "entra_global_admin_in_less_than_five_users",
+        "entra_policy_default_users_cannot_create_security_groups",
+        "entra_policy_ensure_default_user_cannot_create_apps",
+        "entra_policy_ensure_default_user_cannot_create_tenants",
+        "entra_policy_guest_invite_only_for_admin_roles",
+        "entra_policy_guest_users_access_restrictions",
+        "entra_policy_restricts_user_consent_for_apps",
+        "entra_policy_user_consent_for_verified_apps",
+        "entra_users_cannot_create_microsoft_365_groups",
+        "iam_custom_role_has_permissions_to_administer_resource_locks",
+        "iam_role_user_access_admin_restricted",
+        "iam_subscription_owners_between_2_and_3",
+        "iam_subscription_roles_owner_custom_not_created",
+        "app_function_identity_without_admin_privileges",
+        "aks_cluster_rbac_enabled",
+        "keyvault_rbac_enabled",
+        "vm_jit_access_enabled",
+        "storage_blob_public_access_level_is_disabled",
+        "monitor_storage_account_with_activity_logs_is_private"
+      ]
+    },
+    {
+      "Id": "PR.AA-06",
+      "Name": "PR.AA-06",
+      "Description": "Physical access to assets is managed, monitored, and enforced commensurate with risk",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-06",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AT-01",
+      "Name": "PR.AT-01",
+      "Description": "Personnel are provided with awareness and training so that they possess the knowledge and skills to perform general tasks with cybersecurity risks in mind",
+      "Attributes": [
+        {
+          "ItemId": "PR.AT-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Awareness and Training (PR.AT)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AT-02",
+      "Name": "PR.AT-02",
+      "Description": "Individuals in specialized roles are provided with awareness and training so that they possess the knowledge and skills to perform relevant tasks with cybersecurity risks in mind",
+      "Attributes": [
+        {
+          "ItemId": "PR.AT-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Awareness and Training (PR.AT)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.DS-01",
+      "Name": "PR.DS-01",
+      "Description": "The confidentiality, integrity, and availability of data-at-rest are protected",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "aiservices_account_encrypted_with_cmk",
+        "aks_cluster_kms_cmk_encryption_enabled",
+        "databricks_workspace_cmk_encryption_enabled",
+        "monitor_storage_account_with_activity_logs_cmk_encrypted",
+        "sqlserver_tde_encrypted_with_cmk",
+        "sqlserver_tde_encryption_enabled",
+        "storage_ensure_encryption_with_customer_managed_keys",
+        "storage_infrastructure_encryption_is_enabled",
+        "vm_ensure_attached_disks_encrypted_with_cmk",
+        "vm_ensure_unattached_disks_encrypted_with_cmk",
+        "keyvault_recoverable",
+        "storage_ensure_soft_delete_is_enabled",
+        "storage_ensure_file_shares_soft_delete_is_enabled",
+        "storage_blob_versioning_is_enabled"
+      ]
+    },
+    {
+      "Id": "PR.DS-02",
+      "Name": "PR.DS-02",
+      "Description": "The confidentiality, integrity, and availability of data-in-transit are protected",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "app_ensure_http_is_redirected_to_https",
+        "app_function_ensure_http_is_redirected_to_https",
+        "app_minimum_tls_version_12",
+        "app_ftp_deployment_disabled",
+        "app_function_ftps_deployment_disabled",
+        "cosmosdb_account_minimum_tls_version",
+        "mysql_flexible_server_minimum_tls_version_12",
+        "mysql_flexible_server_ssl_connection_enabled",
+        "postgresql_flexible_server_enforce_ssl_enabled",
+        "sqlserver_recommended_minimal_tls_version",
+        "storage_ensure_minimum_tls_version_12",
+        "storage_secure_transfer_required_is_enabled",
+        "storage_smb_channel_encryption_with_secure_algorithm",
+        "storage_smb_protocol_version_is_latest"
+      ]
+    },
+    {
+      "Id": "PR.DS-10",
+      "Name": "PR.DS-10",
+      "Description": "The confidentiality, integrity, and availability of data-in-use are protected",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-10",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.DS-11",
+      "Name": "PR.DS-11",
+      "Description": "Backups of data are created, protected, maintained, and tested",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-11",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "cosmosdb_account_backup_policy_continuous",
+        "mysql_flexible_server_geo_redundant_backup_enabled",
+        "postgresql_flexible_server_geo_redundant_backup_enabled",
+        "recovery_vault_backup_policy_retention_adequate",
+        "recovery_vault_has_protected_items",
+        "vm_backup_enabled",
+        "vm_sufficient_daily_backup_retention_period"
+      ]
+    },
+    {
+      "Id": "PR.PS-01",
+      "Name": "PR.PS-01",
+      "Description": "Configuration management practices are established and applied",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "policy_ensure_asc_enforcement_enabled",
+        "defender_ensure_defender_cspm_is_on",
+        "vm_ensure_using_approved_images",
+        "app_remote_debugging_disabled",
+        "app_function_remote_debugging_disabled"
+      ]
+    },
+    {
+      "Id": "PR.PS-02",
+      "Name": "PR.PS-02",
+      "Description": "Software is maintained, replaced, and removed commensurate with risk",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "aks_cluster_auto_upgrade_enabled",
+        "aks_cluster_node_os_upgrade_channel_enabled",
+        "app_ensure_java_version_is_latest",
+        "app_ensure_php_version_is_latest",
+        "app_ensure_python_version_is_latest",
+        "app_function_latest_runtime_version",
+        "defender_ensure_system_updates_are_applied",
+        "defender_container_images_resolved_vulnerabilities",
+        "vm_emerging_threat_image"
+      ]
+    },
+    {
+      "Id": "PR.PS-03",
+      "Name": "PR.PS-03",
+      "Description": "Hardware is maintained, replaced, and removed commensurate with risk",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-03",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.PS-04",
+      "Name": "PR.PS-04",
+      "Description": "Log records are generated and made available for continuous monitoring",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-04",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "aiservices_account_diagnostic_logging_enabled",
+        "app_http_logs_enabled",
+        "keyvault_logging_enabled",
+        "monitor_diagnostic_setting_with_appropriate_categories",
+        "monitor_diagnostic_settings_exists",
+        "mysql_flexible_server_audit_log_connection_activated",
+        "mysql_flexible_server_audit_log_enabled",
+        "network_flow_log_captured_sent",
+        "network_flow_log_more_than_90_days",
+        "postgresql_flexible_server_log_checkpoints_on",
+        "postgresql_flexible_server_log_connections_on",
+        "postgresql_flexible_server_log_disconnections_on",
+        "postgresql_flexible_server_log_retention_days_greater_3",
+        "sqlserver_auditing_enabled",
+        "sqlserver_auditing_retention_90_days",
+        "defender_auto_provisioning_log_analytics_agent_vms_on"
+      ]
+    },
+    {
+      "Id": "PR.PS-05",
+      "Name": "PR.PS-05",
+      "Description": "Installation and execution of unauthorized software are prevented",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-05",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "vm_trusted_launch_enabled"
+      ]
+    },
+    {
+      "Id": "PR.PS-06",
+      "Name": "PR.PS-06",
+      "Description": "Secure software development practices are integrated, and their performance is monitored throughout the software development life cycle",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-06",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.IR-01",
+      "Name": "PR.IR-01",
+      "Description": "Networks and environments are protected from unauthorized logical access and usage",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "aisearch_service_not_publicly_accessible",
+        "aiservices_account_network_acls_default_action_deny",
+        "aiservices_account_outbound_network_restricted",
+        "aiservices_account_public_network_access_disabled",
+        "aiservices_account_uses_private_endpoint",
+        "aks_clusters_created_with_private_nodes",
+        "aks_clusters_public_access_disabled",
+        "aks_network_policy_enabled",
+        "app_function_not_publicly_accessible",
+        "containerregistry_not_publicly_accessible",
+        "containerregistry_uses_private_link",
+        "cosmosdb_account_firewall_use_selected_networks",
+        "cosmosdb_account_public_network_access_disabled",
+        "cosmosdb_account_use_private_endpoints",
+        "databricks_workspace_no_public_ip_enabled",
+        "databricks_workspace_public_network_access_disabled",
+        "databricks_workspace_uses_private_endpoint",
+        "databricks_workspace_vnet_injection_enabled",
+        "keyvault_access_only_through_private_endpoints",
+        "keyvault_private_endpoints",
+        "network_application_gateway_waf_enabled",
+        "network_http_internet_access_restricted",
+        "network_rdp_internet_access_restricted",
+        "network_ssh_internet_access_restricted",
+        "network_udp_internet_access_restricted",
+        "network_subnet_nsg_associated",
+        "postgresql_flexible_server_allow_access_services_disabled",
+        "postgresql_flexible_server_public_network_access_disabled",
+        "sqlserver_unrestricted_inbound_access",
+        "storage_account_public_network_access_disabled",
+        "storage_default_network_access_rule_is_denied",
+        "storage_ensure_private_endpoints_in_storage_accounts",
+        "vm_jit_access_enabled"
+      ]
+    },
+    {
+      "Id": "PR.IR-02",
+      "Name": "PR.IR-02",
+      "Description": "The organization's technology assets are protected from environmental threats",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.IR-03",
+      "Name": "PR.IR-03",
+      "Description": "Mechanisms are implemented to achieve resilience requirements in normal and adverse situations",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-03",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "cosmosdb_account_automatic_failover_enabled",
+        "mysql_flexible_server_high_availability_enabled",
+        "postgresql_flexible_server_high_availability_enabled",
+        "storage_geo_redundant_enabled",
+        "vm_scaleset_associated_with_load_balancer",
+        "network_vnet_ddos_protection_enabled"
+      ]
+    },
+    {
+      "Id": "PR.IR-04",
+      "Name": "PR.IR-04",
+      "Description": "Adequate resource capacity to ensure availability is maintained",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-04",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "aks_cluster_azure_monitor_enabled"
+      ]
+    },
+    {
+      "Id": "DE.CM-01",
+      "Name": "DE.CM-01",
+      "Description": "Networks and network services are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-01",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "network_watcher_enabled",
+        "defender_ensure_defender_for_dns_is_on"
+      ]
+    },
+    {
+      "Id": "DE.CM-02",
+      "Name": "DE.CM-02",
+      "Description": "The physical environment is monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-02",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.CM-03",
+      "Name": "DE.CM-03",
+      "Description": "Personnel activity and technology usage are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-03",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "defender_ensure_mcas_is_enabled",
+        "monitor_alert_create_policy_assignment",
+        "monitor_alert_delete_policy_assignment",
+        "monitor_alert_create_update_security_solution",
+        "monitor_alert_delete_security_solution",
+        "monitor_alert_create_update_nsg",
+        "monitor_alert_delete_nsg",
+        "monitor_alert_create_update_public_ip_address_rule",
+        "monitor_alert_delete_public_ip_address_rule",
+        "monitor_alert_create_update_sqlserver_fr",
+        "monitor_alert_delete_sqlserver_fr"
+      ]
+    },
+    {
+      "Id": "DE.CM-06",
+      "Name": "DE.CM-06",
+      "Description": "External service provider activities and services are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-06",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "monitor_alert_service_health_exists"
+      ]
+    },
+    {
+      "Id": "DE.CM-09",
+      "Name": "DE.CM-09",
+      "Description": "Computing hardware and software, runtime environments, and their data are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-09",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "defender_ensure_defender_for_app_services_is_on",
+        "defender_ensure_defender_for_arm_is_on",
+        "defender_ensure_defender_for_azure_sql_databases_is_on",
+        "defender_ensure_defender_for_containers_is_on",
+        "defender_ensure_defender_for_cosmosdb_is_on",
+        "defender_ensure_defender_for_databases_is_on",
+        "defender_ensure_defender_for_keyvault_is_on",
+        "defender_ensure_defender_for_os_relational_databases_is_on",
+        "defender_ensure_defender_for_server_is_on",
+        "defender_ensure_defender_for_sql_servers_is_on",
+        "defender_ensure_defender_for_storage_is_on",
+        "defender_ensure_iot_hub_defender_is_on",
+        "defender_ensure_wdatp_is_enabled",
+        "defender_assessments_vm_endpoint_protection_installed",
+        "aks_cluster_defender_enabled",
+        "sqlserver_microsoft_defender_enabled"
+      ]
+    },
+    {
+      "Id": "DE.AE-02",
+      "Name": "DE.AE-02",
+      "Description": "Potentially adverse events are analyzed to better understand associated activities",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-02",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-03",
+      "Name": "DE.AE-03",
+      "Description": "Information is correlated from multiple sources",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-03",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "network_flow_log_captured_sent",
+        "monitor_diagnostic_settings_exists",
+        "defender_auto_provisioning_log_analytics_agent_vms_on",
+        "defender_ensure_mcas_is_enabled",
+        "defender_ensure_wdatp_is_enabled"
+      ]
+    },
+    {
+      "Id": "DE.AE-04",
+      "Name": "DE.AE-04",
+      "Description": "The estimated impact and scope of adverse events are understood",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-04",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-06",
+      "Name": "DE.AE-06",
+      "Description": "Information on adverse events is provided to authorized staff and tools",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-06",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": [
+        "defender_additional_email_configured_with_a_security_contact",
+        "defender_attack_path_notifications_properly_configured",
+        "defender_ensure_notify_alerts_severity_is_high",
+        "defender_ensure_notify_emails_to_owners"
+      ]
+    },
+    {
+      "Id": "DE.AE-07",
+      "Name": "DE.AE-07",
+      "Description": "Cyber threat intelligence and other contextual information are integrated into the analysis",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-07",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-08",
+      "Name": "DE.AE-08",
+      "Description": "Incidents are declared when adverse events meet the defined incident criteria",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-08",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-01",
+      "Name": "RS.MA-01",
+      "Description": "The incident response plan is executed in coordination with relevant third parties once an incident is declared",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-01",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-02",
+      "Name": "RS.MA-02",
+      "Description": "Incident reports are triaged and validated",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-02",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-03",
+      "Name": "RS.MA-03",
+      "Description": "Incidents are categorized and prioritized",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-03",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-04",
+      "Name": "RS.MA-04",
+      "Description": "Incidents are escalated or elevated as needed",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-04",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-05",
+      "Name": "RS.MA-05",
+      "Description": "The criteria for initiating incident recovery are applied",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-05",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-03",
+      "Name": "RS.AN-03",
+      "Description": "Analysis is performed to establish what has taken place during an incident and the root cause of the incident",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-03",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-06",
+      "Name": "RS.AN-06",
+      "Description": "Actions performed during an investigation are recorded, and the records' integrity and provenance are preserved",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-06",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-07",
+      "Name": "RS.AN-07",
+      "Description": "Incident data and metadata are collected, and their integrity and provenance are preserved",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-07",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-08",
+      "Name": "RS.AN-08",
+      "Description": "An incident's magnitude is estimated and validated",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-08",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.CO-02",
+      "Name": "RS.CO-02",
+      "Description": "Internal and external stakeholders are notified of incidents",
+      "Attributes": [
+        {
+          "ItemId": "RS.CO-02",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Response Reporting and Communication (RS.CO)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.CO-03",
+      "Name": "RS.CO-03",
+      "Description": "Information is shared with designated internal and external stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "RS.CO-03",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Response Reporting and Communication (RS.CO)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MI-01",
+      "Name": "RS.MI-01",
+      "Description": "Incidents are contained",
+      "Attributes": [
+        {
+          "ItemId": "RS.MI-01",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Mitigation (RS.MI)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MI-02",
+      "Name": "RS.MI-02",
+      "Description": "Incidents are eradicated",
+      "Attributes": [
+        {
+          "ItemId": "RS.MI-02",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Mitigation (RS.MI)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-01",
+      "Name": "RC.RP-01",
+      "Description": "The recovery portion of the incident response plan is executed once initiated from the incident response process",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-01",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-02",
+      "Name": "RC.RP-02",
+      "Description": "Recovery actions are selected, scoped, prioritized, and performed",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-02",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-03",
+      "Name": "RC.RP-03",
+      "Description": "The integrity of backups and other restoration assets is verified before using them for restoration",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-03",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-04",
+      "Name": "RC.RP-04",
+      "Description": "Critical mission functions and cybersecurity risk management are considered to establish post-incident operational norms",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-04",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-05",
+      "Name": "RC.RP-05",
+      "Description": "The integrity of restored assets is verified, systems and services are restored, and normal operating status is confirmed",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-05",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-06",
+      "Name": "RC.RP-06",
+      "Description": "The end of incident recovery is declared based on criteria, and incident-related documentation is completed",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-06",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.CO-03",
+      "Name": "RC.CO-03",
+      "Description": "Recovery activities and progress in restoring operational capabilities are communicated to designated internal and external stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "RC.CO-03",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Communication (RC.CO)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.CO-04",
+      "Name": "RC.CO-04",
+      "Description": "Public updates on incident recovery are shared using approved methods and messaging",
+      "Attributes": [
+        {
+          "ItemId": "RC.CO-04",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Communication (RC.CO)",
+          "Service": "azure"
+        }
+      ],
+      "Checks": []
+    }
+  ]
+}
