@@ -357,14 +357,18 @@ class VPC(AWSService):
                                 )
                             )
                             if not route_tables_for_subnet.get("RouteTables"):
-                                # If a subnet is not explicitly associated with any route table, it is implicitly associated with the main route table.
+                                # If a subnet is not explicitly associated with any route table, it is implicitly associated with the main route table of its VPC.
                                 route_tables_for_subnet = (
                                     regional_client_for_subnet.describe_route_tables(
                                         Filters=[
                                             {
+                                                "Name": "vpc-id",
+                                                "Values": [subnet["VpcId"]],
+                                            },
+                                            {
                                                 "Name": "association.main",
                                                 "Values": ["true"],
-                                            }
+                                            },
                                         ]
                                     )
                                 )
