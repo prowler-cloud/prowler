@@ -290,27 +290,18 @@ For the AWS Provider, Prowler is executed with a default AWS Mutelist with the A
 
 ### Supported Mutelist Locations
 
-The mutelisting flag supports the following AWS locations when using the AWS Provider:
+The mutelisting flag supports the following AWS locations. The DynamoDB table ARN works with every provider. The S3 URI and the Lambda ARN require the AWS Provider.
 
-#### AWS S3 URI
-
-You will need to pass the S3 URI where your Mutelist YAML file was uploaded to your bucket:
-
-```
-prowler aws -w s3://<bucket>/<prefix>/mutelist.yaml
-```
-
-<Note>
-Make sure that the used AWS credentials have `s3:GetObject` permissions in the S3 path where the mutelist file is located.
-
-</Note>
 #### AWS DynamoDB Table ARN
 
-You will need to pass the DynamoDB Mutelist Table ARN:
+Pass the DynamoDB Mutelist Table ARN:
 
 ```
 prowler aws -w arn:aws:dynamodb:<region_name>:<account_id>:table/<table_name>
+prowler gcp -w arn:aws:dynamodb:<region_name>:<account_id>:table/<table_name>
 ```
+
+Any provider can read its mutelist from the table. When the scanned provider is not AWS, Prowler reaches DynamoDB through the default AWS credential chain, which fits deployments such as ECS with a task role.
 
 The DynamoDB Table must have the following String keys:
 
@@ -318,7 +309,7 @@ The DynamoDB Table must have the following String keys:
 
 The Mutelist Table must have the following columns:
 
-  - Accounts (String): This field can contain either an Account ID or an `*` (which applies to all the accounts that use this table as a mutelist).
+  - Accounts (String): This field contains an account identifier of the scanned provider (for example an AWS account ID, an Azure subscription ID, or a GCP project ID) or an `*` (which applies to all the accounts that use this table as a mutelist).
 
   - Checks (String): This field can contain either a Prowler Check Name or an `*` (which applies to all the scanned checks).
 
@@ -335,7 +326,19 @@ The following example will mute all resources in all accounts for the EC2 checks
 <img src="/images/cli/mutelist-row.png" />
 
 <Note>
-Make sure that the used AWS credentials have `dynamodb:PartiQLSelect` permissions in the table.
+Make sure that the used AWS credentials have `dynamodb:Scan` permissions in the table.
+
+</Note>
+#### AWS S3 URI
+
+For the AWS Provider, pass the S3 URI where the Mutelist YAML file was uploaded to the bucket:
+
+```
+prowler aws -w s3://<bucket>/<prefix>/mutelist.yaml
+```
+
+<Note>
+Make sure that the used AWS credentials have `s3:GetObject` permissions in the S3 path where the mutelist file is located.
 
 </Note>
 #### AWS Lambda ARN

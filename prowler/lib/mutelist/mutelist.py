@@ -8,6 +8,23 @@ from prowler.lib.logger import logger
 from prowler.lib.outputs.common import Status
 from prowler.lib.outputs.utils import unroll_dict, unroll_tags
 
+DYNAMODB_TABLE_ARN_PATTERN = re.compile(
+    r"^arn:aws(-cn|-us-gov)?:dynamodb:[a-z]{2}-[a-z-]+-[1-9]:[0-9]{12}:table/[a-zA-Z0-9._-]+$"
+)
+
+
+def is_dynamodb_table_arn(mutelist_path: str) -> bool:
+    """Check whether a mutelist path is an AWS DynamoDB table ARN.
+
+    Args:
+        mutelist_path (str): The mutelist path to check.
+
+    Returns:
+        bool: True if the path is a DynamoDB table ARN, otherwise False.
+    """
+    return bool(mutelist_path and DYNAMODB_TABLE_ARN_PATTERN.match(mutelist_path))
+
+
 mutelist_schema = {
     "type": "object",
     "properties": {
@@ -97,7 +114,9 @@ class Mutelist(ABC):
         mutelist: Property that returns the mutelist dictionary.
         mutelist_file_path: Property that returns the mutelist file path.
         is_finding_muted: Abstract method to check if a finding is muted.
+        get_mutelist_from_path: Retrieves the mutelist from a local file or a DynamoDB table ARN.
         get_mutelist_file_from_local_file: Retrieves the mutelist file from a local file.
+        get_mutelist_file_from_dynamodb: Retrieves the mutelist from an AWS DynamoDB table.
         is_muted: Checks if a finding is muted for the audited account, check, region, resource, and tags.
         is_muted_in_check: Checks if a check is muted.
         is_excepted: Checks if the account, region, resource, and tags are excepted based on the exceptions.
@@ -113,7 +132,7 @@ class Mutelist(ABC):
     ) -> "Mutelist":
         if mutelist_path:
             self._mutelist_file_path = mutelist_path
-            self.get_mutelist_file_from_local_file(mutelist_path)
+            self._mutelist = self.get_mutelist_from_path(mutelist_path)
         else:
             self._mutelist = mutelist_content
 
@@ -132,7 +151,24 @@ class Mutelist(ABC):
     def is_finding_muted(self) -> bool:
         raise NotImplementedError
 
-    def get_mutelist_file_from_local_file(self, mutelist_path: str):
+    def get_mutelist_from_path(self, mutelist_path: str) -> dict:
+        """Retrieve the mutelist from a local file or an AWS DynamoDB table ARN.
+
+        DynamoDB tables are supported for every provider. When the audited
+        provider is not AWS, the AWS credentials are taken from the default
+        botocore credential chain (for example, an ECS task role).
+
+        Args:
+            mutelist_path (str): The mutelist path or DynamoDB table ARN.
+
+        Returns:
+            dict: The mutelist content, empty if it cannot be retrieved.
+        """
+        if is_dynamodb_table_arn(mutelist_path):
+            return self.get_mutelist_file_from_dynamodb()
+        return self.get_mutelist_file_from_local_file(mutelist_path)
+
+    def get_mutelist_file_from_local_file(self, mutelist_path: str) -> dict:
         try:
             with open(mutelist_path) as f:
                 self._mutelist = yaml.safe_load(f)[self.MUTELIST_KEY]
@@ -140,6 +176,64 @@ class Mutelist(ABC):
             logger.error(
                 f"{error.__class__.__name__} -- {error}[{error.__traceback__.tb_lineno}]"
             )
+        return self._mutelist
+
+    def get_mutelist_file_from_dynamodb(
+        self, aws_session=None, aws_account: str = None
+    ) -> dict:
+        """Retrieve the mutelist from an AWS DynamoDB table.
+
+        Each table item is one mutelist rule, keyed by the "Accounts" and
+        "Checks" string attributes ("*" is the wildcard). When an AWS account is
+        provided, only items for that account or the wildcard are read.
+
+        Args:
+            aws_session: The AWS session used to reach DynamoDB. The default
+                botocore credential chain is used when it is None.
+            aws_account (str): The AWS account used to filter the table items.
+
+        Returns:
+            dict: The mutelist content, empty if the table cannot be read.
+        """
+        try:
+            import boto3
+            from boto3.dynamodb.conditions import Attr
+
+            mutelist = {"Accounts": {}}
+            table_region = self._mutelist_file_path.split(":")[3]
+            table_name = self._mutelist_file_path.split("/")[1]
+            dynamodb_resource = (aws_session or boto3.Session()).resource(
+                "dynamodb", region_name=table_region
+            )
+            dynamo_table = dynamodb_resource.Table(table_name)
+            scan_kwargs = {}
+            if aws_account:
+                scan_kwargs["FilterExpression"] = Attr("Accounts").is_in(
+                    [aws_account, "*"]
+                )
+            while True:
+                response = dynamo_table.scan(**scan_kwargs)
+                for item in response.get("Items", []):
+                    account = mutelist["Accounts"].setdefault(
+                        item["Accounts"], {"Checks": {}}
+                    )
+                    check = account["Checks"].setdefault(item["Checks"], {})
+                    check["Regions"] = item.get("Regions", [])
+                    check["Resources"] = item.get("Resources", [])
+                    if "Tags" in item:
+                        check["Tags"] = item["Tags"]
+                    if "Exceptions" in item:
+                        check["Exceptions"] = item["Exceptions"]
+                last_evaluated_key = response.get("LastEvaluatedKey")
+                if not last_evaluated_key:
+                    break
+                scan_kwargs["ExclusiveStartKey"] = last_evaluated_key
+            return mutelist if mutelist["Accounts"] else {}
+        except Exception as error:
+            logger.error(
+                f"{error.__class__.__name__} -- {error}[{error.__traceback__.tb_lineno}]"
+            )
+            return {}
 
     def is_muted(
         self,
