@@ -1,0 +1,10 @@
+# GitHub for Jira configuration.
+# The release publishes to PyPI through the GitHub environment "pypi-prowler"
+# (.github/workflows/sdk-pypi-release.yml). Jira only treats deployments to a
+# "Production" environment as releases, so this maps that environment to Production.
+# Jira Automation then sets the Fix Version and closes the released tickets (RULE-10).
+# Docs: https://support.atlassian.com/jira-cloud-administration/docs/how-to-map-github-environments-to-jira-environment-types/
+deployments:
+  environmentMapping:
+    production:
+      - "pypi-prowler"

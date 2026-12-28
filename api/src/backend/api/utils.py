@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,7 @@ from api.v1.serializers import (
     KubernetesProviderSecret,
     declared_secret_fields,
 )
+from django.contrib.postgres.search import SearchQuery
 from django.db import transaction
 from prowler.lib.outputs.jira.jira import Jira, JiraBasicAuthError
 from prowler.providers.aws.lib.s3.s3 import S3
@@ -30,6 +32,33 @@ from prowler.providers.common.models import Connection
 from rest_framework.exceptions import NotFound, ValidationError
 
 logger = logging.getLogger(__name__)
+
+# Alphanumeric runs only: punctuation and underscores are word separators for the
+# Postgres text search parser, and dropping them keeps the raw tsquery safe.
+_SEARCH_TERM_PATTERN = re.compile(r"[^\W_]+")
+
+# Trigram (gin_trgm_ops) indexes can't serve patterns shorter than this.
+MIN_SUBSTRING_SEARCH_LENGTH = 3
+
+
+def build_prefix_search_query(value: str) -> SearchQuery | None:
+    """Build a full text search query that matches every term as a prefix.
+
+    A plain query only matches whole tokens, so "AWSReserved" never matches
+    "AWSReservedSSO_AdministratorAccess". Each alphanumeric term in ``value`` is
+    turned into ``term:*`` and all terms are combined with AND.
+
+    Returns None when ``value`` has no searchable terms.
+    """
+    terms = _SEARCH_TERM_PATTERN.findall(value)
+    if not terms:
+        return None
+    return SearchQuery(
+        " & ".join(f"{term}:*" for term in terms),
+        config="simple",
+        search_type="raw",
+    )
+
 
 STORED_SECRET_NOT_SUPPORTED_ERROR = (
     "The stored credentials do not match a supported credential type for this "
