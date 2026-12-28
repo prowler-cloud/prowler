@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { getSamlConfig } from "@/actions/integrations/saml";
 import { getUserInfo } from "@/actions/users/users";
+import { ConnectedAppsCard } from "@/app/(prowler)/oauth/_components";
 import { auth } from "@/auth.config";
 import { SamlIntegrationCard } from "@/components/integrations/saml/saml-integration-card";
 import { Card } from "@/components/shadcn";
@@ -11,6 +12,7 @@ import { ApiKeysCard, UserBasicInfoCard } from "@/components/users/profile";
 import { MembershipsCard } from "@/components/users/profile/memberships-card";
 import { RolesCard } from "@/components/users/profile/roles-card";
 import { SkeletonUserInfo } from "@/components/users/profile/skeleton-user-info";
+import { isCloud } from "@/lib/shared/env";
 import { SearchParamsProps } from "@/types";
 import {
   MembershipDetailData,
@@ -89,13 +91,7 @@ const SSRDataUser = async ({
       role.attributes.manage_account === true && userRoleIds.includes(role.id),
   );
 
-  const hasManageIntegrations = roleDetails.some(
-    (role) =>
-      role.attributes.manage_integrations === true &&
-      userRoleIds.includes(role.id),
-  );
-
-  const samlConfig = hasManageIntegrations ? await getSamlConfig() : undefined;
+  const samlConfig = hasManageAccount ? await getSamlConfig() : undefined;
 
   return (
     <Card
@@ -112,7 +108,8 @@ const SSRDataUser = async ({
           <ApiKeysCard searchParams={searchParams} />
         </div>
       )}
-      {hasManageIntegrations && (
+      {isCloud() && <ConnectedAppsCard />}
+      {hasManageAccount && (
         <SamlIntegrationCard samlConfig={samlConfig?.data?.[0]} />
       )}
       <MembershipsCard

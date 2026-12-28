@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { Button, Card, CardContent } from "@/components/shadcn";
 import {
   Sheet,
@@ -9,9 +11,11 @@ import {
   SheetTitle,
 } from "@/components/shadcn/sheet/sheet";
 import { Spinner } from "@/components/shadcn/spinner/spinner";
+import {
+  getResourceSearchHref,
+  isProwlerFindingNode,
+} from "@/lib/attack-paths";
 import type { GraphNode } from "@/types/attack-paths";
-
-import { isProwlerFindingNode } from "../../_lib";
 
 import { NodeFindings } from "./node-findings";
 import { NodeOverview } from "./node-overview";
@@ -107,6 +111,8 @@ export const NodeDetailPanel = ({
 
   const isProwlerFinding = node ? isProwlerFindingNode(node.labels) : false;
   const findingId = node ? String(node.properties?.id || node.id) : "";
+  const resourceSearchHref = node ? getResourceSearchHref(node) : null;
+  const resourceLabel = String(node?.properties?.name || node?.id || "");
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && onClose?.()}>
@@ -133,6 +139,16 @@ export const NodeDetailPanel = ({
                 ) : (
                   "View Finding →"
                 )}
+              </Button>
+            )}
+            {resourceSearchHref && (
+              <Button variant="default" size="sm" className="mt-1" asChild>
+                <Link
+                  href={resourceSearchHref}
+                  aria-label={`View resource ${resourceLabel}`}
+                >
+                  View Resource →
+                </Link>
               </Button>
             )}
           </div>

@@ -56,21 +56,21 @@ def init_parser(self):
         dest="github_username",
         nargs="?",
         default=None,
-        help="GitHub username for authenticated repository cloning (used with --personal-access-token). If not provided, will use GITHUB_USERNAME env var.",
+        help="Username for authenticated repository cloning over HTTPS, on any Git host (used with --personal-access-token). For github.com, falls back to the GITHUB_USERNAME env var.",
     )
     iac_scan_subparser.add_argument(
         "--personal-access-token",
         dest="personal_access_token",
         nargs="?",
         default=None,
-        help="GitHub personal access token for authenticated repository cloning (used with --github-username). If not provided, will use GITHUB_PERSONAL_ACCESS_TOKEN env var.",
+        help="Personal access token for authenticated repository cloning over HTTPS, on any Git host (used with --github-username). For github.com, falls back to the GITHUB_PERSONAL_ACCESS_TOKEN env var.",
     )
     iac_scan_subparser.add_argument(
         "--oauth-app-token",
         dest="oauth_app_token",
         nargs="?",
         default=None,
-        help="GitHub OAuth app token for authenticated repository cloning. If not provided, will use GITHUB_OAUTH_APP_TOKEN env var.",
+        help="Access token for authenticated repository cloning over HTTPS, on any Git host. For github.com, falls back to the GITHUB_OAUTH_APP_TOKEN env var.",
     )
     iac_scan_subparser.add_argument(
         "--provider-uid",

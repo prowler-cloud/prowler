@@ -2,7 +2,11 @@
 title: 'Getting Started With Azure on Prowler'
 ---
 
+import { AppliesTo } from "/snippets/applies-to.mdx"
+
 ## Prowler Cloud
+
+<AppliesTo />
 
 <iframe width="560" height="380" src="https://www.youtube-nocookie.com/embed/v1as8vTFlMg" title="Prowler Cloud Onboarding Azure" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen="1"></iframe>
 > Walkthrough video onboarding an Azure Subscription using Service Principal.
@@ -20,6 +24,10 @@ Before setting up Azure in Prowler Cloud, you need to create a Service Principal
 
 For detailed instructions on how to create the Service Principal and configure permissions, see [Authentication > Service Principal](/user-guide/providers/azure/authentication#service-principal-application-authentication-recommended).
 
+<Tip>
+In Prowler Cloud and Prowler Private Cloud, the credentials form in Step 3 can create the Service Principal instead: its "Set up with Azure Cloud Shell" panel shows one command that creates a read-only app and prints the values to enter. See [Connecting Azure and Microsoft 365 with Azure Cloud Shell](/user-guide/tutorials/prowler-cloud-azure-m365-cloud-shell). The panel is not available in Prowler Local Server.
+</Tip>
+
 ---
 
 ### Step 1: Get the Subscription ID
@@ -34,7 +42,7 @@ For detailed instructions on how to create the Service Principal and configure p
 
 ### Step 2: Access Prowler Cloud
 
-1. Navigate to [Prowler Cloud](https://cloud.prowler.com/) or launch [Prowler Local Server](/user-guide/tutorials/prowler-app)
+1. Sign in to [Prowler Cloud](https://cloud.prowler.com/sign-in) or [create an account](https://cloud.prowler.com/sign-up)
 2. Navigate to `Configuration` > `Providers`
 
     ![Providers Page](/images/prowler-app/cloud-providers-page.png)
