@@ -6,6 +6,9 @@ from typing import Optional
 from uuid import UUID
 
 from colorama import Style
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
 # The StackIT SDK is a hard dependency of the provider (declared in
 # pyproject.toml). Import it at module level, like every other Prowler
@@ -41,6 +44,7 @@ from prowler.providers.stackit.lib.mutelist.mutelist import StackITMutelist
 from prowler.providers.stackit.models import StackITIdentityInfo
 
 STACKIT_REGIONS_JSON_FILE = "stackit_regions_by_service.json"
+STACKIT_EMPTY_CREDENTIALS_FILE = "stackit_empty_credentials.json"
 
 
 @contextlib.contextmanager
@@ -257,6 +261,42 @@ class StackitProvider(Provider):
         return regional_clients
 
     @staticmethod
+    def _parse_inline_key(service_account_key: str) -> ServiceAccountKey:
+        """
+        Parse the inline key content and check that it can sign token requests.
+
+        Args:
+            service_account_key: JSON content of a StackIT service account key
+
+        Returns:
+            ServiceAccountKey: The parsed key
+
+        Raises:
+            StackITInvalidTokenError: If the content is not a StackIT service
+                account key with a usable RSA private key
+        """
+        try:
+            key = ServiceAccountKey.model_validate_json(service_account_key)
+            private_key = load_pem_private_key(
+                (key.credentials.private_key or "").encode(), password=None
+            )
+            if isinstance(private_key, RSAPrivateKey):
+                return key
+        except (TypeError, ValueError, UnsupportedAlgorithm):
+            # The original error can quote the key content, so it is dropped
+            pass
+        message = (
+            "StackIT service account key content is not valid. Provide the "
+            "complete key JSON, including an unencrypted RSA private key"
+        )
+        logger.critical(message)
+        raise StackITInvalidTokenError(
+            file="stackit_provider.py",
+            original_exception=None,
+            message=message,
+        ) from None
+
+    @staticmethod
     def _build_sdk_configuration(
         service_account_key_path: str, service_account_key: str = None
     ):
@@ -277,29 +317,21 @@ class StackitProvider(Provider):
 
         Raises:
             StackITInvalidTokenError: If the inline key content is not a
-                StackIT service account key including its private key
+                StackIT service account key with a usable private key
         """
         if service_account_key:
-            try:
-                key = ServiceAccountKey.model_validate_json(service_account_key)
-            except ValueError:
-                key = None
-            # Raised outside the except block and without the original error,
-            # which quotes the key content.
-            if key is None or not key.credentials.private_key:
-                message = (
-                    "StackIT service account key content is not valid. Provide "
-                    "the complete key JSON, including the private key"
-                )
-                logger.critical(message)
-                raise StackITInvalidTokenError(
-                    file="stackit_provider.py",
-                    original_exception=None,
-                    message=message,
-                ) from None
-            # An empty path stops the SDK from falling back to the
-            # STACKIT_SERVICE_ACCOUNT_KEY_PATH environment variable.
-            configuration = Configuration(service_account_key_path="")
+            key = StackitProvider._parse_inline_key(service_account_key)
+            # The SDK loads its other credential sources (environment variables
+            # and the default credentials file) even with explicit
+            # authentication, and fails if one is unusable. Empty paths and an
+            # empty credentials file keep it from reading them.
+            configuration = Configuration(
+                service_account_key_path="",
+                private_key_path="",
+                credentials_file_path=str(
+                    pathlib.Path(__file__).parent / STACKIT_EMPTY_CREDENTIALS_FILE
+                ),
+            )
             configuration.custom_auth = KeyAuth(key, configuration.token_endpoint)
             return configuration
         return Configuration(service_account_key_path=service_account_key_path)

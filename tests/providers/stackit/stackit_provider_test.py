@@ -11,7 +11,7 @@ import jwt
 import pytest
 import requests
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
 import prowler.providers.common.provider as common_provider
 import prowler.providers.stackit.stackit_provider as stackit_provider_module
@@ -641,6 +641,93 @@ class TestStackITProviderInlineKey:
         )
 
         assert connection == Connection(is_connected=True)
+
+    @pytest.mark.parametrize(
+        "variable",
+        ["STACKIT_PRIVATE_KEY_PATH", "STACKIT_CREDENTIALS_PATH"],
+    )
+    def test_inline_key_ignores_other_credential_variables(
+        self, stackit_http, private_key, monkeypatch, tmp_path, variable
+    ):
+        monkeypatch.setenv(variable, str(tmp_path / "missing"))
+
+        connection = StackitProvider.test_connection(
+            project_id=self.PROJECT_ID,
+            service_account_key=self._key_content(private_key),
+        )
+
+        assert connection == Connection(is_connected=True)
+        assert stackit_http.issuers == [self.INLINE_ISSUER]
+
+    def test_inline_key_ignores_default_credentials_file(
+        self, stackit_http, private_key, monkeypatch, tmp_path
+    ):
+        credentials_file = tmp_path / ".stackit" / "credentials.json"
+        credentials_file.parent.mkdir()
+        credentials_file.write_text("not json")
+        monkeypatch.setenv("HOME", str(tmp_path))
+
+        connection = StackitProvider.test_connection(
+            project_id=self.PROJECT_ID,
+            service_account_key=self._key_content(private_key),
+        )
+
+        assert connection == Connection(is_connected=True)
+
+    @pytest.mark.parametrize("unusable", ["not_pem", "encrypted", "not_rsa"])
+    def test_unusable_private_key_fails_without_leaking_it(
+        self, stackit_http, unusable, caplog
+    ):
+        def to_pem(key, encryption):
+            return key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                encryption,
+            ).decode()
+
+        if unusable == "not_pem":
+            private_key = self.SECRET
+        elif unusable == "encrypted":
+            private_key = to_pem(
+                rsa.generate_private_key(public_exponent=65537, key_size=2048),
+                serialization.BestAvailableEncryption(b"password"),
+            )
+        else:
+            private_key = to_pem(
+                ec.generate_private_key(ec.SECP256R1()), serialization.NoEncryption()
+            )
+        key_content = self._key_content(private_key)
+
+        with pytest.raises(StackITInvalidTokenError) as connection_error:
+            StackitProvider.test_connection(
+                project_id=self.PROJECT_ID, service_account_key=key_content
+            )
+        with pytest.raises(StackITInvalidTokenError):
+            self._make_provider(key_content)._get_project_name()
+
+        assert private_key not in str(connection_error.value)
+        assert private_key not in caplog.text
+        assert connection_error.value.__suppress_context__
+        assert stackit_http.issuers == []
+
+    def test_unusable_private_key_stops_the_cli(
+        self, stackit_http, monkeypatch, tmp_path
+    ):
+        """The scan must not finish with exit code 0 and no findings."""
+        from prowler.__main__ import prowler
+
+        monkeypatch.setenv(
+            "STACKIT_SERVICE_ACCOUNT_KEY", self._key_content(self.SECRET)
+        )
+        monkeypatch.setenv("STACKIT_PROJECT_ID", self.PROJECT_ID)
+        monkeypatch.setattr(
+            "sys.argv", ["prowler", "stackit", "--no-banner", "-o", str(tmp_path)]
+        )
+
+        with pytest.raises(SystemExit) as exit_error:
+            prowler()
+
+        assert exit_error.value.code == 1
 
     @pytest.mark.parametrize(
         "malformed",
