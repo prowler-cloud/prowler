@@ -311,7 +311,7 @@ export const EventsTimeline = ({
                                     {" "}
                                     |{" "}
                                   </span>
-                                  <span className="text-text-error-primary/70 text-xs">
+                                  <span className="text-xs">
                                     {attrs.error_message}
                                   </span>
                                 </>

@@ -397,7 +397,7 @@ export const Chat = ({
               </svg>
             </div>
             <div className="ml-3">
-              <h3 className="text-text-error-primary text-sm font-medium">
+              <h3 className="text-text-neutral-primary text-sm font-medium">
                 Error
               </h3>
               <p className="text-text-neutral-secondary mt-1 text-sm">

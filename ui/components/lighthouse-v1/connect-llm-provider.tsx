@@ -344,7 +344,7 @@ export const ConnectLLMProvider = ({
 
       {error && (
         <div className="border-border-error bg-bg-fail-secondary rounded-lg border p-4">
-          <p className="text-text-error-primary text-sm">{error}</p>
+          <p className="text-text-neutral-primary text-sm">{error}</p>
         </div>
       )}
 
@@ -353,10 +353,10 @@ export const ConnectLLMProvider = ({
           <>
             {bedrockMode === BEDROCK_CREDENTIAL_MODES.API_KEY && (
               <div className="border-bg-warning bg-bg-warning-secondary rounded-lg border p-4">
-                <p className="text-text-warning-primary text-sm font-medium">
+                <p className="text-text-neutral-primary text-sm font-medium">
                   Recommended only for exploration of Amazon Bedrock.
                 </p>
-                <p className="text-text-warning-primary mt-1 text-xs">
+                <p className="text-text-neutral-primary mt-1 text-xs">
                   Please ensure you&apos;re using long-term Bedrock API keys.
                 </p>
               </div>
