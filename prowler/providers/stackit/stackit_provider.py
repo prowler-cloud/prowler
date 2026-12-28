@@ -13,6 +13,7 @@ from colorama import Style
 # imported and is reported by Provider.init_global_provider as a critical
 # error and a non-zero exit, instead of being swallowed later by the check
 # loader and surfacing as a misleading empty report.
+from stackit.core.auth_methods.key_auth import KeyAuth, ServiceAccountKey
 from stackit.core.configuration import Configuration
 from stackit.iaas import DefaultApi as IaasDefaultApi
 from stackit.objectstorage import DefaultApi as ObjectStorageDefaultApi
@@ -268,11 +269,39 @@ class StackitProvider(Provider):
         the RSA challenge and refreshes access tokens internally for the
         life of the scan.
 
+        The SDK accepts ``service_account_key`` in ``Configuration`` but never
+        reads it, so the inline key is passed as an explicit ``KeyAuth``.
+
         Kept as a static helper so ``test_connection`` (which has no provider
         instance) can reuse it.
+
+        Raises:
+            StackITInvalidTokenError: If the inline key content is not a
+                StackIT service account key including its private key
         """
         if service_account_key:
-            return Configuration(service_account_key=service_account_key)
+            try:
+                key = ServiceAccountKey.model_validate_json(service_account_key)
+            except ValueError:
+                key = None
+            # Raised outside the except block and without the original error,
+            # which quotes the key content.
+            if key is None or not key.credentials.private_key:
+                message = (
+                    "StackIT service account key content is not valid. Provide "
+                    "the complete key JSON, including the private key"
+                )
+                logger.critical(message)
+                raise StackITInvalidTokenError(
+                    file="stackit_provider.py",
+                    original_exception=None,
+                    message=message,
+                ) from None
+            # An empty path stops the SDK from falling back to the
+            # STACKIT_SERVICE_ACCOUNT_KEY_PATH environment variable.
+            configuration = Configuration(service_account_key_path="")
+            configuration.custom_auth = KeyAuth(key, configuration.token_endpoint)
+            return configuration
         return Configuration(service_account_key_path=service_account_key_path)
 
     @property
@@ -448,8 +477,8 @@ class StackitProvider(Provider):
             str: The project name, or empty string if unavailable.
 
         Raises:
-            StackITInvalidTokenError: If the credentials are rejected with a
-                401 response when contacting Resource Manager.
+            StackITInvalidTokenError: If the credentials are malformed or
+                rejected with a 401 response when contacting Resource Manager.
         """
         try:
             with suppress_stderr():
@@ -475,6 +504,8 @@ class StackitProvider(Provider):
             logger.info(f"Successfully retrieved project name: {project_name}")
             return project_name
 
+        except StackITInvalidTokenError:
+            raise
         except Exception as e:
             status = getattr(e, "status", None)
             if status == 401:
