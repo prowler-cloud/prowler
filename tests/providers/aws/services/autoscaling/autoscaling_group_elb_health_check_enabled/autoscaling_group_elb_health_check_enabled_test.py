@@ -538,3 +538,4 @@ class Test_autoscaling_group_elb_health_check_enabled:
             assert result[0].resource_id == autoscaling_group_name
             assert result[0].resource_tags == []
             assert result[0].resource_arn == autoscaling_group_arn
+            assert result[0].region == AWS_REGION_US_EAST_1
