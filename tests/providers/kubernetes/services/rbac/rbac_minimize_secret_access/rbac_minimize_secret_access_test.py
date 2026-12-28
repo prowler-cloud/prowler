@@ -65,6 +65,11 @@ def test_cluster_role_secret_access(
     (finding,) = check.execute()
 
     assert finding.status == expected_status
+    assert finding.status_extended == (
+        "ClusterRole cluster-role has secret access."
+        if expected_status == "FAIL"
+        else "ClusterRole cluster-role does not have secret access."
+    )
     assert finding.resource_id == metadata.uid
     assert finding.resource_name == metadata.name
     assert finding.namespace == "cluster-wide"
@@ -89,6 +94,7 @@ def test_namespaced_roles_use_their_own_rules(check, rbac_client):
 
     findings = check.execute()
 
+    assert len(findings) == 3
     assert {finding.resource_name: finding.status for finding in findings} == {
         "cluster-reader": "FAIL",
         "pod-reader": "PASS",
