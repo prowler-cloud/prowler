@@ -2257,6 +2257,31 @@ class Test_Policy:
             not_allowed_actions=["elasticfilesystem:ClientMount"],
         )
 
+    def test_is_policy_public_with_single_statement_object(self):
+        # IAM allows "Statement" to be a single object instead of a list
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": {
+                "Effect": "Allow",
+                "Principal": "*",
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::bucket/*",
+            },
+        }
+        assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_with_single_statement_object_not_public(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": {
+                "Effect": "Allow",
+                "Principal": {"AWS": f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:root"},
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::bucket/*",
+            },
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
     def test_is_policy_public_with_principal_dict(self):
         policy = {
             "Statement": [

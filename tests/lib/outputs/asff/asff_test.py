@@ -601,6 +601,13 @@ class TestASFF:
     def test_batch_write_data_to_file_without_findings(self):
         assert not ASFF([])._file_descriptor
 
+    def test_asff_without_status_extended_uses_check_title(self):
+        finding = generate_finding_output(status="FAIL", status_extended="")
+
+        asff = ASFF(findings=[finding])
+
+        assert asff.data[0].Description == finding.metadata.CheckTitle
+
     def test_asff_generate_status(self):
         assert ASFF.generate_status("PASS") == "PASSED"
         assert ASFF.generate_status("FAIL") == "FAILED"

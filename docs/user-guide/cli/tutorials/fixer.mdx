@@ -18,6 +18,8 @@ prowler <provider> --list-fixers
 ```
 
 </Note>
+Findings muted with the [Mutelist](/user-guide/cli/tutorials/mutelist) are not fixed. However, a fixer for a finding that is not muted can still change something that a muted resource shares. For example, the `ec2_instance_port_*` fixers revoke the rule on the security group, which a muted instance may also use.
+
 It's important to note that using the fixers for `Access Analyzer`, `GuardDuty`, and `SecurityHub` may incur additional costs. These AWS services might trigger actions or deploy resources that can lead to charges on your AWS account.
 
 ## Writing a Fixer
