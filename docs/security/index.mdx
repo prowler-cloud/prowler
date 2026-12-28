@@ -14,19 +14,21 @@ All Prowler code goes through the same security pipeline, whether running on Pro
   Security tools and practices applied to all Prowler code.
 </Card>
 
-## Prowler Cloud vs Prowler OSS (Self-Managed)
+## Prowler Cloud vs Prowler Private Cloud vs Prowler OSS (Self-Managed)
 
-| | Prowler Cloud | Self-Managed |
-|--|---------------|--------------|
-| **Deployment** | Fully managed SaaS | Own infrastructure |
-| **Region** | EU (Ireland) | Any region or provider |
-| **Compliance** | SOC 2 Type II, AWS FTR | Organization responsibility |
-| **Data Control** | Prowler managed | Full control |
-| **Encryption** | AES-256 at rest, TLS 1.2+ in transit | Configurable |
-| **Backups** | Automated | Organization responsibility |
-| **Updates** | Automatic | Manual |
+| | Prowler Cloud | Prowler Private Cloud | Self-Managed |
+|--|---------------|-----------------------|--------------|
+| **Deployment** | Fully managed SaaS | Customer's AWS account, from AWS Marketplace | Own infrastructure |
+| **Region** | EU (Ireland) | Supported AWS Region of choice | Any region or provider |
+| **Compliance** | SOC 2 Type II, AWS FTR | | Organization responsibility |
+| **Data Control** | Prowler managed | Stays in the customer's AWS account and Region; Prowler has no access | Full control |
+| **Encryption** | AES-256 at rest, TLS 1.2+ in transit | | Configurable |
+| **Backups** | Automated | | Organization responsibility |
+| **Updates** | Automatic | Automatic, nightly | Manual |
 
 <Note>
+Prowler Private Cloud is the full Prowler platform, installed in the customer's own AWS account from AWS Marketplace. See [Prowler Private Cloud](/getting-started/products/prowler-private-cloud-aws-marketplace) for plans, supported Regions and architecture.
+
 Self-Managed includes Prowler Local Server and Prowler CLI. They can run anywhere — any cloud provider, any region, on-premises, or air-gapped environments. Full control over data residency and infrastructure decisions. See the [Prowler Local Server Installation Guide](/getting-started/installation/prowler-app) to get started.
 </Note>
 
