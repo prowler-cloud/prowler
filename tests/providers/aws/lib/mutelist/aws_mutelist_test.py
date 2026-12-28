@@ -711,6 +711,36 @@ class TestAWSMutelist:
             "environment=prod",
         )
 
+        # Same with the entries in the opposite order: wildcard first,
+        # specific check with the exception second
+        mutelist_content = {
+            "Accounts": {
+                "*": {
+                    "Checks": {
+                        "*": {
+                            "Regions": ["*"],
+                            "Resources": ["*"],
+                            "Tags": ["environment=dev"],
+                        },
+                        "ecs_task_definitions_no_environment_secrets": {
+                            "Regions": ["*"],
+                            "Resources": ["*"],
+                            "Exceptions": {"Regions": [AWS_REGION_EU_WEST_1]},
+                        },
+                    }
+                }
+            }
+        }
+        mutelist = AWSMutelist(mutelist_content=mutelist_content)
+
+        assert mutelist.is_muted(
+            AWS_ACCOUNT_NUMBER,
+            "ecs_task_definitions_no_environment_secrets",
+            AWS_REGION_EU_WEST_1,
+            "prowler",
+            "environment=dev",
+        )
+
     def test_is_muted_all_and_single_account(self):
         # Mutelist
         mutelist_content = {
