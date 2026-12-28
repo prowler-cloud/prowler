@@ -13,6 +13,16 @@ MODULE = "prowler.providers.kubernetes.services.core.core_minimize_net_raw_capab
 CLASS = "core_minimize_net_raw_capability_admission"
 
 
+def _assert_finding(result, pod, expected_status, expected_message):
+    assert len(result) == 1
+    finding = result[0]
+    assert finding.status == expected_status
+    assert finding.status_extended == expected_message
+    assert finding.resource_id == pod.uid
+    assert finding.resource_name == pod.name
+    assert finding.namespace == pod.namespace
+
+
 class TestCoreMinimizeNetRawCapabilityAdmission:
     def test_no_resources(self):
         assert run_check(MODULE, CLASS, make_core_client({})) == []
@@ -47,8 +57,12 @@ class TestCoreMinimizeNetRawCapabilityAdmission:
 
         result = run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
 
-        assert len(result) == 1
-        assert result[0].status == expected_status
+        expected_message = (
+            f"Pod {pod.name} has NET_RAW capability in container app."
+            if expected_status == "FAIL"
+            else f"Pod {pod.name} does not have NET_RAW capability."
+        )
+        _assert_finding(result, pod, expected_status, expected_message)
 
     def test_no_capabilities(self):
         pod = make_pod(
@@ -57,16 +71,18 @@ class TestCoreMinimizeNetRawCapabilityAdmission:
 
         result = run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
 
-        assert len(result) == 1
-        assert result[0].status == "PASS"
+        _assert_finding(
+            result, pod, "PASS", f"Pod {pod.name} does not have NET_RAW capability."
+        )
 
     def test_empty_security_context(self):
         pod = make_pod(containers={"app": make_container(security_context={})})
 
         result = run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
 
-        assert len(result) == 1
-        assert result[0].status == "PASS"
+        _assert_finding(
+            result, pod, "PASS", f"Pod {pod.name} does not have NET_RAW capability."
+        )
 
     def test_multiple_containers_with_net_raw(self):
         containers = Core._build_containers(
@@ -92,8 +108,9 @@ class TestCoreMinimizeNetRawCapabilityAdmission:
 
         result = run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
 
-        assert len(result) == 1
-        assert result[0].status == "FAIL"
-        assert result[0].status_extended == (
-            f"Pod {pod.name} has NET_RAW capability in container unsafe-container."
+        _assert_finding(
+            result,
+            pod,
+            "FAIL",
+            f"Pod {pod.name} has NET_RAW capability in container unsafe-container.",
         )
