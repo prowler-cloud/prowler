@@ -45,9 +45,10 @@ class cloudfront_distributions_https_enabled(Check):
 
             # The default cache behavior does not apply to the paths that match
             # any other cache behavior
-            if report.status == "PASS" and http_path_patterns:
+            if http_path_patterns:
+                also = "" if report.status == "PASS" else ", also"
                 report.status = "FAIL"
-                report.status_extended = f"CloudFront Distribution {distribution.id} viewers can use HTTP or HTTPS in the cache behaviors: {', '.join(http_path_patterns)}."
+                report.status_extended = f"CloudFront Distribution {distribution.id} viewers can use HTTP or HTTPS{also} in the cache behaviors: {', '.join(http_path_patterns)}."
 
             findings.append(report)
 

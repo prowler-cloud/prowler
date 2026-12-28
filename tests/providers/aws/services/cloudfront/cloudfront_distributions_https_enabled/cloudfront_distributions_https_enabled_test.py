@@ -1,5 +1,7 @@
 from unittest import mock
 
+import pytest
+
 from prowler.providers.aws.services.cloudfront.cloudfront_service import (
     CacheBehavior,
     DefaultCacheConfigBehaviour,
@@ -153,7 +155,16 @@ class Test_cloudfront_distributions_https_enabled:
             )
             assert result[0].resource_tags == []
 
-    def test_one_distribution_https_only_but_http_in_other_cache_behavior(self):
+    @pytest.mark.parametrize(
+        "default_policy, expected_text",
+        [
+            (ViewerProtocolPolicy.https_only, "HTTP or HTTPS in"),
+            (ViewerProtocolPolicy.allow_all, "HTTP or HTTPS, also in"),
+        ],
+    )
+    def test_one_distribution_http_in_other_cache_behavior(
+        self, default_policy, expected_text
+    ):
         cloudfront_client = mock.MagicMock
         cloudfront_client.distributions = {
             DISTRIBUTION_ID: Distribution(
@@ -163,14 +174,14 @@ class Test_cloudfront_distributions_https_enabled:
                 origins=[],
                 default_cache_config=DefaultCacheConfigBehaviour(
                     realtime_log_config_arn="",
-                    viewer_protocol_policy=ViewerProtocolPolicy.https_only,
+                    viewer_protocol_policy=default_policy,
                     field_level_encryption_id="",
                 ),
                 origin_failover=False,
                 cache_behaviors=[
                     CacheBehavior(
                         path_pattern="Default (*)",
-                        viewer_protocol_policy=ViewerProtocolPolicy.https_only,
+                        viewer_protocol_policy=default_policy,
                     ),
                     CacheBehavior(
                         path_pattern="/api/*",
@@ -203,5 +214,5 @@ class Test_cloudfront_distributions_https_enabled:
             assert result[0].status == "FAIL"
             assert (
                 result[0].status_extended
-                == f"CloudFront Distribution {DISTRIBUTION_ID} viewers can use HTTP or HTTPS in the cache behaviors: /api/*."
+                == f"CloudFront Distribution {DISTRIBUTION_ID} viewers can use {expected_text} the cache behaviors: /api/*."
             )
