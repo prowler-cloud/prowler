@@ -33,6 +33,8 @@ import {
   AWSIAMIcon,
   AWSLambdaIcon,
 } from "@/components/icons/services/IconServices";
+import { RESOURCE_NODE_DIMENSIONS } from "@/lib/attack-paths/node-dimensions";
+import { getNodeLabelDisplay } from "@/lib/attack-paths/node-label-lines";
 import {
   NODE_CATEGORY,
   resolveNodeVisual,
@@ -128,6 +130,18 @@ describe("resolveNodeVisual", () => {
       ["InternetGateway", NODE_CATEGORY.NETWORK, "Internet Gateway", Route],
       ["DefaultGateway", NODE_CATEGORY.NETWORK, "Default Gateway", Route],
       ["EC2Instance", NODE_CATEGORY.COMPUTE, "EC2 Instance", AmazonEC2Icon],
+      [
+        "EKSAccessEntry",
+        NODE_CATEGORY.IDENTITY,
+        "EKS Access Entry",
+        ShieldCheck,
+      ],
+      [
+        "EKSAccessPolicy",
+        NODE_CATEGORY.IDENTITY,
+        "EKS Access Policy",
+        FileKey2,
+      ],
       [
         "VirtualMachine",
         NODE_CATEGORY.COMPUTE,
@@ -308,6 +322,42 @@ describe("resolveNodeVisual", () => {
         displayName: "AKIA123",
         description: "Access Key",
         fallbackUsed: false,
+      });
+    });
+
+    it("fits EKS evidence in the node name and keeps the type label stable", () => {
+      const entry = buildNode(["EKSAccessEntry"], {
+        name: "Cluster admin",
+        has_active_access_key: true,
+        unrestricted_ipv4_cidr: "0.0.0.0/0",
+        unrestricted_ipv6_cidr: "::/0",
+      });
+
+      const visual = resolveNodeVisual(entry);
+      const { LABEL_MAX_CHARS, LABEL_MAX_LINES } = RESOURCE_NODE_DIMENSIONS;
+
+      expect(visual.description).toBe("EKS Access Entry");
+      expect(visual.displayName).toBe(
+        "Cluster admin · Active IAM key · 0.0.0.0/0, ::/0",
+      );
+      expect(
+        getNodeLabelDisplay(
+          visual.displayName,
+          LABEL_MAX_CHARS,
+          LABEL_MAX_LINES,
+        ).isTruncated,
+      ).toBe(false);
+    });
+
+    it("does not infer an active key from an EKS grant alone", () => {
+      const entry = buildNode(["EKSAccessEntry"], {
+        name: "Cluster admin",
+        unrestricted_ipv6_cidr: "::/0",
+      });
+
+      expect(resolveNodeVisual(entry)).toMatchObject({
+        displayName: "Cluster admin · ::/0",
+        description: "EKS Access Entry",
       });
     });
 
