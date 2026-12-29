@@ -1,5 +1,7 @@
 import csv
+import gc
 import json
+import sys
 import uuid
 from collections.abc import MutableMapping
 from contextlib import contextmanager
@@ -6226,6 +6228,35 @@ class TestResetEphemeralResourceFindingsCount:
         assert resource2.failed_findings_count == 0
         # Other provider's resource is never touched.
         assert resource3.failed_findings_count == 7
+
+    @pytest.mark.django_db(transaction=True)
+    def test_closes_the_scan_cursor_before_its_transaction_ends(
+        self, tenants_fixture, scans_fixture, resources_fixture, monkeypatch
+    ):
+        """The walk over the provider's scans stops at the first full-scope one.
+
+        Uses transaction=True because the server-side cursor only becomes
+        invalid on a real commit: left open, it is closed when the iterator is
+        finalised afterwards and Python reports "named cursor isn't valid
+        anymore" as an unraisable exception, which the worker logs after
+        every scan.
+        """
+        tenant, *_ = tenants_fixture
+        scan1, *_ = scans_fixture
+        resource1, *_ = resources_fixture
+        self._make_scan_summary(tenant.id, scan1.id, resource1)
+
+        unraisable = []
+        monkeypatch.setattr(sys, "unraisablehook", unraisable.append)
+
+        result = reset_ephemeral_resource_findings_count(
+            tenant_id=str(tenant.id), scan_id=str(scan1.id)
+        )
+        gc.collect()
+
+        assert result["status"] == "completed"
+        messages = [str(u.exc_value) for u in unraisable]
+        assert not [m for m in messages if "named cursor" in m]
 
     def test_skips_when_scan_not_completed(
         self, tenants_fixture, scans_fixture, resources_fixture
