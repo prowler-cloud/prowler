@@ -319,7 +319,7 @@ class StackitProvider(Provider):
             StackITInvalidTokenError: If the inline key content is not a
                 StackIT service account key with a usable private key
         """
-        if service_account_key:
+        if service_account_key and service_account_key.strip():
             key = StackitProvider._parse_inline_key(service_account_key)
             # The SDK loads its other credential sources (environment variables
             # and the default credentials file) even with explicit

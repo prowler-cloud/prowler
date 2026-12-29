@@ -628,6 +628,21 @@ class TestStackITProviderInlineKey:
         assert connection == Connection(is_connected=True)
         assert stackit_http.issuers == [self.INLINE_ISSUER]
 
+    def test_blank_inline_key_falls_back_to_key_path(
+        self, stackit_http, private_key, tmp_path
+    ):
+        key_file = tmp_path / "sa-key.json"
+        key_file.write_text(self._key_content(private_key, "path@sa.stackit.cloud"))
+
+        connection = StackitProvider.test_connection(
+            project_id=self.PROJECT_ID,
+            service_account_key_path=str(key_file),
+            service_account_key=" \n",
+        )
+
+        assert connection == Connection(is_connected=True)
+        assert stackit_http.issuers == ["path@sa.stackit.cloud"]
+
     def test_inline_key_ignores_missing_key_path_file(
         self, stackit_http, private_key, monkeypatch, tmp_path
     ):
