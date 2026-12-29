@@ -57,6 +57,7 @@ from api.v1.serializers import TaskBase
 from dateutil.parser import parse
 from django.conf import settings
 from django.db.models import F, Q
+from django_filters.fields import BaseCSVField
 from django_filters.rest_framework import (
     BaseInFilter,
     BooleanFilter,
@@ -95,8 +96,17 @@ class CharInFilter(BaseInFilter, CharFilter):
     pass
 
 
+class CleanCSVField(BaseCSVField):
+    """Strip the items and drop the blank ones before validating them."""
+
+    def clean(self, value):
+        if value is not None:
+            value = [item.strip() for item in value if item.strip()]
+        return super().clean(value)
+
+
 class ChoiceInFilter(BaseInFilter, ChoiceFilter):
-    pass
+    base_field_class = CleanCSVField
 
 
 class BaseProviderFilter(FilterSet):
@@ -717,7 +727,24 @@ FINDING_BASE_FILTER_FIELDS = {
 }
 
 
-class BaseFindingFilter(CommonFindingFilters):
+class FindingEnumInFilters(FilterSet):
+    """`__in` filters of the finding enum fields, limited to their valid choices."""
+
+    delta__in = ChoiceInFilter(
+        field_name="delta", choices=Finding.DeltaChoices.choices, lookup_expr="in"
+    )
+    status__in = ChoiceInFilter(
+        field_name="status", choices=StatusChoices.choices, lookup_expr="in"
+    )
+    severity__in = ChoiceInFilter(
+        field_name="severity", choices=SeverityChoices, lookup_expr="in"
+    )
+    impact__in = ChoiceInFilter(
+        field_name="impact", choices=SeverityChoices, lookup_expr="in"
+    )
+
+
+class BaseFindingFilter(FindingEnumInFilters, CommonFindingFilters):
     DATE_FILTER_FIELDS = ()
     DATE_FILTER_NAMES = ()
     DATE_RANGE_HELP_TEXT = (
@@ -1026,7 +1053,7 @@ class FindingMetadataFilter(BaseFindingFilter):
         }
 
 
-class LatestFindingFilter(CommonFindingFilters):
+class LatestFindingFilter(FindingEnumInFilters, CommonFindingFilters):
     class Meta:
         model = Finding
         fields = {
@@ -1224,7 +1251,11 @@ class FindingGroupSummaryFilter(_CheckTitleToCheckIdMixin, FilterSet):
     provider_type = ChoiceFilter(
         field_name="provider__provider", choices=Provider.ProviderChoices.choices
     )
-    provider_type__in = CharInFilter(field_name="provider__provider", lookup_expr="in")
+    provider_type__in = ChoiceInFilter(
+        field_name="provider__provider",
+        choices=Provider.ProviderChoices.choices,
+        lookup_expr="in",
+    )
     provider_groups = UUIDFilter(
         field_name="provider__provider_groups__id",
         lookup_expr="exact",
@@ -1334,7 +1365,11 @@ class LatestFindingGroupSummaryFilter(_CheckTitleToCheckIdMixin, FilterSet):
     provider_type = ChoiceFilter(
         field_name="provider__provider", choices=Provider.ProviderChoices.choices
     )
-    provider_type__in = CharInFilter(field_name="provider__provider", lookup_expr="in")
+    provider_type__in = ChoiceInFilter(
+        field_name="provider__provider",
+        choices=Provider.ProviderChoices.choices,
+        lookup_expr="in",
+    )
     provider_groups = UUIDFilter(
         field_name="provider__provider_groups__id",
         lookup_expr="exact",

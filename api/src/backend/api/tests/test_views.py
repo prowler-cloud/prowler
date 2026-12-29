@@ -10212,6 +10212,64 @@ class TestFindingViewSet:
         assert len(response.json()["data"]) == 2
 
     @pytest.mark.parametrize(
+        "endpoint_name",
+        [
+            "finding-list",
+            "finding-latest",
+            "finding-metadata",
+            "finding-metadata_latest",
+            "finding-findings_services_regions",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "filter_name, filter_value",
+        [
+            ("delta__in", "new,invalid"),
+            ("status__in", "FAIL,invalid"),
+            ("severity__in", "critical,invalid"),
+            ("impact__in", "critical,invalid"),
+        ],
+    )
+    def test_findings_enum_in_filters_invalid(
+        self, authenticated_client, endpoint_name, filter_name, filter_value
+    ):
+        params = {f"filter[{filter_name}]": filter_value}
+        if "latest" not in endpoint_name:
+            params["filter[inserted_at]"] = TODAY
+
+        response = authenticated_client.get(reverse(endpoint_name), params)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json()["errors"][0]["code"] == "invalid_choice"
+
+    @pytest.mark.parametrize(
+        "filter_name, filter_value, expected_count",
+        [
+            ("severity__in", "critical,,", 1),
+            ("severity__in", ",,", 2),
+            ("severity__in", "critical, medium", 2),
+            ("status__in", " FAIL , PASS", 2),
+            ("provider_type__in", "aws,,", 2),
+            ("provider_type__in", "aws, gcp", 2),
+        ],
+    )
+    def test_findings_in_filters_ignore_spaces_and_blank_items(
+        self,
+        authenticated_client,
+        findings_fixture,
+        filter_name,
+        filter_value,
+        expected_count,
+    ):
+        response = authenticated_client.get(
+            reverse("finding-list"),
+            {"filter[inserted_at]": TODAY, f"filter[{filter_name}]": filter_value},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert len(response.json()["data"]) == expected_count
+
+    @pytest.mark.parametrize(
         "filter_name",
         (
             [
@@ -11156,6 +11214,7 @@ class TestInvitationViewSet:
             ("state__in", "expired", {"expired", "lapsed"}),
             ("state__in", "pending,expired", {"active", "expired", "lapsed"}),
             ("state__in", "accepted,revoked", set()),
+            ("state__in", "pending, ,", {"active"}),
         ],
     )
     def test_invitations_filter_state_treats_lapsed_pending_as_expired(
@@ -22145,6 +22204,7 @@ class TestFindingGroupViewSet:
         [
             ("status__in", "FAIL,INVALID_STATUS", "invalid status filter"),
             ("severity__in", "critical,INVALID_SEVERITY", "invalid severity filter"),
+            ("provider_type__in", "aws,INVALID_PROVIDER", "Select a valid choice"),
         ],
     )
     def test_finding_groups_invalid_in_filters_return_400(
