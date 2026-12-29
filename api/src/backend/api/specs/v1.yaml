@@ -13501,7 +13501,8 @@ paths:
       description: Update selected fields on an existing role. When changing the `users`
         relationship of a role that grants MANAGE_ACCOUNT, the API blocks attempts
         that would leave the tenant without any MANAGE_ACCOUNT assignees and prevents
-        callers from removing their own assignment to that role.
+        callers from removing their own assignment to that role. It also blocks removing
+        MANAGE_ACCOUNT from the only role that gives it to a user.
       summary: Partially update a role
       parameters:
       - in: path
@@ -13534,10 +13535,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/SerializerMetaclassResponse'
           description: ''
+        '400':
+          description: Bad request (e.g., no user would keep MANAGE_ACCOUNT)
     delete:
       operationId: api_v1_roles_destroy
       description: Delete the specified role. The API rejects deletion of the last
-        role in the tenant that grants MANAGE_ACCOUNT.
+        role in the tenant that grants MANAGE_ACCOUNT, and of the last one assigned
+        to a user.
       summary: Delete a role
       parameters:
       - in: path
@@ -13605,6 +13609,8 @@ paths:
       responses:
         '204':
           description: Relationship updated successfully
+        '400':
+          description: Bad request (e.g., a provider group does not exist)
     delete:
       operationId: api_v1_roles_relationships_provider_groups_destroy
       description: Remove the role-provider_groups relationship from the system by
@@ -15356,7 +15362,8 @@ paths:
         removes their role grants for this tenant, (4) cleans up orphaned roles, and
         (5) deletes the user account if this was their last membership. You must be
         a tenant owner to delete another user''s membership. The last owner of a tenant
-        cannot delete their own membership.'
+        cannot delete their own membership, and neither can the last user with MANAGE_ACCOUNT
+        while other members remain.'
       summary: Delete tenant memberships
       parameters:
       - in: path
@@ -15378,7 +15385,10 @@ paths:
       - JWT or API Key: []
       responses:
         '204':
-          description: No response body
+          description: Membership deleted successfully
+        '403':
+          description: The requester is not an owner, or the tenant would be left
+            without an owner or a user with MANAGE_ACCOUNT
   /api/v1/tenants/invitations:
     get:
       operationId: api_v1_tenants_invitations_list
@@ -16048,7 +16058,10 @@ paths:
       - JWT or API Key: []
       responses:
         '204':
-          description: No response body
+          description: Account deleted successfully
+        '400':
+          description: Bad request (e.g., the last user with MANAGE_ACCOUNT in a tenant
+            with other members)
   /api/v1/users/{id}/relationships/roles:
     post:
       operationId: api_v1_users_relationships_roles_create
@@ -16101,6 +16114,8 @@ paths:
       responses:
         '204':
           description: Relationship updated successfully
+        '400':
+          description: Bad request (e.g., a role does not exist)
     delete:
       operationId: api_v1_users_relationships_roles_destroy
       description: Remove the user-roles relationship from the system by their ID.
@@ -16116,6 +16131,10 @@ paths:
       responses:
         '204':
           description: Relationship deleted successfully
+        '400':
+          description: Bad request (e.g., users deleting their own roles)
+        '403':
+          description: The requester does not have MANAGE_ACCOUNT
   /api/v1/users/{user_pk}/memberships:
     get:
       operationId: api_v1_users_memberships_list
