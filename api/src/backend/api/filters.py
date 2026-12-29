@@ -453,6 +453,19 @@ class ProviderRelationshipFilterSet(FilterSet):
     )
 
 
+class ScanProviderFilter(ProviderRelationshipFilterSet):
+    """Provider filters shared by findings and resources, applied to their scans."""
+
+    provider = UUIDFilter(field_name="provider__id", lookup_expr="exact")
+    provider__in = UUIDInFilter(field_name="provider__id", lookup_expr="in")
+    provider_id = UUIDFilter(field_name="provider__id", lookup_expr="exact")
+    provider_id__in = UUIDInFilter(field_name="provider__id", lookup_expr="in")
+
+    class Meta:
+        model = Scan
+        fields = {}
+
+
 class ProviderGroupFilter(FilterSet):
     inserted_at = DateFilter(field_name="inserted_at", lookup_expr="date")
     updated_at = DateFilter(field_name="updated_at", lookup_expr="date")

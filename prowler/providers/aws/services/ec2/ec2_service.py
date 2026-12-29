@@ -6,10 +6,7 @@ from botocore.client import ClientError
 from pydantic.v1 import BaseModel
 
 from prowler.lib.logger import logger
-from prowler.lib.resource_limit import (
-    get_resource_scan_limit,
-    limit_resources,
-)
+from prowler.lib.resource_limit import get_resource_scan_limit, limit_resources
 from prowler.lib.scan_filters.scan_filters import is_resource_filtered
 from prowler.providers.aws.lib.service.service import AWSService
 
@@ -27,6 +24,8 @@ class EC2(AWSService):
         self.security_groups = {}
         self.regions_with_sgs = []
         self.__threading_call__(self._describe_security_groups)
+        self.managed_prefix_lists = {}
+        self.__threading_call__(self._describe_managed_prefix_lists)
         self.network_acls = {}
         self.__threading_call__(self._describe_network_acls)
         self.snapshots = []
@@ -192,6 +191,42 @@ class EC2(AWSService):
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def _describe_managed_prefix_lists(self, regional_client):
+        try:
+            describe_managed_prefix_lists_paginator = regional_client.get_paginator(
+                "describe_managed_prefix_lists"
+            )
+            for page in describe_managed_prefix_lists_paginator.paginate():
+                for prefix_list in page["PrefixLists"]:
+                    # AWS-managed prefix lists hold AWS service ranges, not the internet
+                    if prefix_list.get("OwnerId") == "AWS":
+                        continue
+                    try:
+                        entries = []
+                        entries_pages = regional_client.get_paginator(
+                            "get_managed_prefix_list_entries"
+                        ).paginate(PrefixListId=prefix_list["PrefixListId"])
+                        for entries_page in entries_pages:
+                            for entry in entries_page["Entries"]:
+                                entries.append(entry["Cidr"])
+                        self.managed_prefix_lists[prefix_list["PrefixListId"]] = (
+                            ManagedPrefixList(
+                                id=prefix_list["PrefixListId"],
+                                arn=prefix_list["PrefixListArn"],
+                                name=prefix_list.get("PrefixListName", ""),
+                                region=regional_client.region,
+                                entries=entries,
+                            )
+                        )
+                    except Exception as error:
+                        logger.error(
+                            f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                        )
+        except Exception as error:
+            logger.error(
+                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
     def _describe_network_acls(self, regional_client):
         try:
             describe_network_acls_paginator = regional_client.get_paginator(
@@ -252,8 +287,20 @@ class EC2(AWSService):
                                 volume=snapshot["VolumeId"],
                             )
                         )
-                        # Store that the volume has at least one snapshot
-                        self.volumes_with_snapshots[snapshot["VolumeId"]] = True
+                        if snapshot.get("State") == "completed":
+                            self.volumes_with_snapshots[snapshot["VolumeId"]] = True
+                        elif snapshot.get("State") not in {
+                            "pending",
+                            "error",
+                            "recoverable",
+                            "recovering",
+                        }:
+                            self.volumes_with_snapshots.setdefault(
+                                snapshot["VolumeId"], None
+                            )
+                            logger.warning(
+                                f"{regional_client.region} -- Snapshot {snapshot['SnapshotId']} has an unavailable state"
+                            )
             # Store that the region has at least one snapshot
             self.regions_with_snapshots[regional_client.region] = snapshots_in_region
         except Exception as error:
@@ -897,6 +944,16 @@ class SecurityGroup(BaseModel):
     ingress_rules: list[dict]
     egress_rules: list[dict]
     tags: Optional[list] = []
+
+
+class ManagedPrefixList(BaseModel):
+    """Customer managed prefix list and the CIDRs of its entries."""
+
+    id: str
+    arn: str
+    name: str
+    region: str
+    entries: list[str]
 
 
 class NetworkACL(BaseModel):
