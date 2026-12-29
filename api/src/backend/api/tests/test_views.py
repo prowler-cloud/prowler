@@ -1356,6 +1356,44 @@ class TestConcurrentRoleAndMembershipChanges:
         assert UserRoleRelationship.objects.filter(tenant=tenant).count() == 1
 
     @pytest.mark.django_db(transaction=True)
+    @pytest.mark.parametrize("second_request", ["delete role", "leave tenant"])
+    def test_last_admins_lose_their_role(self, tenant, make_admin, second_request):
+        first, second = make_admin("first"), make_admin("second")
+        delete_first_role, delete_second_role = (
+            partial(
+                admin.client.delete,
+                reverse("role-detail", kwargs={"pk": admin.role.id}),
+            )
+            for admin in (first, second)
+        )
+        leave_tenant = partial(
+            second.client.delete,
+            reverse(
+                "tenant-membership-detail",
+                kwargs={"tenant_pk": tenant.id, "pk": second.membership.id},
+            ),
+        )
+
+        status_codes = self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            delete_first_role,
+            delete_second_role if second_request == "delete role" else leave_tenant,
+        )
+
+        assert status_codes[0] == status.HTTP_204_NO_CONTENT
+        assert status_codes[1] in (
+            status.HTTP_400_BAD_REQUEST,
+            status.HTTP_403_FORBIDDEN,
+        )
+        assert (
+            UserRoleRelationship.objects.filter(
+                tenant=tenant, role__manage_account=True
+            ).count()
+            == 1
+        )
+
+    @pytest.mark.django_db(transaction=True)
     def test_replace_the_roles_of_a_user(self, tenant, make_admin):
         first, second, target = (
             make_admin(name) for name in ("first", "second", "target")
@@ -12254,6 +12292,50 @@ class TestUserRoleRelationshipViewSet:
         response = client.delete(reverse("role-detail", kwargs={"pk": only_role.id}))
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert Role.objects.filter(id=only_role.id).exists()
+
+    @pytest.mark.parametrize("other_role_assigned", [False, True])
+    def test_role_destroy_last_assigned_manage_account(
+        self,
+        authenticated_client_for_tenant_factory,
+        tenants_fixture,
+        other_role_assigned,
+    ):
+        # Use a tenant without default admin role (tenant3)
+        tenant = tenants_fixture[2]
+        user = User.objects.get(email=TEST_USER)
+        Membership.objects.create(user=user, tenant=tenant)
+        assigned_role, other_role = (
+            Role.objects.create(name=name, tenant=tenant, manage_account=True)
+            for name in ("assigned_ma", "other_ma")
+        )
+        UserRoleRelationship.objects.create(
+            user=user, role=assigned_role, tenant=tenant
+        )
+        client = authenticated_client_for_tenant_factory(user, tenant)
+        if other_role_assigned:
+            other_user = User.objects.create_user(
+                name="other_ma_user",
+                email="other_ma_user@prowler.com",
+                password="TmpPass123@",
+            )
+            Membership.objects.create(user=other_user, tenant=tenant)
+            UserRoleRelationship.objects.create(
+                user=other_user, role=other_role, tenant=tenant
+            )
+
+        response = client.delete(
+            reverse("role-detail", kwargs={"pk": assigned_role.id})
+        )
+
+        if other_role_assigned:
+            assert response.status_code == status.HTTP_204_NO_CONTENT
+        else:
+            assert response.status_code == status.HTTP_400_BAD_REQUEST
+            assert (
+                response.json()["errors"][0]["detail"]
+                == "Cannot delete the only role with MANAGE_ACCOUNT assigned to a user in the tenant."
+            )
+            assert UserRoleRelationship.objects.filter(role=assigned_role).exists()
 
     def test_invalid_provider_group_id(self, authenticated_client, create_test_user):
         invalid_id = "non-existent-id"

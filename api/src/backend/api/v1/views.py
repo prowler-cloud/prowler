@@ -4888,7 +4888,8 @@ class RoleViewSet(BaseRLSViewSet):
     @extend_schema(
         description=(
             "Delete the specified role. The API rejects deletion of the last role "
-            "in the tenant that grants MANAGE_ACCOUNT."
+            "in the tenant that grants MANAGE_ACCOUNT, and of the last one assigned "
+            "to a user."
         )
     )
     def destroy(self, request, *args, **kwargs):
@@ -4899,19 +4900,25 @@ class RoleViewSet(BaseRLSViewSet):
         ):  # TODO: Move to a constant/enum (in case other roles are created by default)
             raise ValidationError(detail="The admin role cannot be deleted.")
 
-        # Prevent deleting the last MANAGE_ACCOUNT role in the tenant
+        # Prevent leaving the tenant without a MANAGE_ACCOUNT role, or without any user
+        # holding one: nobody could then assign the remaining roles
         if instance.manage_account:
-            has_other_ma = (
-                Role.objects.filter(tenant_id=instance.tenant_id, manage_account=True)
-                .exclude(id=instance.id)
-                .exists()
-            )
-            if not has_other_ma:
-                return Response(
-                    data={
-                        "detail": "Cannot delete the only role with MANAGE_ACCOUNT in the tenant."
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
+            other_ma_roles = Role.objects.filter(
+                tenant_id=instance.tenant_id, manage_account=True
+            ).exclude(id=instance.id)
+            if not other_ma_roles.exists():
+                raise ValidationError(
+                    detail="Cannot delete the only role with MANAGE_ACCOUNT in the tenant."
+                )
+
+            assignments = get_manage_account_assignments(instance.tenant_id)
+            if (
+                assignments.filter(role=instance).exists()
+                and not assignments.exclude(role=instance).exists()
+            ):
+                raise ValidationError(
+                    detail="Cannot delete the only role with MANAGE_ACCOUNT assigned to "
+                    "a user in the tenant."
                 )
 
         return super().destroy(request, *args, **kwargs)
