@@ -362,6 +362,44 @@ def test_get_pods_discards_namespace_when_later_pod_is_invalid():
     assert core.failed_namespaces == ["invalid"]
 
 
+def test_get_pods_lists_repeated_namespace_once():
+    """A repeated namespace is listed once, in first-seen order."""
+    core = _build_core(
+        ["kube-system", "default", "kube-system"],
+        [_pod_list_for("kube-system"), _pod_list_for("default"), ApiException()],
+    )
+
+    core._get_pods()
+
+    assert [
+        call.args[0] for call in core.client.list_namespaced_pod.call_args_list
+    ] == ["kube-system", "default"]
+    assert set(core.pods) == {"uid-default", "uid-kube-system"}
+    assert core.failed_namespaces == []
+
+
+def test_get_pods_summary_counts_unique_namespaces():
+    """Repeated namespaces do not inflate the partial-scan summary."""
+
+    def list_namespaced_pod(namespace):
+        if namespace == "forbidden":
+            raise ApiException(status=403, reason="Forbidden")
+        return _pod_list_for(namespace)
+
+    core = _build_core(
+        ["default", "default", "forbidden", "forbidden"], list_namespaced_pod
+    )
+
+    with patch(
+        "prowler.providers.kubernetes.services.core.core_service.logger"
+    ) as mock_logger:
+        core._get_pods()
+
+    assert core.failed_namespaces == ["forbidden"]
+    mock_logger.critical.assert_called_once()
+    assert "1 of 2 namespaces (forbidden)" in mock_logger.critical.call_args.args[0]
+
+
 def test_get_pods_no_namespaces_is_not_a_failure():
     """An empty namespace selection produces no partial-scan diagnostic."""
     core = _build_core([], lambda ns: _pod_list_for(ns))

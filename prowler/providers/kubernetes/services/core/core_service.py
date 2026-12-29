@@ -31,7 +31,9 @@ class Core(KubernetesService):
         at the default CLI log level.
         """
         self.failed_namespaces = []
-        for namespace in self.namespaces:
+        # The CLI accepts repeated namespaces; list and count each one once.
+        namespaces = list(dict.fromkeys(self.namespaces))
+        for namespace in namespaces:
             try:
                 pods = self.client.list_namespaced_pod(namespace)
                 namespace_pods = {}
@@ -76,7 +78,7 @@ class Core(KubernetesService):
         if self.failed_namespaces:
             failed = ", ".join(self.failed_namespaces)
             logger.critical(
-                f"Partial scan: failed to process pods in {len(self.failed_namespaces)} of {len(self.namespaces)} namespaces ({failed}); pod findings do not cover those namespaces"
+                f"Partial scan: failed to process pods in {len(self.failed_namespaces)} of {len(namespaces)} namespaces ({failed}); pod findings do not cover those namespaces"
             )
 
     @staticmethod
