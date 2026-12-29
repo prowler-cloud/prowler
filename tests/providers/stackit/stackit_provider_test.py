@@ -22,6 +22,7 @@ from prowler.providers.stackit.exceptions.exceptions import (
     StackITInvalidTokenError,
     StackITNonExistentTokenError,
 )
+from prowler.providers.stackit.models import StackITIdentityInfo
 from prowler.providers.stackit.stackit_provider import StackitProvider
 
 
@@ -642,6 +643,28 @@ class TestStackITProviderInlineKey:
 
         assert connection == Connection(is_connected=True)
         assert stackit_http.issuers == ["path@sa.stackit.cloud"]
+
+    @pytest.mark.parametrize(
+        "key_content, expected",
+        [
+            (" \n", "Service Account Key: /path/sa-key.json"),
+            ("key content", "Service Account Key: ***REDACTED*** (inline)"),
+        ],
+    )
+    def test_print_credentials_shows_the_key_in_use(
+        self, capsys, key_content, expected
+    ):
+        provider = self._make_provider(key_content)
+        provider._service_account_key_path = "/path/sa-key.json"
+        provider._identity = StackITIdentityInfo(
+            project_id=self.PROJECT_ID, project_name="My Project"
+        )
+
+        provider.print_credentials()
+
+        output = capsys.readouterr().out
+        assert expected in output
+        assert "key content" not in output
 
     def test_inline_key_ignores_missing_key_path_file(
         self, stackit_http, private_key, monkeypatch, tmp_path

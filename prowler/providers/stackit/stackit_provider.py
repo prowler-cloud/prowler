@@ -456,7 +456,7 @@ class StackitProvider(Provider):
         if self._identity.project_name:
             lines.append(f"  Project Name: {self._identity.project_name}")
         lines.append(f"  Project ID: {self._project_id}")
-        if self._service_account_key:
+        if self._service_account_key and self._service_account_key.strip():
             lines.append("  Service Account Key: ***REDACTED*** (inline)")
         else:
             lines.append(f"  Service Account Key: {self._service_account_key_path}")
