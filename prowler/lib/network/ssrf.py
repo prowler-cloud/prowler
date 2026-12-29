@@ -43,7 +43,10 @@ class OutboundURLNotAllowedError(Exception):
     """A supplied URL points at a destination the worker must not reach."""
 
 
-def _parse_allowed_networks(raw: str | None) -> tuple:
+def parse_allowed_networks(
+    raw: str | None, env: str = ALLOWED_PRIVATE_NETWORKS_ENV
+) -> tuple:
+    """Networks in a comma-separated list; ``env`` names the variable in the error."""
     if not raw or not raw.strip():
         return ()
     networks = []
@@ -55,14 +58,14 @@ def _parse_allowed_networks(raw: str | None) -> tuple:
             networks.append(ipaddress.ip_network(entry, strict=False))
         except ValueError as error:
             raise OutboundURLNotAllowedError(
-                f"Malformed entry {entry!r} in {ALLOWED_PRIVATE_NETWORKS_ENV}: {error}"
+                f"Malformed entry {entry!r} in {env}: {error}"
             )
     return tuple(networks)
 
 
 def allowed_private_networks() -> tuple:
     """Operator-configured private networks the SSRF guard must not block."""
-    networks = _parse_allowed_networks(os.environ.get(ALLOWED_PRIVATE_NETWORKS_ENV))
+    networks = parse_allowed_networks(os.environ.get(ALLOWED_PRIVATE_NETWORKS_ENV))
     if networks:
         logger.warning(
             f"{ALLOWED_PRIVATE_NETWORKS_ENV} is set — SSRF protection relaxed for private networks: "
@@ -97,7 +100,8 @@ def _ip_is_non_public(address: str) -> bool:
     return any(getattr(parsed, prop) for prop in _NON_PUBLIC_IP_PROPERTIES)
 
 
-def _ip_is_allowlisted(address: str, networks: tuple) -> bool:
+def ip_is_allowlisted(address: str, networks: tuple) -> bool:
+    """Whether address falls inside one of networks."""
     try:
         parsed = ipaddress.ip_address(address)
     except ValueError:
@@ -174,7 +178,7 @@ def validate_outbound_host(host: str) -> None:
         addresses = {host}
 
     for address in addresses:
-        if _ip_is_non_public(address) and not _ip_is_allowlisted(address, networks):
+        if _ip_is_non_public(address) and not ip_is_allowlisted(address, networks):
             raise OutboundURLNotAllowedError(
                 f"Host {host!r} resolves to non-public address {address} and cannot be "
                 f"reached. To scan a target on a private network, list the trusted "

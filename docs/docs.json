@@ -203,6 +203,7 @@
                 "pages": [
                   "user-guide/tutorials/prowler-cloud-aws-organizations",
                   "user-guide/tutorials/prowler-cloud-azure-management-groups",
+                  "user-guide/tutorials/prowler-cloud-azure-m365-cloud-shell",
                   "user-guide/tutorials/prowler-cloud-gcp-organizations"
                 ]
               },
