@@ -2652,9 +2652,11 @@ class GrantControls(BaseModel):
     @property
     def requires_mfa(self) -> bool:
         """Whether access needs MFA, by itself or through an authentication strength."""
-        return (
-            ConditionalAccessGrantControl.MFA in self.built_in_controls
-            or "mfa" in self.authentication_strength_requirements
+        if ConditionalAccessGrantControl.MFA in self.built_in_controls:
+            return True
+        # With OR, any other control can grant access instead of the strength
+        return "mfa" in self.authentication_strength_requirements and (
+            self.operator == GrantControlOperator.AND or not self.built_in_controls
         )
 
 

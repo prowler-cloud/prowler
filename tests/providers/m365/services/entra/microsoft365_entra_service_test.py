@@ -761,6 +761,27 @@ class Test_Entra_Service:
         }
 
     @pytest.mark.parametrize(
+        "operator, built_in_controls, requires_mfa",
+        [
+            ("OR", [], True),
+            ("AND", [], True),
+            ("AND", ["compliantDevice"], True),
+            ("OR", ["compliantDevice"], False),
+        ],
+    )
+    def test_grant_controls_requires_mfa_with_authentication_strength(
+        self, operator, built_in_controls, requires_mfa
+    ):
+        grant_controls = GrantControls(
+            built_in_controls=built_in_controls,
+            operator=operator,
+            authentication_strength="Multifactor authentication",
+            authentication_strength_requirements=["mfa"],
+        )
+
+        assert grant_controls.requires_mfa is requires_mfa
+
+    @pytest.mark.parametrize(
         "authentication_strength, requirements, requires_mfa",
         [
             ({"requirementsSatisfied": "mfa"}, ["mfa"], True),
