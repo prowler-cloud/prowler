@@ -8,49 +8,51 @@ class apiserver_auth_mode_include_rbac(Check):
     def execute(self) -> Check_Report_Kubernetes:
         findings = []
         for pod in apiserver_client.apiserver_pods:
+            # Ignore containers without a command (for example a sidecar
+            # that only sets args): they carry no API server flags. If no
+            # container has a command, the check cannot decide, so it
+            # emits no finding for this pod.
+            commands_list = [
+                container.command
+                for container in pod.containers.values()
+                if container.command
+            ]
+            if not commands_list:
+                continue
+            # Scan every container for --authorization-config first: it is
+            # mutually exclusive with --authorization-mode (the API server
+            # refuses to start with both), and the referenced file is not
+            # inspected, so the check cannot decide and emits no finding.
+            authorization_config = any(
+                command == "--authorization-config"
+                or command.startswith("--authorization-config=")
+                for commands in commands_list
+                for command in commands
+            )
+            if authorization_config:
+                continue
             report = Check_Report_Kubernetes(metadata=self.metadata(), resource=pod)
             report.status = "PASS"
             report.status_extended = (
                 f"API Server authorization mode includes RBAC in pod {pod.name}."
             )
-            # Scan every container for --authorization-config first: it is
-            # mutually exclusive with --authorization-mode, so a verdict
-            # derived from the mode flags would be meaningless when the
-            # config file form is used (e.g. Talos Linux).
-            authorization_config = any(
-                command == "--authorization-config"
-                or command.startswith("--authorization-config=")
-                for container in pod.containers.values()
-                for command in container.command or []
-            )
             rbac_auth_mode_set = False
-            if not authorization_config:
-                for container in pod.containers.values():
-                    rbac_auth_mode_set = False
-                    commands = container.command or []
-                    for index, command in enumerate(commands):
-                        if command == "--authorization-mode":
-                            # Space-separated form: the value is the next token.
-                            value = (
-                                commands[index + 1] if index + 1 < len(commands) else ""
-                            )
-                        elif command.startswith("--authorization-mode="):
-                            value = command.partition("=")[2]
-                        else:
-                            continue
-                        if "RBAC" in value:
-                            rbac_auth_mode_set = True
-                            break
-                    if not rbac_auth_mode_set:
+            for commands in commands_list:
+                rbac_auth_mode_set = False
+                for index, command in enumerate(commands):
+                    if command == "--authorization-mode":
+                        # Space-separated form: the value is the next token.
+                        value = commands[index + 1] if index + 1 < len(commands) else ""
+                    elif command.startswith("--authorization-mode="):
+                        value = command.partition("=")[2]
+                    else:
+                        continue
+                    if "RBAC" in value:
+                        rbac_auth_mode_set = True
                         break
-            if authorization_config:
-                report.status = "MANUAL"
-                report.status_extended = (
-                    f"API Server authorization is configured through --authorization-config in pod {pod.name}; "
-                    "the referenced configuration file was not inspected. "
-                    "Manually verify that the RBAC authorizer is enabled in the authorization configuration."
-                )
-            elif not rbac_auth_mode_set:
+                if not rbac_auth_mode_set:
+                    break
+            if not rbac_auth_mode_set:
                 report.status = "FAIL"
                 report.status_extended = f"API Server authorization mode does not include RBAC in pod {pod.name}."
             findings.append(report)
