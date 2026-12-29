@@ -19,6 +19,7 @@ class VPC(AWSService):
         self.vpcs = {}
         self.vpc_peering_connections = []
         self.vpc_endpoints = []
+        self.vpc_endpoint_policy_supported = {}
         self.vpc_endpoint_services = []
         self.__threading_call__(self._describe_vpcs)
         self.__threading_call__(self._describe_vpc_peering_connections)
@@ -79,7 +80,6 @@ class VPC(AWSService):
                         is_resource_filtered(arn, self.audit_resources)
                     ):
                         try:
-                            conn["AccepterVpcInfo"]["CidrBlock"] = None
                             self.vpc_peering_connections.append(
                                 VpcPeeringConnection(
                                     arn=arn,
@@ -264,6 +264,10 @@ class VPC(AWSService):
             for page in describe_vpc_endpoint_services_paginator.paginate():
                 for endpoint in page["ServiceDetails"]:
                     try:
+                        # Record policy support for all services, since endpoints can point to Amazon or third-party ones.
+                        self.vpc_endpoint_policy_supported[endpoint["ServiceName"]] = (
+                            endpoint.get("VpcEndpointPolicySupported")
+                        )
                         # Only collect endpoint services owned by the audited account.
                         # The API returns ALL available services in the region,
                         # including Amazon and third-party ones we can't inspect.
@@ -352,14 +356,18 @@ class VPC(AWSService):
                                 )
                             )
                             if not route_tables_for_subnet.get("RouteTables"):
-                                # If a subnet is not explicitly associated with any route table, it is implicitly associated with the main route table.
+                                # If a subnet is not explicitly associated with any route table, it is implicitly associated with the main route table of its VPC.
                                 route_tables_for_subnet = (
                                     regional_client_for_subnet.describe_route_tables(
                                         Filters=[
                                             {
+                                                "Name": "vpc-id",
+                                                "Values": [subnet["VpcId"]],
+                                            },
+                                            {
                                                 "Name": "association.main",
                                                 "Values": ["true"],
-                                            }
+                                            },
                                         ]
                                     )
                                 )
