@@ -621,6 +621,16 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].secret_scanning_enabled is True
         assert repos[1].secret_scanning_push_protection_enabled is False
 
+    def test_process_repository_never_pushed_to(self):
+        repo = self._build_repo(branch_protected=False)
+        repo.pushed_at = None
+        repo.created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].pushed_at == repo.created_at
+
     def test_process_repository_without_security_settings(self):
         repo = self._build_repo(branch_protected=False)
         repos = {}

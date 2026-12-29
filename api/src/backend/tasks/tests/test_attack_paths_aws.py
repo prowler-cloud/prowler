@@ -104,6 +104,35 @@ def test_sync_aws_account_warns_and_continues_for_other_exceptions(error):
     assert "Continuing to the next AWS sync function" in warning.call_args.args[0]
 
 
+@pytest.mark.parametrize("failed", [None, "iam", "eks"])
+def test_eks_enrichment_requires_complete_inventory(failed):
+    graph, session = MagicMock(), MagicMock()
+    provider = SimpleNamespace(uid="123456789012", alias="test")
+    sdk = SimpleNamespace(identity=SimpleNamespace(partition="aws"))
+    with (
+        patch.object(aws, "cartography_aws") as cartography,
+        patch.object(aws, "get_boto3_session", return_value=session),
+        patch.object(aws, "resolve_aws_regions", return_value=["us-east-1"]),
+        patch.object(aws.db_utils, "update_attack_paths_scan_progress"),
+        patch.object(
+            aws, "sync_aws_account", return_value={failed: "denied"} if failed else {}
+        ),
+        patch(
+            "tasks.jobs.attack_paths.eks.sync_access_entries",
+            return_value={"eks:access_entries": "throttled"},
+        ) as enrich,
+    ):
+        cartography.RESOURCE_FUNCTIONS = {"iam": MagicMock(), "eks": MagicMock()}
+        errors = aws.start_aws_ingestion(graph, MagicMock(), provider, sdk, MagicMock())
+
+    if failed:
+        enrich.assert_not_called()
+        assert errors == {failed: "denied"}
+    else:
+        enrich.assert_called_once_with(graph, session, provider.uid, "aws")
+        assert errors == {"eks:access_entries": "throttled"}
+
+
 def test_get_aioboto3_session_builds_async_clients_with_session_credentials():
     boto3_session = boto3.Session(
         aws_access_key_id="AKIAEXAMPLE",
