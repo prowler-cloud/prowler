@@ -15,7 +15,7 @@ class elb_insecure_ssl_ciphers(Check):
                 f"ELB {lb.name} does not have insecure SSL protocols or ciphers."
             )
             for listener in lb.listeners:
-                if listener.protocol == "HTTPS" and not any(
+                if listener.protocol in ("HTTPS", "SSL") and not any(
                     check in listener.policies for check in secure_ssl_policies
                 ):
                     report.status = "FAIL"
