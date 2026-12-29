@@ -428,3 +428,75 @@ class Test_vm_sufficient_daily_backup_retention_period:
             check = vm_sufficient_daily_backup_retention_period()
             result = check.execute()
             assert len(result) == 0
+
+    def test_same_name_in_another_resource_group_is_not_protected(self):
+        from azure.mgmt.recoveryservicesbackup.activestamp.models import DataSourceType
+
+        from prowler.providers.azure.services.recovery.recovery_service import (
+            BackupItem,
+            BackupPolicy,
+            BackupVault,
+        )
+        from prowler.providers.azure.services.vm.vm_service import VirtualMachine
+
+        def vm_id(resource_group):
+            return f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/{resource_group}/providers/Microsoft.Compute/virtualMachines/web"
+
+        backup_item = BackupItem(
+            id="item",
+            name="VM;iaasvmcontainerv2;production;web",
+            workload_type=DataSourceType.VM,
+            backup_policy_id="policy",
+            source_resource_id=vm_id("PRODUCTION"),
+        )
+        vault = BackupVault(
+            id="vault",
+            name="vault",
+            location="eastus",
+            backup_protected_items={backup_item.id: backup_item},
+            backup_policies={
+                "policy": BackupPolicy(id="policy", name="policy", retention_days=30)
+            },
+        )
+        vm_client = mock.MagicMock()
+        vm_client.subscriptions = {AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME}
+        vm_client.audit_config = {}
+        vm_client.virtual_machines = {
+            AZURE_SUBSCRIPTION_ID: {
+                vm_id(resource_group): VirtualMachine(
+                    resource_id=vm_id(resource_group),
+                    resource_name="web",
+                    location="eastus",
+                    security_profile=None,
+                    extensions=[],
+                    storage_profile=None,
+                )
+                for resource_group in ("production", "staging")
+            }
+        }
+        recovery_client = mock.MagicMock()
+        recovery_client.subscriptions = {AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME}
+        recovery_client.vaults = {AZURE_SUBSCRIPTION_ID: {"vault": vault}}
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_azure_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.azure.services.vm.vm_sufficient_daily_backup_retention_period.vm_sufficient_daily_backup_retention_period.vm_client",
+                new=vm_client,
+            ),
+            mock.patch(
+                "prowler.providers.azure.services.vm.vm_sufficient_daily_backup_retention_period.vm_sufficient_daily_backup_retention_period.recovery_client",
+                new=recovery_client,
+            ),
+        ):
+            from prowler.providers.azure.services.vm.vm_sufficient_daily_backup_retention_period.vm_sufficient_daily_backup_retention_period import (
+                vm_sufficient_daily_backup_retention_period,
+            )
+
+            result = vm_sufficient_daily_backup_retention_period().execute()
+
+        assert [(report.resource_id, report.status) for report in result] == [
+            (vm_id("production"), "PASS"),
+        ]
