@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from api.db_router import READ_REPLICA_ALIAS, MainRouter
+from api.db_utils import rls_transaction
 from api.models import Integration
 from api.utils import prowler_integration_connection_test
 from django.db import OperationalError
@@ -33,7 +34,7 @@ def stored_secret_passes_through():
     """These tests build MagicMock providers; the field filter is tested in api."""
     with patch(
         "api.utils.declared_secret_fields",
-        side_effect=lambda provider_type, secret_type, secret: dict(secret),
+        side_effect=lambda _provider_type, _secret_type, secret: dict(secret),
     ):
         yield
 
@@ -178,15 +179,20 @@ class TestS3IntegrationUploads:
         mock_s3_client = MagicMock()
         mock_s3_client.error = "Connection failed"
 
-        mock_integration_model.objects.filter.return_value = [integration]
+        status_update = MagicMock()
+        mock_integration_model.objects.filter.side_effect = [
+            [integration],
+            status_update,
+        ]
         mock_get_s3.return_value = (False, mock_s3_client)
 
         output_directory = "/tmp/prowler_output/scan123"
         result = upload_s3_integration(tenant_id, provider_id, output_directory)
 
         assert result is False
-        integration.save.assert_called_once()
-        assert integration.connected is False
+        integration.save.assert_not_called()
+        status_update.update.assert_called_once()
+        assert status_update.update.call_args.kwargs["connected"] is False
         mock_logger.error.assert_any_call(
             "S3 upload failed, connection failed for integration i-1: Connection failed"
         )
@@ -225,7 +231,10 @@ class TestS3IntegrationUploads:
             "bucket_name": "bucket",
             "output_directory": "prefix",
         }
-        mock_integration_model.objects.filter.return_value = [integration]
+        mock_integration_model.objects.filter.side_effect = [
+            [integration],
+            MagicMock(),
+        ]
 
         output_directory = "/tmp/prowler_output/scan123"
         result = upload_s3_integration(tenant_id, provider_id, output_directory)
@@ -234,6 +243,60 @@ class TestS3IntegrationUploads:
         mock_logger.info.assert_any_call(
             "S3 connection failed for integration i-1: failed"
         )
+
+    @pytest.mark.parametrize(
+        "connection_result",
+        [Exception("failed"), (False, MagicMock(error="Connection failed"))],
+    )
+    @pytest.mark.parametrize("deleted", [False, True])
+    @patch("tasks.jobs.integrations.rls_transaction", wraps=rls_transaction)
+    @patch("tasks.jobs.integrations.get_s3_client_from_integration")
+    def test_upload_s3_integration_failed_connection_only_updates_the_status(
+        self,
+        mock_get_s3,
+        mock_rls,
+        integrations_fixture,
+        aws_provider_pair,
+        connection_result,
+        deleted,
+    ):
+        """Keep the changes made to the integration during the connection test."""
+        broken, working = integrations_fixture
+        tenant_id = str(broken.tenant_id)
+        mock_s3 = MagicMock()
+
+        def connect(integration):
+            if integration.id != broken.id:
+                return True, mock_s3
+            row = Integration.objects.filter(id=broken.id)
+            if deleted:
+                row.delete()
+            else:
+                row.update(enabled=False, configuration={"bucket_name": "new"})
+            if isinstance(connection_result, Exception):
+                raise connection_result
+            return connection_result
+
+        mock_get_s3.side_effect = connect
+
+        result = upload_s3_integration(
+            tenant_id, str(aws_provider_pair[0].id), "/tmp/prowler_output/scan123"
+        )
+
+        assert result is False
+        mock_s3.send_to_bucket.assert_called_once()
+        # Without the tenant context, RLS rejects the update
+        mock_rls.assert_called_with(tenant_id, using=MainRouter.default_db)
+        working.refresh_from_db()
+        assert working.connected is True
+        if deleted:
+            assert not Integration.objects.filter(id=broken.id).exists()
+        else:
+            broken.refresh_from_db()
+            assert broken.connected is False
+            assert broken.connection_last_checked_at is not None
+            assert broken.enabled is False
+            assert broken.configuration == {"bucket_name": "new"}
 
     @patch("tasks.jobs.integrations.rls_transaction")
     @patch("tasks.jobs.integrations.Integration.objects.filter")

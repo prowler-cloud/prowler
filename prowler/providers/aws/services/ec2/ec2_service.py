@@ -6,10 +6,7 @@ from botocore.client import ClientError
 from pydantic.v1 import BaseModel
 
 from prowler.lib.logger import logger
-from prowler.lib.resource_limit import (
-    get_resource_scan_limit,
-    limit_resources,
-)
+from prowler.lib.resource_limit import get_resource_scan_limit, limit_resources
 from prowler.lib.scan_filters.scan_filters import is_resource_filtered
 from prowler.providers.aws.lib.service.service import AWSService
 
@@ -290,8 +287,20 @@ class EC2(AWSService):
                                 volume=snapshot["VolumeId"],
                             )
                         )
-                        # Store that the volume has at least one snapshot
-                        self.volumes_with_snapshots[snapshot["VolumeId"]] = True
+                        if snapshot.get("State") == "completed":
+                            self.volumes_with_snapshots[snapshot["VolumeId"]] = True
+                        elif snapshot.get("State") not in {
+                            "pending",
+                            "error",
+                            "recoverable",
+                            "recovering",
+                        }:
+                            self.volumes_with_snapshots.setdefault(
+                                snapshot["VolumeId"], None
+                            )
+                            logger.warning(
+                                f"{regional_client.region} -- Snapshot {snapshot['SnapshotId']} has an unavailable state"
+                            )
             # Store that the region has at least one snapshot
             self.regions_with_snapshots[regional_client.region] = snapshots_in_region
         except Exception as error:

@@ -195,7 +195,7 @@ export const createProviderGroup = async (formData: FormData) => {
 
     return await handleApiResponse(response, "/providers?tab=provider-groups");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -240,7 +240,7 @@ export const updateProviderGroup = async (
 
     return await handleApiResponse(response);
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 

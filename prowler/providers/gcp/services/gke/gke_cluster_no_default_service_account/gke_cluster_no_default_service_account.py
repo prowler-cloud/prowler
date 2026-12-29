@@ -16,7 +16,7 @@ class gke_cluster_no_default_service_account(Check):
                 if node_pool.service_account == "default":
                     report.status = "FAIL"
                     report.status_extended = f"GKE cluster {cluster.name} is using the Compute Engine default service account."
-                break
+                    break
             findings.append(report)
 
         return findings

@@ -1,11 +1,17 @@
 from datetime import datetime, timezone
 from unittest import mock
 
+from prowler.lib.check.compliance_models import (
+    get_bulk_compliance_frameworks_universal,
+)
+from prowler.lib.check.models import CheckMetadata
 from prowler.providers.github.services.githubactions.githubactions_service import (
     GithubActionsWorkflowFinding,
 )
 from prowler.providers.github.services.repository.repository_service import Branch, Repo
 from tests.providers.github.github_fixtures import set_mocked_github_provider
+
+CHECK_ID = "githubactions_workflow_security_scan"
 
 
 def _make_repo(repo_id=1, name="repo1", owner="account-name"):
@@ -194,26 +200,36 @@ class Test_githubactions_workflow_security_scan:
 
             check = githubactions_workflow_security_scan()
             result = check.execute()
-            assert len(result) == 1
+            assert len(result) == 2
             assert result[0].status == "FAIL"
-            assert result[0].resource_name == ".github/workflows/ci.yml"
-            assert "Template Injection Vulnerability" in result[0].status_extended
-            assert "line 10" in result[0].status_extended
-            assert "High" in result[0].status_extended
+            assert result[0].check_metadata.CheckID == CHECK_ID
+            assert result[0].resource_name == "repo1"
+            assert result[0].resource_id == 1
+            assert result[0].owner == "account-name"
+            assert (
+                result[0].status_extended
+                == "Repository repo1 has GitHub Actions workflow security issues detected by zizmor (1 found)."
+            )
+
+            assert result[1].status == "FAIL"
+            assert result[1].resource_name == ".github/workflows/ci.yml"
+            assert "Template Injection Vulnerability" in result[1].status_extended
+            assert "line 10" in result[1].status_extended
+            assert "High" in result[1].status_extended
             assert (
                 "https://github.com/account-name/repo1/blob/main/.github/workflows/ci.yml"
-                in result[0].status_extended
+                in result[1].status_extended
             )
             assert (
-                result[0].check_metadata.CheckID == "githubactions_template_injection"
+                result[1].check_metadata.CheckID == "githubactions_template_injection"
             )
             assert (
-                result[0].check_metadata.CheckTitle
+                result[1].check_metadata.CheckTitle
                 == "GitHub Actions workflows free of template-injection issues"
             )
-            assert result[0].check_metadata.Severity == "high"
-            assert result[0].check_metadata.Risk == "Template Injection Vulnerability"
-            assert "https://docs.zizmor.sh/" in result[0].check_metadata.AdditionalURLs
+            assert result[1].check_metadata.Severity == "high"
+            assert result[1].check_metadata.Risk == "Template Injection Vulnerability"
+            assert "https://docs.zizmor.sh/" in result[1].check_metadata.AdditionalURLs
 
     def test_repository_with_multiple_findings(self):
         repo = _make_repo()
@@ -246,8 +262,13 @@ class Test_githubactions_workflow_security_scan:
 
             check = githubactions_workflow_security_scan()
             result = check.execute()
-            assert len(result) == 2
+            assert len(result) == 3
             assert all(r.status == "FAIL" for r in result)
+            repository_reports = [
+                r for r in result if r.check_metadata.CheckID == CHECK_ID
+            ]
+            assert len(repository_reports) == 1
+            assert "(2 found)" in repository_reports[0].status_extended
             workflow_files = [r.resource_name for r in result]
             assert ".github/workflows/ci.yml" in workflow_files
             assert ".github/workflows/deploy.yml" in workflow_files
@@ -313,7 +334,7 @@ class Test_githubactions_workflow_security_scan:
 
             check = githubactions_workflow_security_scan()
             result = check.execute()
-            assert len(result) == 2
+            assert len(result) == 3
 
             r1 = next(
                 r for r in result if r.resource_name == ".github/workflows/ci.yml"
@@ -369,7 +390,27 @@ class Test_githubactions_workflow_security_scan:
 
             check = githubactions_workflow_security_scan()
             result = check.execute()
-            assert len(result) == 2
+            assert len(result) == 3
             statuses = {r.resource_name: r.status for r in result}
             assert statuses[".github/workflows/ci.yml"] == "FAIL"
+            assert statuses["repo1"] == "FAIL"
             assert statuses["repo2"] == "PASS"
+
+            # Compliance outputs only keep findings whose CheckID has bulk metadata
+            # and is mapped by the framework, so the failing repository needs one.
+            bulk_checks_metadata = CheckMetadata.get_bulk("github")
+            framework = get_bulk_compliance_frameworks_universal("github")[
+                "cis_controls_8.1"
+            ]
+            mapped_checks = {
+                check
+                for requirement in framework.requirements
+                for check in requirement.checks.get("github", [])
+            }
+            compliance_statuses = {
+                r.resource_name: r.status
+                for r in result
+                if r.check_metadata.CheckID in bulk_checks_metadata
+                and r.check_metadata.CheckID in mapped_checks
+            }
+            assert compliance_statuses == {"repo1": "FAIL", "repo2": "PASS"}

@@ -1,3 +1,4 @@
+import time
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
@@ -11,6 +12,7 @@ from prowler.providers.github.services.repository.repository_service import (
     Branch,
     Repo,
     Repository,
+    ruleset_pattern_matches,
 )
 from tests.providers.github.github_fixtures import set_mocked_github_provider
 
@@ -488,6 +490,40 @@ class Test_Repository_ErrorHandling:
                 repository_service._list_repositories()
 
 
+class Test_Ruleset_Pattern_Matches:
+    @pytest.mark.parametrize(
+        "pattern, ref, expected",
+        [
+            ("refs/heads/*", "refs/heads/main", True),
+            ("refs/heads/*", "refs/heads/release/1.0", False),
+            ("refs/heads/**/*", "refs/heads/main", True),
+            ("refs/heads/**/*", "refs/heads/release/1.0", True),
+            ("refs/heads/qa/*", "refs/heads/qa/foo", True),
+            ("refs/heads/qa/*", "refs/heads/qa/foo/bar", False),
+            ("refs/heads/qa/**/*", "refs/heads/qa/foo/bar/foobar/hello-world", True),
+            ("refs/heads/qa**/**/*", "refs/heads/qa-1/x", True),
+            ("refs/heads/release-[0-9]*", "refs/heads/release-1", True),
+            ("refs/heads/release-[0-9]*", "refs/heads/release-x", False),
+            ("refs/heads/v1.0", "refs/heads/v1x0", False),
+            ("refs/heads/main", "refs/heads/main", True),
+            ("refs/heads/[]a]", "refs/heads/a", False),
+            ("refs/heads/release-[!-a]", "refs/heads/release-1", True),
+            ("refs/heads/release-[!-a]", "refs/heads/release--", False),
+            ("refs/heads/release-[0-9", "refs/heads/release-1", False),
+        ],
+    )
+    def test_matches_like_github(self, pattern, ref, expected):
+        assert ruleset_pattern_matches(pattern, ref) is expected
+
+    def test_many_wildcards_do_not_backtrack_exponentially(self):
+        pattern = "refs/heads/" + "*a" * 40 + "b"
+        ref = "refs/heads/" + "a" * 80
+
+        start = time.perf_counter()
+        assert ruleset_pattern_matches(pattern, ref) is False
+        assert time.perf_counter() - start < 1
+
+
 class Test_Repository_BranchProtectionRulesets:
     def setup_method(self):
         self.repository_service = Repository.__new__(Repository)
@@ -621,6 +657,16 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].secret_scanning_enabled is True
         assert repos[1].secret_scanning_push_protection_enabled is False
 
+    def test_process_repository_never_pushed_to(self):
+        repo = self._build_repo(branch_protected=False)
+        repo.pushed_at = None
+        repo.created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].pushed_at == repo.created_at
+
     def test_process_repository_without_security_settings(self):
         repo = self._build_repo(branch_protected=False)
         repos = {}
@@ -651,6 +697,39 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].default_branch.dismiss_stale_reviews is True
         assert repos[1].default_branch.dismiss_stale_reviews_source == "classic"
 
+    @pytest.mark.parametrize(
+        ("contexts", "checks", "expected", "expected_source"),
+        [
+            # "Require status checks to pass" enabled with nothing selected
+            ([], [], False, None),
+            (["ci/build"], [], True, "classic"),
+            ([], [MagicMock(context="ci/build", app_id=None)], True, "classic"),
+        ],
+    )
+    def test_process_repository_classic_status_checks_require_a_check(
+        self, contexts, checks, expected, expected_source
+    ):
+        repo = self._build_repo(branch_protected=True)
+        protection = repo.get_branch.return_value.get_protection.return_value
+        protection.required_status_checks = MagicMock(
+            strict=True, contexts=contexts, checks=checks
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.status_checks is expected
+        assert repos[1].default_branch.status_checks_source == expected_source
+
+    def test_process_repository_classic_status_checks_disabled(self):
+        repo = self._build_repo(branch_protected=True)
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.status_checks is False
+        assert repos[1].default_branch.status_checks_source is None
+
     def test_process_repository_uses_active_ruleset_for_default_branch(self):
         repo = self._build_repo(
             branch_protected=False,
@@ -680,6 +759,38 @@ class Test_Repository_BranchProtectionRulesets:
 
         assert repos[1].default_branch.dismiss_stale_reviews is True
         assert repos[1].default_branch.dismiss_stale_reviews_source == "ruleset"
+
+    def test_process_repository_matches_default_branch_with_double_star(self):
+        repo = self._build_repo(
+            branch_protected=False,
+            ruleset_details=[
+                self._build_pull_request_ruleset(
+                    enforcement="active", include=["refs/heads/**/*"]
+                )
+            ],
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.dismiss_stale_reviews is True
+        assert repos[1].default_branch.dismiss_stale_reviews_source == "ruleset"
+
+    def test_process_repository_star_does_not_cover_nested_default_branch(self):
+        repo = self._build_repo(
+            branch_protected=False,
+            ruleset_details=[
+                self._build_pull_request_ruleset(
+                    enforcement="active", include=["refs/heads/*"]
+                )
+            ],
+        )
+        repo.default_branch = "release/1.0"
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.dismiss_stale_reviews_source != "ruleset"
 
     def test_process_repository_marks_inactive_ruleset_as_fail_signal(self):
         repo = self._build_repo(
