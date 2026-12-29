@@ -197,6 +197,25 @@ vulnerabilities:
     purls:
       - "pkg:npm/%40modelcontextprotocol%2Fsdk@1.27.1"
     expired_at: 2027-01-31
+  # Two more SDK declarations and follow-redirects 1.16.0 from the same manifest. The SDK
+  # entries stay pinned to 1.27.1 for the reason above. No lock in this repo lists
+  # follow-redirects, so its pin only keeps a future real dependency from being hidden.
+  - id: CVE-2026-111767
+    purls:
+      - "pkg:npm/%40modelcontextprotocol%2Fsdk@1.27.1"
+    expired_at: 2027-01-31
+  - id: CVE-2026-111768
+    purls:
+      - "pkg:npm/%40modelcontextprotocol%2Fsdk@1.27.1"
+    expired_at: 2027-01-31
+  - id: CVE-2026-111755
+    purls:
+      - "pkg:npm/follow-redirects@1.16.0"
+    expired_at: 2027-01-31
+  - id: CVE-2026-111756
+    purls:
+      - "pkg:npm/follow-redirects@1.16.0"
+    expired_at: 2027-01-31
 
   # Unlike the manifest entries above, this DLL ships in the image:
   # ExchangeOnlineManagement/3.10.1/netCore/System.Security.Cryptography.Pkcs.dll. It is a
@@ -207,3 +226,28 @@ vulnerabilities:
     purls:
       - "pkg:nuget/System.Security.Cryptography.Pkcs@10.0.0"
     expired_at: 2026-12-15
+
+  # Same module, listed in ExchangeOnlineManagement/3.11.1/netCore/
+  # Microsoft.Exchange.Management.ExoPowershellGalleryModule.deps.json, with the DLLs
+  # shipped next to it. The fix is .NET 10.0.16, which the PowerShell runtime already
+  # bundles, and pwsh resolves System.Text.Json from it, not from the module's copy.
+  # 3.11.1 is the latest gallery release, so only Microsoft can update it. Pinned so
+  # both stop matching with the next EXO release.
+  - id: CVE-2026-128145
+    purls:
+      - "pkg:nuget/System.Text.Json@10.0.12"
+      - "pkg:nuget/Microsoft.Bcl.Cryptography@10.0.13"
+    expired_at: 2026-12-31
+  # Same copy and same fix (.NET 10.0.16) as the entry above.
+  - id: CVE-2026-136570
+    purls:
+      - "pkg:nuget/System.Text.Json@10.0.12"
+    expired_at: 2026-12-31
+
+  # Ships in the image: MicrosoftTeams/8.0.0/netcoreapp3.1/Microsoft.Rest.ClientRuntime.dll.
+  # 8.0.0 is the latest stable gallery release and still bundles 2.3.21, so only Microsoft
+  # can update it. Re-check on the next Teams release.
+  - id: CVE-2022-26907
+    purls:
+      - "pkg:nuget/Microsoft.Rest.ClientRuntime@2.3.21"
+    expired_at: 2026-12-31

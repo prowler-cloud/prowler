@@ -54,6 +54,43 @@ def mock_make_api_call_endpoint_services(self, operation_name, kwarg):
     return make_api_call(self, operation_name, kwarg)
 
 
+def mock_make_api_call_endpoint_services_policy_support(self, operation_name, kwarg):
+    """Mock that returns VPC endpoint services from mixed owners with
+    supported, unsupported, and missing VpcEndpointPolicySupported values."""
+    if operation_name == "DescribeVpcEndpointServices":
+        return {
+            "ServiceDetails": [
+                {
+                    "ServiceId": "vpce-svc-owned123",
+                    "ServiceName": "com.amazonaws.vpce.us-east-1.vpce-svc-owned123",
+                    "ServiceType": [{"ServiceType": "Interface"}],
+                    "Owner": AWS_ACCOUNT_NUMBER,
+                    "VpcEndpointPolicySupported": True,
+                    "Tags": [],
+                },
+                {
+                    "ServiceId": "vpce-svc-amazon456",
+                    "ServiceName": "com.amazonaws.us-east-1.email-smtp",
+                    "ServiceType": [{"ServiceType": "Interface"}],
+                    "Owner": "amazon",
+                    "VpcEndpointPolicySupported": False,
+                    "Tags": [],
+                },
+                {
+                    "ServiceId": "vpce-svc-thirdparty789",
+                    "ServiceName": "com.amazonaws.vpce.us-east-1.vpce-svc-thirdparty789",
+                    "ServiceType": [{"ServiceType": "Interface"}],
+                    "Owner": THIRD_PARTY_ACCOUNT,
+                    "Tags": [],
+                },
+            ],
+            "ServiceNames": [],
+        }
+    if operation_name == "DescribeVpcEndpointServicePermissions":
+        return {"AllowedPrincipals": []}
+    return make_api_call(self, operation_name, kwarg)
+
+
 def mock_make_api_call_endpoint_services_access_denied(self, operation_name, kwarg):
     """Mock where DescribeVpcEndpointServicePermissions raises AccessDenied."""
     if operation_name == "DescribeVpcEndpointServices":
@@ -309,6 +346,8 @@ class Test_VPC_Service:
         vpc = VPC(aws_provider)
         assert len(vpc.vpc_peering_connections) == 1
         assert vpc.vpc_peering_connections[0].id == vpc_pcx_id
+        assert vpc.vpc_peering_connections[0].requester_cidr == "10.0.0.0/16"
+        assert vpc.vpc_peering_connections[0].accepter_cidr == "11.0.0.0/16"
         assert vpc.vpc_peering_connections[0].tags == [
             {"Key": "test", "Value": "test"},
         ]
@@ -576,6 +615,49 @@ class Test_VPC_Service:
         assert target_subnet.public is False
         assert target_subnet.public_ipv6 is True
 
+    # Test VPC Describe VPC Subnets using the main route table of their own VPC
+    @mock_aws
+    def test_describe_vpc_subnets_main_route_table_of_other_vpc(self):
+        ec2_client = client("ec2", region_name=AWS_REGION_US_EAST_1)
+
+        def create_vpc_with_subnet(cidr_block):
+            vpc_id = ec2_client.create_vpc(CidrBlock=cidr_block)["Vpc"]["VpcId"]
+            subnet_id = ec2_client.create_subnet(
+                VpcId=vpc_id,
+                CidrBlock=cidr_block,
+                AvailabilityZone=f"{AWS_REGION_US_EAST_1}a",
+            )["Subnet"]["SubnetId"]
+            return vpc_id, subnet_id
+
+        public_vpc_id, public_subnet_id = create_vpc_with_subnet("10.0.0.0/16")
+        _, private_subnet_id = create_vpc_with_subnet("10.1.0.0/16")
+
+        # Only the main route table of the first VPC routes to the Internet
+        main_route_table_id = ec2_client.describe_route_tables(
+            Filters=[
+                {"Name": "vpc-id", "Values": [public_vpc_id]},
+                {"Name": "association.main", "Values": ["true"]},
+            ]
+        )["RouteTables"][0]["RouteTableId"]
+        igw_id = ec2_client.create_internet_gateway()["InternetGateway"][
+            "InternetGatewayId"
+        ]
+        ec2_client.attach_internet_gateway(
+            InternetGatewayId=igw_id, VpcId=public_vpc_id
+        )
+        ec2_client.create_route(
+            RouteTableId=main_route_table_id,
+            DestinationCidrBlock="0.0.0.0/0",
+            GatewayId=igw_id,
+        )
+
+        vpc = VPC(
+            set_mocked_aws_provider([AWS_REGION_US_EAST_1]),
+        )
+
+        assert vpc.vpc_subnets[public_subnet_id].public is True
+        assert vpc.vpc_subnets[private_subnet_id].public is False
+
     @mock_aws
     def test_vpc_subnet_with_open_nacl(self):
         # Generate VPC Client
@@ -702,3 +784,39 @@ class Test_VPC_Service:
         assert vpc.vpc_endpoint_services[0].id == "vpce-svc-owned123"
         # allowed_principals must remain empty when service is not found
         assert vpc.vpc_endpoint_services[0].allowed_principals == []
+
+    # Test VPC Endpoint Services records policy support for every service owner
+    @mock.patch(
+        "botocore.client.BaseClient._make_api_call",
+        new=mock_make_api_call_endpoint_services_policy_support,
+    )
+    def test_describe_vpc_endpoint_services_records_policy_support(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        vpc = VPC(aws_provider)
+
+        # Policy support is recorded for every service, regardless of owner
+        assert (
+            vpc.vpc_endpoint_policy_supported[
+                "com.amazonaws.vpce.us-east-1.vpce-svc-owned123"
+            ]
+            is True
+        )
+        assert (
+            vpc.vpc_endpoint_policy_supported["com.amazonaws.us-east-1.email-smtp"]
+            is False
+        )
+        # A missing VpcEndpointPolicySupported field is stored as None (unknown),
+        # never as False, so the check still evaluates the endpoint
+        assert (
+            "com.amazonaws.vpce.us-east-1.vpce-svc-thirdparty789"
+            in vpc.vpc_endpoint_policy_supported
+        )
+        assert (
+            vpc.vpc_endpoint_policy_supported[
+                "com.amazonaws.vpce.us-east-1.vpce-svc-thirdparty789"
+            ]
+            is None
+        )
+        # Only the service owned by the audited account is collected for auditing
+        assert len(vpc.vpc_endpoint_services) == 1
+        assert vpc.vpc_endpoint_services[0].id == "vpce-svc-owned123"

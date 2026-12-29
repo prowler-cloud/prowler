@@ -1,45 +1,42 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { useFeatureFlagEnabledMock, useFeatureFlagVariantKeyMock } = vi.hoisted(
-  () => ({
-    useFeatureFlagEnabledMock: vi.fn(),
-    useFeatureFlagVariantKeyMock: vi.fn(),
-  }),
-);
+const { useFeatureFlagEnabledMock, runtimeConfig } = vi.hoisted(() => ({
+  useFeatureFlagEnabledMock: vi.fn(),
+  runtimeConfig: { posthogKey: "phc_key" as string | null },
+}));
 
 vi.mock("posthog-js/react", () => ({
   useFeatureFlagEnabled: useFeatureFlagEnabledMock,
-  useFeatureFlagVariantKey: useFeatureFlagVariantKeyMock,
+}));
+vi.mock("@/hooks/use-runtime-config", () => ({
+  useRuntimeConfig: () => runtimeConfig,
 }));
 
-import {
-  useFeatureFlag,
-  useFeatureFlagState,
-  useFeatureFlagVariant,
-} from "./client";
+import { useFeatureFlag, useFeatureFlagState } from "./client";
 import { FEATURE_FLAG, FEATURE_FLAG_STATE } from "./shared";
-
-const VARIANTS = ["card", "dropdown"] as const;
 
 describe("useFeatureFlagState", () => {
   beforeEach(() => {
     useFeatureFlagEnabledMock.mockReset();
+    runtimeConfig.posthogKey = "phc_key";
   });
 
   it("should pass the flag key through to PostHog", () => {
     useFeatureFlagEnabledMock.mockReturnValue(undefined);
 
-    renderHook(() => useFeatureFlagState(FEATURE_FLAG.ISSUES));
+    renderHook(() => useFeatureFlagState(FEATURE_FLAG.FINDINGS_TRIAL_PREVIEW));
 
-    expect(useFeatureFlagEnabledMock).toHaveBeenCalledWith("issues-feature");
+    expect(useFeatureFlagEnabledMock).toHaveBeenCalledWith(
+      "findings-trial-preview",
+    );
   });
 
   it.each([
     ["on", true, FEATURE_FLAG_STATE.ON],
     ["off", false, FEATURE_FLAG_STATE.OFF],
     [
-      "pending (not initialized or still loading)",
+      "pending while PostHog loads flags",
       undefined,
       FEATURE_FLAG_STATE.PENDING,
     ],
@@ -47,10 +44,43 @@ describe("useFeatureFlagState", () => {
     useFeatureFlagEnabledMock.mockReturnValue(flagValue);
 
     const { result } = renderHook(() =>
-      useFeatureFlagState(FEATURE_FLAG.ISSUES),
+      useFeatureFlagState(FEATURE_FLAG.FINDINGS_TRIAL_PREVIEW),
     );
 
     expect(result.current).toBe(expected);
+  });
+});
+
+describe("useFeatureFlagState without PostHog", () => {
+  beforeEach(() => {
+    useFeatureFlagEnabledMock.mockReset();
+    useFeatureFlagEnabledMock.mockReturnValue(undefined);
+  });
+
+  it("should report off once mounted when no PostHog key is configured", () => {
+    // Given: nothing will ever init PostHog (OSS, or PostHog disabled)
+    runtimeConfig.posthogKey = null;
+
+    // When
+    const { result } = renderHook(() =>
+      useFeatureFlagState(FEATURE_FLAG.FINDINGS_TRIAL_PREVIEW),
+    );
+
+    // Then: a flag nobody can turn on is off, not pending forever
+    expect(result.current).toBe(FEATURE_FLAG_STATE.OFF);
+  });
+
+  it("should keep waiting while a configured PostHog has not loaded yet", () => {
+    // Given: a key is set, so some client will init PostHog, maybe lazily
+    runtimeConfig.posthogKey = "phc_key";
+
+    // When
+    const { result } = renderHook(() =>
+      useFeatureFlagState(FEATURE_FLAG.FINDINGS_TRIAL_PREVIEW),
+    );
+
+    // Then
+    expect(result.current).toBe(FEATURE_FLAG_STATE.PENDING);
   });
 });
 
@@ -62,10 +92,10 @@ describe("useFeatureFlag", () => {
   it("should pass the flag key through to PostHog", () => {
     useFeatureFlagEnabledMock.mockReturnValue(undefined);
 
-    renderHook(() => useFeatureFlag(FEATURE_FLAG.SKILL_LAUNCHER));
+    renderHook(() => useFeatureFlag(FEATURE_FLAG.FINDINGS_TRIAL_PREVIEW));
 
     expect(useFeatureFlagEnabledMock).toHaveBeenCalledWith(
-      "finding-detail-skill-launcher",
+      "findings-trial-preview",
     );
   });
 
@@ -73,7 +103,7 @@ describe("useFeatureFlag", () => {
     useFeatureFlagEnabledMock.mockReturnValue(true);
 
     const { result } = renderHook(() =>
-      useFeatureFlag(FEATURE_FLAG.SKILL_LAUNCHER),
+      useFeatureFlag(FEATURE_FLAG.FINDINGS_TRIAL_PREVIEW),
     );
 
     expect(result.current).toBe(true);
@@ -86,51 +116,9 @@ describe("useFeatureFlag", () => {
     useFeatureFlagEnabledMock.mockReturnValue(flagValue);
 
     const { result } = renderHook(() =>
-      useFeatureFlag(FEATURE_FLAG.SKILL_LAUNCHER),
+      useFeatureFlag(FEATURE_FLAG.FINDINGS_TRIAL_PREVIEW),
     );
 
     expect(result.current).toBe(false);
-  });
-});
-
-describe("useFeatureFlagVariant", () => {
-  beforeEach(() => {
-    useFeatureFlagVariantKeyMock.mockReset();
-  });
-
-  it("should pass the flag key through to PostHog", () => {
-    useFeatureFlagVariantKeyMock.mockReturnValue(undefined);
-
-    renderHook(() =>
-      useFeatureFlagVariant(FEATURE_FLAG.SKILL_LAUNCHER, VARIANTS, "card"),
-    );
-
-    expect(useFeatureFlagVariantKeyMock).toHaveBeenCalledWith(
-      "finding-detail-skill-launcher",
-    );
-  });
-
-  it("should return the resolved key when it is a known variant", () => {
-    useFeatureFlagVariantKeyMock.mockReturnValue("dropdown");
-
-    const { result } = renderHook(() =>
-      useFeatureFlagVariant(FEATURE_FLAG.SKILL_LAUNCHER, VARIANTS, "card"),
-    );
-
-    expect(result.current).toBe("dropdown");
-  });
-
-  it.each([
-    ["an unknown variant", "weird"],
-    ["unresolved", undefined],
-    ["a boolean value", true],
-  ])("should fall back when the flag resolves to %s", (_label, flagValue) => {
-    useFeatureFlagVariantKeyMock.mockReturnValue(flagValue);
-
-    const { result } = renderHook(() =>
-      useFeatureFlagVariant(FEATURE_FLAG.SKILL_LAUNCHER, VARIANTS, "card"),
-    );
-
-    expect(result.current).toBe("card");
   });
 });

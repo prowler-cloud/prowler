@@ -507,26 +507,9 @@ export const deleteCredentials = async (secretId: string) => {
       headers,
     });
 
-    if (!response.ok) {
-      try {
-        const errorData = await response.json();
-        throw new Error(
-          errorData?.message || "Failed to delete the credentials",
-        );
-      } catch {
-        throw new Error("Failed to delete the credentials");
-      }
-    }
-
-    let data = null;
-    if (response.status !== 204) {
-      data = await response.json();
-    }
-
-    revalidatePath("/providers");
-    return data || { success: true };
+    return await handleApiResponse(response, "/providers");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -546,23 +529,8 @@ export const deleteProvider = async (formData: FormData) => {
       headers,
     });
 
-    if (!response.ok) {
-      try {
-        const errorData = await response.json();
-        throw new Error(errorData?.message || "Failed to delete the provider");
-      } catch {
-        throw new Error("Failed to delete the provider");
-      }
-    }
-
-    let data = null;
-    if (response.status !== 204) {
-      data = await response.json();
-    }
-
-    revalidatePath("/providers");
-    return data || { success: true };
+    return await handleApiResponse(response, "/providers");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };

@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -53,7 +52,7 @@ export const sendInvite = async (formData: FormData) => {
   const role = formData.get("role");
   const source = formData.get("source");
   const url = new URL(`${apiBaseUrl}/tenants/invitations`);
-  // Origin of the invitation (e.g. `onboarding`); the API may record it.
+  // Origin of the invitation (e.g. `provider_connect`); the API may record it.
   if (typeof source === "string" && source) {
     url.searchParams.set("source", source);
   }
@@ -138,14 +137,9 @@ export const updateInvite = async (formData: FormData) => {
       body: JSON.stringify(body),
     });
 
-    if (!response.ok) {
-      const error = await response.json();
-      return { error };
-    }
-
-    return handleApiResponse(response, "/invitations");
+    return await handleApiResponse(response, "/invitations");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -181,26 +175,9 @@ export const revokeInvite = async (formData: FormData) => {
       headers,
     });
 
-    if (!response.ok) {
-      try {
-        const errorData = await response.json();
-        throw new Error(
-          errorData?.message || "Failed to revoke the invitation",
-        );
-      } catch {
-        throw new Error("Failed to revoke the invitation");
-      }
-    }
-
-    let data = null;
-    if (response.status !== 204) {
-      data = await response.json();
-    }
-
-    revalidatePath("/invitations");
-    return data || { success: true };
+    return await handleApiResponse(response, "/invitations");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 

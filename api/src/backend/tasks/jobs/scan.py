@@ -7,6 +7,7 @@ import re
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable
+from contextlib import closing
 from datetime import UTC, datetime
 from typing import Any
 
@@ -997,11 +998,12 @@ def _process_finding_micro_batch(
                         snapshot_resource_fields(resource_uid, resource_instance)
                         resource_instance.type = finding.resource_type
                         updated = True
-                    if resource_instance.metadata != finding.resource_metadata:
+                    serialized_metadata = json.dumps(
+                        finding.resource_metadata, cls=CustomEncoder
+                    )
+                    if resource_instance.metadata != serialized_metadata:
                         snapshot_resource_fields(resource_uid, resource_instance)
-                        resource_instance.metadata = json.dumps(
-                            finding.resource_metadata, cls=CustomEncoder
-                        )
+                        resource_instance.metadata = serialized_metadata
                         updated = True
                     if resource_instance.details != finding.resource_details:
                         snapshot_resource_fields(resource_uid, resource_instance)
@@ -1162,20 +1164,37 @@ def _process_finding_micro_batch(
                     candidate_resource_ids = {
                         m.resource_id for m in tag_mappings_to_create
                     }
-                    candidate_tag_ids = {m.tag_id for m in tag_mappings_to_create}
-                    existing_pairs = set(
-                        ResourceTagMapping.objects.filter(
+                    reported_pairs = {
+                        (m.resource_id, m.tag_id) for m in tag_mappings_to_create
+                    }
+                    existing_mapping_ids = {
+                        (resource_id, tag_id): mapping_id
+                        for mapping_id, resource_id, tag_id in ResourceTagMapping.objects.filter(
                             tenant_id=tenant_id,
                             resource_id__in=candidate_resource_ids,
-                            tag_id__in=candidate_tag_ids,
-                        ).values_list("resource_id", "tag_id")
-                    )
+                        ).values_list("id", "resource_id", "tag_id")
+                    }
                     resource_uid_by_id = {
                         str(r.id): uid for uid, r in resource_cache.items()
                     }
                     for m in tag_mappings_to_create:
-                        if (m.resource_id, m.tag_id) not in existing_pairs:
+                        if (m.resource_id, m.tag_id) not in existing_mapping_ids:
                             uid = resource_uid_by_id.get(str(m.resource_id))
+                            if uid is not None:
+                                resources_with_new_tag_mappings.add(uid)
+
+                    # The tags reported with a finding are the current ones of its
+                    # resource, so the mappings to any other tag are outdated.
+                    # Findings without tags are not in `tag_mappings_to_create`: not
+                    # every check reports them, so they do not remove anything.
+                    stale_pairs = existing_mapping_ids.keys() - reported_pairs
+                    if stale_pairs:
+                        ResourceTagMapping.objects.filter(
+                            tenant_id=tenant_id,
+                            id__in=[existing_mapping_ids[pair] for pair in stale_pairs],
+                        ).delete()
+                        for resource_id, _ in stale_pairs:
+                            uid = resource_uid_by_id.get(str(resource_id))
                             if uid is not None:
                                 resources_with_new_tag_mappings.add(uid)
 
@@ -1282,6 +1301,113 @@ def _process_finding_micro_batch(
         )
 
 
+def _store_resource_scan_summaries(
+    tenant_id: str, scan_id: str, scan_resources: set[tuple[str, str, str, str]]
+) -> None:
+    """Store one `ResourceScanSummary` row per resource the scan has seen."""
+    resource_scan_summaries = [
+        ResourceScanSummary(
+            tenant_id=tenant_id,
+            scan_id=scan_id,
+            resource_id=resource_id,
+            service=service,
+            region=region,
+            resource_type=resource_type,
+        )
+        for resource_id, service, region, resource_type in scan_resources
+    ]
+    with rls_transaction(tenant_id):
+        ResourceScanSummary.objects.bulk_create(
+            resource_scan_summaries, batch_size=500, ignore_conflicts=True
+        )
+
+
+def _store_scan_category_summaries(
+    tenant_id: str,
+    scan_id: str,
+    scan_categories_cache: dict[tuple[str, str], dict[str, int]],
+) -> None:
+    """Upsert the scan's category counters, refreshing the rows stored earlier."""
+    if not scan_categories_cache:
+        return
+    category_summaries = [
+        ScanCategorySummary(
+            tenant_id=tenant_id,
+            scan_id=scan_id,
+            category=category,
+            severity=severity,
+            total_findings=counts["total"],
+            failed_findings=counts["failed"],
+            new_failed_findings=counts["new_failed"],
+        )
+        for (category, severity), counts in scan_categories_cache.items()
+    ]
+    with rls_transaction(tenant_id):
+        ScanCategorySummary.objects.bulk_create(
+            category_summaries,
+            batch_size=500,
+            update_conflicts=True,
+            unique_fields=["tenant_id", "scan", "category", "severity"],
+            update_fields=["total_findings", "failed_findings", "new_failed_findings"],
+        )
+
+
+def _store_running_scan_summaries(
+    tenant_id: str,
+    scan_id: str,
+    scan_resource_cache: set[tuple[str, str, str, str]],
+    stored_scan_resources: set[tuple[str, str, str, str]],
+    scan_categories_cache: dict[tuple[str, str], dict[str, int]],
+) -> None:
+    """Make the filter values of a running scan available before it finishes."""
+    try:
+        new_scan_resources = scan_resource_cache - stored_scan_resources
+        if new_scan_resources:
+            _store_resource_scan_summaries(tenant_id, scan_id, new_scan_resources)
+            stored_scan_resources.update(new_scan_resources)
+        _store_scan_category_summaries(tenant_id, scan_id, scan_categories_cache)
+    except Exception as error:
+        sentry_sdk.capture_exception(error)
+        logger.error(f"Error storing running summaries for scan {scan_id}: {error}")
+
+
+def _store_final_scan_summaries(
+    tenant_id: str,
+    scan_id: str,
+    scan_resource_cache: set[tuple[str, str, str, str]],
+    scan_categories_cache: dict[tuple[str, str], dict[str, int]],
+) -> None:
+    """Store the complete filter values and category counters of a scan."""
+    try:
+        _store_resource_scan_summaries(tenant_id, scan_id, scan_resource_cache)
+    except Exception as filter_exception:
+        sentry_sdk.capture_exception(filter_exception)
+        logger.error(
+            f"Error storing filter values for scan {scan_id}: {filter_exception}"
+        )
+
+    try:
+        _store_scan_category_summaries(tenant_id, scan_id, scan_categories_cache)
+    except Exception as cat_exception:
+        sentry_sdk.capture_exception(cat_exception)
+        logger.error(f"Error storing categories for scan {scan_id}: {cat_exception}")
+
+
+def _delete_scan_summaries(tenant_id: str, scan_id: str) -> None:
+    """Drop the partial summaries of a failed scan so readers aggregate its findings."""
+    try:
+        with rls_transaction(tenant_id):
+            ResourceScanSummary.objects.filter(
+                tenant_id=tenant_id, scan_id=scan_id
+            ).delete()
+            ScanCategorySummary.objects.filter(
+                tenant_id=tenant_id, scan_id=scan_id
+            ).delete()
+    except Exception as error:
+        sentry_sdk.capture_exception(error)
+        logger.error(f"Error deleting partial summaries for scan {scan_id}: {error}")
+
+
 def perform_prowler_scan(
     tenant_id: str,
     scan_id: str,
@@ -1312,6 +1438,7 @@ def perform_prowler_scan(
     exception = None
     unique_resources = set()
     scan_resource_cache: set[tuple[str, str, str, str]] = set()
+    stored_scan_resources: set[tuple[str, str, str, str]] = set()
     scan_categories_cache: dict[tuple[str, str], dict[str, int]] = {}
     scan_resource_groups_cache: dict[tuple[str, str], dict[str, int]] = {}
     group_resources_cache: dict[str, set] = {}
@@ -1443,6 +1570,19 @@ def perform_prowler_scan(
                     )
                 last_persisted_progress = progress
                 last_persisted_progress_at = now
+                _store_running_scan_summaries(
+                    tenant_id,
+                    scan_id,
+                    scan_resource_cache,
+                    stored_scan_resources,
+                    scan_categories_cache,
+                )
+
+        # Written before the scan is saved as completed: a mute rule can
+        # reaggregate the categories of a completed scan at any time.
+        _store_final_scan_summaries(
+            tenant_id, scan_id, scan_resource_cache, scan_categories_cache
+        )
 
         scan_instance.state = StateChoices.COMPLETED
 
@@ -1497,51 +1637,11 @@ def perform_prowler_scan(
                 exception = e
 
     if exception is not None:
+        if not skip_final_scan_update and (
+            scan_resource_cache or scan_categories_cache
+        ):
+            _delete_scan_summaries(tenant_id, scan_id)
         raise exception
-
-    try:
-        resource_scan_summaries = [
-            ResourceScanSummary(
-                tenant_id=tenant_id,
-                scan_id=scan_id,
-                resource_id=resource_id,
-                service=service,
-                region=region,
-                resource_type=resource_type,
-            )
-            for resource_id, service, region, resource_type in scan_resource_cache
-        ]
-        with rls_transaction(tenant_id):
-            ResourceScanSummary.objects.bulk_create(
-                resource_scan_summaries, batch_size=500, ignore_conflicts=True
-            )
-    except Exception as filter_exception:
-        sentry_sdk.capture_exception(filter_exception)
-        logger.error(
-            f"Error storing filter values for scan {scan_id}: {filter_exception}"
-        )
-
-    try:
-        if scan_categories_cache:
-            category_summaries = [
-                ScanCategorySummary(
-                    tenant_id=tenant_id,
-                    scan_id=scan_id,
-                    category=category,
-                    severity=severity,
-                    total_findings=counts["total"],
-                    failed_findings=counts["failed"],
-                    new_failed_findings=counts["new_failed"],
-                )
-                for (category, severity), counts in scan_categories_cache.items()
-            ]
-            with rls_transaction(tenant_id):
-                ScanCategorySummary.objects.bulk_create(
-                    category_summaries, batch_size=500, ignore_conflicts=True
-                )
-    except Exception as cat_exception:
-        sentry_sdk.capture_exception(cat_exception)
-        logger.error(f"Error storing categories for scan {scan_id}: {cat_exception}")
 
     try:
         if scan_resource_groups_cache:
@@ -2091,11 +2191,12 @@ def aggregate_attack_surface(tenant_id: str, scan_id: str):
         logger.info(f"No attack surface overview records created for scan {scan_id}")
         return
 
-    # Map every check_id to its attack surface, so we can aggregate with a single query
-    check_id_to_surface: dict[str, str] = {}
+    # Map every check_id to its attack surfaces, so we can aggregate with a single
+    # query. A check can belong to several of them.
+    check_id_to_surfaces: dict[str, list[str]] = defaultdict(list)
     for attack_surface_type, check_ids in supported_mappings.items():
         for check_id in check_ids:
-            check_id_to_surface[check_id] = attack_surface_type
+            check_id_to_surfaces[check_id].append(attack_surface_type)
 
     aggregated_counts = {
         attack_surface_type: {"total": 0, "failed": 0, "muted": 0}
@@ -2107,7 +2208,7 @@ def aggregate_attack_surface(tenant_id: str, scan_id: str):
             Finding.all_objects.filter(
                 tenant_id=tenant_id,
                 scan_id=scan_id,
-                check_id__in=list(check_id_to_surface.keys()),
+                check_id__in=list(check_id_to_surfaces.keys()),
             )
             .values("check_id")
             .annotate(
@@ -2120,13 +2221,11 @@ def aggregate_attack_surface(tenant_id: str, scan_id: str):
         )
 
         for stats in finding_stats:
-            attack_surface_type = check_id_to_surface.get(stats["check_id"])
-            if not attack_surface_type:
-                continue
-
-            aggregated_counts[attack_surface_type]["total"] += stats["total"] or 0
-            aggregated_counts[attack_surface_type]["failed"] += stats["failed"] or 0
-            aggregated_counts[attack_surface_type]["muted"] += stats["muted_count"] or 0
+            for attack_surface_type in check_id_to_surfaces.get(stats["check_id"], []):
+                surface_counts = aggregated_counts[attack_surface_type]
+                surface_counts["total"] += stats["total"] or 0
+                surface_counts["failed"] += stats["failed"] or 0
+                surface_counts["muted"] += stats["muted_count"] or 0
 
     overview_objects = []
     for attack_surface_type, counts in aggregated_counts.items():
@@ -2723,17 +2822,21 @@ def reset_ephemeral_resource_findings_count(tenant_id: str, scan_id: str) -> dic
     # rather than excluding them, which also fixes the case where a provider
     # whose completed scans all have a NULL `completed_at` resolved to None and
     # therefore never ran the reset at all.
+    #
+    # The walk stops early, so the server-side cursor is closed here, while its
+    # transaction is still open: otherwise it is closed only when the iterator
+    # is finalised, after the commit, and logs "named cursor isn't valid anymore".
     with rls_transaction(tenant_id):
-        candidates = (
+        with closing(
             Scan.objects.filter(tenant_id=tenant_id, provider_id=scan.provider_id)
             .latest_first()
             .only("id", "trigger", "scanner_args")
             .iterator(chunk_size=100)
-        )
-        latest_full_scope_scan_id = next(
-            (candidate.id for candidate in candidates if candidate.is_full_scope()),
-            None,
-        )
+        ) as candidates:
+            latest_full_scope_scan_id = next(
+                (candidate.id for candidate in candidates if candidate.is_full_scope()),
+                None,
+            )
     if latest_full_scope_scan_id != scan.id:
         logger.info(
             f"Scan {scan_id} is not the latest completed scan for provider "
