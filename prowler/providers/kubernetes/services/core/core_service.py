@@ -40,6 +40,7 @@ class Core(KubernetesService):
                         labels=pod.metadata.labels,
                         annotations=pod.metadata.annotations,
                         node_name=pod.spec.node_name,
+                        os_name=pod.spec.os.name if pod.spec.os else None,
                         service_account=pod.spec.service_account_name,
                         status_phase=pod.status.phase,
                         pod_ip=pod.status.pod_ip,
@@ -64,6 +65,7 @@ class Core(KubernetesService):
 
     @staticmethod
     def _build_containers(containers) -> dict:
+        """Build container models while preserving container and host port values."""
         pod_containers = {}
         for container in containers or []:
             pod_containers[container.name] = Container(
@@ -71,7 +73,13 @@ class Core(KubernetesService):
                 image=container.image,
                 command=container.command if container.command else None,
                 ports=(
-                    [{"containerPort": port.container_port} for port in container.ports]
+                    [
+                        {
+                            "containerPort": port.container_port,
+                            "hostPort": port.host_port,
+                        }
+                        for port in container.ports
+                    ]
                     if container.ports
                     else None
                 ),
@@ -80,6 +88,11 @@ class Core(KubernetesService):
                     if container.env
                     else None
                 ),
+                has_secret_env=any(
+                    env.value_from and env.value_from.secret_key_ref
+                    for env in container.env or []
+                )
+                or any(source.secret_ref for source in container.env_from or []),
                 security_context=(
                     container.security_context.to_dict()
                     if container.security_context
@@ -180,6 +193,7 @@ class Container(BaseModel):
     command: Optional[List[str]]
     ports: Optional[List[dict]]
     env: Optional[List[dict]]
+    has_secret_env: bool = False
     security_context: dict
     resources: Optional[dict] = None
     liveness_probe: Optional[dict] = None
@@ -193,12 +207,13 @@ class Pod(BaseModel):
     labels: Optional[dict]
     annotations: Optional[dict]
     node_name: Optional[str]
+    os_name: Optional[str] = None
     service_account: Optional[str]
     status_phase: Optional[str]
     pod_ip: Optional[str]
     host_ip: Optional[str]
-    host_pid: Optional[str]
-    host_ipc: Optional[str]
+    host_pid: Optional[bool]
+    host_ipc: Optional[bool]
     host_network: Optional[bool]
     security_context: Optional[dict]
     containers: Optional[dict]

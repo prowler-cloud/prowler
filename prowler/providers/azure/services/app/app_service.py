@@ -79,6 +79,13 @@ class App(AzureService):
                                         min_tls_version=getattr(
                                             app_configurations, "min_tls_version", ""
                                         ),
+                                        remote_debugging_enabled=bool(
+                                            getattr(
+                                                app_configurations,
+                                                "remote_debugging_enabled",
+                                                False,
+                                            )
+                                        ),
                                     ),
                                     client_cert_mode=self._get_client_cert_mode(
                                         getattr(app, "client_cert_enabled", False),
@@ -88,21 +95,7 @@ class App(AzureService):
                                         app.name, app.resource_group, subscription_id
                                     ),
                                     https_only=getattr(app, "https_only", False),
-                                    identity=ManagedServiceIdentity(
-                                        principal_id=getattr(
-                                            getattr(app, "identity", {}),
-                                            "principal_id",
-                                            "",
-                                        ),
-                                        tenant_id=getattr(
-                                            getattr(app, "identity", {}),
-                                            "tenant_id",
-                                            "",
-                                        ),
-                                        type=getattr(
-                                            getattr(app, "identity", {}), "type", ""
-                                        ),
-                                    ),
+                                    identity=self._get_app_identity(app),
                                     location=app.location,
                                     kind=app.kind,
                                 )
@@ -178,6 +171,11 @@ class App(AzureService):
                                     ftps_state=getattr(
                                         function_config, "ftps_state", None
                                     ),
+                                    remote_debugging_enabled=getattr(
+                                        function_config,
+                                        "remote_debugging_enabled",
+                                        None,
+                                    ),
                                     https_only=getattr(function, "https_only", False),
                                 )
                             }
@@ -188,6 +186,19 @@ class App(AzureService):
                 )
 
         return functions
+
+    @staticmethod
+    def _get_app_identity(app) -> Optional["ManagedServiceIdentity"]:
+        """The managed identity of a web app, or None when it has none."""
+        identity = getattr(app, "identity", None)
+        identity_type = getattr(identity, "type", None)
+        if not identity_type or identity_type == "None":
+            return None
+        return ManagedServiceIdentity(
+            principal_id=getattr(identity, "principal_id", ""),
+            tenant_id=getattr(identity, "tenant_id", ""),
+            type=identity_type,
+        )
 
     def _get_client_cert_mode(self, client_cert_enabled: bool, client_cert_mode: str):
         cert_mode = "Ignore"
@@ -274,6 +285,7 @@ class SiteConfigResource:
     http20_enabled: bool
     ftps_state: str
     min_tls_version: str
+    remote_debugging_enabled: bool = False
 
 
 @dataclass
@@ -281,7 +293,7 @@ class WebApp:
     resource_id: str
     name: str
     configurations: SiteConfigResource
-    identity: ManagedServiceIdentity
+    identity: Optional[ManagedServiceIdentity]
     location: str
     client_cert_mode: str = "Ignore"
     auth_enabled: bool = False
@@ -303,3 +315,4 @@ class FunctionApp:
     vnet_subnet_id: str
     ftps_state: Optional[str]
     https_only: bool = False
+    remote_debugging_enabled: Optional[bool] = None
