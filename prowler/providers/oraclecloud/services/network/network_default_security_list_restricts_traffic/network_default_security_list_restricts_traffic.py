@@ -98,8 +98,8 @@ class network_default_security_list_restricts_traffic(Check):
                     destination = rule.get("destination")
                     protocol = rule.get("protocol")
 
-                    # Protocol 1 is ICMP, which is allowed within VCN
-                    if protocol == "1":
+                    # Protocols 1 (ICMP) and 58 (ICMPv6) are allowed
+                    if protocol in ("1", "58"):
                         continue
 
                     # Check if destination is to internet (0.0.0.0/0 or ::/0) for non-ICMP

@@ -316,6 +316,7 @@ class Test_network_default_security_list_restricts_traffic:
             ("::/0", "all", "FAIL"),
             ("::/0", "6", "FAIL"),
             ("::/0", "1", "PASS"),
+            ("::/0", "58", "PASS"),
             ("10.0.0.0/16", "all", "PASS"),
             ("all-iad-services-in-oracle-services-network", "6", "PASS"),
         ],
