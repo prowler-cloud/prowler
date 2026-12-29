@@ -272,38 +272,52 @@ class TestInternetExposedEC2CriticalVulnerabilityAdminRole:
         assert query.outcome is AttackPathsQueryOutcome.PUBLIC_EXPOSURE
         assert query.parameters == []
 
-    def test_requires_running_and_internet_exposed_instance(self):
+    @staticmethod
+    def _required_matches():
+        """Compare full clauses so an added OR cannot bypass a required filter."""
         cypher = AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE.cypher
-        assert "(aws:AWSAccount {id: $provider_uid})--(ec2:EC2Instance)" in cypher
-        assert "ec2.exposed_internet = true" in cypher
-        assert "AND ec2.state = 'running'" in cypher
+        normalized = " ".join(re.sub(r"//[^\n]*", "", cypher).split())
+        required, boundary, _ = normalized.partition(
+            " OPTIONAL MATCH (internet:Internet)"
+        )
+        assert boundary
+        role, match, finding = required.partition(" MATCH path_finding = ")
+        assert match
+        path, where, filters = role.partition(" WHERE ")
+        assert where
+        return path, filters, finding
+
+    def test_requires_running_and_internet_exposed_instance(self):
+        path, filters, _ = self._required_matches()
+        assert path == (
+            "MATCH path_role = (aws:AWSAccount {id: $provider_uid})--(ec2:EC2Instance)"
+            "-[:INSTANCE_PROFILE]->(profile:AWSInstanceProfile)"
+            "-[:ASSOCIATED_WITH]->(role:AWSRole)-[:POLICY]->(policy:AWSManagedPolicy)"
+        )
+        assert filters.startswith(
+            "ec2.exposed_internet = true AND ec2.state = 'running' AND policy.arn IN "
+        )
 
     def test_requires_active_critical_package_finding_on_same_instance(self):
-        cypher = AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE.cypher
-        assert (
-            "MATCH path_finding = (ec2)<-[:AFFECTS]-(finding:AWSInspectorFinding)"
-            in {line.strip() for line in cypher.splitlines()}
+        _, _, finding = self._required_matches()
+        assert finding == (
+            "(ec2)<-[:AFFECTS]-(finding:AWSInspectorFinding) "
+            "WHERE finding.status = 'ACTIVE' "
+            "AND finding.severity = 'CRITICAL' "
+            "AND finding.type = 'PACKAGE_VULNERABILITY' "
+            "AND finding.awsaccount = aws.id "
+            "AND finding.region = ec2.region "
+            "AND finding.instanceid = ec2.instanceid"
         )
-        assert "WHERE finding.status = 'ACTIVE'" in cypher
-        assert "AND finding.severity = 'CRITICAL'" in cypher
-        assert "AND finding.type = 'PACKAGE_VULNERABILITY'" in cypher
-        assert "AND finding.awsaccount = aws.id" in cypher
-        assert "AND finding.region = ec2.region" in cypher
-        assert "AND finding.instanceid = ec2.instanceid" in cypher
 
     def test_requires_administrator_policy_on_the_attached_role(self):
-        cypher = AWS_INTERNET_EXPOSED_EC2_CRITICAL_VULNERABILITY_ADMIN_ROLE.cypher
-        assert (
-            "(ec2:EC2Instance)-[:INSTANCE_PROFILE]->(profile:AWSInstanceProfile)"
-            "-[:ASSOCIATED_WITH]->(role:AWSRole)-[:POLICY]->(policy:AWSManagedPolicy)"
-            in cypher
-        )
-        arns = re.search(r"AND policy\.arn IN \[(.*?)\]", cypher, re.DOTALL)
-        assert arns is not None
-        assert set(re.findall(r"'([^']+)'", arns.group(1))) == {
-            "arn:aws:iam::aws:policy/AdministratorAccess",
-            "arn:aws-cn:iam::aws:policy/AdministratorAccess",
-            "arn:aws-us-gov:iam::aws:policy/AdministratorAccess",
+        _, filters, _ = self._required_matches()
+        _, _, policies = filters.partition(" AND policy.arn IN ")
+        assert policies.startswith("[") and policies.endswith("]")
+        assert {item.strip() for item in policies[1:-1].split(",")} == {
+            "'arn:aws:iam::aws:policy/AdministratorAccess'",
+            "'arn:aws-cn:iam::aws:policy/AdministratorAccess'",
+            "'arn:aws-us-gov:iam::aws:policy/AdministratorAccess'",
         }
 
     def test_returns_internet_edge_and_deduplicated_evidence_paths(self):
