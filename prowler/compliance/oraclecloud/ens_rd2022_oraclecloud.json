@@ -1,0 +1,1911 @@
+{
+  "Framework": "ENS",
+  "Name": "ENS RD 311/2022 - Categoría Alta",
+  "Version": "RD2022",
+  "Provider": "OracleCloud",
+  "Description": "The accreditation scheme of the ENS (National Security Scheme) has been developed by the Ministry of Finance and Public Administrations and the CCN (National Cryptological Center). This includes the basic principles and minimum requirements necessary for the adequate protection of information.",
+  "Requirements": [
+    {
+      "Id": "op.acc.1.oci.iam.1",
+      "Description": "Identificación",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.1",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Cada persona y cada servicio que administra el tenant dispone de una cuenta única en OCI IAM, preferentemente federada, y las cuentas que dejan de ser necesarias se deshabilitan.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.1.oci.iam.2",
+      "Description": "Identificación",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.1",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Cada usuario local de OCI IAM tiene asociada una dirección de correo electrónico válida que permite verificar su acceso.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_user_valid_email_address"
+      ]
+    },
+    {
+      "Id": "op.acc.2.oci.iam.1",
+      "Description": "Requisitos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.2",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Los permisos se conceden a grupos de OCI IAM creados para cada necesidad, a los que se asignan las cuentas de usuario; ninguna cuenta recibe permisos por defecto.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.2.oci.iam.2",
+      "Description": "Requisitos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.2",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Los recursos se organizan en compartimentos propios, de modo que el acceso a cada uno pueda limitarse, y no se crean en el compartimento raíz.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_non_root_compartment_exists",
+        "identity_no_resources_in_root_compartment"
+      ]
+    },
+    {
+      "Id": "op.acc.2.oci.compute.1",
+      "Description": "Requisitos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.2",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "El acceso a los metadatos de las instancias está limitado: el servicio de metadatos no admite las versiones antiguas, que responden a peticiones sin cabecera de autorización.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "compute_instance_legacy_metadata_endpoint_disabled"
+      ]
+    },
+    {
+      "Id": "op.acc.2.oci.compute.2",
+      "Description": "Requisitos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.2",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Existen grupos dinámicos que permiten a las instancias, funciones y bases de datos acceder a las API de OCI con credenciales de corta duración, en lugar de credenciales de usuario almacenadas.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_instance_principal_used"
+      ]
+    },
+    {
+      "Id": "op.acc.2.oci.compute.3",
+      "Description": "Requisitos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.2",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "El acceso por SSH a las instancias usa claves cuya parte privada está protegida.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.3.oci.iam.1",
+      "Description": "Segregación de funciones y tareas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.3",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Existen grupos basados en roles (RBAC) que separan la administración de la seguridad, de la red y de la supervisión, y el desarrollo de la operación y de la auditoría.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.3.oci.iam.2",
+      "Description": "Segregación de funciones y tareas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.3",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Cada servicio tiene administradores propios: aparte de la política de administración del tenant, ninguna política concede la gestión de todos los recursos.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_service_level_admins_exist"
+      ]
+    },
+    {
+      "Id": "op.acc.3.oci.iam.3",
+      "Description": "Segregación de funciones y tareas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.3",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Quienes administran los servicios de almacenamiento no pueden eliminar los volúmenes, sistemas de archivos, buckets ni objetos que gestionan.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_storage_service_level_admins_scoped"
+      ]
+    },
+    {
+      "Id": "op.acc.4.oci.iam.1",
+      "Description": "Proceso de gestión de derechos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.4",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "La gestión de todos los recursos del tenant está reservada a la política de administración del tenant.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_tenancy_admin_permissions_limited"
+      ]
+    },
+    {
+      "Id": "op.acc.4.oci.iam.2",
+      "Description": "Proceso de gestión de derechos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.4",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Los permisos para gestionar grupos y usuarios no permiten modificar el grupo Administrators del tenant.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_iam_admins_cannot_update_tenancy_admins"
+      ]
+    },
+    {
+      "Id": "op.acc.4.oci.iam.3",
+      "Description": "Proceso de gestión de derechos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.4",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Las políticas de OCI IAM se definen por compartimento y aplican los principios de mínimo privilegio, necesidad de conocer y capacidad de autorizar.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.4.oci.network.1",
+      "Description": "Proceso de gestión de derechos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.4",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Solo los grupos autorizados pueden modificar los recursos de red, incluidas las listas de seguridad y los grupos de seguridad de red.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.4.oci.database.1",
+      "Description": "Proceso de gestión de derechos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.4",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "El permiso para eliminar bases de datos y sistemas de base de datos está limitado al mínimo de usuarios y grupos.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.4.oci.objectstorage.1",
+      "Description": "Proceso de gestión de derechos de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.4",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Los buckets de Object Storage no permiten el acceso público.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "objectstorage_bucket_not_publicly_accessible"
+      ]
+    },
+    {
+      "Id": "op.acc.6.oci.iam.1",
+      "Description": "Mecanismo de autenticación (usuarios de la organización)",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.6",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Las claves de API, los tokens de autenticación, las claves secretas de cliente y las contraseñas de base de datos de los usuarios de OCI IAM se renuevan cada 90 días o menos.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_user_api_keys_rotated_90_days",
+        "identity_user_auth_tokens_rotated_90_days",
+        "identity_user_customer_secret_keys_rotated_90_days",
+        "identity_user_db_passwords_rotated_90_days"
+      ]
+    },
+    {
+      "Id": "op.acc.6.oci.iam.2",
+      "Description": "Mecanismo de autenticación (usuarios de la organización)",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.6",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Los usuarios que administran el tenant no tienen claves de API.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_tenancy_admin_users_no_api_keys"
+      ]
+    },
+    {
+      "Id": "op.acc.6.oci.iam.3",
+      "Description": "Mecanismo de autenticación (usuarios de la organización)",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.6",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Las cuentas se bloquean tras un máximo de 10 intentos de acceso fallidos.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.6.r1.oci.iam.1",
+      "Description": "Contraseñas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.6.r1",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "La política de contraseñas exige al menos 12 caracteres y tiene activadas todas las reglas de complejidad.",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.6.r1.oci.iam.2",
+      "Description": "Contraseñas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.6.r1",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Se recomienda que la política de contraseñas exija al menos 14 caracteres e impida reutilizar las 24 últimas contraseñas.",
+          "Nivel": "alto",
+          "Tipo": "recomendacion",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_password_policy_minimum_length_14",
+        "identity_password_policy_prevents_reuse"
+      ]
+    },
+    {
+      "Id": "op.acc.6.r2.oci.iam.1",
+      "Description": "Contraseña + otro factor de autenticación",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.6.r2",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Los usuarios con contraseña para acceder a la consola tienen activada la autenticación multifactor (MFA).",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "identity_user_mfa_enabled_console_access"
+      ]
+    },
+    {
+      "Id": "op.acc.6.r2.oci.iam.2",
+      "Description": "Contraseña + otro factor de autenticación",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.6.r2",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Las políticas que conceden acceso a recursos sensibles exigen que el usuario se haya autenticado con MFA, mediante la condición request.user.mfaTotpVerified.",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.acc.6.r5.oci.iam.1",
+      "Description": "Registro",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.acc.6.r5",
+          "Marco": "operacional",
+          "Categoria": "control de acceso",
+          "DescripcionControl": "Se revisan los inicios de sesión de los usuarios en el servicio de auditoría y se informa a cada usuario de su último acceso.",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.1.oci.tag.1",
+      "Description": "Inventario de activos",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.1",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Los recursos están etiquetados, preferentemente con etiquetas definidas, de acuerdo con su clasificación, y la creación de etiquetas está controlada mediante políticas.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.1.oci.tag.2",
+      "Description": "Inventario de activos",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.1",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Se mantiene un inventario de los recursos del tenant, por ejemplo a partir de la gestión de costes.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.2.oci.iam.1",
+      "Description": "Configuración de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.2",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Antes de entrar en producción se retiran las cuentas y contraseñas estándar y se aplica la regla de mínima funcionalidad.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.2.oci.network.1",
+      "Description": "Configuración de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.2",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Las redes virtuales en la nube (VCN) se dividen en subredes públicas y privadas; las instancias privadas salen a Internet mediante un gateway NAT y acceden a los servicios de Oracle mediante un gateway de servicio.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.3.oci.cloudguard.1",
+      "Description": "Gestión de la configuración de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.3",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Cloud Guard está activado en el compartimento raíz para vigilar la configuración de seguridad de todo el tenant.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "cloudguard_enabled"
+      ]
+    },
+    {
+      "Id": "op.exp.4.oci.os.1",
+      "Description": "Mantenimiento y actualizaciones de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.4",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Las actualizaciones de los sistemas operativos de las instancias se gestionan con el servicio de gestión del sistema operativo de OCI, con un procedimiento para priorizar y aplicar los parches.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.4.oci.database.1",
+      "Description": "Mantenimiento y actualizaciones de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.4",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Los parches de los sistemas de base de datos se prueban en preproducción y se aplican después de hacer una copia de seguridad.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.4.oci.monitoring.1",
+      "Description": "Mantenimiento y actualizaciones de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.4",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Los agentes de monitorización se mantienen actualizados según las especificaciones del fabricante.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.6.oci.vss.1",
+      "Description": "Protección frente a código dañino",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.6",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "El servicio de análisis de vulnerabilidades tiene recetas y destinos configurados, y su agente está activo en las instancias.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.6.oci.compute.1",
+      "Description": "Protección frente a código dañino",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.6",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Las instancias disponen de protección frente a código dañino, que se actualiza al menos cada 24 horas.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.7.oci.cloudguard.1",
+      "Description": "Gestión de incidentes",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.7",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Existe un proceso integral para tratar los incidentes de seguridad, apoyado en la revisión de las recomendaciones de Cloud Guard.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.8.oci.objectstorage.1",
+      "Description": "Registro de la actividad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.8",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Las operaciones de escritura en los buckets de Object Storage quedan registradas.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "trazabilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "objectstorage_bucket_logging_enabled"
+      ]
+    },
+    {
+      "Id": "op.exp.8.oci.database.1",
+      "Description": "Registro de la actividad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.8",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "La actividad de los usuarios en las bases de datos se audita con Data Safe.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "trazabilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.8.r1.oci.audit.1",
+      "Description": "Revisión de los registros",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.8.r1",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Los registros de actividad se revisan en busca de patrones anormales.",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "trazabilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.8.r3.oci.audit.1",
+      "Description": "Retención de registros",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.8.r3",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Los registros de auditoría del tenant se conservan durante 365 días.",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "trazabilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "audit_log_retention_period_365_days"
+      ]
+    },
+    {
+      "Id": "op.exp.8.r3.oci.logging.1",
+      "Description": "Retención de registros",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.8.r3",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Los registros de servicio que deben conservarse más tiempo que el máximo del servicio Logging se archivan en un bucket de Object Storage.",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "trazabilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.8.r4.oci.logging.1",
+      "Description": "Control de acceso",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.8.r4",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "El acceso a los eventos de auditoría y a los grupos de logs está limitado mediante políticas de OCI IAM, y los registros no pueden ser alterados ni eliminados por personal no autorizado.",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "trazabilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.9.oci.cloudguard.1",
+      "Description": "Registro de la gestión de incidentes",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.9",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Los problemas que detecta Cloud Guard generan un evento que se notifica, de modo que queda evidencia de cada incidente.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "events_rule_cloudguard_problems"
+      ]
+    },
+    {
+      "Id": "op.exp.10.oci.vault.1",
+      "Description": "Protección de claves criptográficas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.10",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "El acceso a OCI Vault está limitado al grupo de administradores de claves.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.10.oci.vault.2",
+      "Description": "Protección de claves criptográficas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.10",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Las claves gestionadas por la organización en OCI Vault se rotan cada 365 días o menos.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "kms_key_rotation_enabled"
+      ]
+    },
+    {
+      "Id": "op.exp.10.oci.vault.3",
+      "Description": "Protección de claves criptográficas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.10",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "Las claves se protegen durante todo su ciclo de vida, preferentemente en un almacén privado; solo hay una versión activa por clave y las anteriores se archivan.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.exp.10.oci.database.1",
+      "Description": "Protección de claves criptográficas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.exp.10",
+          "Marco": "operacional",
+          "Categoria": "explotación",
+          "DescripcionControl": "La clave maestra de cifrado (TDE) de las bases de datos se rota cada 45 días o menos.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.mon.1.oci.cloudguard.1",
+      "Description": "Detección de intrusión",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.1",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Cloud Guard está activado para detectar intrusiones en el tenant.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "cloudguard_enabled"
+      ]
+    },
+    {
+      "Id": "op.mon.1.oci.network.1",
+      "Description": "Detección de intrusión",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.1",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Los registros de flujo (flow logs) están activados en las subredes para detectar tráfico anómalo.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "network_vcn_subnet_flow_logs_enabled"
+      ]
+    },
+    {
+      "Id": "op.mon.1.oci.vss.1",
+      "Description": "Detección de intrusión",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.1",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Los informes del servicio de análisis de vulnerabilidades se revisan de forma periódica.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.mon.2.oci.notifications.1",
+      "Description": "Sistema de métricas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.2",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Existen temas del servicio de notificaciones con suscripciones activas que reciben las alarmas y los eventos.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "events_notification_topic_and_subscription_exists"
+      ]
+    },
+    {
+      "Id": "op.mon.2.oci.monitoring.1",
+      "Description": "Sistema de métricas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.2",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Los recursos del tenant se supervisan con alarmas cuya prioridad depende de la importancia de cada recurso.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.mon.2.oci.monitoring.2",
+      "Description": "Sistema de métricas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.2",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Se recogen datos sobre la gestión de incidentes y el consumo de recursos para medir la eficacia y la eficiencia del sistema de seguridad.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.mon.2.oci.network.1",
+      "Description": "Sistema de métricas",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.2",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Las conexiones VPN y FastConnect tienen métricas y alarmas configuradas.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "op.mon.3.oci.events.1",
+      "Description": "Vigilancia",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.3",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Se notifican los cambios en usuarios, grupos, políticas, proveedores de identidad y asignaciones de grupos de OCI IAM.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "events_rule_user_changes",
+        "events_rule_iam_group_changes",
+        "events_rule_iam_policy_changes",
+        "events_rule_identity_provider_changes",
+        "events_rule_idp_group_mapping_changes"
+      ]
+    },
+    {
+      "Id": "op.mon.3.oci.events.2",
+      "Description": "Vigilancia",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.3",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Se notifican los cambios en las redes virtuales, tablas de rutas, listas de seguridad, grupos de seguridad de red y gateways.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "events_rule_vcn_changes",
+        "events_rule_route_table_changes",
+        "events_rule_security_list_changes",
+        "events_rule_network_security_group_changes",
+        "events_rule_network_gateway_changes"
+      ]
+    },
+    {
+      "Id": "op.mon.3.oci.events.3",
+      "Description": "Vigilancia",
+      "Attributes": [
+        {
+          "IdGrupoControl": "op.mon.3",
+          "Marco": "operacional",
+          "Categoria": "monitorización del sistema",
+          "DescripcionControl": "Se notifica la autenticación de los usuarios locales de OCI IAM.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "events_rule_local_user_authentication"
+      ]
+    },
+    {
+      "Id": "mp.eq.2.oci.iam.1",
+      "Description": "Bloqueo de puesto de trabajo",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.eq.2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de los equipos",
+          "DescripcionControl": "La sesión de la consola caduca tras 5 minutos de inactividad.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "autenticidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.com.1.oci.network.1",
+      "Description": "Perímetro seguro",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.1",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "Las listas de seguridad y los grupos de seguridad de red no permiten el acceso por SSH (puerto 22) desde Internet.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "network_security_list_ingress_from_internet_to_ssh_port",
+        "network_security_group_ingress_from_internet_to_ssh_port"
+      ]
+    },
+    {
+      "Id": "mp.com.1.oci.network.2",
+      "Description": "Perímetro seguro",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.1",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "Las listas de seguridad y los grupos de seguridad de red no permiten el acceso por RDP (puerto 3389) desde Internet.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "network_security_list_ingress_from_internet_to_rdp_port",
+        "network_security_group_ingress_from_internet_to_rdp_port"
+      ]
+    },
+    {
+      "Id": "mp.com.1.oci.database.1",
+      "Description": "Perímetro seguro",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.1",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "Las bases de datos autónomas están en una VCN o limitan el acceso público a direcciones IP concretas.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "database_autonomous_database_access_restricted"
+      ]
+    },
+    {
+      "Id": "mp.com.1.oci.analytics.1",
+      "Description": "Perímetro seguro",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.1",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "Las instancias de Oracle Analytics Cloud están en una VCN o limitan el acceso público a orígenes autorizados.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "analytics_instance_access_restricted"
+      ]
+    },
+    {
+      "Id": "mp.com.1.oci.integration.1",
+      "Description": "Perímetro seguro",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.1",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "Las instancias de Oracle Integration Cloud usan un punto final privado o limitan el acceso público a orígenes autorizados.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "integration_instance_access_restricted"
+      ]
+    },
+    {
+      "Id": "mp.com.1.oci.waf.1",
+      "Description": "Perímetro seguro",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.1",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "El tráfico hacia las aplicaciones publicadas se filtra con un cortafuegos de aplicación web (WAF) o de terceros, y las instancias tienen un cortafuegos de host.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.com.2.oci.compute.1",
+      "Description": "Protección de la confidencialidad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "Las instancias tienen activado el cifrado en tránsito.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "compute_instance_in_transit_encryption_enabled"
+      ]
+    },
+    {
+      "Id": "mp.com.2.oci.network.1",
+      "Description": "Protección de la confidencialidad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "Las instancias y bases de datos que no prestan servicio a Internet están en subredes privadas, sin direcciones IP públicas.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.com.2.oci.vpn.1",
+      "Description": "Protección de la confidencialidad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "Las conexiones con la red de la organización usan una VPN de sitio a sitio con IPSec o FastConnect con cifrado MACsec, cuyas claves se guardan en OCI Vault.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.com.4.oci.network.1",
+      "Description": "Separación de flujos de información en la red",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.4",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "La lista de seguridad por defecto de cada VCN no permite tráfico procedente de fuera de la VCN ni dirigido a Internet, salvo ICMP, de modo que cada flujo se autoriza de forma expresa.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "network_default_security_list_restricts_traffic"
+      ]
+    },
+    {
+      "Id": "mp.com.4.oci.network.2",
+      "Description": "Separación de flujos de información en la red",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.com.4",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de las comunicaciones",
+          "DescripcionControl": "Las redes se separan mediante compartimentos, VCN y subredes, y el tráfico entre ellas se controla con listas de seguridad y grupos de seguridad de red.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.si.2.oci.blockstorage.1",
+      "Description": "Criptografía",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.si.2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de los soportes de información",
+          "DescripcionControl": "Se recomienda que los volúmenes de arranque y de bloque se cifren con claves gestionadas por la organización en OCI Vault.",
+          "Nivel": "alto",
+          "Tipo": "recomendacion",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "blockstorage_boot_volume_encrypted_with_cmk",
+        "blockstorage_block_volume_encrypted_with_cmk"
+      ]
+    },
+    {
+      "Id": "mp.si.2.oci.objectstorage.1",
+      "Description": "Criptografía",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.si.2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de los soportes de información",
+          "DescripcionControl": "Se recomienda que los buckets de Object Storage se cifren con claves gestionadas por la organización en OCI Vault.",
+          "Nivel": "alto",
+          "Tipo": "recomendacion",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "objectstorage_bucket_encrypted_with_cmk"
+      ]
+    },
+    {
+      "Id": "mp.si.2.oci.filestorage.1",
+      "Description": "Criptografía",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.si.2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de los soportes de información",
+          "DescripcionControl": "Se recomienda que los sistemas de archivos de File Storage se cifren con claves gestionadas por la organización en OCI Vault.",
+          "Nivel": "alto",
+          "Tipo": "recomendacion",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "filestorage_file_system_encrypted_with_cmk"
+      ]
+    },
+    {
+      "Id": "mp.si.2.oci.database.1",
+      "Description": "Criptografía",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.si.2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de los soportes de información",
+          "DescripcionControl": "Las bases de datos migradas a OCI sin cifrar se cifran con TDE después de la migración.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.info.1.oci.monitoring.1",
+      "Description": "Datos personales",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.info.1",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de la información",
+          "DescripcionControl": "El agente de navegador de APM tiene reglas que ocultan los datos personales.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.info.6.oci.storage.1",
+      "Description": "Copias de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.info.6",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de la información",
+          "DescripcionControl": "Los volúmenes de bloque tienen copias de seguridad programadas y los sistemas de archivos, instantáneas.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.info.6.oci.database.1",
+      "Description": "Copias de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.info.6",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de la información",
+          "DescripcionControl": "Las bases de datos tienen copias de seguridad en Object Storage.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.info.6.oci.objectstorage.1",
+      "Description": "Copias de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.info.6",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de la información",
+          "DescripcionControl": "Se recomienda activar el control de versiones de los buckets de Object Storage para recuperar los objetos eliminados o sobrescritos.",
+          "Nivel": "alto",
+          "Tipo": "recomendacion",
+          "Dimensiones": [
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "automático",
+          "Dependencias": []
+        }
+      ],
+      "Checks": [
+        "objectstorage_bucket_versioning_enabled"
+      ]
+    },
+    {
+      "Id": "mp.info.6.r2.oci.storage.1",
+      "Description": "Protección de las copias de seguridad",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.info.6.r2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de la información",
+          "DescripcionControl": "Las copias de seguridad están cifradas y tienen el mismo nivel de protección que los datos originales.",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.s.2.oci.waf.1",
+      "Description": "Protección de servicios y aplicaciones web",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.s.2",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de los servicios",
+          "DescripcionControl": "Los sistemas web se protegen con WAF y certificados antes de publicarse.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "confidencialidad",
+            "integridad",
+            "trazabilidad",
+            "autenticidad",
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.s.4.oci.waf.1",
+      "Description": "Protección frente a la denegación de servicio",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.s.4",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de los servicios",
+          "DescripcionControl": "El WAF está configurado para mitigar ataques de denegación de servicio en la capa de aplicación.",
+          "Nivel": "alto",
+          "Tipo": "requisito",
+          "Dimensiones": [
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "mp.s.4.r1.oci.monitoring.1",
+      "Description": "Detección y reacción",
+      "Attributes": [
+        {
+          "IdGrupoControl": "mp.s.4.r1",
+          "Marco": "medidas de protección",
+          "Categoria": "protección de los servicios",
+          "DescripcionControl": "Hay alarmas que detectan los ataques de denegación de servicio y un procedimiento para reaccionar ante ellos.",
+          "Nivel": "alto",
+          "Tipo": "refuerzo",
+          "Dimensiones": [
+            "disponibilidad"
+          ],
+          "ModoEjecucion": "manual",
+          "Dependencias": []
+        }
+      ],
+      "Checks": []
+    }
+  ]
+}
