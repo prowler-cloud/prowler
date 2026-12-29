@@ -1,10 +1,17 @@
 import sys
 from unittest import mock
+from unittest.mock import patch
 
 import pytest
 from pydantic.v1 import ValidationError
 
-from prowler.lib.check.models import Check, CheckMetadata
+from prowler.lib.check.models import (
+    Check,
+    Check_Report,
+    CheckMetadata,
+    Severity,
+    _parse_check_metadata,
+)
 from tests.lib.check.compliance_check_test import custom_compliance_metadata
 
 mock_metadata = CheckMetadata(
@@ -2740,3 +2747,51 @@ class TestExternalToolProviderValidatorBypass:
             }
             metadata = CheckMetadata(**data)
             assert metadata.Provider == provider
+
+
+class TestCheckReportMetadata:
+    """The findings of a check share its parsed metadata without affecting each other."""
+
+    METADATA = CheckMetadata(
+        Provider="aws",
+        CheckID="ec2_instance_public_ip",
+        CheckTitle="EC2 instance has a public IP",
+        CheckType=[],
+        ServiceName="ec2",
+        SubServiceName="",
+        ResourceIdTemplate="",
+        Severity="medium",
+        ResourceType="AwsEc2Instance",
+        Description="Description",
+        Risk="Risk",
+        RelatedUrl="",
+        Remediation={
+            "Code": {"CLI": "", "NativeIaC": "", "Other": "", "Terraform": ""},
+            "Recommendation": {"Text": "", "Url": ""},
+        },
+        Categories=[],
+        DependsOn=[],
+        RelatedTo=[],
+        Notes="",
+    ).json()
+
+    def test_metadata_is_parsed_once_per_check(self):
+        _parse_check_metadata.cache_clear()
+        with patch.object(
+            CheckMetadata, "parse_raw", wraps=CheckMetadata.parse_raw
+        ) as parse_raw:
+            reports = [Check_Report(self.METADATA, {}) for _ in range(3)]
+
+        assert parse_raw.call_count == 1
+        assert all(
+            report.check_metadata == CheckMetadata.parse_raw(self.METADATA)
+            for report in reports
+        )
+
+    def test_severity_override_stays_in_its_finding(self):
+        first = Check_Report(self.METADATA, {})
+        first.check_metadata.Severity = Severity.critical
+        second = Check_Report(self.METADATA, {})
+
+        assert first.check_metadata.Severity == Severity.critical
+        assert second.check_metadata.Severity == Severity.medium

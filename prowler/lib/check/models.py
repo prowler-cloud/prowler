@@ -713,6 +713,21 @@ class Check(ABC, CheckMetadata):
         """Execute the check's logic"""
 
 
+@functools.lru_cache(maxsize=1024)
+def _parse_check_metadata(metadata: str) -> CheckMetadata:
+    """Parse and validate the metadata of a check once for all its findings.
+
+    The result is shared between callers, so they must copy it before changing it.
+
+    Args:
+        metadata: The metadata of the check, as JSON.
+
+    Returns:
+        CheckMetadata: The validated metadata.
+    """
+    return CheckMetadata.parse_raw(metadata)
+
+
 @dataclass
 class Check_Report:
     """Contains the Check's finding information."""
@@ -734,7 +749,9 @@ class Check_Report:
                       Only accepted dict, list, BaseModels (dict attribute), custom models (with to_dict attribute) and dataclasses.
         """
         self.status = ""
-        self.check_metadata = CheckMetadata.parse_raw(metadata)
+        # Each finding gets its own copy because checks override fields such as Severity.
+        # The copy is shallow: nested values are shared and must be replaced, not mutated.
+        self.check_metadata = _parse_check_metadata(metadata).copy()
         if isinstance(resource, dict):
             self.resource = resource
         elif hasattr(resource, "dict"):
