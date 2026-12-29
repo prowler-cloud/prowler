@@ -18,6 +18,7 @@ import pytest
 from api.attack_paths.queries import get_query_by_id
 from api.attack_paths.queries.aws import (
     AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_GITHUB_OIDC_ADMIN_ROLE,
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_QUERIES,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
@@ -36,7 +37,11 @@ PATHFINDING_CLOUD_QUERIES = [
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
 ]
-NEW_PATHFINDING_QUERIES = [*PATHFINDING_CLOUD_QUERIES, AWS_EKS_PUBLIC_CLUSTER_ADMIN]
+NEW_PATHFINDING_QUERIES = [
+    *PATHFINDING_CLOUD_QUERIES,
+    AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_GITHUB_OIDC_ADMIN_ROLE,
+]
 
 # Cypher keywords that indicate a mutating query (not allowed; queries are read-only).
 MUTATING_KEYWORDS = re.compile(
@@ -252,6 +257,31 @@ def test_eks_public_cluster_admin_path():
     assert "[:ASSOCIATED_POLICY {scope: 'cluster'}]" in query.cypher
     assert "AmazonEKSClusterAdminPolicy" in query.cypher
     assert "(user)<-[:OWNED_BY]-(:AccountAccessKey {status: 'Active'})" in query.cypher
+
+
+class TestGitHubOidcAdminRole:
+    def test_review_candidate_in_current_catalog(self):
+        query = get_query_by_id("aws-github-oidc-admin-role")
+        assert query is AWS_GITHUB_OIDC_ADMIN_ROLE
+        assert query.outcome is AttackPathsQueryOutcome.RESOURCE_INVENTORY
+
+    def test_failed_subject_check_on_the_same_role(self):
+        cypher = AWS_GITHUB_OIDC_ADMIN_ROLE.cypher
+        assert (
+            "MATCH (role)-[:HAS_FINDING]->(oidc:ProwlerFinding {status: 'FAIL'})"
+            in cypher
+        )
+        assert (
+            "oidc.check_id = 'iam_role_github_oidc_trust_subject_restricted'" in cypher
+        )
+
+    def test_direct_aws_managed_policy_attachment(self):
+        cypher = AWS_GITHUB_OIDC_ADMIN_ROLE.cypher
+        assert "(role:AWSRole)-[:POLICY]->(policy:AWSPolicy)" in cypher
+        assert (
+            "policy.arn = 'arn:' + split(role.arn, ':')[1] + ':iam::aws:policy/AdministratorAccess'"
+            in cypher
+        )
 
 
 class TestAllQueriesUniqueIds:
