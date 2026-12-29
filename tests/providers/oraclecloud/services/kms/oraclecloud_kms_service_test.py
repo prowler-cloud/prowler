@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -34,6 +35,7 @@ class TestKmsService:
         provider.compartments = [
             SimpleNamespace(id=name) for name in ("security", "denied", "app")
         ]
+        version_created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         compartment_keys = {
             "security": ["key-unreadable", "key-security"],
             "app": ["key-app"],
@@ -59,11 +61,16 @@ class TestKmsService:
                     id=key_id,
                     display_name=key_id,
                     lifecycle_state="ENABLED",
-                    current_key_version=None,
+                    current_key_version=f"{key_id}-version",
                     is_auto_rotation_enabled=True,
                     auto_key_rotation_details=None,
                 )
             )
+
+        def get_key_version(key_id, **_):
+            if key_id == "key-app":
+                raise Exception("TooManyRequests")
+            return SimpleNamespace(data=SimpleNamespace(time_created=version_created))
 
         vault_client = MagicMock()
         vault_client.list_vaults.side_effect = lambda compartment_id: (
@@ -74,6 +81,7 @@ class TestKmsService:
         management_client = MagicMock()
         management_client.list_keys.side_effect = list_keys
         management_client.get_key.side_effect = get_key
+        management_client.get_key_version.side_effect = get_key_version
 
         with (
             patch("oci.key_management.KmsVaultClient", return_value=vault_client),
@@ -98,4 +106,9 @@ class TestKmsService:
         assert {key.id: key.compartment_id for key in kms.keys} == {
             "key-security": "security",
             "key-app": "app",
+        }
+        # A key whose version cannot be read is kept without its creation time
+        assert {key.id: key.current_key_version_time_created for key in kms.keys} == {
+            "key-security": version_created,
+            "key-app": None,
         }
