@@ -418,7 +418,7 @@ class Testm365PowerShell:
         mock_popen.return_value = mock_process
 
         # Mock the execute method to simulate successful module installation
-        def mock_execute(command, *args, **kwargs):
+        def mock_execute(command, *_args, **kwargs):
             if "Get-Module" in command:
                 return None  # Module not installed
             elif "Install-Module" in command:
@@ -458,7 +458,7 @@ class Testm365PowerShell:
         mock_popen.return_value = mock_process
 
         # Mock the execute method to simulate installation failure
-        def mock_execute(command, *args, **kwargs):
+        def mock_execute(command, *_args, **kwargs):
             if "Get-Module" in command:
                 return None  # Module not installed
             elif "Install-Module" in command:
@@ -493,7 +493,7 @@ class Testm365PowerShell:
         mock_popen.return_value = mock_process
 
         # Mock the execute method to simulate successful module installation
-        def mock_execute(command, *args, **kwargs):
+        def mock_execute(command, *_args, **kwargs):
             if "Get-Module" in command:
                 return None  # Module not installed
             elif "Install-Module" in command:
@@ -531,7 +531,7 @@ class Testm365PowerShell:
         mock_popen.return_value = mock_process
 
         # Mock the execute method to simulate installation failure
-        def mock_execute(command, *args, **kwargs):
+        def mock_execute(command, *_args, **kwargs):
             if "Get-Module" in command:
                 return None  # Module not installed
             elif "Install-Module" in command:
@@ -679,7 +679,7 @@ class Testm365PowerShell:
         session = M365PowerShell(credentials, identity)
 
         # Mock execute to return valid responses
-        def mock_execute(command, *args, **kwargs):
+        def mock_execute(command, *_args, **kwargs):
             if "Write-Output $exchangeToken" in command:
                 return "valid_exchange_token"
             return None
@@ -729,7 +729,7 @@ class Testm365PowerShell:
         session = M365PowerShell(credentials, identity)
 
         # Mock execute to return valid token but decode returns no permissions
-        def mock_execute(command, *args, **kwargs):
+        def mock_execute(command, *_args, **kwargs):
             if "Write-Output $exchangeToken" in command:
                 return "valid_exchange_token"
             return None
@@ -1275,6 +1275,38 @@ class Testm365PowerShell:
 
         session.close()
 
+    @patch("subprocess.Popen")
+    def test_get_mailbox_audit_config_requests_every_mailbox(self, mock_popen):
+        """Get-MailboxAuditBypassAssociation returns 1000 results unless told otherwise"""
+        mock_popen.return_value = MagicMock()
+        credentials = M365Credentials(
+            client_id="test_client_id",
+            client_secret="test_client_secret",
+            tenant_id="test_tenant_id",
+        )
+        identity = M365IdentityInfo(
+            identity_id="test_id",
+            identity_type="Service Principal",
+            tenant_id="test_tenant",
+            tenant_domain="example.com",
+            tenant_domains=["example.com"],
+            location="test_location",
+        )
+        with patch.object(M365PowerShell, "init_credential"):
+            session = M365PowerShell(credentials, identity)
+
+        mailboxes = [{"Name": "mailbox", "Id": "id", "AuditBypassEnabled": False}]
+        session.execute = MagicMock(return_value=mailboxes)
+
+        assert session.get_mailbox_audit_config() == mailboxes
+        session.execute.assert_called_once_with(
+            "Get-MailboxAuditBypassAssociation -ResultSize Unlimited | ConvertTo-Json -Depth 10",
+            json_parse=True,
+            timeout=UNLIMITED_RESULT_SIZE_TIMEOUT,
+        )
+
+        session.close()
+
     @pytest.mark.parametrize(
         "method_name",
         [
@@ -1316,7 +1348,7 @@ class Testm365PowerShell:
         session.close()
 
     def test_unlimited_result_size_timeout_exceeds_the_default(self):
-        """The longer wait only helps if it is above the default of execute"""
+        """A read that runs out of time returns an empty result, so the query for every mailbox waits longer"""
         default_timeout = (
             inspect.signature(PowerShellSession.execute).parameters["timeout"].default
         )
