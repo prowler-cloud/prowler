@@ -519,7 +519,7 @@ class Test_List_Targets_For_Policy:
 
         with stubber:
             targets, complete = organizations._list_targets_for_policy("p-1234567890")
+            stubber.assert_no_pending_responses()
 
         assert targets == [self.ROOT_TARGET]
         assert complete is False
-
