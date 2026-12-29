@@ -7,6 +7,11 @@ from prowler.lib.check.models import Check, Check_Report_AWS
 from prowler.providers.aws.services.iam.iam_client import iam_client
 
 maximum_access_days = 1
+last_used_fields = (
+    "password_last_used",
+    "access_key_1_last_used_date",
+    "access_key_2_last_used_date",
+)
 
 
 class iam_avoid_root_usage(Check):
@@ -20,26 +25,15 @@ class iam_avoid_root_usage(Check):
                 report.region = iam_client.region
                 report.resource_id = user["user"]
                 report.resource_arn = user["arn"]
-                if (
-                    user["password_last_used"] != "no_information"
-                    or user["access_key_1_last_used_date"] != "N/A"
-                    or user["access_key_2_last_used_date"] != "N/A"
-                ):
-                    if user["password_last_used"] != "no_information":
-                        days_since_accessed = (
-                            datetime.datetime.now(pytz.utc)
-                            - parser.parse(user["password_last_used"])
-                        ).days
-                    elif user["access_key_1_last_used_date"] != "N/A":
-                        days_since_accessed = (
-                            datetime.datetime.now(pytz.utc)
-                            - parser.parse(user["access_key_1_last_used_date"])
-                        ).days
-                    elif user["access_key_2_last_used_date"] != "N/A":
-                        days_since_accessed = (
-                            datetime.datetime.now(pytz.utc)
-                            - parser.parse(user["access_key_2_last_used_date"])
-                        ).days
+                last_used_dates = [
+                    parser.parse(user[field])
+                    for field in last_used_fields
+                    if user[field] not in ("N/A", "no_information")
+                ]
+                if last_used_dates:
+                    days_since_accessed = (
+                        datetime.datetime.now(pytz.utc) - max(last_used_dates)
+                    ).days
                     if maximum_access_days >= days_since_accessed:
                         report.status = "FAIL"
                         report.status_extended = f"Root user in the account was last accessed {days_since_accessed} days ago."
