@@ -55,7 +55,18 @@ class DNS(GCPService):
                     for policy in response.get("policies", []):
                         policy_networks = []
                         for network in policy.get("networks", []):
-                            policy_networks.append(network["networkUrl"].split("/")[-1])
+                            # networkUrl is of the form
+                            # ".../projects/<project>/global/networks/<name>".
+                            # A policy can be attached to networks in other
+                            # projects, so keep the project from the URL
+                            # instead of assuming the policy owner's project.
+                            url_parts = network["networkUrl"].strip("/").split("/")
+                            network_project_id = project_id
+                            if "projects" in url_parts:
+                                projects_index = url_parts.index("projects")
+                                if projects_index + 1 < len(url_parts):
+                                    network_project_id = url_parts[projects_index + 1]
+                            policy_networks.append((network_project_id, url_parts[-1]))
                         self.policies.append(
                             Policy(
                                 name=policy["name"],
@@ -88,5 +99,8 @@ class Policy(BaseModel):
     name: str
     id: str
     logging: bool
-    networks: list
+    # (project_id, network name) pairs the policy is attached to. The
+    # project is the network's project, which may differ from the policy
+    # owner's project_id below.
+    networks: list[tuple[str, str]]
     project_id: str
