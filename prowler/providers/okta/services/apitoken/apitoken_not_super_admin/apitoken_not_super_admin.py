@@ -4,7 +4,6 @@ from prowler.providers.okta.services.apitoken.lib.api_token_helpers import (
     missing_api_token_scope_finding,
     missing_user_roles_scope_for_token_finding,
     owner_has_super_admin,
-    unread_owner_roles_for_token_finding,
 )
 
 
@@ -49,29 +48,22 @@ class apitoken_not_super_admin(Check):
                     "with the Super Admin role. Use a dedicated service account "
                     "with least-privilege admin roles instead."
                 )
-            elif token.owner_direct_roles_unread:
-                report = unread_owner_roles_for_token_finding(
-                    self.metadata(), org_domain, token
-                )
+            elif token.owner_direct_roles_unread or token.owner_group_roles_unread:
+                # Owner roles unknown: no finding, the service already logged the error
+                continue
             else:
                 roles = (
                     ", ".join(token.owner_roles)
                     if token.owner_roles
                     else "no admin roles returned"
                 )
-                caveat = ""
-                if missing_user_groups_scope:
-                    caveat = (
-                        " Group-inherited roles were not checked because the "
-                        f"`{missing_user_groups_scope}` scope is missing — grant "
-                        "it to detect Super Admin assigned via group membership."
-                    )
-                elif token.owner_group_roles_unread:
-                    caveat = (
-                        " Group-inherited roles were not fully checked because "
-                        "Okta returned an error — review the owner's groups to "
-                        "rule out Super Admin assigned via group membership."
-                    )
+                caveat = (
+                    " Group-inherited roles were not checked because the "
+                    f"`{missing_user_groups_scope}` scope is missing — grant "
+                    "it to detect Super Admin assigned via group membership."
+                    if missing_user_groups_scope
+                    else ""
+                )
                 report.status = "PASS"
                 report.status_extended = (
                     f"API token {token.name} owner {token.user_id} is not "

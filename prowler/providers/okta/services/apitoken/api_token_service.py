@@ -167,7 +167,16 @@ class ApiToken(OktaService):
             return []
         # `list_assigned_roles_for_user` is non-paginated in the SDK
         # (no `after` parameter); inline the tuple unwrap.
-        sdk_result = await self.client.list_assigned_roles_for_user(user_id)
+        try:
+            sdk_result = await self.client.list_assigned_roles_for_user(user_id)
+        except Exception as error:
+            # One failed lookup must not lose the findings of the other tokens
+            logger.error(
+                f"Error listing roles for token owner {user_id}: "
+                f"{error.__class__.__name__}: {error}"
+            )
+            self._users_with_unread_direct_roles.add(user_id)
+            return []
         err = sdk_result[-1]
         if err is not None:
             logger.error(f"Error listing roles for token owner {user_id}: {err}")
@@ -221,7 +230,7 @@ class ApiToken(OktaService):
         # on `/api/v1/users/{id}/groups` even when `okta.groups.read` is
         # granted (admin-role on the service app gates the response
         # separately). Keep going on any failure so the caller still surfaces
-        # direct roles, and record it so the check can say what was not read.
+        # direct roles, and record it so the check does not treat them as read.
         try:
             sdk_result = await self.client.list_user_groups(user_id)
         except Exception as error:

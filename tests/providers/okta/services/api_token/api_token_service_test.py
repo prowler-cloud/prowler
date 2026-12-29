@@ -124,6 +124,38 @@ class Test_ApiToken_service:
         assert service.api_tokens[token.id].owner_direct_roles_unread is True
         assert service.api_tokens[token.id].owner_group_roles_unread is False
 
+    def test_role_fetch_exception_keeps_the_other_tokens(self):
+        provider = set_mocked_okta_provider()
+        tokens = [
+            _sdk_token(user_id="00uowner1"),
+            _sdk_token(token_id="00Tsecond", name="Second", user_id="00uowner2"),
+        ]
+
+        async def fake_list_api_tokens(*_a, **_k):
+            return (tokens, _resp({}), None)
+
+        async def fake_roles(user_id, *_a, **_k):
+            if user_id == "00uowner1":
+                raise TimeoutError("timed out")
+            return ([], _resp({}), None)
+
+        with mock.patch(
+            "prowler.providers.okta.lib.service.service.OktaSDKClient"
+        ) as mocked_client_cls:
+            mocked = mock.MagicMock()
+            mocked.list_api_tokens = fake_list_api_tokens
+            mocked.list_assigned_roles_for_user = fake_roles
+            mocked.list_user_groups = _empty_list
+            mocked.list_group_assigned_roles = _empty_list
+            mocked.list_network_zones = _empty_list
+            mocked_client_cls.return_value = mocked
+            service = ApiToken(provider)
+
+        assert {
+            token.id: token.owner_direct_roles_unread
+            for token in service.api_tokens.values()
+        } == {tokens[0].id: True, "00Tsecond": False}
+
     def test_falls_back_to_raw_roles_when_sdk_role_is_empty(self):
         provider = set_mocked_okta_provider()
         token = _sdk_token()

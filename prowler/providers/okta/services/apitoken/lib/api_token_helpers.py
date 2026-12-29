@@ -138,17 +138,3 @@ def missing_user_roles_scope_for_token_finding(
         f"`{scope}` API scope. {_SCOPE_ADVICE}"
     )
     return report
-
-
-def unread_owner_roles_for_token_finding(
-    metadata, org_domain: str, token: OktaApiToken
-) -> CheckReportOkta:
-    """Build the MANUAL finding emitted when Okta fails to return the owner roles."""
-    report = CheckReportOkta(metadata=metadata, resource=token, org_domain=org_domain)
-    report.status = "MANUAL"
-    report.status_extended = (
-        f"Could not retrieve admin roles for API token {token.name} owner "
-        f"{token.user_id}: Okta returned an error. Review the owner's admin roles "
-        "in the Okta Admin Console, or re-run the check."
-    )
-    return report
