@@ -2,7 +2,8 @@
 """Fail on new AWS calls that read one page or ARNs tied to one partition.
 
 Existing cases are counted in aws_api_usage_baseline.json. A count above the
-baseline fails, and so does a count below it, so that the baseline only shrinks.
+baseline fails, and so does a count below it. --update-baseline only lowers the
+counts; to accept a new case, raise its count by hand so that review sees it.
 """
 
 from __future__ import annotations
@@ -24,11 +25,12 @@ AWS_PROVIDER = Path("prowler/providers/aws")
 BASELINE = Path("scripts/aws_api_usage_baseline.json")
 
 CLIENT_FACTORIES = {"client", "generate_regional_clients"}
+SERVICE_ARGUMENTS = {"service", "service_name"}
 # Used only for the operations that botocore ships without a paginator
 TOKEN_NAME = re.compile(
     r"(next_?)?(page_?)?token|(next_?)?marker|continuationtoken", re.IGNORECASE
 )
-FIXED_PARTITION = re.compile(r"\barn:aws:")
+FIXED_PARTITION = "arn:aws:"
 
 Finding = tuple[str, int]
 
@@ -71,6 +73,13 @@ def is_token(member: str) -> bool:
 def get_services(tree: ast.AST) -> set[str]:
     """Return the names a file may use to create its boto3 clients."""
     services = set()
+    imported_factories = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "boto3"
+        for alias in node.names
+        if alias.name in CLIENT_FACTORIES
+    }
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
             # AWSService subclasses pass __class__.__name__ as the service
@@ -79,26 +88,42 @@ def get_services(tree: ast.AST) -> set[str]:
             getattr(target, "attr", getattr(target, "id", None)) == "service_name"
             for target in node.targets
         ):
-            if isinstance(node.value, ast.Constant):
-                services.add(str(node.value.value))
-        elif (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr in CLIENT_FACTORIES | {"__init__"}
+            services.update(get_strings([node.value]))
+        elif isinstance(node, ast.Call) and (
+            (
+                isinstance(node.func, ast.Attribute)
+                and node.func.attr in CLIENT_FACTORIES | {"__init__"}
+            )
+            or (isinstance(node.func, ast.Name) and node.func.id in imported_factories)
         ):
             services.update(
-                arg.value
-                for arg in node.args[:1]
-                if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                get_strings(
+                    node.args[:1]
+                    + [
+                        keyword.value
+                        for keyword in node.keywords
+                        if keyword.arg in SERVICE_ARGUMENTS
+                    ]
+                )
             )
     return services
 
 
+def get_strings(nodes: list[ast.expr]) -> set[str]:
+    return {
+        node.value
+        for node in nodes
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+
+
 def find_single_page_calls(tree: ast.AST) -> list[Finding]:
     """Return the paged operations that a file never calls with a page token."""
-    operations = {}
+    # Services can share an operation name and use different token parameters
+    operations = defaultdict(set)
     for service in get_services(tree):
-        operations.update(get_paged_operations(service))
+        for name, tokens in get_paged_operations(service).items():
+            operations[name] |= tokens
 
     calls = defaultdict(list)
     for node in ast.walk(tree):
@@ -127,12 +152,12 @@ def find_fixed_partitions(tree: ast.AST) -> list[Finding]:
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
     }
     return [
-        ("arn:aws:", node.lineno)
+        (FIXED_PARTITION, node.lineno)
         for node in ast.walk(tree)
         if isinstance(node, ast.Constant)
         and isinstance(node.value, str)
         and id(node) not in docstrings
-        and FIXED_PARTITION.search(node.value)
+        and FIXED_PARTITION in node.value
     ]
 
 
@@ -183,17 +208,30 @@ def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=".", help="Repository root.")
     parser.add_argument(
-        "--update-baseline", action="store_true", help="Accept the current cases."
+        "--update-baseline",
+        action="store_true",
+        help="Lower the counts of fixed cases.",
     )
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve()
     findings = scan(root)
+    baseline_path = root / BASELINE
     if args.update_baseline:
-        write_baseline(root / BASELINE, findings)
-        return 0
+        if baseline_path.exists():
+            known = load_baseline(baseline_path)
+            write_baseline(
+                baseline_path,
+                {
+                    key: lines[: known[key]]
+                    for key, lines in findings.items()
+                    if key in known
+                },
+            )
+        else:
+            write_baseline(baseline_path, findings)
 
-    baseline = load_baseline(root / BASELINE)
+    baseline = load_baseline(baseline_path)
     errors = []
     for key in sorted(findings.keys() | baseline.keys()):
         rule, file, subject = key

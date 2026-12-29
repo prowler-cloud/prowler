@@ -44,7 +44,16 @@ def write_service(root, body):
         ("self.client.get_service_last_accessed_details(JobId=job)", 1),
         # Operation without pages
         ("self.client.get_role(RoleName=name)", 0),
+        # Other ways to name the service of a client
+        ("session.client('sns').list_topics()", 1),
+        ("session.client(service_name='sns').list_topics()", 1),
+        ("from boto3 import client; client('sns').list_topics()", 1),
+        ("client('sns').list_topics()", 0),
+        # Services that share an operation name with different tokens
+        ("s.client('organizations'); self.client.list_policies(Marker=m)", 0),
+        ("s.client('organizations'); self.client.list_policies(NextToken=t)", 0),
         # Fixed partition
+        (r"return r'\Aarn:aws:iam::'", 1),
         ("return 'arn:aws:iam::aws:policy/ReadOnlyAccess'", 1),
         ("return f'arn:{partition}:iam::aws:policy/ReadOnlyAccess'", 0),
         ("'''Example: arn:aws:iam::aws:policy/ReadOnlyAccess'''", 0),
@@ -66,10 +75,15 @@ def test_baseline_accepts_known_cases_and_only_shrinks(tmp_path, capsys):
 
     write_service(tmp_path, "self.client.list_roles(); self.client.list_roles()")
     assert guard.main([str(tmp_path)]) == 1
+    # Updating never accepts more cases
+    assert guard.main([str(tmp_path), "--update-baseline"]) == 1
+    assert guard.main([str(tmp_path)]) == 1
 
     write_service(tmp_path, "self.client.list_roles(Marker=marker)")
     assert guard.main([str(tmp_path)]) == 1
     assert "--update-baseline" in capsys.readouterr().out
+    assert guard.main([str(tmp_path), "--update-baseline"]) == 0
+    assert guard.main([str(tmp_path)]) == 0
 
 
 def test_repository_baseline_is_sorted():
