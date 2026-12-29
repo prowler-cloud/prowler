@@ -11,7 +11,10 @@ def check_event_rule_has_event_types(
     rule, required_event_types: List[str]
 ) -> tuple[bool, Optional[dict]]:
     """
-    Check if an event rule contains all required event types in its condition.
+    Check if an event rule matches every event of the required types.
+
+    A rule without event types matches all of them. A rule with any other filter,
+    such as the compartment name, only matches part of the events.
 
     Args:
         rule: The OCI Event Rule object with condition attribute
@@ -19,7 +22,7 @@ def check_event_rule_has_event_types(
 
     Returns:
         tuple: (has_all_types: bool, condition_dict: dict or None)
-            - has_all_types: True if rule contains all required event types
+            - has_all_types: True if rule matches every event of the required types
             - condition_dict: Parsed condition dictionary, or None if parsing failed
 
     Example:
@@ -34,6 +37,15 @@ def check_event_rule_has_event_types(
         # Parse the event condition JSON (handle single quotes)
         condition_str = rule.condition.lower().replace("'", '"')
         condition_dict = json.loads(condition_str)
+
+        if not isinstance(condition_dict, dict):
+            return False, None
+
+        # An empty filter, such as "data": {}, does not narrow the events
+        if any(
+            value != {} for key, value in condition_dict.items() if key != "eventtype"
+        ):
+            return False, condition_dict
 
         # Check if all required event types are in the condition
         if "eventtype" in condition_dict:
@@ -57,8 +69,9 @@ def check_event_rule_has_event_types(
                     for evt in required_event_types
                 )
                 return has_all, condition_dict
+            return False, condition_dict
 
-        return False, condition_dict
+        return True, condition_dict
 
     except (json.JSONDecodeError, KeyError, AttributeError) as error:
         logger.debug(
