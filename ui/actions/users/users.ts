@@ -135,9 +135,9 @@ export const updateUser = async (formData: FormData) => {
       }),
     });
 
-    return handleApiResponse(response, "/users");
+    return await handleApiResponse(response, "/users");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -171,9 +171,9 @@ export const updateUserRole = async (formData: FormData) => {
       body: JSON.stringify(requestBody),
     });
 
-    return handleApiResponse(response, "/users");
+    return await handleApiResponse(response, "/users");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -193,23 +193,9 @@ export const deleteUser = async (formData: FormData) => {
       headers,
     });
 
-    if (!response.ok) {
-      // Parse error response
-      const errorData = await response.json();
-      return {
-        errors: errorData.errors || [{ detail: "Failed to delete the user" }],
-      };
-    }
-
-    let data = null;
-    if (response.status !== 204) {
-      data = await response.json();
-    }
-
-    revalidatePath("/users");
-    return data || { success: true };
+    return await handleApiResponse(response, "/users");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
