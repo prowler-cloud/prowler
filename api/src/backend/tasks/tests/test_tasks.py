@@ -326,7 +326,7 @@ class TestGenerateOutputs:
         mock_get_available_frameworks.return_value = ["cis"]
 
         dummy_finding = MagicMock(uid="f1")
-        mock_finding_filter.return_value.order_by.return_value.iterator.return_value = [
+        mock_finding_filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
             [dummy_finding],
             True,
         ]
@@ -414,7 +414,7 @@ class TestGenerateOutputs:
             patch("tasks.tasks.rmtree"),
         ):
             mock_filter.return_value.exists.return_value = True
-            mock_findings.return_value.order_by.return_value.iterator.return_value = [
+            mock_findings.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
                 [MagicMock()],
                 True,
             ]
@@ -464,7 +464,7 @@ class TestGenerateOutputs:
             patch("tasks.tasks.rmtree"),
         ):
             mock_filter.return_value.exists.return_value = True
-            mock_findings.return_value.order_by.return_value.iterator.return_value = [
+            mock_findings.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
                 [MagicMock()],
                 True,
             ]
@@ -588,7 +588,7 @@ class TestGenerateOutputs:
                 patch("tasks.tasks.Scan.all_objects.filter"),
             ):
                 mock_filter.return_value.exists.return_value = True
-                mock_findings.return_value.order_by.return_value.iterator.return_value = [
+                mock_findings.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
                     [MagicMock()],
                     True,
                 ]
@@ -715,7 +715,7 @@ class TestGenerateOutputs:
             ),
         ):
             mock_filter.return_value.exists.return_value = True
-            mock_findings.return_value.order_by.return_value.iterator.return_value = [
+            mock_findings.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
                 [MagicMock()],
                 True,
             ]
@@ -946,7 +946,7 @@ class TestGenerateOutputs:
             ),
         ):
             mock_filter.return_value.exists.return_value = True
-            mock_findings.return_value.order_by.return_value.iterator.return_value = [
+            mock_findings.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
                 [MagicMock()],
                 True,
             ]
@@ -985,7 +985,7 @@ class TestGenerateOutputs:
             patch("tasks.tasks.s3_integration_task.apply_async") as mock_s3_task,
         ):
             mock_summary.return_value.exists.return_value = True
-            mock_findings.return_value.order_by.return_value.iterator.return_value = [
+            mock_findings.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
                 [MagicMock()],
                 True,
             ]
@@ -1415,7 +1415,7 @@ class TestCheckIntegrationsTask:
 
         # Mock findings
         mock_finding = MagicMock()
-        mock_findings.return_value.order_by.return_value.iterator.return_value = [
+        mock_findings.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
             [mock_finding],
             True,
         ]
@@ -1542,7 +1542,7 @@ class TestCheckIntegrationsTask:
 
         # Mock findings
         mock_finding = MagicMock()
-        mock_findings.return_value.order_by.return_value.iterator.return_value = [
+        mock_findings.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
             [mock_finding],
             True,
         ]
@@ -1660,7 +1660,7 @@ class TestCheckIntegrationsTask:
 
         # Mock findings
         mock_finding = MagicMock()
-        mock_findings.return_value.order_by.return_value.iterator.return_value = [
+        mock_findings.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = [
             [mock_finding],
             True,
         ]

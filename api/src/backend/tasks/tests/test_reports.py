@@ -46,6 +46,7 @@ from tasks.jobs.reports import (
     COLOR_MEDIUM_RISK,
     COLOR_NIS2_PRIMARY,
     COLOR_SAFE,
+    build_provider_metadata,
     create_pdf_styles,
     get_chart_color_for_percentage,
     get_color_for_compliance,
@@ -439,7 +440,7 @@ class TestLoadFindingsForChecks:
                     "checkid": "aws_check_prefetch",
                     "checktitle": "t",
                     "checktype": [],
-                    "servicename": "s",
+                    "servicename": "aws",
                     "subservicename": "",
                     "severity": "high",
                     "resourcetype": "r",
@@ -485,28 +486,22 @@ class TestLoadFindingsForChecks:
                     tenant_id=tenant.id, resource=resource, tag=tag
                 )
 
-        mock_provider = Mock()
-        mock_provider.type = "aws"
-        mock_provider.identity.account = "test"
+        # The real transform runs: it is the one that reads the resources.
+        with CaptureQueriesContext(
+            connections["default_read_replica"]
+            if "default_read_replica" in connections.databases
+            else connections["default"]
+        ) as ctx:
+            findings = _load_findings_for_requirement_checks(
+                str(tenant.id),
+                str(scan.id),
+                ["aws_check_prefetch"],
+                build_provider_metadata(scan.provider),
+            )["aws_check_prefetch"]
 
-        # Patch transform_api_finding to a no-op so the test isolates queries
-        # to the queryset/prefetch path (transform itself is exercised by
-        # the integration tests above and not by this regression check).
-        with patch(
-            "tasks.jobs.threatscore_utils.FindingOutput.transform_api_finding",
-            side_effect=lambda model, provider: Mock(check_id=model.check_id),
-        ):
-            with CaptureQueriesContext(
-                connections["default_read_replica"]
-                if "default_read_replica" in connections.databases
-                else connections["default"]
-            ) as ctx:
-                _load_findings_for_requirement_checks(
-                    str(tenant.id),
-                    str(scan.id),
-                    ["aws_check_prefetch"],
-                    mock_provider,
-                )
+        assert {f.resource_uid for f in findings} == {
+            f"r-prefetch-{i}" for i in range(N)
+        }
 
         # Expected: a small constant number of queries irrespective of N.
         # Pre-fix this would be ~1 + 2*N. We give some slack for RLS SET

@@ -7,6 +7,7 @@ from django.db.models import Count, F, Q, Window
 from django.db.models.functions import RowNumber
 from prowler.lib.outputs.finding import Finding as FindingOutput
 from tasks.jobs.reports.config import MAX_FINDINGS_PER_CHECK
+from tasks.utils import prefetch_finding_resources
 
 logger = get_task_logger(__name__)
 
@@ -305,13 +306,8 @@ def _load_findings_for_requirement_checks(
                         order_by=F("uid").asc(),
                     )
                 )
-                findings_queryset = (
-                    Finding.all_objects.filter(
-                        id__in=ranked.filter(rn__lte=cap).values("id")
-                    )
-                    .prefetch_related("resources", "resources__tags")
-                    .order_by("check_id", "uid")
-                    .iterator(chunk_size=DJANGO_FINDINGS_BATCH_SIZE)
+                findings_queryset = Finding.all_objects.filter(
+                    id__in=ranked.filter(rn__lte=cap).values("id")
                 )
                 logger.info(
                     "Per-check cap=%d active for %d checks (max %d each); "
@@ -321,11 +317,11 @@ def _load_findings_for_requirement_checks(
                     cap,
                 )
             else:
-                findings_queryset = (
-                    base_qs.prefetch_related("resources", "resources__tags")
-                    .order_by("check_id", "uid")
-                    .iterator(chunk_size=DJANGO_FINDINGS_BATCH_SIZE)
-                )
+                findings_queryset = base_qs
+
+            findings_queryset = prefetch_finding_resources(
+                findings_queryset.order_by("check_id", "uid")
+            ).iterator(chunk_size=DJANGO_FINDINGS_BATCH_SIZE)
 
             # Pre-initialize empty lists for all check_ids to load
             # This avoids repeated dict lookups and 'if not in' checks

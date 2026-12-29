@@ -33,7 +33,7 @@ from prowler.providers.aws.lib.security_hub.exceptions.exceptions import (
 )
 from prowler.providers.aws.lib.security_hub.security_hub import SecurityHub
 from prowler.providers.common.models import Connection
-from tasks.utils import batched
+from tasks.utils import batched, prefetch_finding_resources
 
 logger = get_task_logger(__name__)
 
@@ -339,13 +339,11 @@ def upload_security_hub_integration(
                             using=read_alias,
                             retry_on_replica=False,
                         ):
-                            qs = (
+                            qs = prefetch_finding_resources(
                                 Finding.all_objects.filter(
                                     tenant_id=tenant_id, scan_id=scan_id
-                                )
-                                .order_by("uid")
-                                .iterator()
-                            )
+                                ).order_by("uid")
+                            ).iterator(chunk_size=DJANGO_FINDINGS_BATCH_SIZE)
 
                             for batch, _ in batched(qs, DJANGO_FINDINGS_BATCH_SIZE):
                                 if not batch:
