@@ -1,5 +1,3 @@
-from azure.mgmt.recoveryservicesbackup.activestamp.models import DataSourceType
-
 from prowler.lib.check.models import Check, Check_Report_Azure
 from prowler.providers.azure.services.recovery.recovery_client import recovery_client
 from prowler.providers.azure.services.vm.vm_client import vm_client
@@ -32,11 +30,7 @@ class vm_backup_enabled(Check):
                 found_vault_name = None
                 for vault in vaults.values():
                     for backup_item in vault.backup_protected_items.values():
-                        if (
-                            backup_item.workload_type == DataSourceType.VM
-                            and backup_item.name.split(";")[-1].lower()
-                            == vm.resource_name.lower()
-                        ):
+                        if backup_item.protects_vm(vm.resource_id, vm.resource_name):
                             found = True
                             found_vault_name = vault.name
                             break

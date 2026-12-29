@@ -346,6 +346,8 @@ class Test_VPC_Service:
         vpc = VPC(aws_provider)
         assert len(vpc.vpc_peering_connections) == 1
         assert vpc.vpc_peering_connections[0].id == vpc_pcx_id
+        assert vpc.vpc_peering_connections[0].requester_cidr == "10.0.0.0/16"
+        assert vpc.vpc_peering_connections[0].accepter_cidr == "11.0.0.0/16"
         assert vpc.vpc_peering_connections[0].tags == [
             {"Key": "test", "Value": "test"},
         ]
