@@ -1,5 +1,3 @@
-from azure.mgmt.recoveryservicesbackup.activestamp.models import DataSourceType
-
 from prowler.lib.check.models import Check, Check_Report_Azure
 from prowler.providers.azure.services.recovery.recovery_client import recovery_client
 from prowler.providers.azure.services.vm.vm_client import vm_client
@@ -28,11 +26,7 @@ class vm_sufficient_daily_backup_retention_period(Check):
                 retention_days = None
                 for vault in vaults.values():
                     for backup_item in vault.backup_protected_items.values():
-                        if (
-                            backup_item.workload_type == DataSourceType.VM
-                            and backup_item.name.split(";")[-1].lower()
-                            == vm.resource_name.lower()
-                        ):
+                        if backup_item.protects_vm(vm.resource_id, vm.resource_name):
                             backup_found = True
                             policy_id = backup_item.backup_policy_id
                             if policy_id and policy_id in vault.backup_policies:
