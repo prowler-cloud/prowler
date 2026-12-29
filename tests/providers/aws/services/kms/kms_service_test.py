@@ -211,3 +211,22 @@ class Test_KMS_Service:
         target = next(k for k in kms.keys if k.id == key["KeyId"])
         assert target.policy is None
         assert target.policy_fetch_error == "RuntimeError"
+
+    # Test KMS Get Key Rotation Status failure surfaces rotation_fetch_error
+    @mock_aws
+    def test_get_key_rotation_status_failure_records_error(self):
+        kms_client = client("kms", region_name=AWS_REGION_US_EAST_1)
+        key = kms_client.create_key()["KeyMetadata"]
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        kms = KMS(aws_provider)
+
+        target = next(k for k in kms.keys if k.id == key["KeyId"])
+        assert target.rotation_fetch_error is None
+
+        def _boom(**_):
+            raise RuntimeError("simulated GetKeyRotationStatus failure")
+
+        kms.regional_clients[AWS_REGION_US_EAST_1].get_key_rotation_status = _boom
+        kms._get_key_rotation_status()
+
+        assert target.rotation_fetch_error == "RuntimeError"
