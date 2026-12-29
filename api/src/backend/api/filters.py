@@ -56,6 +56,7 @@ from api.v1.serializers import TaskBase
 from dateutil.parser import parse
 from django.conf import settings
 from django.db.models import F, Q
+from django_filters.fields import BaseCSVField
 from django_filters.rest_framework import (
     BaseInFilter,
     BooleanFilter,
@@ -94,11 +95,17 @@ class CharInFilter(BaseInFilter, CharFilter):
     pass
 
 
+class CleanCSVField(BaseCSVField):
+    """Strip the items and drop the blank ones before validating them."""
+
+    def clean(self, value):
+        if value is not None:
+            value = [item.strip() for item in value if item.strip()]
+        return super().clean(value)
+
+
 class ChoiceInFilter(BaseInFilter, ChoiceFilter):
-    def filter(self, qs, value):
-        # Blank items (e.g. "a,,b") pass the choice validation, but they are not
-        # valid values for the PostgreSQL enums behind these filters
-        return super().filter(qs, [item for item in value or [] if item])
+    base_field_class = CleanCSVField
 
 
 class BaseProviderFilter(FilterSet):

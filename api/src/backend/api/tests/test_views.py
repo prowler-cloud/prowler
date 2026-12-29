@@ -9524,6 +9524,7 @@ class TestFindingViewSet:
             "finding-latest",
             "finding-metadata",
             "finding-metadata_latest",
+            "finding-findings_services_regions",
         ],
     )
     @pytest.mark.parametrize(
@@ -9552,10 +9553,13 @@ class TestFindingViewSet:
         [
             ("severity__in", "critical,,", 1),
             ("severity__in", ",,", 2),
+            ("severity__in", "critical, medium", 2),
+            ("status__in", " FAIL , PASS", 2),
             ("provider_type__in", "aws,,", 2),
+            ("provider_type__in", "aws, gcp", 2),
         ],
     )
-    def test_findings_in_filters_ignore_blank_items(
+    def test_findings_in_filters_ignore_spaces_and_blank_items(
         self,
         authenticated_client,
         findings_fixture,
@@ -10456,6 +10460,7 @@ class TestInvitationViewSet:
             ("state__in", "expired", {"expired", "lapsed"}),
             ("state__in", "pending,expired", {"active", "expired", "lapsed"}),
             ("state__in", "accepted,revoked", set()),
+            ("state__in", "pending, ,", {"active"}),
         ],
     )
     def test_invitations_filter_state_treats_lapsed_pending_as_expired(
