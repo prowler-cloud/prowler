@@ -866,6 +866,38 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].default_branch.allow_force_pushes is False
         assert repos[1].default_branch.allow_force_pushes_source == "classic"
 
+    def test_classic_empty_status_checks_keep_inactive_ruleset_signal(self):
+        # Classic protection with no checks selected requires nothing, so it must not
+        # hide that the checks are configured in a ruleset that is not active.
+        repo = self._build_repo(
+            branch_protected=True,
+            ruleset_details=[
+                self._build_ruleset(
+                    enforcement="disabled",
+                    include=["~DEFAULT_BRANCH"],
+                    rules=[
+                        {
+                            "type": "required_status_checks",
+                            "parameters": {
+                                "required_status_checks": [{"context": "ci/build"}],
+                                "strict_required_status_checks_policy": False,
+                            },
+                        }
+                    ],
+                )
+            ],
+        )
+        protection = repo.get_branch.return_value.get_protection.return_value
+        protection.required_status_checks = MagicMock(
+            strict=True, contexts=[], checks=[]
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.status_checks is False
+        assert repos[1].default_branch.status_checks_source == "ruleset_not_active"
+
     def test_ruleset_required_signatures_requires_signed_commits(self):
         repo = self._build_repo(
             branch_protected=False,
