@@ -624,10 +624,12 @@ class Test_Defender_get_jit_policies:
         )
 
 
-def security_contacts_call(base_url="https://management.azure.com"):
-    """Expected `requests.get` call for the mocked subscription."""
+def security_contacts_call(
+    base_url="https://management.azure.com", subscription_id=AZURE_SUBSCRIPTION_ID
+):
+    """Expected `requests.get` call for the given subscription."""
     return call(
-        f"{base_url}/subscriptions/{AZURE_SUBSCRIPTION_ID}/providers/Microsoft.Security/securityContacts?api-version=2023-12-01-preview",
+        f"{base_url}/subscriptions/{subscription_id}/providers/Microsoft.Security/securityContacts?api-version=2023-12-01-preview",
         headers={
             "Authorization": "Bearer token",
             "Content-Type": "application/json",
@@ -745,6 +747,74 @@ class Test_Defender_get_security_contacts_retry:
         assert defender.security_contacts_lookup_failed_subscriptions == {
             AZURE_SUBSCRIPTION_ID
         }
+
+    def test_connection_error_on_every_attempt_marks_subscription_unavailable(self):
+        defender = self._defender()
+        with (
+            patch(
+                GET_PATH, side_effect=requests.exceptions.ConnectionError()
+            ) as mock_get,
+            patch(SLEEP_PATH) as mock_sleep,
+        ):
+            result = defender._get_security_contacts(token="token")
+
+        assert mock_get.call_args_list == [security_contacts_call()] * 3
+        assert mock_sleep.call_args_list == [call(1), call(2)]
+        assert AZURE_SUBSCRIPTION_ID not in result
+        assert defender.security_contacts_lookup_failed_subscriptions == {
+            AZURE_SUBSCRIPTION_ID
+        }
+
+    def test_failed_subscription_does_not_affect_the_next_one(self):
+        defender = self._defender()
+        defender.subscriptions = {"sub-failed": "Failed", "sub-ok": "OK"}
+        response = MagicMock()
+        response.json.return_value = {
+            "value": [
+                {
+                    "id": "/contact/1",
+                    "name": "default",
+                    "properties": {"isEnabled": True, "emails": "a@a.com"},
+                }
+            ]
+        }
+        with (
+            patch(
+                GET_PATH, side_effect=[requests.exceptions.Timeout()] * 3 + [response]
+            ) as mock_get,
+            patch(SLEEP_PATH) as mock_sleep,
+        ):
+            result = defender._get_security_contacts(token="token")
+
+        assert mock_get.call_args_list == [
+            security_contacts_call(subscription_id="sub-failed")
+        ] * 3 + [security_contacts_call(subscription_id="sub-ok")]
+        assert mock_sleep.call_args_list == [call(1), call(2)]
+        assert set(result) == {"sub-ok"}
+        assert result["sub-ok"]["default"].emails == ["a@a.com"]
+        assert defender.security_contacts_lookup_failed_subscriptions == {"sub-failed"}
+
+    def test_successful_recollection_clears_failed_subscription(self):
+        defender = self._defender()
+        response = MagicMock()
+        response.json.return_value = {"value": []}
+        with (
+            patch(
+                GET_PATH, side_effect=[requests.exceptions.Timeout()] * 3 + [response]
+            ) as mock_get,
+            patch(SLEEP_PATH),
+        ):
+            first = defender._get_security_contacts(token="token")
+            failed_after_first = set(
+                defender.security_contacts_lookup_failed_subscriptions
+            )
+            second = defender._get_security_contacts(token="token")
+
+        assert mock_get.call_args_list == [security_contacts_call()] * 4
+        assert first == {}
+        assert failed_after_first == {AZURE_SUBSCRIPTION_ID}
+        assert second == {AZURE_SUBSCRIPTION_ID: {}}
+        assert defender.security_contacts_lookup_failed_subscriptions == set()
 
     def test_no_contacts_configured_is_not_unavailable(self):
         defender = self._defender()

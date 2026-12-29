@@ -227,6 +227,7 @@ class Defender(AzureService):
         logger.info("Defender - Getting security contacts...")
         security_contacts = {}
         for subscription_id, display_name in self.subscriptions.items():
+            self.security_contacts_lookup_failed_subscriptions.discard(subscription_id)
             try:
                 url = f"{self.region_config.base_url}/subscriptions/{subscription_id}/providers/Microsoft.Security/securityContacts?api-version=2023-12-01-preview"
                 headers = {
