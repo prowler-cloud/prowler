@@ -1,5 +1,9 @@
+from datetime import datetime, timezone
 from unittest import mock
 
+import pytest
+
+from prowler.providers.oraclecloud.services.identity.identity_service import Policy
 from tests.providers.oraclecloud.oci_fixtures import (
     OCI_COMPARTMENT_ID,
     OCI_REGION,
@@ -227,3 +231,170 @@ class Test_identity_iam_admins_cannot_update_tenancy_admins:
                         == "identity_iam_admins_cannot_update_tenancy_admins"
                     )
                     assert fail_results[0].check_metadata.ServiceName == "identity"
+
+    @pytest.mark.parametrize(
+        "statement, expected_status",
+        [
+            ("Allow group IAMAdmins to manage groups in tenancy", "FAIL"),
+            ("Allow group IAMAdmins to use users in tenancy", "FAIL"),
+            ("Allow group IAMAdmins to manage groups, users in tenancy", "FAIL"),
+            ("Allow group IAMAdmins to manage all-resources in tenancy", "FAIL"),
+            (
+                f"Allow group Ops to manage all-resources in compartment id {OCI_TENANCY_ID}",
+                "FAIL",
+            ),
+            (
+                f"Allow group Ops to manage groups in compartment id {OCI_TENANCY_ID} where target.group.name != 'Administrators'",
+                "PASS",
+            ),
+            (
+                f"Allow group Ops to manage groups in compartment id {OCI_COMPARTMENT_ID}",
+                "PASS",
+            ),
+            (
+                "Allow group IAMAdmins to use groups in tenancy where target.group.name = 'Developers'",
+                "PASS",
+            ),
+            (
+                "Allow group IAMAdmins to use groups in tenancy where target.group.name = 'Administrators'",
+                "FAIL",
+            ),
+            (
+                "Allow group A-Admins to manage groups in tenancy where target.group.name = /A-Users-*/",
+                "PASS",
+            ),
+            (
+                "Allow group A-Admins to manage groups in tenancy where target.group.name = /Admin*/",
+                "FAIL",
+            ),
+            (
+                "Allow group A-Admins to manage groups in tenancy where target.group.name = /*/",
+                "FAIL",
+            ),
+            (
+                "Allow group A-Admins to manage groups in tenancy where all {target.group.name=/A-*/,target.group.name!='A-Admins'}",
+                "PASS",
+            ),
+            (
+                "Allow group A-Admins to manage groups in tenancy where all {request.operation='UpdateGroup', any {target.group.name='Developers', request.region='FRA'}}",
+                "FAIL",
+            ),
+            (
+                "Allow group A-Admins to manage groups in tenancy where any {request.operation='UpdateGroup', target.group.name='Developers', request.region='FRA'}",
+                "FAIL",
+            ),
+            (
+                "Allow group IAMAdmins to use groups in tenancy where target.group.name != 'Administrators'",
+                "PASS",
+            ),
+            (
+                "ALLOW GROUP IAMAdmins TO MANAGE all-resources IN TENANCY WHERE target.group.name != 'Administrators'",
+                "PASS",
+            ),
+            (
+                "Allow group Ops to manage all-resources in tenancy where target.group.name != 'AdministratorsX'",
+                "FAIL",
+            ),
+            (
+                "Allow group Ops to manage all-resources in tenancy where all {target.group.name != 'Administrators', request.region = 'FRA'}",
+                "PASS",
+            ),
+            (
+                "Allow group Ops to manage all-resources in tenancy where request.principal.group.tag.Audit.Note = 'test,target.group.name=Developers'",
+                "FAIL",
+            ),
+            (
+                "Allow group Ops to manage all-resources in tenancy where request.principal.group.tag.Audit.Note = 'target.group.name!=Administrators'",
+                "FAIL",
+            ),
+            (
+                "Allow group Ops to manage all-resources in tenancy where request.principal.group.tag.Audit.Note = /test,target.group.name=Developers*/",
+                "FAIL",
+            ),
+            (
+                "Allow group Ops to manage all-resources in tenancy where target.group.name != 'Admin istrators'",
+                "FAIL",
+            ),
+            ("Allow group IAMAdmins to inspect groups in tenancy", "PASS"),
+            ("Allow group IAMAdmins to manage groups in compartment dev", "PASS"),
+            ("Allow group Users to manage instance-family in tenancy", "PASS"),
+        ],
+    )
+    def test_policy_statements(self, statement, expected_status):
+        identity_client = mock.MagicMock()
+        identity_client.audited_tenancy = OCI_TENANCY_ID
+        identity_client.policies = [
+            Policy(
+                id="ocid1.policy.oc1..example",
+                name="iam-admins",
+                description="",
+                compartment_id=OCI_TENANCY_ID,
+                statements=[statement],
+                time_created=datetime.now(timezone.utc),
+                lifecycle_state="ACTIVE",
+                region=OCI_REGION,
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.identity.identity_iam_admins_cannot_update_tenancy_admins.identity_iam_admins_cannot_update_tenancy_admins.identity_client",
+                new=identity_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_iam_admins_cannot_update_tenancy_admins.identity_iam_admins_cannot_update_tenancy_admins import (
+                identity_iam_admins_cannot_update_tenancy_admins,
+            )
+
+            result = identity_iam_admins_cannot_update_tenancy_admins().execute()
+
+        assert len(result) == 1
+        assert result[0].status == expected_status
+
+    def test_groups_and_users_in_separate_statements(self):
+        identity_client = mock.MagicMock()
+        identity_client.audited_tenancy = OCI_TENANCY_ID
+        identity_client.policies = [
+            Policy(
+                id="ocid1.policy.oc1..example",
+                name="iam-admins",
+                description="",
+                compartment_id=OCI_TENANCY_ID,
+                statements=[
+                    "Allow group IAMAdmins to manage groups in tenancy",
+                    "Allow group IAMAdmins to manage users in tenancy",
+                ],
+                time_created=datetime.now(timezone.utc),
+                lifecycle_state="ACTIVE",
+                region=OCI_REGION,
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.identity.identity_iam_admins_cannot_update_tenancy_admins.identity_iam_admins_cannot_update_tenancy_admins.identity_client",
+                new=identity_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_iam_admins_cannot_update_tenancy_admins.identity_iam_admins_cannot_update_tenancy_admins import (
+                identity_iam_admins_cannot_update_tenancy_admins,
+            )
+
+            result = identity_iam_admins_cannot_update_tenancy_admins().execute()
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == (
+            "Policy 'iam-admins' grants manage/use permissions on groups or users in tenancy "
+            "without restricting access to the Administrators group. "
+            "Problematic statements: 2"
+        )
+        assert result[0].resource_id == "ocid1.policy.oc1..example"

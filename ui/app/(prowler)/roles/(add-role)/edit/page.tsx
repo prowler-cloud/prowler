@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { getProviderGroups } from "@/actions/manage-groups/manage-groups";
+import {
+  getAllProviderGroups,
+  getProviderGroups,
+} from "@/actions/manage-groups/manage-groups";
 import { getRoleInfoById } from "@/actions/roles/roles";
 import { SkeletonRoleForm } from "@/components/roles/workflow";
 import { EditRoleForm } from "@/components/roles/workflow/forms/edit-role-form";
@@ -39,7 +42,10 @@ const SSRDataRole = async ({
     return <div>Role not found</div>;
   }
 
-  const groupsResponse = await getProviderGroups({});
+  // Offer at least the first groups when the full list cannot be loaded
+  const groupsResponse =
+    (await getAllProviderGroups()) ??
+    (await getProviderGroups({ pageSize: 100 }));
   const groups =
     groupsResponse?.data?.map(
       (group: { id: string; attributes: { name: string } }) => ({
