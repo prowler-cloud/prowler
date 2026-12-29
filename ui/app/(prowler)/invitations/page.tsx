@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { getInvitations } from "@/actions/invitations/invitation";
-import { getRoles } from "@/actions/roles";
+import { getAllRoles } from "@/actions/roles";
 import { InvitationsFilters } from "@/app/(prowler)/invitations/_components/invitations-filters";
 import {
   ColumnsInvitation,
@@ -66,7 +66,7 @@ const SSRDataTable = async ({
     filters,
     pageSize,
   });
-  const rolesData = await getRoles({});
+  const rolesData = await getAllRoles();
 
   // Create a dictionary for roles by invitation ID
   const roleDict = (rolesData?.data || []).reduce(
