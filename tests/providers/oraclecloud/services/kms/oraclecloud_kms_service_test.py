@@ -102,6 +102,13 @@ class TestKmsService:
             call.kwargs["compartment_id"]
             for call in management_client.list_keys.call_args_list
         ] == ["security", "denied", "app"]
+        assert [
+            (call.kwargs["key_id"], call.kwargs["key_version_id"])
+            for call in management_client.get_key_version.call_args_list
+        ] == [
+            ("key-security", "key-security-version"),
+            ("key-app", "key-app-version"),
+        ]
         assert len(kms.keys) == 2
         assert {key.id: key.compartment_id for key in kms.keys} == {
             "key-security": "security",
