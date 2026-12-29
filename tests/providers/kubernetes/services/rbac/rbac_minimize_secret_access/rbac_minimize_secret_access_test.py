@@ -124,3 +124,42 @@ def test_namespaced_role_without_cluster_roles(check, rbac_client):
 
 def test_no_rbac_resources(check):
     assert not check.execute()
+
+
+@pytest.mark.parametrize(
+    ("name", "labels", "excluded"),
+    [
+        ("system:node", {"kubernetes.io/bootstrapping": "rbac-defaults"}, True),
+        ("system:custom-reader", None, False),
+        ("system:custom-reader", {"kubernetes.io/bootstrapping": "custom"}, False),
+        ("admin", {"kubernetes.io/bootstrapping": "rbac-defaults"}, False),
+        ("edit", {"kubernetes.io/bootstrapping": "rbac-defaults"}, False),
+        ("cluster-admin", {"kubernetes.io/bootstrapping": "rbac-defaults"}, False),
+    ],
+)
+def test_only_builtin_system_roles_are_excluded(
+    check, rbac_client, name, labels, excluded
+):
+    for role_type, roles, namespace in (
+        (ClusterRole, rbac_client.cluster_roles, None),
+        (Role, rbac_client.roles, "default"),
+    ):
+        uid = f"{role_type.__name__}-uid"
+        roles[uid] = role_type(
+            name=name,
+            uid=uid,
+            metadata=V1ObjectMeta(
+                name=name, uid=uid, labels=labels, namespace=namespace
+            ),
+            rules=[Rule(apiGroups=[""], resources=["secrets"], verbs=["get"])],
+        )
+
+    findings = check.execute()
+
+    if excluded:
+        assert not findings
+    else:
+        assert {finding.resource_id: finding.status for finding in findings} == {
+            "ClusterRole-uid": "FAIL",
+            "Role-uid": "FAIL",
+        }
