@@ -75,11 +75,16 @@ def _grants_unprotected_group_or_user_management(statement: str) -> bool:
     if not resources & SENSITIVE_RESOURCES:
         return False
 
-    conditions = re.sub(r"[\s'\"]", "", match["conditions"]).upper()
-    return (
-        "TARGET.GROUP.NAME!=ADMINISTRATORS" not in conditions
-        and not _only_targets_other_groups(conditions)
+    # Separators inside quoted values are not part of the condition syntax
+    conditions = re.sub(
+        r"'[^']*'|\"[^\"]*\"",
+        lambda value: re.sub(r"[,{}=]", "_", value[0]),
+        match["conditions"],
     )
+    conditions = re.sub(r"[\s'\"]", "", conditions).upper()
+    return not re.search(
+        r"TARGET\.GROUP\.NAME!=ADMINISTRATORS(?=[,}]|$)", conditions
+    ) and not _only_targets_other_groups(conditions)
 
 
 class identity_iam_admins_cannot_update_tenancy_admins(Check):
