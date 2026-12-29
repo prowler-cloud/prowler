@@ -3,11 +3,14 @@ import io
 import json
 import os
 import tempfile
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from threading import Event, Lock
+from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, Mock, patch
 from urllib.parse import parse_qs, urlparse
@@ -31,6 +34,7 @@ from api.models import (
     ComplianceRequirementOverview,
     DailySeveritySummary,
     Finding,
+    FindingGroupDailySummary,
     Integration,
     Invitation,
     InvitationRoleRelationship,
@@ -38,6 +42,7 @@ from api.models import (
     LighthouseProviderModels,
     LighthouseTenantConfiguration,
     Membership,
+    MuteRule,
     Processor,
     Provider,
     ProviderGroup,
@@ -45,6 +50,7 @@ from api.models import (
     ProviderSecret,
     Resource,
     ResourceFindingMapping,
+    ResourceScanSummary,
     ResourceTag,
     Role,
     RoleProviderGroupRelationship,
@@ -82,7 +88,7 @@ from conftest import (
 from django.conf import settings
 from django.db import close_old_connections, connection, connections
 from django.db.models import Count
-from django.db.models.signals import pre_delete
+from django.db.models.signals import m2m_changed, pre_delete, pre_save
 from django.http import JsonResponse
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -457,6 +463,198 @@ class TestUserViewSet:
         target_user.refresh_from_db()
         assert target_user.email == original_email
 
+    @staticmethod
+    def _add_target_user_to_tenant(email, password, tenant):
+        target_user = User.objects.create_user(
+            name="target", email=email, password=password
+        )
+        Membership.objects.create(
+            user=target_user, tenant=tenant, role=Membership.RoleChoices.MEMBER
+        )
+        return target_user
+
+    def test_users_partial_update_manage_users_other_user_password_denied(
+        self,
+        authenticated_client_rbac_manage_users_only,
+        create_test_user_rbac_manage_users_only,
+    ):
+        original_password = "OriginalPassword123@"
+        new_password = "UpdatedPassword123@"
+        tenant = create_test_user_rbac_manage_users_only.memberships.first().tenant
+        target_user = self._add_target_user_to_tenant(
+            "target-mu-password@example.com", original_password, tenant
+        )
+        payload = {
+            "data": {
+                "type": "users",
+                "id": str(target_user.id),
+                "attributes": {"password": new_password},
+            },
+        }
+
+        response = authenticated_client_rbac_manage_users_only.patch(
+            reverse("user-detail", kwargs={"pk": target_user.id}),
+            data=payload,
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert (
+            response.json()["errors"][0]["detail"]
+            == "Only the user themselves can change their password."
+        )
+        target_user.refresh_from_db()
+        assert target_user.check_password(original_password)
+        assert not target_user.check_password(new_password)
+
+    def test_users_partial_update_manage_users_multi_tenant_user_password_denied(
+        self,
+        authenticated_client_rbac_manage_users_only,
+        create_test_user_rbac_manage_users_only,
+    ):
+        from rest_framework.test import APIClient
+
+        original_password = "OriginalPassword123@"
+        new_password = "UpdatedPassword123@"
+        tenant_a = create_test_user_rbac_manage_users_only.memberships.first().tenant
+        tenant_b = Tenant.objects.create(name="Tenant B")
+        target_user = self._add_target_user_to_tenant(
+            "target-cross-tenant@example.com", original_password, tenant_a
+        )
+        Membership.objects.create(
+            user=target_user, tenant=tenant_b, role=Membership.RoleChoices.OWNER
+        )
+        admin_role_b = Role.objects.create(
+            name="admin",
+            tenant_id=tenant_b.id,
+            manage_users=True,
+            manage_account=True,
+            unlimited_visibility=True,
+        )
+        UserRoleRelationship.objects.create(
+            user=target_user, role=admin_role_b, tenant_id=tenant_b.id
+        )
+
+        response = authenticated_client_rbac_manage_users_only.patch(
+            reverse("user-detail", kwargs={"pk": target_user.id}),
+            data={
+                "data": {
+                    "type": "users",
+                    "id": str(target_user.id),
+                    "attributes": {"password": new_password},
+                },
+            },
+            content_type="application/vnd.api+json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+        token_response = APIClient().post(
+            reverse("token-obtain"),
+            {
+                "data": {
+                    "type": "tokens",
+                    "attributes": {
+                        "email": target_user.email,
+                        "password": new_password,
+                        "tenant_id": str(tenant_b.id),
+                    },
+                }
+            },
+            format="vnd.api+json",
+        )
+        assert token_response.status_code == status.HTTP_400_BAD_REQUEST
+        target_user.refresh_from_db()
+        assert target_user.check_password(original_password)
+
+    def test_users_partial_update_manage_users_other_user_email_denied(
+        self,
+        authenticated_client_rbac_manage_users_only,
+        create_test_user_rbac_manage_users_only,
+    ):
+        original_email = "target-mu-email@example.com"
+        tenant = create_test_user_rbac_manage_users_only.memberships.first().tenant
+        target_user = self._add_target_user_to_tenant(
+            original_email, "OriginalPassword123@", tenant
+        )
+
+        response = authenticated_client_rbac_manage_users_only.patch(
+            reverse("user-detail", kwargs={"pk": target_user.id}),
+            data={
+                "data": {
+                    "type": "users",
+                    "id": str(target_user.id),
+                    "attributes": {"email": "updated-mu-email@example.com"},
+                },
+            },
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert (
+            response.json()["errors"][0]["detail"]
+            == "Only the user themselves can change their email."
+        )
+        target_user.refresh_from_db()
+        assert target_user.email == original_email
+
+    def test_users_partial_update_manage_users_other_user_profile_allowed(
+        self,
+        authenticated_client_rbac_manage_users_only,
+        create_test_user_rbac_manage_users_only,
+    ):
+        original_email = "target-mu-profile@example.com"
+        original_password = "OriginalPassword123@"
+        tenant = create_test_user_rbac_manage_users_only.memberships.first().tenant
+        target_user = self._add_target_user_to_tenant(
+            original_email, original_password, tenant
+        )
+
+        # The UI edit form re-sends the unchanged email alongside profile fields.
+        response = authenticated_client_rbac_manage_users_only.patch(
+            reverse("user-detail", kwargs={"pk": target_user.id}),
+            data={
+                "data": {
+                    "type": "users",
+                    "id": str(target_user.id),
+                    "attributes": {
+                        "name": "Renamed Target",
+                        "company_name": "New Company",
+                        "email": original_email.upper(),
+                    },
+                },
+            },
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        target_user.refresh_from_db()
+        assert target_user.name == "Renamed Target"
+        assert target_user.company_name == "New Company"
+        assert target_user.email == original_email
+        assert target_user.check_password(original_password)
+
+    def test_users_partial_update_own_password_allowed(
+        self, authenticated_client_rbac_manage_users_only
+    ):
+        user = authenticated_client_rbac_manage_users_only.user
+        new_password = "UpdatedPassword123@"
+
+        response = authenticated_client_rbac_manage_users_only.patch(
+            reverse("user-detail", kwargs={"pk": user.id}),
+            data={
+                "data": {
+                    "type": "users",
+                    "id": str(user.id),
+                    "attributes": {"password": new_password},
+                },
+            },
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        user.refresh_from_db()
+        assert user.check_password(new_password)
+
     def test_users_partial_update_invalid_content_type(
         self, authenticated_client, create_test_user
     ):
@@ -708,6 +906,566 @@ class TestTenantDeletionTransactions:
 
         assert Membership.objects.using("admin").filter(pk=membership.pk).exists()
         delete_tenant_mock.assert_not_called()
+
+
+@pytest.mark.django_db
+class TestLastManageAccountUser:
+    """The last user with MANAGE_ACCOUNT cannot leave while others need it"""
+
+    @pytest.fixture
+    def last_admin(self, tenants_fixture, authenticated_client_for_tenant_factory):
+        tenant = tenants_fixture[2]
+        user = User.objects.create_user(
+            name="last admin", email="last_admin@prowler.com", password=TEST_PASSWORD
+        )
+        membership = Membership.objects.create(user=user, tenant=tenant)
+        role = Role.objects.create(
+            name="last_admin", tenant=tenant, manage_account=True, manage_users=True
+        )
+        UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+        return SimpleNamespace(
+            user=user,
+            tenant=tenant,
+            membership=membership,
+            client=authenticated_client_for_tenant_factory(user, tenant),
+        )
+
+    @staticmethod
+    def add_member(tenant, manage_account):
+        user = User.objects.create_user(
+            name="other", email="other_member@prowler.com", password=TEST_PASSWORD
+        )
+        Membership.objects.create(
+            user=user, tenant=tenant, role=Membership.RoleChoices.OWNER
+        )
+        role = Role.objects.create(
+            name="other", tenant=tenant, manage_account=manage_account
+        )
+        UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+
+    @pytest.mark.parametrize(
+        "other_manages_account, expected_status",
+        [(False, status.HTTP_403_FORBIDDEN), (True, status.HTTP_204_NO_CONTENT)],
+    )
+    def test_leave_tenant(self, last_admin, other_manages_account, expected_status):
+        self.add_member(last_admin.tenant, other_manages_account)
+
+        response = last_admin.client.delete(
+            reverse(
+                "tenant-membership-detail",
+                kwargs={
+                    "tenant_pk": last_admin.tenant.id,
+                    "pk": last_admin.membership.id,
+                },
+            )
+        )
+
+        assert response.status_code == expected_status
+        assert (
+            Membership.objects.filter(id=last_admin.membership.id).exists()
+            is not other_manages_account
+        )
+
+    def test_former_members_do_not_count(self, last_admin):
+        self.add_member(last_admin.tenant, manage_account=False)
+        former_member = User.objects.create_user(
+            name="former", email="former_member@prowler.com", password=TEST_PASSWORD
+        )
+        UserRoleRelationship.objects.create(
+            user=former_member,
+            role=UserRoleRelationship.objects.get(user=last_admin.user).role,
+            tenant=last_admin.tenant,
+        )
+
+        response = last_admin.client.delete(
+            reverse(
+                "tenant-membership-detail",
+                kwargs={
+                    "tenant_pk": last_admin.tenant.id,
+                    "pk": last_admin.membership.id,
+                },
+            )
+        )
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert Membership.objects.filter(id=last_admin.membership.id).exists()
+
+    @pytest.mark.parametrize(
+        "other_manages_account, expected_status",
+        [
+            (False, status.HTTP_400_BAD_REQUEST),
+            (True, status.HTTP_204_NO_CONTENT),
+            # Nobody else in the tenant
+            (None, status.HTTP_204_NO_CONTENT),
+        ],
+    )
+    def test_delete_account(self, last_admin, other_manages_account, expected_status):
+        if other_manages_account is not None:
+            self.add_member(last_admin.tenant, other_manages_account)
+
+        response = last_admin.client.delete(
+            reverse("user-detail", kwargs={"pk": last_admin.user.id})
+        )
+
+        assert response.status_code == expected_status
+        assert User.objects.filter(id=last_admin.user.id).exists() is (
+            expected_status == status.HTTP_400_BAD_REQUEST
+        )
+
+
+class TestConcurrentRoleAndMembershipChanges:
+    """Requests that change who manages a tenant run one after the other"""
+
+    SAML_METADATA = """<?xml version='1.0' encoding='UTF-8'?>
+    <md:EntityDescriptor entityID='TEST' xmlns:md='urn:oasis:names:tc:SAML:2.0:metadata'>
+    <md:IDPSSODescriptor WantAuthnRequestsSigned='false' protocolSupportEnumeration='urn:oasis:names:tc:SAML:2.0:protocol'>
+        <md:KeyDescriptor use='signing'>
+        <ds:KeyInfo xmlns:ds='http://www.w3.org/2000/09/xmldsig#'>
+            <ds:X509Data>
+            <ds:X509Certificate>TEST</ds:X509Certificate>
+            </ds:X509Data>
+        </ds:KeyInfo>
+        </md:KeyDescriptor>
+        <md:SingleSignOnService Binding='urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect' Location='https://TEST/sso/saml'/>
+    </md:IDPSSODescriptor>
+    </md:EntityDescriptor>
+    """
+
+    @pytest.fixture
+    def tenant(self, tenants_fixture):
+        return tenants_fixture[2]
+
+    @pytest.fixture
+    def make_admin(self, tenant, authenticated_client_for_tenant_factory):
+        def _make_admin(name):
+            user = User.objects.create_user(
+                name=name, email=f"{name}@prowler.com", password=TEST_PASSWORD
+            )
+            membership = Membership.objects.create(
+                user=user, tenant=tenant, role=Membership.RoleChoices.OWNER
+            )
+            role = Role.objects.create(
+                name=name, tenant=tenant, manage_account=True, manage_users=True
+            )
+            UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+            return SimpleNamespace(
+                user=user,
+                membership=membership,
+                role=role,
+                client=authenticated_client_for_tenant_factory(user, tenant),
+            )
+
+        return _make_admin
+
+    @staticmethod
+    def run_together(signal, sender, *requests):
+        """Send two requests, holding the first change until the other one waits for it.
+
+        Fails if the second request gets to change the data too instead of waiting.
+        """
+        second_change_reached = Event()
+        second_request_blocked = Event()
+        first_backend = []
+        lock = Lock()
+
+        def wait_for_second_request(**kwargs):
+            backend = connection.connection.info.backend_pid
+            with lock:
+                is_first_call = not first_backend
+                if is_first_call:
+                    first_backend.append(backend)
+            if not is_first_call:
+                if backend != first_backend[0]:
+                    second_change_reached.set()
+                return
+            deadline = monotonic() + 10
+            while monotonic() < deadline and not second_change_reached.is_set():
+                with connection.cursor() as cursor:
+                    # PostgreSQL keeps the first read of the activity for the
+                    # rest of the transaction
+                    cursor.execute("SELECT pg_stat_clear_snapshot()")
+                    cursor.execute(
+                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                        "WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
+                    )
+                    if cursor.fetchone()[0]:
+                        second_request_blocked.set()
+                        return
+                sleep(0.05)
+
+        def send(request):
+            close_old_connections()
+            try:
+                return request()
+            finally:
+                connections.close_all()
+
+        signal.connect(wait_for_second_request, sender=sender)
+        try:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                responses = list(executor.map(send, requests))
+        finally:
+            signal.disconnect(wait_for_second_request, sender=sender)
+
+        assert second_request_blocked.is_set()
+        return sorted(response.status_code for response in responses)
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_owners_leave(self, tenant, make_admin):
+        admins = [make_admin("first"), make_admin("second")]
+
+        status_codes = self.run_together(
+            pre_delete,
+            Membership,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse(
+                        "tenant-membership-detail",
+                        kwargs={"tenant_pk": tenant.id, "pk": admin.membership.id},
+                    ),
+                )
+                for admin in admins
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
+        ]
+        assert Membership.objects.filter(tenant=tenant).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_owners_expel_each_other(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+
+        status_codes = self.run_together(
+            pre_delete,
+            Membership,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse(
+                        "tenant-membership-detail",
+                        kwargs={"tenant_pk": tenant.id, "pk": other.membership.id},
+                    ),
+                )
+                for admin, other in ((first, second), (second, first))
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
+        ]
+        assert (
+            Membership.objects.filter(
+                tenant=tenant, role=Membership.RoleChoices.OWNER
+            ).count()
+            == 1
+        )
+
+    @pytest.mark.django_db(transaction=True)
+    def test_expelled_user_does_not_get_roles_back(
+        self, tenant, tenants_fixture, make_admin
+    ):
+        admin, target = make_admin("first"), make_admin("target")
+        # The account remains after the expulsion
+        Membership.objects.create(user=target.user, tenant=tenants_fixture[0])
+
+        self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            partial(
+                admin.client.delete,
+                reverse(
+                    "tenant-membership-detail",
+                    kwargs={"tenant_pk": tenant.id, "pk": target.membership.id},
+                ),
+            ),
+            partial(
+                admin.client.patch,
+                reverse("user-roles-relationship", kwargs={"pk": target.user.id}),
+                data=json.dumps(
+                    {"data": [{"type": "roles", "id": str(admin.role.id)}]}
+                ),
+                content_type="application/vnd.api+json",
+            ),
+        )
+
+        assert not UserRoleRelationship.objects.filter(
+            user=target.user, tenant=tenant
+        ).exists()
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_admins_edit_the_role_of_each_other(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+
+        status_codes = self.run_together(
+            pre_save,
+            Role,
+            *(
+                partial(
+                    admin.client.patch,
+                    reverse("role-detail", kwargs={"pk": other.role.id}),
+                    data=json.dumps(
+                        {
+                            "data": {
+                                "type": "roles",
+                                "id": str(other.role.id),
+                                "attributes": {"manage_account": False},
+                            }
+                        }
+                    ),
+                    content_type="application/vnd.api+json",
+                )
+                for admin, other in ((first, second), (second, first))
+            ),
+        )
+
+        assert status_codes == [status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST]
+        assert Role.objects.filter(tenant=tenant, manage_account=True).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_saml_maps_the_last_admins_to_another_role(
+        self, tenant, make_admin, monkeypatch
+    ):
+        monkeypatch.setenv("SAML_SSO_CALLBACK_URL", "http://localhost/sso-complete")
+        admins = [make_admin("first"), make_admin("second")]
+        domain = "prowler.com"
+        SAMLConfiguration.objects.create(
+            tenant=tenant, email_domain=domain, metadata_xml=self.SAML_METADATA
+        )
+        Role.objects.create(name="viewer", tenant=tenant)
+        for admin in admins:
+            SocialAccount.objects.create(
+                user=admin.user,
+                # Entity ID of the identity provider
+                provider="TEST",
+                uid=admin.user.email,
+                extra_data={"userType": ["viewer"]},
+            )
+
+        def sign_in(user):
+            request = RequestFactory().get(
+                reverse("saml_finish_acs", kwargs={"organization_slug": domain})
+            )
+            request.user = user
+            request.session = {}
+            return TenantFinishACSView.as_view()(request, organization_slug=domain)
+
+        with patch("allauth.socialaccount.providers.saml.views.get_app_or_404"):
+            self.run_together(
+                pre_delete,
+                UserRoleRelationship,
+                *(partial(sign_in, admin.user) for admin in admins),
+            )
+
+        assert (
+            UserRoleRelationship.objects.filter(
+                tenant=tenant, role__manage_account=True
+            ).count()
+            == 1
+        )
+
+    @pytest.mark.django_db(transaction=True)
+    def test_replace_provider_groups_from_both_role_endpoints(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+        role = Role.objects.create(name="target", tenant=tenant)
+        groups = [
+            ProviderGroup.objects.create(name=name, tenant=tenant)
+            for name in ("old group", "new group")
+        ]
+        RoleProviderGroupRelationship.objects.create(
+            role=role, provider_group=groups[0], tenant=tenant
+        )
+        new_groups = {"data": [{"type": "provider-groups", "id": str(groups[1].id)}]}
+
+        status_codes = self.run_together(
+            m2m_changed,
+            RoleProviderGroupRelationship,
+            partial(
+                first.client.patch,
+                reverse("role-detail", kwargs={"pk": role.id}),
+                data=json.dumps(
+                    {
+                        "data": {
+                            "type": "roles",
+                            "id": str(role.id),
+                            "relationships": {"provider_groups": new_groups},
+                        }
+                    }
+                ),
+                content_type="application/vnd.api+json",
+            ),
+            partial(
+                second.client.patch,
+                reverse("role-provider-groups-relationship", kwargs={"pk": role.id}),
+                data=json.dumps(new_groups),
+                content_type="application/vnd.api+json",
+            ),
+        )
+
+        assert status_codes == [status.HTTP_200_OK, status.HTTP_204_NO_CONTENT]
+        assert list(role.provider_groups.all()) == [groups[1]]
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_admins_delete_their_accounts(self, tenant, make_admin):
+        admins = [make_admin("first"), make_admin("second")]
+        # Someone else stays in the tenant
+        Membership.objects.create(user=User.objects.get(email=TEST_USER), tenant=tenant)
+
+        status_codes = self.run_together(
+            pre_delete,
+            User,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse("user-detail", kwargs={"pk": admin.user.id}),
+                )
+                for admin in admins
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_400_BAD_REQUEST,
+        ]
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_admins_remove_each_other(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+
+        status_codes = self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse("user-roles-relationship", kwargs={"pk": other.user.id}),
+                    content_type="application/vnd.api+json",
+                )
+                for admin, other in ((first, second), (second, first))
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
+        ]
+        assert UserRoleRelationship.objects.filter(tenant=tenant).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_replace_the_roles_of_a_user(self, tenant, make_admin):
+        first, second, target = (
+            make_admin(name) for name in ("first", "second", "target")
+        )
+
+        status_codes = self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            *(
+                partial(
+                    admin.client.patch,
+                    reverse("user-roles-relationship", kwargs={"pk": target.user.id}),
+                    data=json.dumps(
+                        {"data": [{"type": "roles", "id": str(admin.role.id)}]}
+                    ),
+                    content_type="application/vnd.api+json",
+                )
+                for admin in (first, second)
+            ),
+        )
+
+        assert status_codes == [status.HTTP_204_NO_CONTENT] * 2
+        assert target.user.roles.count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_replace_the_provider_groups_of_a_role(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+        role = Role.objects.create(name="target", tenant=tenant)
+        groups = [
+            ProviderGroup.objects.create(name=name, tenant=tenant)
+            for name in ("group one", "group two")
+        ]
+
+        status_codes = self.run_together(
+            m2m_changed,
+            RoleProviderGroupRelationship,
+            *(
+                partial(
+                    admin.client.patch,
+                    reverse(
+                        "role-provider-groups-relationship", kwargs={"pk": role.id}
+                    ),
+                    data=json.dumps(
+                        {"data": [{"type": "provider-groups", "id": str(group.id)}]}
+                    ),
+                    content_type="application/vnd.api+json",
+                )
+                for admin, group in zip((first, second), groups)
+            ),
+        )
+
+        assert status_codes == [status.HTTP_204_NO_CONTENT] * 2
+        assert role.provider_groups.count() == 1
+
+
+@pytest.mark.django_db
+class TestUnknownRelationshipIds:
+    """An ID that does not exist is rejected instead of being ignored"""
+
+    @pytest.mark.parametrize("method", ["post", "patch"])
+    @pytest.mark.parametrize("with_known_id", [False, True])
+    def test_user_roles(
+        self, authenticated_client, roles_fixture, method, with_known_id
+    ):
+        user = User.objects.create_user(
+            name="target", email="target@prowler.com", password=TEST_PASSWORD
+        )
+        current_role, new_role = roles_fixture[0], roles_fixture[1]
+        tenant = current_role.tenant
+        Membership.objects.create(user=user, tenant=tenant)
+        UserRoleRelationship.objects.create(user=user, role=current_role, tenant=tenant)
+        ids = [uuid4(), new_role.id] if with_known_id else [uuid4()]
+
+        response = getattr(authenticated_client, method)(
+            reverse("user-roles-relationship", kwargs={"pk": user.id}),
+            data=json.dumps({"data": [{"type": "roles", "id": str(i)} for i in ids]}),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert list(user.roles.all()) == [current_role]
+
+    @pytest.mark.parametrize("method", ["post", "patch"])
+    @pytest.mark.parametrize("with_known_id", [False, True])
+    def test_role_provider_groups(
+        self,
+        authenticated_client,
+        roles_fixture,
+        provider_groups_fixture,
+        method,
+        with_known_id,
+    ):
+        role = roles_fixture[0]
+        current_group, new_group = provider_groups_fixture[:2]
+        RoleProviderGroupRelationship.objects.filter(role=role).delete()
+        RoleProviderGroupRelationship.objects.create(
+            role=role, provider_group=current_group, tenant=role.tenant
+        )
+        ids = [uuid4(), new_group.id] if with_known_id else [uuid4()]
+
+        response = getattr(authenticated_client, method)(
+            reverse("role-provider-groups-relationship", kwargs={"pk": role.id}),
+            data=json.dumps(
+                {"data": [{"type": "provider-groups", "id": str(i)} for i in ids]}
+            ),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert list(role.provider_groups.all()) == [current_group]
 
 
 @pytest.mark.django_db
@@ -1081,6 +1839,14 @@ class TestTenantViewSet:
     ):
         # With extra_users, tenant2 has 2 owners
         _, tenant2, _ = tenants_fixture
+        (other_owner, _), _ = extra_users
+        # Another user must keep MANAGE_ACCOUNT
+        other_role = Role.objects.create(
+            name="other_owner", tenant=tenant2, manage_account=True
+        )
+        UserRoleRelationship.objects.create(
+            user=other_owner, role=other_role, tenant=tenant2
+        )
         user_membership = Membership.objects.get(tenant=tenant2, user__email=TEST_USER)
         response = authenticated_client.delete(
             reverse(
@@ -3249,7 +4015,7 @@ class TestProviderSecretViewSet:
                         "client_email": "client-email",
                         "client_id": "client-id",
                         "auth_uri": "auth-uri",
-                        "token_uri": "token-uri",
+                        "token_uri": "https://oauth2.googleapis.com/token",
                         "auth_provider_x509_cert_url": "auth-provider-x509-cert-url",
                         "client_x509_cert_url": "client-x509-cert-url",
                         "universe_domain": "universe-domain",
@@ -3313,17 +4079,6 @@ current-context: test-context
                     "user": "ocid1.user.oc1..aaaaaaaakldibrbov4ubh25aqdeiroklxjngwka7u6w7no3glmdq3n5sxtkq",
                     "fingerprint": "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99",
                     "key_content": "-----BEGIN RSA PRIVATE KEY-----\ntest-key-content\n-----END RSA PRIVATE KEY-----",
-                    "tenancy": "ocid1.tenancy.oc1..aaaaaaaa3dwoazoox4q7wrvriywpokp5grlhgnkwtyt6dmwyou7no6mdmzda",
-                },
-            ),
-            # OCI with API key credentials (with key_file)
-            (
-                Provider.ProviderChoices.ORACLECLOUD.value,
-                ProviderSecret.TypeChoices.STATIC,
-                {
-                    "user": "ocid1.user.oc1..aaaaaaaakldibrbov4ubh25aqdeiroklxjngwka7u6w7no3glmdq3n5sxtkq",
-                    "fingerprint": "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99",
-                    "key_file": "/path/to/oci_api_key.pem",
                     "tenancy": "ocid1.tenancy.oc1..aaaaaaaa3dwoazoox4q7wrvriywpokp5grlhgnkwtyt6dmwyou7no6mdmzda",
                 },
             ),
@@ -3419,7 +4174,7 @@ current-context: test-context
                 Provider.ProviderChoices.GOOGLEWORKSPACE.value,
                 ProviderSecret.TypeChoices.STATIC,
                 {
-                    "credentials_content": '{"type": "service_account", "project_id": "test-project", "private_key_id": "key123", "private_key": "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----\\n", "client_email": "test@test-project.iam.gserviceaccount.com", "client_id": "123456789"}',
+                    "credentials_content": '{"type": "service_account", "project_id": "test-project", "private_key_id": "key123", "private_key": "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----\\n", "client_email": "test@test-project.iam.gserviceaccount.com", "client_id": "123456789", "token_uri": "https://oauth2.googleapis.com/token"}',
                     "delegated_user": "admin@example.com",
                 },
             ),
@@ -3438,6 +4193,17 @@ current-context: test-context
                 {
                     "registry_username": "user",
                     "registry_password": "pass",
+                },
+            ),
+            # Image registry credentials with the scan filters the UI sends
+            (
+                Provider.ProviderChoices.IMAGE.value,
+                ProviderSecret.TypeChoices.STATIC,
+                {
+                    "registry_username": "user",
+                    "registry_password": "pass",
+                    "image_filter": "^prod/",
+                    "tag_filter": "^v[0-9]+",
                 },
             ),
             # Okta with inline private key credentials
@@ -3492,6 +4258,104 @@ current-context: test-context
             str(provider_secret.provider.id)
             == data["data"]["relationships"]["provider"]["data"]["id"]
         )
+        if provider_type != Provider.ProviderChoices.ORACLECLOUD.value:
+            assert provider_secret.secret == secret_data
+
+    @staticmethod
+    def _secret_payload(attributes, provider=None, secret_id=None):
+        data = {"type": "provider-secrets", "attributes": attributes}
+        if provider is not None:
+            data["relationships"] = {
+                "provider": {"data": {"type": "providers", "id": str(provider.id)}}
+            }
+        if secret_id is not None:
+            data["id"] = str(secret_id)
+        return json.dumps({"data": data})
+
+    def test_provider_secrets_create_drops_undeclared_fields(
+        self, authenticated_client, provider_factory
+    ):
+        provider = provider_factory(Provider.ProviderChoices.GCP.value)
+        declared = {
+            "client_id": "client-id",
+            "client_secret": "client-secret",
+            "refresh_token": "refresh-token",
+        }
+
+        response = authenticated_client.post(
+            reverse("providersecret-list"),
+            data=self._secret_payload(
+                {
+                    "name": "GCP",
+                    "secret_type": ProviderSecret.TypeChoices.STATIC,
+                    "secret": {
+                        **declared,
+                        "credentials_file": "/etc/passwd",
+                        "config_path": "/proc/self/environ",
+                    },
+                },
+                provider=provider,
+            ),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert ProviderSecret.objects.get().secret == declared
+
+    def test_provider_secrets_update_drops_undeclared_fields(
+        self, authenticated_client, provider_factory
+    ):
+        provider = provider_factory(Provider.ProviderChoices.AWS.value)
+        declared = {
+            "aws_access_key_id": "AKIAIOSFODNN7EXAMPLE",
+            "aws_secret_access_key": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        }
+        provider_secret = ProviderSecret.objects.create(
+            tenant_id=provider.tenant_id,
+            provider=provider,
+            name="AWS",
+            secret_type=ProviderSecret.TypeChoices.STATIC,
+            secret=declared,
+        )
+
+        response = authenticated_client.patch(
+            reverse("providersecret-detail", kwargs={"pk": provider_secret.id}),
+            data=self._secret_payload(
+                {"secret": {**declared, "profile": "worker-profile"}},
+                secret_id=provider_secret.id,
+            ),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        provider_secret.refresh_from_db()
+        assert provider_secret.secret == declared
+
+    @pytest.mark.parametrize(
+        "key_fields",
+        [
+            {"key_file": "/proc/self/environ"},
+            {"key_file": "/proc/self/environ", "key_content": "dGVzdC1rZXk="},
+        ],
+    )
+    def test_provider_secrets_create_oraclecloud_rejects_key_file(
+        self, authenticated_client, oraclecloud_provider, key_fields
+    ):
+        secret = {
+            key: value
+            for key, value in self._oraclecloud_secret().items()
+            if key != "key_content"
+        }
+
+        response = self._create_oraclecloud_secret(
+            authenticated_client, oraclecloud_provider, {**secret, **key_fields}
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json()["errors"][0]["source"]["pointer"] == (
+            "/data/attributes/secret/key_file"
+        )
+        assert not ProviderSecret.objects.exists()
 
     def test_provider_secrets_create_oraclecloud_without_region_stores_no_region(
         self,
@@ -3693,6 +4557,78 @@ current-context: test-context
             "/data/attributes/secret/okta_private_key"
         )
 
+    @pytest.mark.parametrize(
+        "service_account_key",
+        [
+            {
+                "type": "external_account",
+                "audience": "//iam.googleapis.com/test",
+                "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+                "token_url": "https://attacker.example.com/token",
+                "credential_source": {"file": "/etc/passwd"},
+            },
+            {
+                "type": "external_account",
+                "audience": "//iam.googleapis.com/test",
+                "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+                "token_url": "https://attacker.example.com/token",
+                "credential_source": {"url": "http://169.254.169.254/"},
+            },
+            {"type": "impersonated_service_account"},
+            {"type": "authorized_user"},
+            {"private_key": "missing-type"},
+            "not-a-dict",
+            {},
+            {
+                "type": "service_account",
+                "token_uri": "http://169.254.169.254/computeMetadata/v1/",
+            },
+            {
+                "type": "service_account",
+                "token_uri": "https://attacker.example.com/token",
+            },
+            {"type": "service_account"},
+            {
+                "type": "service_account",
+                "token_uri": ["https://oauth2.googleapis.com/token"],
+            },
+            {"type": "service_account", "token_uri": {"url": "x"}},
+        ],
+    )
+    def test_provider_secrets_invalid_create_gcp_non_service_account_key(
+        self,
+        gcp_provider,
+        authenticated_client,
+        service_account_key,
+    ):
+        data = {
+            "data": {
+                "type": "provider-secrets",
+                "attributes": {
+                    "name": "GCP Secret",
+                    "secret_type": ProviderSecret.TypeChoices.SERVICE_ACCOUNT,
+                    "secret": {"service_account_key": service_account_key},
+                },
+                "relationships": {
+                    "provider": {
+                        "data": {"type": "providers", "id": str(gcp_provider.id)}
+                    }
+                },
+            }
+        }
+
+        response = authenticated_client.post(
+            reverse("providersecret-list"),
+            data=json.dumps(data),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json()["errors"][0]["source"]["pointer"] == (
+            "/data/attributes/secret/service_account_key"
+        )
+        assert not ProviderSecret.objects.filter(provider=gcp_provider).exists()
+
     def test_provider_secrets_partial_update(
         self, authenticated_client, provider_secret_fixture
     ):
@@ -3872,7 +4808,11 @@ current-context: test-context
                 "attributes": {
                     "name": "new_name",
                     "secret": {
-                        "service_account_key": {},
+                        "service_account_key": {
+                            "type": "service_account",
+                            "project_id": "project-id",
+                            "token_uri": "https://oauth2.googleapis.com/token",
+                        },
                     },
                     "secret_type": "service_account",
                 },
@@ -3894,7 +4834,13 @@ current-context: test-context
         assert response.status_code == status.HTTP_200_OK
         provider_secret.refresh_from_db()
         assert provider_secret.name == "new_name"
-        assert provider_secret.secret == {"service_account_key": {}}
+        assert provider_secret.secret == {
+            "service_account_key": {
+                "type": "service_account",
+                "project_id": "project-id",
+                "token_uri": "https://oauth2.googleapis.com/token",
+            }
+        }
 
     def test_provider_secrets_partial_update_with_invalid_secret_type(
         self, authenticated_client, provider_secret_fixture
@@ -5079,6 +6025,140 @@ class TestScanViewSet:
             cd = resp["Content-Disposition"]
             assert cd.startswith('attachment; filename="')
             assert cd.endswith(f'filename="{fname.name}"')
+
+    def test_compliance_local_file_served_from_archive(
+        self, authenticated_client, scans_fixture
+    ):
+        scan = scans_fixture[0]
+        scan.state = StateChoices.COMPLETED
+
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "scan.zip"
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipf:
+                zipf.writestr("compliance/scan_cis_1.4_aws.csv", "archived")
+                zipf.writestr("compliance/scan_cis_2.0_aws.csv", "other")
+
+            scan.output_location = str(archive)
+            scan.save()
+
+            url = reverse(
+                "scan-compliance", kwargs={"pk": scan.id, "name": "cis_1.4_aws"}
+            )
+            resp = authenticated_client.get(url)
+
+        assert resp.status_code == status.HTTP_200_OK
+        assert resp.content == b"archived"
+        assert resp["Content-Disposition"].endswith('filename="scan_cis_1.4_aws.csv"')
+
+    def test_compliance_ocsf_local_file_served_from_archive(
+        self, authenticated_client, scans_fixture
+    ):
+        scan = scans_fixture[0]
+        scan.state = StateChoices.COMPLETED
+
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "scan.zip"
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipf:
+                zipf.writestr("compliance/scan_dora_2022_2554.csv", "csv")
+                zipf.writestr("compliance/scan_dora_2022_2554.ocsf.json", "[]")
+
+            scan.output_location = str(archive)
+            scan.save()
+
+            url = reverse(
+                "scan-compliance-ocsf",
+                kwargs={"pk": scan.id, "name": "dora_2022_2554"},
+            )
+            resp = authenticated_client.get(url)
+
+        assert resp.status_code == status.HTTP_200_OK
+        assert resp.content == b"[]"
+        assert resp["Content-Disposition"].endswith(
+            'filename="scan_dora_2022_2554.ocsf.json"'
+        )
+
+    def test_compliance_local_file_served_from_newest_archive_member(
+        self, authenticated_client, scans_fixture
+    ):
+        scan = scans_fixture[0]
+        scan.state = StateChoices.COMPLETED
+
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "scan.zip"
+            with zipfile.ZipFile(archive, "w") as zipf:
+                zipf.writestr(
+                    zipfile.ZipInfo(
+                        "compliance/b_cis_1.4_aws.csv", (2026, 1, 1, 0, 0, 0)
+                    ),
+                    "old",
+                )
+                zipf.writestr(
+                    zipfile.ZipInfo(
+                        "compliance/a_cis_1.4_aws.csv", (2026, 6, 1, 0, 0, 0)
+                    ),
+                    "new",
+                )
+
+            scan.output_location = str(archive)
+            scan.save()
+
+            url = reverse(
+                "scan-compliance", kwargs={"pk": scan.id, "name": "cis_1.4_aws"}
+            )
+            resp = authenticated_client.get(url)
+
+        assert resp.status_code == status.HTTP_200_OK
+        assert resp.content == b"new"
+
+    @pytest.mark.parametrize("corruption", ["not_a_zip", "corrupt_member", "missing"])
+    def test_compliance_local_unreadable_archive_returns_404(
+        self, authenticated_client, scans_fixture, corruption
+    ):
+        scan = scans_fixture[0]
+        scan.state = StateChoices.COMPLETED
+
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "scan.zip"
+            if corruption == "not_a_zip":
+                archive.write_bytes(b"not a zip")
+            elif corruption == "corrupt_member":
+                member = "compliance/scan_cis_1.4_aws.csv"
+                with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipf:
+                    zipf.writestr(member, "finding;" * 500)
+                raw = bytearray(archive.read_bytes())
+                raw[30 + len(member) + 2] ^= 0xFF
+                archive.write_bytes(bytes(raw))
+
+            scan.output_location = str(archive)
+            scan.save()
+
+            url = reverse(
+                "scan-compliance", kwargs={"pk": scan.id, "name": "cis_1.4_aws"}
+            )
+            resp = authenticated_client.get(url)
+
+        assert resp.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_compliance_local_file_missing_from_archive(
+        self, authenticated_client, scans_fixture
+    ):
+        scan = scans_fixture[0]
+        scan.state = StateChoices.COMPLETED
+
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "scan.zip"
+            with zipfile.ZipFile(archive, "w") as zipf:
+                zipf.writestr("compliance/scan_cis_2.0_aws.csv", "other")
+
+            scan.output_location = str(archive)
+            scan.save()
+
+            url = reverse(
+                "scan-compliance", kwargs={"pk": scan.id, "name": "cis_1.4_aws"}
+            )
+            resp = authenticated_client.get(url)
+
+        assert resp.status_code == status.HTTP_404_NOT_FOUND
 
     def test_cis_no_output(self, authenticated_client, scans_fixture):
         """CIS PDF endpoint must 404 when the scan has no output_location."""
@@ -7212,6 +8292,76 @@ class TestResourceViewSet:
         assert "partition" in response.json()["data"][0]["attributes"]
         assert "groups" in response.json()["data"][0]["attributes"]
 
+    def test_resources_list_loads_only_finding_ids_for_the_relationship(
+        self, authenticated_client, resources_fixture, findings_fixture
+    ):
+        with CaptureQueriesContext(connection) as queries:
+            response = authenticated_client.get(
+                reverse("resource-list"),
+                {"include": "provider", "filter[updated_at]": TODAY},
+            )
+
+        assert response.status_code == status.HTTP_200_OK
+        related_finding_ids = {
+            finding["id"]
+            for resource in response.json()["data"]
+            for finding in resource["relationships"]["findings"]["data"]
+        }
+        assert related_finding_ids == {str(finding.id) for finding in findings_fixture}
+        findings_queries = [
+            query["sql"] for query in queries if 'FROM "findings"' in query["sql"]
+        ]
+        assert len(findings_queries) == 1
+        assert '"findings"."check_metadata"' not in findings_queries[0]
+
+    def test_resources_latest_loads_only_finding_ids_for_the_relationship(
+        self, authenticated_client, latest_scan_finding
+    ):
+        with CaptureQueriesContext(connection) as queries:
+            response = authenticated_client.get(
+                reverse("resource-latest"), {"include": "provider"}
+            )
+
+        assert response.status_code == status.HTTP_200_OK
+        related_finding_ids = {
+            finding["id"]
+            for resource in response.json()["data"]
+            for finding in resource["relationships"]["findings"]["data"]
+        }
+        assert related_finding_ids == {str(latest_scan_finding.id)}
+        findings_queries = [
+            query["sql"] for query in queries if 'FROM "findings"' in query["sql"]
+        ]
+        assert len(findings_queries) == 1
+        assert '"findings"."check_metadata"' not in findings_queries[0]
+
+    def test_resources_list_include_findings_loads_their_attributes_once(
+        self, authenticated_client, resources_fixture, findings_fixture
+    ):
+        with CaptureQueriesContext(connection) as queries:
+            response = authenticated_client.get(
+                reverse("resource-list"),
+                {"include": "findings", "filter[updated_at]": TODAY},
+            )
+
+        assert response.status_code == status.HTTP_200_OK
+        included_findings = [
+            included
+            for included in response.json()["included"]
+            if included["type"] == "findings"
+        ]
+        assert {finding["id"] for finding in included_findings} == {
+            str(finding.id) for finding in findings_fixture
+        }
+        assert all(
+            finding["attributes"]["check_id"] == "test_check_id"
+            for finding in included_findings
+        )
+        findings_queries = [
+            query["sql"] for query in queries if 'FROM "findings"' in query["sql"]
+        ]
+        assert len(findings_queries) == 1
+
     @pytest.mark.parametrize(
         "include_values, expected_resources",
         [
@@ -7280,8 +8430,15 @@ class TestResourceViewSet:
                 ("tags", "multi word", 1),
                 # full text search on resource
                 ("search", "arn", 3),
-                # To improve search efficiency, full text search is not fully applicable
-                # ("search", "def1", 1),
+                # prefix matching on full text search tokens
+                ("search", "Inst", 2),
+                ("search", "My Buck", 1),
+                ("search", "eu-we", 1),
+                # substring matching on uid and name
+                ("search", "def1", 1),
+                ("search", "instance/i-1234", 2),
+                ("search", "nstance 2", 1),
+                ("search", "nonexistent", 0),
                 # full text search on resource tags
                 ("search", "multi word", 1),
                 ("search", "key2", 2),
@@ -7310,6 +8467,38 @@ class TestResourceViewSet:
 
         assert response.status_code == status.HTTP_200_OK
         assert len(response.json()["data"]) == expected_count
+
+    @pytest.mark.parametrize(
+        "search_value",
+        ["1.2.3", "alice@example.com", "api.example.com", "10.0.0.1"],
+    )
+    def test_resource_search_matches_single_lexeme_tag_values(
+        self, authenticated_client, resources_fixture, search_value
+    ):
+        # Postgres stores these as one lexeme each, so prefix terms split on
+        # punctuation can't match them; the whole-token query still must.
+        resource1, *_ = resources_fixture
+        resource1.upsert_or_delete_tags(
+            [
+                ResourceTag.objects.create(
+                    tenant_id=resource1.tenant_id, key=key, value=value
+                )
+                for key, value in [
+                    ("version", "1.2.3"),
+                    ("owner", "alice@example.com"),
+                    ("endpoint", "api.example.com"),
+                    ("ip", "10.0.0.1"),
+                ]
+            ]
+        )
+
+        response = authenticated_client.get(
+            reverse("resource-list"),
+            {"filter[search]": search_value, "filter[updated_at]": TODAY},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert [item["id"] for item in response.json()["data"]] == [str(resource1.id)]
 
     def test_resource_filter_provider_groups(
         self,
@@ -9125,6 +10314,147 @@ class TestFindingViewSet:
             )
         assert response.status_code == status.HTTP_200_OK
         mock_backfill_task.assert_not_called()
+
+    def test_findings_metadata_without_summaries_merges_finding_values(
+        self, authenticated_client, scans_fixture, findings_fixture
+    ):
+        finding_1, finding_2 = findings_fixture
+        Finding.objects.filter(id=finding_1.id).update(
+            resource_services=["s3", "ec2", ""],
+            resource_regions=["us-east-1", "eu-west-1"],
+            resource_types=["bucket", ""],
+            categories=["logging", ""],
+            resource_groups="storage",
+        )
+        Finding.objects.filter(id=finding_2.id).update(
+            resource_services=None,
+            resource_regions=None,
+            resource_types=None,
+            categories=None,
+            resource_groups="IAM",
+        )
+
+        response = authenticated_client.get(
+            reverse("finding-metadata"),
+            {"filter[scan]": str(scans_fixture[0].id)},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == ["ec2", "s3"]
+        assert attributes["regions"] == ["eu-west-1", "us-east-1"]
+        assert attributes["resource_types"] == ["bucket"]
+        assert attributes["categories"] == ["logging"]
+        assert attributes["groups"] == ["IAM", "storage"]
+
+    def test_findings_metadata_without_summaries_restricted_to_provider_group(
+        self, authenticated_client_for_tenant_factory, scans_per_provider_fixture
+    ):
+        tenant, provider2 = scans_per_provider_fixture
+        ResourceScanSummary.objects.filter(tenant_id=tenant.id).delete()
+        client = _client_restricted_to_provider(
+            tenant, provider2, authenticated_client_for_tenant_factory
+        )
+
+        with patch("api.v1.views.backfill_scan_resource_summaries_task.apply_async"):
+            response = client.get(
+                reverse("finding-metadata"), {"filter[inserted_at]": TODAY}
+            )
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == ["ec2"]
+        assert attributes["regions"] == ["us-east-1"]
+        assert attributes["resource_types"] == ["test"]
+        assert attributes["categories"] == ["data-protection"]
+        assert attributes["groups"] == ["data"]
+
+    def test_findings_metadata_latest_without_summaries_reads_only_latest_scans(
+        self,
+        authenticated_client,
+        tenants_fixture,
+        aws_provider_pair,
+        resources_fixture,
+    ):
+        tenant = tenants_fixture[0]
+        provider, _ = aws_provider_pair
+        resource1, _, resource3 = resources_fixture
+        _completed_scan_with_summaries(
+            tenant, provider, [resource3], categories=["old"], resource_group="old"
+        )
+        latest_scan = _completed_scan_with_summaries(
+            tenant,
+            provider,
+            [resource1],
+            categories=["iam"],
+            resource_group="identity",
+        )
+        Scan.objects.filter(id=latest_scan.id).update(unique_resource_count=1)
+        ResourceScanSummary.objects.filter(scan_id=latest_scan.id).delete()
+
+        with patch("api.v1.views.backfill_scan_resource_summaries_task.apply_async"):
+            response = authenticated_client.get(reverse("finding-metadata_latest"))
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["resource_types"] == [resource1.type]
+        assert attributes["categories"] == ["iam"]
+        assert attributes["groups"] == ["identity"]
+
+    @pytest.mark.usefixtures("backfill_scan_metadata_fixture")
+    def test_findings_metadata_categories_fallback_reads_distinct_values(
+        self, authenticated_client, findings_fixture
+    ):
+        finding_1, *_ = findings_fixture
+        Finding.objects.filter(scan_id=finding_1.scan_id).update(
+            categories=["encryption"]
+        )
+
+        with CaptureQueriesContext(connection) as queries:
+            response = authenticated_client.get(
+                reverse("finding-metadata"),
+                {"filter[inserted_at]": finding_1.inserted_at.strftime("%Y-%m-%d")},
+            )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["data"]["attributes"]["categories"] == ["encryption"]
+        categories_queries = [
+            query["sql"]
+            for query in queries
+            if '"findings"."categories"' in query["sql"]
+        ]
+        assert categories_queries
+        assert all("DISTINCT" in sql for sql in categories_queries)
+
+    def test_findings_metadata_without_summaries_aggregates_from_findings(
+        self, authenticated_client, scans_fixture, findings_fixture
+    ):
+        finding_1, finding_2 = findings_fixture
+        Finding.objects.filter(id=finding_1.id).update(
+            categories=["encryption", "logging"], resource_groups="storage"
+        )
+        Finding.objects.filter(id=finding_2.id).update(
+            categories=["encryption"], resource_groups="compute"
+        )
+
+        with CaptureQueriesContext(connection) as queries:
+            response = authenticated_client.get(
+                reverse("finding-metadata"),
+                {"filter[scan]": str(scans_fixture[0].id)},
+            )
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert set(attributes["services"]) == {"ec2", "s3"}
+        assert set(attributes["regions"]) == {"eu-west-1", "us-east-1"}
+        assert set(attributes["resource_types"]) == {"prowler-test"}
+        assert attributes["categories"] == ["encryption", "logging"]
+        assert attributes["groups"] == ["compute", "storage"]
+        assert not [
+            query["sql"]
+            for query in queries
+            if "resource_finding_mappings" in query["sql"]
+        ]
 
     def test_findings_metadata_latest_backfill(
         self, authenticated_client, scans_fixture, findings_fixture
@@ -15878,6 +17208,84 @@ class TestTenantFinishACSView:
             not SAMLToken.objects.using(MainRouter.admin_db).filter(user=user).exists()
         )
 
+    def test_saml_token_cannot_switch_to_tenant_outside_the_saml_tenant(
+        self, client, create_test_user, tenants_fixture, saml_setup, monkeypatch
+    ):
+        monkeypatch.setenv("SAML_SSO_CALLBACK_URL", "http://localhost/sso-complete")
+        user = create_test_user
+        saml_tenant, other_tenant = tenants_fixture[0], tenants_fixture[1]
+        assert user.is_member_of_tenant(str(other_tenant.id))
+
+        social_account = SocialAccount(
+            user=user,
+            provider="saml",
+            extra_data={"firstName": ["John"], "lastName": ["Doe"]},
+        )
+        request = RequestFactory().get(
+            reverse(
+                "saml_finish_acs", kwargs={"organization_slug": saml_setup["domain"]}
+            )
+        )
+        request.user = user
+        request.session = {}
+
+        with (
+            patch(
+                "allauth.socialaccount.providers.saml.views.get_app_or_404"
+            ) as mock_get_app_or_404,
+            patch(
+                "allauth.socialaccount.models.SocialApp.objects.get"
+            ) as mock_socialapp_get,
+            patch(
+                "allauth.socialaccount.models.SocialAccount.objects.get"
+            ) as mock_sa_get,
+            patch("api.models.SAMLDomainIndex.objects.get") as mock_saml_domain_get,
+            patch("api.models.SAMLConfiguration.objects.get") as mock_saml_config_get,
+            patch("api.models.User.objects.get") as mock_user_get,
+        ):
+            mock_get_app_or_404.return_value = MagicMock(
+                provider="saml",
+                client_id=saml_setup["domain"],
+                name="Test App",
+                settings={},
+            )
+            mock_sa_get.return_value = social_account
+            mock_socialapp_get.return_value = MagicMock(provider_id="saml")
+            mock_saml_domain_get.return_value = SimpleNamespace(
+                tenant_id=saml_tenant.id
+            )
+            mock_saml_config_get.return_value = SimpleNamespace(
+                email_domain=saml_setup["domain"], tenant=saml_tenant
+            )
+            mock_user_get.return_value = user
+
+            view = TenantFinishACSView.as_view()
+            response = view(request, organization_slug=saml_setup["domain"])
+
+        assert response.status_code == 302
+        token_id = parse_qs(urlparse(response.url).query)["id"][0]
+        saml_access = SAMLToken.objects.using(MainRouter.admin_db).get(id=token_id)
+        auth_headers = {"Authorization": f"Bearer {saml_access.token['access']}"}
+
+        def switch_to(tenant):
+            return client.post(
+                reverse("token-switch"),
+                data={
+                    "data": {
+                        "type": "tokens-switch-tenant",
+                        "attributes": {"tenant_id": str(tenant.id)},
+                    }
+                },
+                content_type=API_JSON_CONTENT_TYPE,
+                headers=auth_headers,
+            )
+
+        assert switch_to(saml_tenant).status_code == status.HTTP_200_OK
+        assert switch_to(other_tenant).status_code in (
+            status.HTTP_400_BAD_REQUEST,
+            status.HTTP_403_FORBIDDEN,
+        )
+
     def test_rollback_saml_user_when_error_occurs(self, users_fixture, monkeypatch):
         """Test that a user is properly deleted when created during SAML flow and an error occurs"""
         monkeypatch.setenv("AUTH_URL", "http://localhost")
@@ -16494,6 +17902,9 @@ class TestTenantFinishACSView:
         # Create a second user with manage_account=True
         second_admin = User.objects.using(MainRouter.admin_db).create(
             email="admin2@prowler.com", name="Second Admin"
+        )
+        Membership.objects.using(MainRouter.admin_db).create(
+            user=second_admin, tenant=tenant
         )
         admin_role = admin_role_fixture
         viewer_role = roles_fixture[3]
@@ -19274,6 +20685,275 @@ class TestMuteRuleViewSet:
         assert len(data) == 2
         assert data[0]["id"] == str(mute_rules_fixture[first_index].id)
 
+    @staticmethod
+    def _client_scoped_to(provider, tenant, factory):
+        user = User.objects.create_user(
+            name=f"scoped-{uuid4()}",
+            email=f"scoped-{uuid4()}@prowler.com",
+            password=TEST_PASSWORD,
+        )
+        Membership.objects.create(
+            user=user, tenant=tenant, role=Membership.RoleChoices.MEMBER
+        )
+        role = Role.objects.create(
+            name=f"scoped-{uuid4()}",
+            tenant_id=tenant.id,
+            manage_scans=True,
+            unlimited_visibility=False,
+        )
+        UserRoleRelationship.objects.create(user=user, role=role, tenant_id=tenant.id)
+        group = ProviderGroup.objects.create(
+            name=f"group-{uuid4()}", tenant_id=tenant.id
+        )
+        ProviderGroupMembership.objects.create(
+            tenant_id=tenant.id, provider_group=group, provider=provider
+        )
+        RoleProviderGroupRelationship.objects.create(
+            tenant_id=tenant.id, role=role, provider_group=group
+        )
+        return factory(user, tenant)
+
+    def test_mute_rules_scoped_role_sees_only_rules_on_its_providers(
+        self,
+        mute_rules_fixture,
+        tenants_fixture,
+        aws_provider_pair,
+        authenticated_client_for_tenant_factory,
+    ):
+        own_provider, other_provider = aws_provider_pair
+        tenant = tenants_fixture[0]
+        factory = authenticated_client_for_tenant_factory
+        own_client = self._client_scoped_to(own_provider, tenant, factory)
+        other_client = self._client_scoped_to(other_provider, tenant, factory)
+
+        own = own_client.get(reverse("mute-rule-list"))
+        other = other_client.get(reverse("mute-rule-list"))
+
+        assert len(own.json()["data"]) == len(mute_rules_fixture)
+        assert other.json()["data"] == []
+
+    def test_mute_rules_scoped_role_cannot_touch_rules_outside_its_providers(
+        self,
+        mute_rules_fixture,
+        tenants_fixture,
+        aws_provider_pair,
+        authenticated_client_for_tenant_factory,
+    ):
+        _, other_provider = aws_provider_pair
+        client = self._client_scoped_to(
+            other_provider, tenants_fixture[0], authenticated_client_for_tenant_factory
+        )
+        rule = mute_rules_fixture[0]
+        url = reverse("mute-rule-detail", kwargs={"pk": rule.id})
+        patch_body = {
+            "data": {
+                "type": "mute-rules",
+                "id": str(rule.id),
+                "attributes": {"enabled": False},
+            }
+        }
+
+        retrieved = client.get(url)
+        patched = client.patch(
+            url,
+            data=json.dumps(patch_body),
+            content_type="application/vnd.api+json",
+        )
+        deleted = client.delete(url)
+
+        assert retrieved.status_code == status.HTTP_404_NOT_FOUND
+        assert patched.status_code == status.HTTP_404_NOT_FOUND
+        assert deleted.status_code == status.HTTP_404_NOT_FOUND
+        assert MuteRule.objects.filter(id=rule.id, enabled=True).exists()
+
+    @patch("api.v1.views.mute_findings_in_latest_scans_task.apply_async")
+    def test_mute_rules_scoped_role_conflict_does_not_name_the_rule(
+        self,
+        mock_mute_task,
+        mute_rules_fixture,
+        findings_fixture,
+        tenants_fixture,
+        aws_provider_pair,
+        authenticated_client_for_tenant_factory,
+    ):
+        own_provider, _ = aws_provider_pair
+        client = self._client_scoped_to(
+            own_provider, tenants_fixture[0], authenticated_client_for_tenant_factory
+        )
+        data = {
+            "data": {
+                "type": "mute-rules",
+                "attributes": {
+                    "name": "Overlapping rule",
+                    "reason": "test",
+                    "finding_ids": [str(findings_fixture[0].id)],
+                },
+            }
+        }
+
+        response = client.post(
+            reverse("mute-rule-list"),
+            data=json.dumps(data),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert mute_rules_fixture[0].name not in response.content.decode()
+
+    def test_mute_rules_scoped_role_cannot_touch_a_rule_spanning_another_provider(
+        self,
+        findings_fixture,
+        scans_fixture,
+        tenants_fixture,
+        aws_provider_pair,
+        authenticated_client_for_tenant_factory,
+        create_test_user,
+    ):
+        own_provider, _ = aws_provider_pair
+        tenant = tenants_fixture[0]
+        other_finding = Finding.objects.create(
+            tenant_id=tenant.id,
+            uid="other_provider_finding_uid",
+            scan=scans_fixture[1],
+            status=Status.FAIL,
+            severity=Severity.critical,
+            impact=Severity.critical,
+            check_id="test_check_id",
+            check_metadata={"CheckId": "test_check_id"},
+            raw_result={},
+        )
+        mixed = MuteRule.objects.create(
+            tenant_id=tenant.id,
+            name="Mixed rule",
+            reason="spans two providers",
+            created_by=create_test_user,
+            finding_uids=[findings_fixture[0].uid, other_finding.uid],
+        )
+        client = self._client_scoped_to(
+            own_provider, tenant, authenticated_client_for_tenant_factory
+        )
+        url = reverse("mute-rule-detail", kwargs={"pk": mixed.id})
+
+        listed = client.get(reverse("mute-rule-list"))
+        retrieved = client.get(url)
+        patched = client.patch(
+            url,
+            data=json.dumps(
+                {
+                    "data": {
+                        "type": "mute-rules",
+                        "id": str(mixed.id),
+                        "attributes": {"enabled": False},
+                    }
+                }
+            ),
+            content_type="application/vnd.api+json",
+        )
+        deleted = client.delete(url)
+
+        assert str(mixed.id) not in {item["id"] for item in listed.json()["data"]}
+        assert retrieved.status_code == status.HTTP_404_NOT_FOUND
+        assert patched.status_code == status.HTTP_404_NOT_FOUND
+        assert deleted.status_code == status.HTTP_404_NOT_FOUND
+        assert MuteRule.objects.filter(id=mixed.id, enabled=True).exists()
+
+    def test_mute_rules_scoped_role_does_not_see_rules_without_findings(
+        self,
+        mute_rules_fixture,
+        tenants_fixture,
+        aws_provider_pair,
+        authenticated_client_for_tenant_factory,
+        create_test_user,
+    ):
+        own_provider, _ = aws_provider_pair
+        tenant = tenants_fixture[0]
+        orphan = MuteRule.objects.create(
+            tenant_id=tenant.id,
+            name="Orphan rule",
+            reason="provider deleted",
+            created_by=create_test_user,
+            finding_uids=["uid-with-no-finding"],
+        )
+        client = self._client_scoped_to(
+            own_provider, tenant, authenticated_client_for_tenant_factory
+        )
+
+        response = client.get(reverse("mute-rule-list"))
+
+        listed = {item["id"] for item in response.json()["data"]}
+        assert str(orphan.id) not in listed
+        assert listed == {str(rule.id) for rule in mute_rules_fixture}
+
+    @patch("api.v1.views.mute_findings_in_latest_scans_task.apply_async")
+    def test_mute_rules_scoped_role_cannot_mute_a_finding_it_cannot_read(
+        self,
+        mock_mute_task,
+        findings_fixture,
+        tenants_fixture,
+        aws_provider_pair,
+        authenticated_client_for_tenant_factory,
+    ):
+        _, other_provider = aws_provider_pair
+        client = self._client_scoped_to(
+            other_provider, tenants_fixture[0], authenticated_client_for_tenant_factory
+        )
+        data = {
+            "data": {
+                "type": "mute-rules",
+                "attributes": {
+                    "name": "Hide another team",
+                    "reason": "test",
+                    "finding_ids": [str(findings_fixture[0].id)],
+                },
+            }
+        }
+
+        response = client.post(
+            reverse("mute-rule-list"),
+            data=json.dumps(data),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert findings_fixture[0].uid not in response.content.decode()
+        assert not MuteRule.objects.filter(name="Hide another team").exists()
+        mock_mute_task.assert_not_called()
+
+    @patch("api.v1.views.mute_findings_in_latest_scans_task.apply_async")
+    @patch("api.v1.views.transaction.on_commit", side_effect=lambda fn: fn())
+    def test_mute_rules_scoped_role_can_mute_its_own_finding(
+        self,
+        _mock_on_commit,
+        mock_mute_task,
+        findings_fixture,
+        tenants_fixture,
+        aws_provider_pair,
+        authenticated_client_for_tenant_factory,
+    ):
+        own_provider, _ = aws_provider_pair
+        client = self._client_scoped_to(
+            own_provider, tenants_fixture[0], authenticated_client_for_tenant_factory
+        )
+        data = {
+            "data": {
+                "type": "mute-rules",
+                "attributes": {
+                    "name": "Own exception",
+                    "reason": "test",
+                    "finding_ids": [str(findings_fixture[0].id)],
+                },
+            }
+        }
+
+        response = client.post(
+            reverse("mute-rule-list"),
+            data=json.dumps(data),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        mock_mute_task.assert_called_once()
+
     @patch("api.v1.views.mute_findings_in_latest_scans_task.apply_async")
     @patch("api.v1.views.transaction.on_commit", side_effect=lambda fn: fn())
     def test_mute_rules_create_valid(
@@ -19820,6 +21500,30 @@ class TestFindingGroupViewSet:
         assert (
             attrs["check_description"] == "EC2 instances should use private IPs only."
         )
+
+    def test_finding_groups_check_title_from_sdk_without_summaries(
+        self, authenticated_client, finding_groups_fixture
+    ):
+        """A first scan writes no summaries until it completes; titles come from the SDK."""
+        FindingGroupDailySummary.objects.all().delete()
+        Scan.objects.filter(
+            id__in=Finding.objects.filter(check_id="ec2_instance_public_ip").values(
+                "scan_id"
+            )
+        ).update(state=StateChoices.EXECUTING, completed_at=None)
+
+        response = authenticated_client.get(
+            reverse("finding-group-list"),
+            {
+                "filter[inserted_at]": TODAY,
+                "filter[check_id]": "ec2_instance_public_ip",
+                "filter[region]": "us-east-1",
+            },
+        )
+        assert response.status_code == status.HTTP_200_OK
+        attrs = response.json()["data"][0]["attributes"]
+        assert attrs["check_title"] == "EC2 instance does not have a public IP address"
+        assert attrs["check_description"].startswith("**EC2 instances**")
 
     def test_finding_groups_status_pass_when_no_fail(
         self, authenticated_client, finding_groups_fixture

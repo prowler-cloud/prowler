@@ -292,6 +292,36 @@ class TestFinding:
         assert finding_output.service_name == "service"
         assert finding_output.raw == {}
 
+    def test_generate_output_carries_the_check_raw_payload(self):
+        # Prowler Cloud stores Finding.raw as the finding's raw result, which is
+        # where the emerging-threat checks hand their matches downstream.
+        provider = MagicMock()
+        provider.type = "aws"
+        provider.identity.profile = "default"
+        provider.identity.account = "123456789012"
+        provider.identity.partition = "aws"
+        provider.organizations_metadata = None
+        check_output = MagicMock()
+        check_output.resource_id = "i-0123"
+        check_output.resource_arn = "arn:aws:ec2:us-east-1:123456789012:instance/i-0123"
+        check_output.resource_details = ""
+        check_output.resource_tags = {}
+        check_output.region = "us-east-1"
+        check_output.partition = "aws"
+        check_output.status = Status.FAIL
+        check_output.status_extended = "affected"
+        check_output.muted = False
+        check_output.check_metadata = mock_check_metadata(provider="aws")
+        check_output.resource = {}
+        check_output.compliance = {}
+        check_output.raw = {"threats": [{"id": "demo-ssh-bypass"}]}
+        output_options = MagicMock()
+        output_options.unix_timestamp = False
+
+        finding_output = Finding.generate_output(provider, check_output, output_options)
+
+        assert finding_output.raw == {"threats": [{"id": "demo-ssh-bypass"}]}
+
     def test_generate_output_aws_without_organizations_metadata(self):
         # Simulates running without --organizations-role
         provider = MagicMock()
@@ -1248,6 +1278,87 @@ class TestFinding:
         message = logger.warning.call_args.args[0]
         assert "res-uid-1" in message
         assert str(len(resource.metadata)) in message
+
+    @patch(
+        "prowler.lib.outputs.finding.get_check_compliance",
+        new=mock_get_check_compliance,
+    )
+    def test_transform_api_finding_resource_without_details(self):
+        provider, api_finding = _aws_api_finding_fixture()
+        resource = DummyResource(
+            uid="res-uid-1",
+            name="ResourceName1",
+            resource_arn="arn",
+            region="us-east-1",
+            tags=[],
+        )
+        resource.details = None
+        api_finding.resources = DummyResources(resource)
+
+        finding = Finding.transform_api_finding(api_finding, provider)
+
+        assert finding.resource_details == ""
+
+    @pytest.mark.parametrize("metadata_cache", [None, {}])
+    @patch(
+        "prowler.lib.outputs.finding.get_check_compliance",
+        new=mock_get_check_compliance,
+    )
+    def test_transform_api_finding_resource_without_metadata(self, metadata_cache):
+        provider, api_finding = _aws_api_finding_fixture()
+        resource = DummyResource(
+            uid="res-uid-1",
+            name="ResourceName1",
+            resource_arn="arn",
+            region="us-east-1",
+            tags=[],
+        )
+        resource.metadata = None
+        api_finding.resources = DummyResources(resource)
+
+        finding = Finding.transform_api_finding(
+            api_finding, provider, metadata_cache=metadata_cache
+        )
+
+        assert finding.resource_metadata == {}
+
+    @patch(
+        "prowler.lib.outputs.finding.get_check_compliance",
+        new=mock_get_check_compliance,
+    )
+    def test_transform_api_finding_without_status_extended(self):
+        provider, api_finding = _aws_api_finding_fixture()
+        api_finding.status_extended = None
+        api_finding.resources = DummyResources(
+            DummyResource(
+                uid="res-uid-1",
+                name="ResourceName1",
+                resource_arn="arn",
+                region="us-east-1",
+                tags=[],
+            )
+        )
+
+        finding = Finding.transform_api_finding(api_finding, provider)
+
+        assert finding.status_extended == ""
+
+    def test_transform_api_finding_without_compliance(self):
+        provider, api_finding = _aws_api_finding_fixture()
+        api_finding.compliance = None
+        api_finding.resources = DummyResources(
+            DummyResource(
+                uid="res-uid-1",
+                name="ResourceName1",
+                resource_arn="arn",
+                region="us-east-1",
+                tags=[],
+            )
+        )
+
+        finding = Finding.transform_api_finding(api_finding, provider)
+
+        assert finding.compliance == {}
 
     @patch(
         "prowler.lib.outputs.finding.get_check_compliance",
