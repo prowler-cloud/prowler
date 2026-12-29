@@ -158,11 +158,12 @@ def test_get_aioboto3_session_builds_async_clients_with_session_credentials():
 
 
 def test_get_aioboto3_session_clients_send_the_partner_user_agent():
-    boto3_session = boto3.Session(
-        aws_access_key_id="AKIAEXAMPLE",
-        aws_secret_access_key="secret",
-        region_name="eu-west-1",
-    )
+    session_arguments = {
+        "aws_access_key_id": "AKIAEXAMPLE",
+        "aws_secret_access_key": "secret",
+        "region_name": "eu-west-1",
+    }
+    boto3_session = boto3.Session(**session_arguments)
 
     async def get_ecr_client_config(session):
         async with session.client("ecr") as client:
@@ -170,7 +171,7 @@ def test_get_aioboto3_session_clients_send_the_partner_user_agent():
 
     config = asyncio.run(get_ecr_client_config(aws.get_aioboto3_session(boto3_session)))
     plain_config = asyncio.run(
-        get_ecr_client_config(aioboto3.Session(region_name="eu-west-1"))
+        get_ecr_client_config(aioboto3.Session(**session_arguments))
     )
 
     assert config.user_agent.endswith(BOTO3_USER_AGENT_EXTRA)
