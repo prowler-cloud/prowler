@@ -64,6 +64,11 @@ class TestENSOracleCloudRequirement:
             assert attribute["ModoEjecucion"] == expected
 
 
+def test_catalog_has_requirements():
+    # The parametrized tests are skipped, not failed, when the catalog is empty.
+    assert _requirements()
+
+
 def test_requirements_of_a_measure_share_its_metadata():
     metadata_by_measure = defaultdict(set)
     for requirement in _requirements():
