@@ -1,1 +1,1 @@
-Fix `apiserver_auth_mode_not_always_allow` false positive on clusters that configure authorization through `--authorization-config` (e.g. Talos Linux), which is mutually exclusive with `--authorization-mode`: such pods now get no finding instead of `PASS`, since the referenced file is not inspected and can itself select `AlwaysAllow`; containers without a command are ignored
+`apiserver_auth_mode_not_always_allow` no longer reports `FAIL` on clusters that use `--authorization-config`, such as Talos Linux; it gives no finding, since the referenced file is not inspected
