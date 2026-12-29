@@ -73,65 +73,13 @@ class Kms(OCIService):
 
                             for key_summary in keys:
                                 if key_summary.lifecycle_state == "ENABLED":
-                                    # Get full key details to get rotation info
-                                    key_details = kms_management_client.get_key(
-                                        key_id=key_summary.id
-                                    ).data
-
-                                    # Fetch current key version to get its creation time
-                                    current_key_version_time_created = None
-                                    if (
-                                        hasattr(key_details, "current_key_version")
-                                        and key_details.current_key_version
-                                    ):
-                                        try:
-                                            key_version = kms_management_client.get_key_version(
-                                                key_id=key_details.id,
-                                                key_version_id=key_details.current_key_version,
-                                            ).data
-                                            current_key_version_time_created = (
-                                                key_version.time_created
-                                            )
-                                        except Exception as version_error:
-                                            logger.warning(
-                                                f"Could not fetch key version for {key_details.id}: {version_error}"
-                                            )
-
-                                    self.keys.append(
-                                        Key(
-                                            id=key_details.id,
-                                            name=(
-                                                key_details.display_name
-                                                if hasattr(key_details, "display_name")
-                                                else key_details.id
-                                            ),
-                                            compartment_id=key_summary.compartment_id,
-                                            region=regional_client.region,
-                                            lifecycle_state=key_details.lifecycle_state,
-                                            is_auto_rotation_enabled=(
-                                                key_details.is_auto_rotation_enabled
-                                                if hasattr(
-                                                    key_details,
-                                                    "is_auto_rotation_enabled",
-                                                )
-                                                else False
-                                            ),
-                                            rotation_interval_in_days=(
-                                                key_details.auto_key_rotation_details.rotation_interval_in_days
-                                                if hasattr(
-                                                    key_details,
-                                                    "auto_key_rotation_details",
-                                                )
-                                                and key_details.auto_key_rotation_details
-                                                and hasattr(
-                                                    key_details.auto_key_rotation_details,
-                                                    "rotation_interval_in_days",
-                                                )
-                                                else None
-                                            ),
-                                            current_key_version_time_created=current_key_version_time_created,
-                                        )
+                                    key = self.__get_key__(
+                                        kms_management_client,
+                                        key_summary,
+                                        regional_client.region,
                                     )
+                                    if key:
+                                        self.keys.append(key)
                 except Exception as error:
                     logger.error(
                         f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -141,6 +89,81 @@ class Kms(OCIService):
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
+
+    def __get_key__(self, kms_management_client, key_summary, region):
+        """Get the details of a key.
+
+        Args:
+            kms_management_client: KMS management client of the vault.
+            key_summary: Key summary returned by the listing.
+            region: Region of the vault.
+
+        Returns:
+            The key, or None if it cannot be read, which is logged.
+        """
+        try:
+            # Get full key details to get rotation info
+            key_details = kms_management_client.get_key(
+                key_id=key_summary.id,
+                retry_strategy=oci.retry.DEFAULT_RETRY_STRATEGY,
+            ).data
+
+            # Fetch current key version to get its creation time
+            current_key_version_time_created = None
+            if (
+                hasattr(key_details, "current_key_version")
+                and key_details.current_key_version
+            ):
+                try:
+                    key_version = kms_management_client.get_key_version(
+                        key_id=key_details.id,
+                        key_version_id=key_details.current_key_version,
+                        retry_strategy=oci.retry.DEFAULT_RETRY_STRATEGY,
+                    ).data
+                    current_key_version_time_created = key_version.time_created
+                except Exception as version_error:
+                    logger.warning(
+                        f"Could not fetch key version for {key_details.id}: {version_error}"
+                    )
+
+            return Key(
+                id=key_details.id,
+                name=(
+                    key_details.display_name
+                    if hasattr(key_details, "display_name")
+                    else key_details.id
+                ),
+                compartment_id=key_summary.compartment_id,
+                region=region,
+                lifecycle_state=key_details.lifecycle_state,
+                is_auto_rotation_enabled=(
+                    key_details.is_auto_rotation_enabled
+                    if hasattr(
+                        key_details,
+                        "is_auto_rotation_enabled",
+                    )
+                    else False
+                ),
+                rotation_interval_in_days=(
+                    key_details.auto_key_rotation_details.rotation_interval_in_days
+                    if hasattr(
+                        key_details,
+                        "auto_key_rotation_details",
+                    )
+                    and key_details.auto_key_rotation_details
+                    and hasattr(
+                        key_details.auto_key_rotation_details,
+                        "rotation_interval_in_days",
+                    )
+                    else None
+                ),
+                current_key_version_time_created=current_key_version_time_created,
+            )
+        except Exception as error:
+            logger.error(
+                f"{region} -- {key_summary.id} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+            return None
 
     def __list_vault_keys__(self, kms_management_client, region):
         """List the keys of a vault across the audited compartments.
@@ -164,7 +187,7 @@ class Kms(OCIService):
                 )
             except Exception as error:
                 logger.error(
-                    f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    f"{region} -- {compartment.id} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
         return keys
 

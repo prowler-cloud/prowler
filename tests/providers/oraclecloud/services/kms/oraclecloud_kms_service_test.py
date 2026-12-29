@@ -32,10 +32,10 @@ class TestKmsService:
         """Keys are found when their compartment is not the one of the vault."""
         provider = set_mocked_oraclecloud_provider()
         provider.compartments = [
-            SimpleNamespace(id=name) for name in ("security", "app", "denied")
+            SimpleNamespace(id=name) for name in ("security", "denied", "app")
         ]
         compartment_keys = {
-            "security": ["key-security"],
+            "security": ["key-unreadable", "key-security"],
             "app": ["key-app"],
         }
 
@@ -51,6 +51,20 @@ class TestKmsService:
                 for key_id in compartment_keys[compartment_id]
             ]
 
+        def get_key(key_id, **_):
+            if key_id == "key-unreadable":
+                raise Exception("TooManyRequests")
+            return SimpleNamespace(
+                data=SimpleNamespace(
+                    id=key_id,
+                    display_name=key_id,
+                    lifecycle_state="ENABLED",
+                    current_key_version=None,
+                    is_auto_rotation_enabled=True,
+                    auto_key_rotation_details=None,
+                )
+            )
+
         vault_client = MagicMock()
         vault_client.list_vaults.side_effect = lambda compartment_id: (
             [SimpleNamespace(lifecycle_state="ACTIVE", management_endpoint="endpoint")]
@@ -59,16 +73,7 @@ class TestKmsService:
         )
         management_client = MagicMock()
         management_client.list_keys.side_effect = list_keys
-        management_client.get_key.side_effect = lambda key_id: SimpleNamespace(
-            data=SimpleNamespace(
-                id=key_id,
-                display_name=key_id,
-                lifecycle_state="ENABLED",
-                current_key_version=None,
-                is_auto_rotation_enabled=True,
-                auto_key_rotation_details=None,
-            )
-        )
+        management_client.get_key.side_effect = get_key
 
         with (
             patch("oci.key_management.KmsVaultClient", return_value=vault_client),
@@ -85,6 +90,11 @@ class TestKmsService:
 
             kms = Kms(provider)
 
+        assert [
+            call.kwargs["compartment_id"]
+            for call in management_client.list_keys.call_args_list
+        ] == ["security", "denied", "app"]
+        assert len(kms.keys) == 2
         assert {key.id: key.compartment_id for key in kms.keys} == {
             "key-security": "security",
             "key-app": "app",
