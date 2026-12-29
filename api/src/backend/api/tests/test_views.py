@@ -12731,6 +12731,44 @@ class TestRoleProviderGroupRelationshipViewSet:
         )
         assert relationships.count() == 0
 
+    @pytest.mark.parametrize(
+        "body, content_type, expected_status",
+        [
+            ('{"data": []}', "application/vnd.api+json", status.HTTP_204_NO_CONTENT),
+            (
+                "name=value",
+                "application/x-www-form-urlencoded",
+                status.HTTP_400_BAD_REQUEST,
+            ),
+        ],
+    )
+    def test_destroy_relationship_without_ids_removes_nothing(
+        self,
+        authenticated_client,
+        roles_fixture,
+        provider_groups_fixture,
+        body,
+        content_type,
+        expected_status,
+    ):
+        role = roles_fixture[1]
+        RoleProviderGroupRelationship.objects.create(
+            role=role,
+            provider_group=provider_groups_fixture[0],
+            tenant_id=role.tenant_id,
+        )
+
+        response = authenticated_client.delete(
+            reverse("role-provider-groups-relationship", kwargs={"pk": role.id}),
+            data=body,
+            content_type=content_type,
+        )
+
+        assert response.status_code == expected_status
+        assert RoleProviderGroupRelationship.objects.filter(
+            role=role, provider_group=provider_groups_fixture[0]
+        ).exists()
+
     def test_destroy_relationship_removes_only_named_group(
         self,
         authenticated_client,

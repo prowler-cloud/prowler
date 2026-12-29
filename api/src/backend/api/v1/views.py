@@ -1383,7 +1383,7 @@ def _relationship_ids_to_remove(request) -> list[uuid.UUID] | None:
         The IDs to remove, or None when the request has no body.
 
     Raises:
-        ValidationError: If any of the IDs is not a valid UUID.
+        ValidationError: If any of the IDs is missing or is not a valid UUID.
     """
     if not request.data and not isinstance(request.data, list):
         return None
@@ -1391,7 +1391,7 @@ def _relationship_ids_to_remove(request) -> list[uuid.UUID] | None:
     identifiers = request.data if isinstance(request.data, list) else [request.data]
     try:
         return [uuid.UUID(str(item["id"])) for item in identifiers]
-    except ValueError:
+    except (KeyError, TypeError, ValueError):
         raise ValidationError(detail="Every ID must be a valid UUID.")
 
 
@@ -1428,7 +1428,8 @@ def _relationship_ids_to_remove(request) -> list[uuid.UUID] | None:
         tags=["User"],
         summary="Delete a user-roles relationship",
         description=(
-            "Remove the user-roles relationship from the system by their ID. If removing "
+            "Remove the roles given in the request body from the user. Without a request "
+            "body, all the roles of the user in the tenant are removed. If removing "
             "MANAGE_ACCOUNT would take it away from the last remaining user in the tenant, "
             "the API rejects the request with a 400 response. Users also cannot delete their "
             "own role assignments; attempting to do so returns a 400 response."
@@ -1985,7 +1986,10 @@ class ProviderGroupViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     ),
     destroy=extend_schema(
         summary="Delete a provider_group-providers relationship",
-        description="Remove the provider_group-providers relationship from the system by their ID.",
+        description=(
+            "Remove the providers given in the request body from the provider group. "
+            "Without a request body, all the providers of the group are removed."
+        ),
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship deleted successfully"
@@ -4995,7 +4999,10 @@ class RoleViewSet(BaseRLSViewSet):
     destroy=extend_schema(
         tags=["Role"],
         summary="Delete a role-provider_groups relationship",
-        description="Remove the role-provider_groups relationship from the system by their ID.",
+        description=(
+            "Remove the provider groups given in the request body from the role. "
+            "Without a request body, all the provider groups of the role are removed."
+        ),
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship deleted successfully"
