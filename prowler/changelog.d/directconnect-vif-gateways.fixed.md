@@ -1,0 +1,1 @@
+`directconnect_virtual_interface_redundancy` returned no findings when a virtual interface used only one type of gateway or none, and passed gateways whose virtual interfaces all share one Direct Connect connection
