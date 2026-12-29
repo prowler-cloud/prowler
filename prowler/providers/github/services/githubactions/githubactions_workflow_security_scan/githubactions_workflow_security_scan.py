@@ -29,6 +29,17 @@ class githubactions_workflow_security_scan(Check):
                 report.status_extended = f"Repository {repo.name} has no GitHub Actions workflow security issues detected by zizmor."
                 findings.append(report)
             else:
+                # The reports below use one CheckID per zizmor rule, which compliance
+                # frameworks cannot map. Report the repository under this check's own
+                # CheckID too, so its failure reaches the mapped requirements.
+                report = CheckReportGithub(
+                    metadata=self.metadata(),
+                    resource=repo,
+                )
+                report.status = "FAIL"
+                report.status_extended = f"Repository {repo.name} has GitHub Actions workflow security issues detected by zizmor ({len(repo_findings)} found)."
+                findings.append(report)
+
                 for f in repo_findings:
                     metadata_dict = {
                         "Provider": "github",

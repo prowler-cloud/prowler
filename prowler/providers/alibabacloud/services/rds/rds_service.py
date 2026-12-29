@@ -43,88 +43,78 @@ class RDS(AlibabaCloudService):
             # DescribeDBInstances returns instance list
             request = rds_models.DescribeDBInstancesRequest()
             self._set_region_id(request, regional_client)
-            response = self._call_with_retries(
-                regional_client.describe_dbinstances, request
-            )
+            for instance_data in self._iterate_pages(
+                regional_client.describe_dbinstances,
+                request,
+                page_size=100,
+                get_items=lambda body: body.items and body.items.dbinstance,
+                get_total=lambda body: body.total_record_count,
+            ):
+                instance_id = getattr(instance_data, "dbinstance_id", "")
 
-            if response and response.body and response.body.items:
-                for instance_data in response.body.items.dbinstance:
-                    instance_id = getattr(instance_data, "dbinstance_id", "")
+                if not self.audit_resources or is_resource_filtered(
+                    instance_id, self.audit_resources
+                ):
+                    # Get additional information for specific checks
+                    attribute_info = self._describe_db_instance_attribute(
+                        regional_client, instance_id
+                    )
 
-                    if not self.audit_resources or is_resource_filtered(
-                        instance_id, self.audit_resources
-                    ):
+                    # Check if SSL is enabled
+                    ssl_status = self._describe_db_instance_ssl(
+                        regional_client, instance_id
+                    )
 
-                        # Get additional information for specific checks
-                        attribute_info = self._describe_db_instance_attribute(
-                            regional_client, instance_id
+                    # Check TDE status
+                    tde_status = self._describe_db_instance_tde(
+                        regional_client, instance_id
+                    )
+
+                    # Check whitelist/security IPs
+                    security_ips = self._describe_db_instance_ip_array(
+                        regional_client, instance_id
+                    )
+
+                    # Check SQL audit status (SQL Explorer)
+                    audit_status = self._describe_sql_collector_policy(
+                        regional_client, instance_id
+                    )
+
+                    # Check parameters (log_connections, log_disconnections, log_duration)
+                    parameters = self._describe_parameters(regional_client, instance_id)
+
+                    self.instances.append(
+                        DBInstance(
+                            id=instance_id,
+                            name=getattr(
+                                instance_data, "dbinstance_description", instance_id
+                            ),
+                            region=region,
+                            engine=getattr(instance_data, "engine", ""),
+                            engine_version=getattr(instance_data, "engine_version", ""),
+                            status=getattr(instance_data, "dbinstance_status", ""),
+                            type=getattr(instance_data, "dbinstance_type", ""),
+                            net_type=getattr(instance_data, "dbinstance_net_type", ""),
+                            connection_mode=getattr(
+                                instance_data, "connection_mode", ""
+                            ),
+                            public_connection_string=attribute_info.get(
+                                "ConnectionString", ""
+                            ),
+                            ssl_enabled=ssl_status.get("SSLEnabled", False),
+                            tde_status=tde_status.get("TDEStatus", "Disabled"),
+                            tde_key_id=tde_status.get("TDEKeyId", ""),
+                            security_ips=security_ips,
+                            audit_log_enabled=audit_status.get("StoragePeriod")
+                            is not None,
+                            audit_log_retention=audit_status.get("StoragePeriod", 0),
+                            log_connections=parameters.get("log_connections", "off"),
+                            log_disconnections=parameters.get(
+                                "log_disconnections", "off"
+                            ),
+                            log_duration=parameters.get("log_duration", "off"),
                         )
-
-                        # Check if SSL is enabled
-                        ssl_status = self._describe_db_instance_ssl(
-                            regional_client, instance_id
-                        )
-
-                        # Check TDE status
-                        tde_status = self._describe_db_instance_tde(
-                            regional_client, instance_id
-                        )
-
-                        # Check whitelist/security IPs
-                        security_ips = self._describe_db_instance_ip_array(
-                            regional_client, instance_id
-                        )
-
-                        # Check SQL audit status (SQL Explorer)
-                        audit_status = self._describe_sql_collector_policy(
-                            regional_client, instance_id
-                        )
-
-                        # Check parameters (log_connections, log_disconnections, log_duration)
-                        parameters = self._describe_parameters(
-                            regional_client, instance_id
-                        )
-
-                        self.instances.append(
-                            DBInstance(
-                                id=instance_id,
-                                name=getattr(
-                                    instance_data, "dbinstance_description", instance_id
-                                ),
-                                region=region,
-                                engine=getattr(instance_data, "engine", ""),
-                                engine_version=getattr(
-                                    instance_data, "engine_version", ""
-                                ),
-                                status=getattr(instance_data, "dbinstance_status", ""),
-                                type=getattr(instance_data, "dbinstance_type", ""),
-                                net_type=getattr(
-                                    instance_data, "dbinstance_net_type", ""
-                                ),
-                                connection_mode=getattr(
-                                    instance_data, "connection_mode", ""
-                                ),
-                                public_connection_string=attribute_info.get(
-                                    "ConnectionString", ""
-                                ),
-                                ssl_enabled=ssl_status.get("SSLEnabled", False),
-                                tde_status=tde_status.get("TDEStatus", "Disabled"),
-                                tde_key_id=tde_status.get("TDEKeyId", ""),
-                                security_ips=security_ips,
-                                audit_log_enabled=audit_status.get("StoragePeriod")
-                                is not None,
-                                audit_log_retention=audit_status.get(
-                                    "StoragePeriod", 0
-                                ),
-                                log_connections=parameters.get(
-                                    "log_connections", "off"
-                                ),
-                                log_disconnections=parameters.get(
-                                    "log_disconnections", "off"
-                                ),
-                                log_duration=parameters.get("log_duration", "off"),
-                            )
-                        )
+                    )
 
         except Exception as error:
             logger.error(
