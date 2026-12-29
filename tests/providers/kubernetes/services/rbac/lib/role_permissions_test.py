@@ -95,3 +95,21 @@ class TestCheckRolePermissions:
     def test_rule_with_wildcard_verbs(self):
         rules = [Rule(resources=["pods"], verbs=["*"], apiGroups=[""])]
         assert is_rule_allowing_permissions(rules, ["pods"], ["get"])
+
+    def test_wildcard_subresources(self):
+        """Wildcard resource prefixes grant access to the named subresource."""
+        cases = [
+            ("*/proxy", "nodes/proxy", ""),
+            (
+                "*/approval",
+                "certificatesigningrequests/approval",
+                "certificates.k8s.io",
+            ),
+            ("*/token", "serviceaccounts/token", ""),
+        ]
+        for granted, requested, group in cases:
+            rules = [Rule(resources=[granted], verbs=["get"], apiGroups=[group])]
+            assert is_rule_allowing_permissions(rules, [requested], ["get"], [group])
+            assert not is_rule_allowing_permissions(
+                rules, ["proxy", "approval", "token"], ["get"], [group]
+            )
