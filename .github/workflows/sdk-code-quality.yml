@@ -88,6 +88,10 @@ jobs:
         if: steps.check-changes.outputs.any_changed == 'true'
         run: uv run flake8 . --ignore=E266,W503,E203,E501,W605,E128 --exclude .venv,contrib,ui,api,skills,mcp_server
 
+      - name: Check AWS pagination and partitions
+        if: steps.check-changes.outputs.any_changed == 'true'
+        run: uv run python scripts/check_aws_api_usage.py
+
       - name: Check format with black
         if: steps.check-changes.outputs.any_changed == 'true'
         # mcp_server has its own pyproject and uses ruff format, exclude it so SDK black

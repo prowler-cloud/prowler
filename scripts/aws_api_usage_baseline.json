@@ -1,0 +1,153 @@
+{
+  "fixed-partition": {
+    "prowler/providers/aws/lib/arguments/arguments.py": {
+      "arn:aws:": 1
+    },
+    "prowler/providers/aws/services/iam/lib/policy.py": {
+      "arn:aws:": 5
+    },
+    "prowler/providers/aws/services/kms/lib/enclave.py": {
+      "arn:aws:": 1
+    }
+  },
+  "single-page-call": {
+    "prowler/providers/aws/lib/cloudtrail_timeline/cloudtrail_timeline.py": {
+      "lookup_events": 1
+    },
+    "prowler/providers/aws/lib/organizations/organizations.py": {
+      "list_parents": 2,
+      "list_tags_for_resource": 1
+    },
+    "prowler/providers/aws/lib/quick_inventory/quick_inventory.py": {
+      "list_buckets": 1
+    },
+    "prowler/providers/aws/lib/security_hub/security_hub.py": {
+      "list_enabled_products_for_import": 1
+    },
+    "prowler/providers/aws/services/acmpca/acmpca_service.py": {
+      "list_tags": 1
+    },
+    "prowler/providers/aws/services/apigateway/apigateway_service.py": {
+      "get_authorizers": 1
+    },
+    "prowler/providers/aws/services/apigatewayv2/apigatewayv2_service.py": {
+      "get_authorizers": 1
+    },
+    "prowler/providers/aws/services/athena/athena_service.py": {
+      "list_query_executions": 1,
+      "list_tags_for_resource": 1
+    },
+    "prowler/providers/aws/services/backup/backup_service.py": {
+      "list_report_plans": 1,
+      "list_tags": 1
+    },
+    "prowler/providers/aws/services/cloudformation/cloudformation_service.py": {
+      "describe_stacks": 1
+    },
+    "prowler/providers/aws/services/cloudtrail/cloudtrail_service.py": {
+      "list_tags": 1,
+      "lookup_events": 2
+    },
+    "prowler/providers/aws/services/cloudwatch/cloudwatch_service.py": {
+      "filter_log_events": 1
+    },
+    "prowler/providers/aws/services/codebuild/codebuild_service.py": {
+      "list_builds_for_project": 1
+    },
+    "prowler/providers/aws/services/codecommit/codecommit_service.py": {
+      "list_tags_for_resource": 1
+    },
+    "prowler/providers/aws/services/codepipeline/codepipeline_service.py": {
+      "list_tags_for_resource": 1
+    },
+    "prowler/providers/aws/services/datasync/datasync_service.py": {
+      "list_tags_for_resource": 1
+    },
+    "prowler/providers/aws/services/directoryservice/directoryservice_service.py": {
+      "list_tags_for_resource": 1
+    },
+    "prowler/providers/aws/services/dynamodb/dynamodb_service.py": {
+      "list_tags": 1,
+      "list_tags_of_resource": 1
+    },
+    "prowler/providers/aws/services/ec2/ec2_service.py": {
+      "describe_images": 2
+    },
+    "prowler/providers/aws/services/ecr/ecr_service.py": {
+      "describe_image_scan_findings": 1
+    },
+    "prowler/providers/aws/services/elasticache/elasticache_service.py": {
+      "describe_cache_clusters": 1,
+      "describe_cache_subnet_groups": 1,
+      "describe_replication_groups": 1
+    },
+    "prowler/providers/aws/services/elbv2/elbv2_service.py": {
+      "describe_rules": 1
+    },
+    "prowler/providers/aws/services/glue/glue_service.py": {
+      "get_ml_transforms": 1,
+      "search_tables": 1
+    },
+    "prowler/providers/aws/services/guardduty/guardduty_service.py": {
+      "describe_organization_configuration": 1
+    },
+    "prowler/providers/aws/services/iam/iam_service.py": {
+      "list_entities_for_policy": 1,
+      "list_policy_tags": 1,
+      "list_role_tags": 1,
+      "list_saml_provider_tags": 1,
+      "list_server_certificate_tags": 1,
+      "list_service_specific_credentials": 1,
+      "list_user_tags": 1
+    },
+    "prowler/providers/aws/services/inspector2/inspector2_service.py": {
+      "list_findings": 2,
+      "search_vulnerabilities": 1
+    },
+    "prowler/providers/aws/services/kinesis/kinesis_service.py": {
+      "describe_stream": 1
+    },
+    "prowler/providers/aws/services/kms/kms_service.py": {
+      "list_resource_tags": 1
+    },
+    "prowler/providers/aws/services/mq/mq_service.py": {
+      "list_brokers": 1
+    },
+    "prowler/providers/aws/services/neptune/neptune_service.py": {
+      "describe_db_subnet_groups": 1
+    },
+    "prowler/providers/aws/services/redshift/redshift_service.py": {
+      "describe_cluster_parameters": 1,
+      "describe_cluster_subnet_groups": 1
+    },
+    "prowler/providers/aws/services/s3/s3_service.py": {
+      "list_buckets": 1,
+      "list_objects_v2": 1
+    },
+    "prowler/providers/aws/services/sagemaker/sagemaker_service.py": {
+      "describe_feature_group": 1,
+      "list_tags": 1
+    },
+    "prowler/providers/aws/services/servicecatalog/servicecatalog_service.py": {
+      "describe_portfolio_shares": 1
+    },
+    "prowler/providers/aws/services/ssm/ssm_service.py": {
+      "describe_document_permission": 1
+    },
+    "prowler/providers/aws/services/ssmincidents/ssmincidents_service.py": {
+      "list_replication_sets": 1
+    },
+    "prowler/providers/aws/services/vpc/vpc_service.py": {
+      "describe_flow_logs": 1,
+      "describe_network_interfaces": 2,
+      "describe_route_tables": 3,
+      "describe_vpc_endpoint_service_permissions": 1
+    },
+    "prowler/providers/aws/services/wafv2/wafv2_service.py": {
+      "list_tags_for_resource": 1
+    },
+    "prowler/providers/aws/services/wellarchitected/wellarchitected_service.py": {
+      "list_workloads": 1
+    }
+  }
+}
