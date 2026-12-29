@@ -433,6 +433,24 @@ class Test_ARN_Parsing:
         )
         assert is_valid_arn("arn:aws:sns:eu-west-1:123456789012:test.fifo")
         assert is_valid_arn("arn:aws:logs:eu-west-1:123456789012:log-group:/ecs/test:")
+        assert is_valid_arn(
+            "arn:aws-us-gov:ec2:us-gov-west-1:123456789012:vpc/vpc-12345678"
+        )
+        assert is_valid_arn(
+            "arn:aws-eusc:ec2:eusc-de-east-1:123456789012:vpc/vpc-12345678"
+        )
+        assert is_valid_arn("arn:aws-iso:ec2:us-iso-east-1:123456789012:vpc/vpc-1")
+        assert is_valid_arn("arn:aws:iam::012345678910:user/jane.doe+test@example.com")
+        assert is_valid_arn("arn:aws:iam::012345678910:role/team=security,env")
+        assert is_valid_arn("arn:aws:iam::aws:policy/AdministratorAccess")
+        assert is_valid_arn(
+            "arn:aws:cloudwatch:us-east-1:123456789012:alarm:CPU High (> 80%)"
+        )
+        assert is_valid_arn("arn:aws-iso-e:ec2:eu-isoe-west-1:123456789012:vpc/vpc-1")
+        assert is_valid_arn("arn:aws-iso-f:ec2:us-isof-south-1:123456789012:vpc/vpc-1")
+        assert not is_valid_arn("arn:aws:ec2:us--1:123456789012:vpc/vpc-12345678")
+        assert not is_valid_arn("arn:aws:iam::012345678910:")
+        assert not is_valid_arn("arn:aws:iam::012345678910: ")
         assert not is_valid_arn("arn:azure:::012345678910:user/test")
         assert not is_valid_arn("arn:aws:iam::account:user/test")
         assert not is_valid_arn("arn:aws:::012345678910:resource")

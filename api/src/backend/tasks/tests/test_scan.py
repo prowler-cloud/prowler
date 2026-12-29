@@ -1,5 +1,7 @@
 import csv
+import gc
 import json
+import sys
 import uuid
 from collections.abc import MutableMapping
 from contextlib import contextmanager
@@ -2558,6 +2560,91 @@ class TestProcessFindingMicroBatch:
         assert resource_cache[finding.resource_uid].region == finding.region
         assert resource_cache[finding.resource_uid].service == finding.service_name
         assert tag_cache.keys() == {("team", "devsec")}
+
+    def test_process_finding_micro_batch_removes_outdated_tags(
+        self, tenants_fixture, scans_fixture
+    ):
+        tenant = tenants_fixture[0]
+        scan = scans_fixture[0]
+        provider = scan.provider
+
+        def create_resource(name):
+            resource = Resource.objects.create(
+                tenant_id=tenant.id,
+                provider=provider,
+                uid=f"arn:aws:ec2:us-east-1:123456789012:instance/{name}",
+                name=name,
+                region="us-east-1",
+                service="ec2",
+                type="instance",
+            )
+            resource.upsert_or_delete_tags(
+                [
+                    ResourceTag.objects.get_or_create(
+                        tenant_id=tenant.id, key=key, value=value
+                    )[0]
+                    for key, value in (("env", "dev"), ("team", "a"), ("old", "tag"))
+                ]
+            )
+            return resource
+
+        retagged = create_resource("i-retagged")
+        untagged_finding = create_resource("i-untagged-finding")
+
+        def create_finding(resource, check_id, tags):
+            return FakeFinding(
+                uid=f"{check_id}-{resource.name}",
+                status=StatusChoices.PASS,
+                status_extended="passing",
+                severity=Severity.low,
+                check_id=check_id,
+                resource_uid=resource.uid,
+                resource_name=resource.name,
+                region=resource.region,
+                service_name=resource.service,
+                resource_type=resource.type,
+                resource_tags=tags,
+                resource_metadata={},
+                resource_details="",
+                partition="aws",
+                raw={},
+                compliance={},
+                metadata={},
+                muted=False,
+            )
+
+        with (
+            patch("tasks.jobs.scan.rls_transaction", new=noop_rls_transaction),
+            patch("api.db_utils.rls_transaction", new=noop_rls_transaction),
+        ):
+            _process_finding_micro_batch(
+                str(tenant.id),
+                [
+                    create_finding(retagged, "check_1", {"env": "prod", "team": "a"}),
+                    create_finding(retagged, "check_2", {}),
+                    create_finding(untagged_finding, "check_1", {}),
+                ],
+                scan,
+                provider,
+                {},
+                {},
+                {},
+                {},
+                set(),
+                set(),
+                {},
+                {},
+                {},
+                {},
+            )
+
+        # The new value replaces the previous one and the removed tag disappears
+        assert set(retagged.tags.values_list("key", "value")) == {
+            ("env", "prod"),
+            ("team", "a"),
+        }
+        # Checks that do not report tags leave the known ones untouched
+        assert untagged_finding.tags.count() == 3
 
     def test_process_finding_micro_batch_skips_unchanged_resource(
         self, tenants_fixture, scans_fixture
@@ -5831,6 +5918,44 @@ class TestAggregateAttackSurface:
         assert overviews["secrets"].failed_findings == 0
         assert overviews["secrets"].muted_failed_findings == 0
 
+    @pytest.mark.parametrize(
+        "check_id, expected_surfaces",
+        [
+            ("ec2_instance_imdsv2_enabled", {"secrets", "ec2-imdsv1"}),
+            (
+                "secretsmanager_not_publicly_accessible",
+                {"internet-exposed", "secrets"},
+            ),
+        ],
+    )
+    def test_aggregate_attack_surface_counts_shared_check_in_every_surface(
+        self, check_id, expected_surfaces, tenants_fixture, scans_fixture
+    ):
+        tenant = tenants_fixture[0]
+        scan = scans_fixture[0]
+        Finding.objects.create(
+            tenant_id=tenant.id,
+            uid="shared_check_fail",
+            scan=scan,
+            status=Status.FAIL,
+            status_extended="status extended",
+            impact=Severity.high,
+            severity=Severity.high,
+            raw_result={},
+            check_id=check_id,
+            check_metadata={"CheckId": check_id},
+            first_seen_at="2024-01-02T00:00:00Z",
+        )
+
+        aggregate_attack_surface(str(tenant.id), str(scan.id))
+
+        failed_by_surface = dict(
+            AttackSurfaceOverview.objects.filter(
+                tenant_id=tenant.id, scan_id=scan.id
+            ).values_list("attack_surface_type", "failed_findings")
+        )
+        assert failed_by_surface == dict.fromkeys(expected_surfaces, 1)
+
     @patch("tasks.jobs.scan.Scan.all_objects.select_related")
     @patch("tasks.jobs.scan.rls_transaction")
     def test_aggregate_attack_surface_uses_select_related(
@@ -6226,6 +6351,35 @@ class TestResetEphemeralResourceFindingsCount:
         assert resource2.failed_findings_count == 0
         # Other provider's resource is never touched.
         assert resource3.failed_findings_count == 7
+
+    @pytest.mark.django_db(transaction=True)
+    def test_closes_the_scan_cursor_before_its_transaction_ends(
+        self, tenants_fixture, scans_fixture, resources_fixture, monkeypatch
+    ):
+        """The walk over the provider's scans stops at the first full-scope one.
+
+        Uses transaction=True because the server-side cursor only becomes
+        invalid on a real commit: left open, it is closed when the iterator is
+        finalised afterwards and Python reports "named cursor isn't valid
+        anymore" as an unraisable exception, which the worker logs after
+        every scan.
+        """
+        tenant, *_ = tenants_fixture
+        scan1, *_ = scans_fixture
+        resource1, *_ = resources_fixture
+        self._make_scan_summary(tenant.id, scan1.id, resource1)
+
+        unraisable = []
+        monkeypatch.setattr(sys, "unraisablehook", unraisable.append)
+
+        result = reset_ephemeral_resource_findings_count(
+            tenant_id=str(tenant.id), scan_id=str(scan1.id)
+        )
+        gc.collect()
+
+        assert result["status"] == "completed"
+        messages = [str(u.exc_value) for u in unraisable]
+        assert not [m for m in messages if "named cursor" in m]
 
     def test_skips_when_scan_not_completed(
         self, tenants_fixture, scans_fixture, resources_fixture

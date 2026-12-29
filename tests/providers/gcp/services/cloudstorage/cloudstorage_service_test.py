@@ -201,3 +201,41 @@ class TestCloudStorageService:
                 in cloudstorage_client.vpc_service_controls_protected_projects
             )
             assert len(cloudstorage_client.buckets) == 0
+
+    def test_bucket_without_iam_configuration(self):
+        with (
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__is_api_active__",
+                new=mock_is_api_active,
+            ),
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__generate_client__",
+            ) as mock_client,
+        ):
+            mock_buckets = MagicMock()
+            mock_buckets.list.return_value.execute.return_value = {
+                "items": [
+                    {"name": "legacy", "id": "legacy", "location": "US"},
+                    {
+                        "name": "modern",
+                        "id": "modern",
+                        "location": "EU",
+                        "iamConfiguration": {
+                            "uniformBucketLevelAccess": {"enabled": True}
+                        },
+                    },
+                ]
+            }
+            mock_buckets.list_next.return_value = None
+            mock_buckets.getIamPolicy.return_value.execute.return_value = {}
+            mock_client.return_value.buckets.return_value = mock_buckets
+
+            cloudstorage_client = CloudStorage(
+                set_mocked_gcp_provider(project_ids=[GCP_PROJECT_ID])
+            )
+
+            assert len(cloudstorage_client.buckets) == 2
+            assert cloudstorage_client.buckets[0].name == "legacy"
+            assert not cloudstorage_client.buckets[0].uniform_bucket_level_access
+            assert cloudstorage_client.buckets[1].name == "modern"
+            assert cloudstorage_client.buckets[1].uniform_bucket_level_access
