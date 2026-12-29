@@ -588,7 +588,7 @@ class AWSProviderConfig(ProviderConfigBase):
             "expensive on large buckets."
         ),
     )
-    s3_pre2023_max_objects: Optional[int] = Field(
+    s3_pre2023_max_objects: ResourceScanLimit = Field(
         default=None,
         ge=1,
         description=(

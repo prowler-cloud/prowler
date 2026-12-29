@@ -158,7 +158,10 @@ class Test_s3_pre2023_objects_not_encrypted:
             [("a", CUTOFF, "AES256"), ("b", OLD, None)], page_size=1
         )
         assert findings[0].status == "FAIL"
-        assert "b" in findings[0].status_extended
+        assert (
+            findings[0].status_extended
+            == f"S3 Bucket {BUCKET_NAME} has at least one unencrypted object last modified before January 5, 2023: b."
+        )
 
     @mock_aws
     def test_exactly_the_limit_is_a_complete_scan(self):
@@ -189,6 +192,17 @@ class Test_s3_pre2023_objects_not_encrypted:
     def test_default_limit_is_manual(self):
         create_bucket()
         findings, _ = run_enabled([(str(i), CUTOFF, "AES256") for i in range(1001)])
+        assert findings[0].status == "MANUAL"
+        assert "in the first 1000 objects" in findings[0].status_extended
+
+    # bool is a subclass of int, so True must not be read as a limit of 1
+    @mock_aws
+    def test_boolean_limit_uses_the_default(self):
+        create_bucket()
+        findings, _ = run_enabled(
+            [(str(i), CUTOFF, "AES256") for i in range(1001)],
+            s3_pre2023_max_objects=True,
+        )
         assert findings[0].status == "MANUAL"
         assert "in the first 1000 objects" in findings[0].status_extended
 

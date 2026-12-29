@@ -577,7 +577,12 @@ class S3(AWSService):
         """
         logger.info("S3 - Looking for unencrypted objects older than 2023-01-05...")
         max_objects = self.audit_config.get("s3_pre2023_max_objects", 1000)
-        if not isinstance(max_objects, int) or max_objects <= 0:
+        # bool is a subclass of int, so it has to be rejected explicitly
+        if (
+            isinstance(max_objects, bool)
+            or not isinstance(max_objects, int)
+            or max_objects <= 0
+        ):
             max_objects = 1000
         scan = BucketPre2023ObjectScan()
         bucket.pre2023_object_scan = scan

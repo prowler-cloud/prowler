@@ -58,6 +58,18 @@ class Test_AWS_Resource_Limits:
         assert key in SCAN_CONFIG_SCHEMA["properties"]["aws"]["properties"]
 
 
+class Test_AWS_S3_Pre2023_Max_Objects:
+    @pytest.mark.parametrize("value", [1, 1000])
+    def test_valid_limit_accepted(self, value):
+        assert _validate({"s3_pre2023_max_objects": value}) == {
+            "s3_pre2023_max_objects": value
+        }
+
+    @pytest.mark.parametrize("value", [True, False, 0, -1])
+    def test_invalid_limit_dropped(self, value):
+        assert _validate({"s3_pre2023_max_objects": value}) == {}
+
+
 class Test_AWS_Threat_Detection_Thresholds:
     """All threat detection thresholds are documented as fractions in 0..1.
     The biggest risk of mistyping them is silently disabling the check."""
