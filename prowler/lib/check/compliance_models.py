@@ -1028,8 +1028,15 @@ def adapt_legacy_to_universal(legacy: Compliance) -> ComplianceFramework:
     )
 
 
-def load_compliance_framework_universal(path: str) -> ComplianceFramework:
-    """Load a compliance JSON as a ComplianceFramework, handling both new and legacy formats."""
+def load_compliance_framework_universal(
+    path: str, provider: Optional[str] = None
+) -> Optional[ComplianceFramework]:
+    """Load a compliance JSON as a ComplianceFramework, handling both new and legacy formats.
+
+    With ``provider``, a legacy JSON of any other provider returns ``None``
+    without being validated: a legacy framework only maps the checks of its own
+    ``Provider``, and validating them is most of the time of a bulk load.
+    """
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -1038,6 +1045,13 @@ def load_compliance_framework_universal(path: str) -> ComplianceFramework:
             # New universal format — parse directly
             return ComplianceFramework(**data)
         else:
+            legacy_provider = data.get("Provider")
+            if (
+                provider
+                and isinstance(legacy_provider, str)
+                and legacy_provider.lower() != provider.lower()
+            ):
+                return None
             # Legacy format — parse as Compliance, then adapt
             legacy = Compliance(**data)
             return adapt_legacy_to_universal(legacy)
@@ -1102,7 +1116,7 @@ def _load_jsons_from_dir(dir_path: str, provider: str, bulk: dict) -> None:
         framework_name = filename.split(".json")[0]
         if framework_name in bulk:
             continue
-        fw = load_compliance_framework_universal(file_path)
+        fw = load_compliance_framework_universal(file_path, provider)
         if fw is None:
             continue
         if fw.provider and fw.provider.lower() == provider.lower():

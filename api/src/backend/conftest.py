@@ -92,12 +92,10 @@ def _install_compliance_catalog_test_cache() -> None:
     changing SDK behavior in production.
 
     A second, lower-level cache memoizes ``load_compliance_framework_universal``
-    **per file path**. ``get_bulk_compliance_frameworks_universal`` parses *every*
-    compliance JSON and only then filters by provider, so a per-provider cache
-    still re-parses all ~100 files on the first load of each provider. The
-    per-path cache makes the first provider parse the files once and every other
-    provider/test reuse the already-parsed ``ComplianceFramework`` objects (only
-    the cheap ``listdir`` + filtering re-runs). ``_load_jsons_from_dir`` calls
+    **per set of arguments**: the file path and, in the SDK versions that pass it,
+    the provider. A provider/test that loads the same file again reuses the
+    already-parsed ``ComplianceFramework`` object (only the cheap ``listdir`` +
+    filtering re-runs). ``_load_jsons_from_dir`` calls
     ``load_compliance_framework_universal`` as a module global, so patching the
     attribute is picked up without touching the SDK.
 
@@ -124,10 +122,10 @@ def _install_compliance_catalog_test_cache() -> None:
             _COMPLIANCE_CHECKS_CACHE[provider] = original_get_bulk(provider)
         return _COMPLIANCE_CHECKS_CACHE[provider]
 
-    def cached_load(path):
-        if path not in _COMPLIANCE_PATH_CACHE:
-            _COMPLIANCE_PATH_CACHE[path] = original_load(path)
-        return _COMPLIANCE_PATH_CACHE[path]
+    def cached_load(*args):
+        if args not in _COMPLIANCE_PATH_CACHE:
+            _COMPLIANCE_PATH_CACHE[args] = original_load(*args)
+        return _COMPLIANCE_PATH_CACHE[args]
 
     compliance_models.get_bulk_compliance_frameworks_universal = cached_bulk_frameworks
     compliance_models.load_compliance_framework_universal = cached_load

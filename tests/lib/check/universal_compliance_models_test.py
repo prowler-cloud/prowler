@@ -1485,3 +1485,64 @@ class TestGdprAzureFramework:
     def test_appears_in_bulk_azure_frameworks(self):
         bulk = get_bulk_compliance_frameworks_universal("azure")
         assert "gdpr_azure" in bulk
+
+
+class TestLoadOnlyTheFrameworksOfTheProvider:
+    """A bulk load skips the legacy JSON files of the other providers."""
+
+    @staticmethod
+    def _write_legacy_json(directory, provider):
+        path = os.path.join(directory, f"custom_{provider.lower()}.json")
+        with open(path, "w") as f:
+            json.dump(
+                {
+                    "Framework": "Custom",
+                    "Name": "Custom framework",
+                    "Provider": provider,
+                    "Version": "1.0",
+                    "Description": "desc",
+                    "Requirements": [
+                        {
+                            "Id": "1",
+                            "Name": "Requirement 1",
+                            "Description": "desc",
+                            "Attributes": [{"Section": "Section 1"}],
+                            "Checks": ["check_a"],
+                        }
+                    ],
+                },
+                f,
+            )
+        return path
+
+    def test_provider_match_ignores_case(self, tmp_path):
+        path = self._write_legacy_json(str(tmp_path), "AWS")
+        fw = load_compliance_framework_universal(path, "aws")
+        assert fw.framework == "Custom"
+        assert fw.get_providers() == ["aws"]
+
+    def test_other_provider_is_not_validated(self, tmp_path):
+        path = self._write_legacy_json(str(tmp_path), "Azure")
+        with patch("prowler.lib.check.compliance_models.Compliance") as mock_compliance:
+            assert load_compliance_framework_universal(path, "aws") is None
+        mock_compliance.assert_not_called()
+
+    def test_without_provider_loads_any_framework(self, tmp_path):
+        path = self._write_legacy_json(str(tmp_path), "Azure")
+        assert load_compliance_framework_universal(path).get_providers() == ["azure"]
+
+    @pytest.mark.parametrize("provider", ["aws", "gcp", "okta"])
+    def test_bulk_matches_a_full_load(self, provider):
+        bulk = get_bulk_compliance_frameworks_universal(provider)
+
+        def load_everything(path, _):
+            return load_compliance_framework_universal(path)
+
+        with patch(
+            "prowler.lib.check.compliance_models.load_compliance_framework_universal",
+            side_effect=load_everything,
+        ):
+            full = get_bulk_compliance_frameworks_universal(provider)
+
+        assert bulk
+        assert bulk == full
