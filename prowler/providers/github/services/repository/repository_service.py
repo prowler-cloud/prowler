@@ -1,5 +1,4 @@
 from datetime import datetime
-from fnmatch import fnmatch
 from typing import Optional
 
 import github
@@ -11,6 +10,122 @@ from prowler.providers.github.lib.service.service import GithubService
 from prowler.providers.github.models import GithubAppIdentityInfo
 
 GITHUB_GRAPHQL_TIMEOUT = (10, 60)
+
+
+def _match_bracket(pattern: str, p: int, char: str) -> Optional[int]:
+    """Match `char` against the `[...]` class whose body starts at `pattern[p]`.
+
+    Returns the index after the closing `]` if it matches, else None. Like
+    Ruby, an unclosed class never matches and a `]` right after `[` closes it.
+    """
+    end = len(pattern)
+    negate = p < end and pattern[p] in "!^"
+    if negate:
+        p += 1
+    matched = False
+    while p < end and pattern[p] != "]":
+        first = pattern[p]
+        p += 1
+        if p + 1 < end and pattern[p] == "-" and pattern[p + 1] != "]":
+            last = pattern[p + 1]
+            p += 2
+            if first <= char <= last or char in (first, last):
+                matched = True
+        elif char == first:
+            matched = True
+    if p >= end or matched == negate:
+        return None
+    return p + 1
+
+
+def _match_ruleset_segment(pattern: str, p: int, ref: str, s: int):
+    """Match one `/`-separated part of a ref, like Ruby's fnmatch_helper.
+
+    Only the last `*` is retried on a mismatch, so the work is bounded by
+    len(pattern) * len(ref). Returns (matched, p, s) where matching stopped.
+    """
+
+    def pattern_done(i):
+        return i >= len(pattern) or pattern[i] == "/"
+
+    def ref_done(i):
+        return i >= len(ref) or ref[i] == "/"
+
+    if not ref_done(s) and ref[s] == "." and not pattern.startswith(".", p):
+        return False, p, s
+
+    star_p = star_s = None
+    while True:
+        if pattern.startswith("*", p):
+            while pattern.startswith("*", p):
+                p += 1
+            if pattern_done(p):
+                return True, p, s
+            if ref_done(s):
+                return False, p, s
+            star_p, star_s = p, s
+            continue
+        if pattern.startswith("?", p):
+            if ref_done(s):
+                return False, p, s
+            p += 1
+            s += 1
+            continue
+        if pattern.startswith("[", p):
+            if ref_done(s):
+                return False, p, s
+            after = _match_bracket(pattern, p + 1, ref[s])
+            if after is not None:
+                p = after
+                s += 1
+                continue
+        elif ref_done(s):
+            return pattern_done(p), p, s
+        elif not pattern_done(p) and pattern[p] == ref[s]:
+            p += 1
+            s += 1
+            continue
+
+        if star_p is None:
+            return False, p, s
+        star_s += 1
+        p, s = star_p, star_s
+
+
+def ruleset_pattern_matches(pattern: str, ref: str) -> bool:
+    """Match a ruleset ref pattern the way GitHub does.
+
+    GitHub uses Ruby's File.fnmatch with File::FNM_PATHNAME: `*`, `?` and
+    `[...]` don't match `/`, and `**/` matches any number of directories.
+    Python's fnmatch lets `*` match `/` and has no `**/`. This follows Ruby's
+    algorithm, which only backtracks to the last `*` or `**/`, so a crafted
+    pattern can't make the check take exponential time.
+    """
+    p = s = 0
+    star_p = star_s = None
+    while True:
+        if pattern.startswith("**/", p):
+            while pattern.startswith("**/", p):
+                p += 3
+            star_p, star_s = p, s
+        matched, p, s = _match_ruleset_segment(pattern, p, ref, s)
+        if matched:
+            while s < len(ref) and ref[s] != "/":
+                s += 1
+            if p < len(pattern) and s < len(ref):
+                p += 1
+                s += 1
+                continue
+            if p >= len(pattern) and s >= len(ref):
+                return True
+        if star_p is None or ref.startswith(".", star_s):
+            return False
+        while star_s < len(ref) and ref[star_s] != "/":
+            star_s += 1
+        if star_s >= len(ref):
+            return False
+        star_s += 1
+        p, s = star_p, star_s
 
 
 class Repository(GithubService):
@@ -176,7 +291,7 @@ class Repository(GithubService):
         if pattern in {"~ALL", "~DEFAULT_BRANCH"}:
             return True
 
-        return fnmatch(branch_ref, pattern)
+        return ruleset_pattern_matches(pattern, branch_ref)
 
     def _ruleset_targets_default_branch(
         self, ruleset: dict, default_branch: str
