@@ -71,19 +71,24 @@ export const EditForm = ({
     formData.append("userId", userId);
 
     // Handle role updates separately
-    if (values.role !== roles.find((role) => role.name === currentRole)?.id) {
+    if (
+      values.role &&
+      values.role !== roles.find((role) => role.name === currentRole)?.id
+    ) {
       const roleFormData = new FormData();
       roleFormData.append("userId", userId);
-      roleFormData.append("roleId", values.role || "");
+      roleFormData.append("roleId", values.role);
 
       const roleUpdateResponse = await updateUserRole(roleFormData);
 
-      if (roleUpdateResponse?.errors && roleUpdateResponse.errors.length > 0) {
-        const error = roleUpdateResponse.errors[0];
+      const roleErrorMessage =
+        roleUpdateResponse?.errors?.[0]?.detail ?? roleUpdateResponse?.error;
+
+      if (roleErrorMessage) {
         toast({
           variant: "destructive",
           title: "Role Update Failed",
-          description: `${error.detail}`,
+          description: roleErrorMessage,
         });
         return;
       }
@@ -92,10 +97,9 @@ export const EditForm = ({
     // Update other user attributes
     const data = await updateUser(formData);
 
-    if (data?.errors && data.errors.length > 0) {
-      const error = data.errors[0];
-      const errorMessage = `${error.detail}`;
-      // Show error
+    const errorMessage = data?.errors?.[0]?.detail ?? data?.error;
+
+    if (errorMessage) {
       toast({
         variant: "destructive",
         title: "Oops! Something went wrong",
