@@ -1,5 +1,6 @@
 import re
 import sys
+from functools import lru_cache
 from io import TextIOWrapper
 from urllib.parse import urlparse
 
@@ -111,9 +112,12 @@ class HTML(Output):
         </div>"""
 
     @staticmethod
+    @lru_cache(maxsize=2048)
     def process_markdown(text: str) -> str:
         """
         Process markdown syntax in text and convert to HTML using the markdown library.
+
+        The result is cached because every finding of a check repeats the same texts.
 
         Args:
             text (str): Text containing markdown syntax
