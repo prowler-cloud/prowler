@@ -82,7 +82,7 @@ class zone_record_dmarc_exists(Check):
         # Strip quotes that may be present from Cloudflare API
         content_clean = content.strip('"')
         # Match p=<value> (with optional spaces around =)
-        match = re.search(r"p\s*=\s*(\w+)", content_clean, re.IGNORECASE)
+        match = re.search(r'(?:^|[;"])\s*p\s*=\s*(\w+)', content_clean, re.IGNORECASE)
         if match:
             return match.group(1).lower()
         return None
