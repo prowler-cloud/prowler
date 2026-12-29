@@ -45,6 +45,7 @@ from api.models import (
     User,
     UserRoleRelationship,
 )
+from api.rbac.permissions import get_manage_account_assignments
 from api.rls import Tenant
 from api.v1.serializer_utils.authentication import blacklist_user_refresh_tokens
 from api.v1.serializer_utils.integrations import (
@@ -589,10 +590,22 @@ class UserRoleRelationshipSerializer(RLSSerializer, BaseWriteSerializer):
         help_text="List of resource identifier objects representing roles.",
     )
 
+    def get_roles(self, validated_data):
+        role_ids = {item["id"] for item in validated_data["roles"]}
+        roles = list(
+            Role.objects.filter(
+                id__in=role_ids, tenant_id=self.context.get("tenant_id")
+            )
+        )
+        if {role.id for role in roles} != role_ids:
+            raise serializers.ValidationError(
+                {"roles": "One or more roles do not exist."}
+            )
+        return roles
+
     def create(self, validated_data):
-        role_ids = [item["id"] for item in validated_data["roles"]]
         tenant_id = self.context.get("tenant_id")
-        roles = Role.objects.filter(id__in=role_ids, tenant_id=tenant_id)
+        roles = self.get_roles(validated_data)
 
         new_relationships = [
             UserRoleRelationship(
@@ -605,20 +618,17 @@ class UserRoleRelationshipSerializer(RLSSerializer, BaseWriteSerializer):
         return self.context.get("user")
 
     def update(self, instance, validated_data):
-        role_ids = [item["id"] for item in validated_data["roles"]]
         tenant_id = self.context.get("tenant_id")
-        roles = Role.objects.filter(id__in=role_ids, tenant_id=tenant_id)
+        roles = self.get_roles(validated_data)
 
         # Safeguard: A tenant must always have at least one user with MANAGE_ACCOUNT.
         # If the target roles do NOT include MANAGE_ACCOUNT, and the current user is
         # the only one in the tenant with MANAGE_ACCOUNT, block the update.
-        target_includes_manage_account = roles.filter(manage_account=True).exists()
+        target_includes_manage_account = any(role.manage_account for role in roles)
         if not target_includes_manage_account:
             # Check if any other user has MANAGE_ACCOUNT
             other_users_have_manage_account = (
-                UserRoleRelationship.objects.filter(
-                    tenant_id=tenant_id, role__manage_account=True
-                )
+                get_manage_account_assignments(tenant_id)
                 .exclude(user_id=instance.id)
                 .exists()
             )
@@ -2616,8 +2626,40 @@ class RoleCreateSerializer(RoleSerializer):
 
 
 class RoleUpdateSerializer(RoleSerializer):
+    @staticmethod
+    def _check_manage_account_coverage(instance, validated_data, tenant_id):
+        """Reject changes that leave the tenant without a user with MANAGE_ACCOUNT."""
+        keeps_manage_account = validated_data.get("manage_account", True)
+        if not instance.manage_account or (
+            keeps_manage_account and "users" not in validated_data
+        ):
+            return
+
+        assignments = get_manage_account_assignments(tenant_id)
+        if assignments.exclude(role_id=instance.id).exists():
+            return
+
+        if not keeps_manage_account:
+            if assignments.exists():
+                raise serializers.ValidationError(
+                    {
+                        "manage_account": "At least one user in the tenant must retain MANAGE_ACCOUNT. "
+                        "Assign MANAGE_ACCOUNT to another user before removing it here."
+                    }
+                )
+        elif not Membership.objects.filter(
+            tenant_id=tenant_id, user__in=validated_data["users"]
+        ).exists():
+            raise serializers.ValidationError(
+                {
+                    "users": "At least one user in the tenant must retain MANAGE_ACCOUNT. "
+                    "Assign this MANAGE_ACCOUNT role to at least one user or ensure another user has it."
+                }
+            )
+
     def update(self, instance, validated_data):
         tenant_id = self.context.get("tenant_id")
+        self._check_manage_account_coverage(instance, validated_data, tenant_id)
 
         if "provider_groups" in validated_data:
             provider_groups = validated_data.pop("provider_groups")
@@ -2647,24 +2689,6 @@ class RoleUpdateSerializer(RoleSerializer):
                         {"users": "Users cannot remove their own role."}
                     )
 
-            # Safeguard MANAGE_ACCOUNT coverage when updating users of this role
-            if instance.manage_account:
-                # Existing MANAGE_ACCOUNT assignments on other roles within the tenant
-                other_ma_exists = (
-                    UserRoleRelationship.objects.filter(
-                        tenant_id=tenant_id, role__manage_account=True
-                    )
-                    .exclude(role_id=instance.id)
-                    .exists()
-                )
-
-                if not other_ma_exists and len(users) == 0:
-                    raise serializers.ValidationError(
-                        {
-                            "users": "At least one user in the tenant must retain MANAGE_ACCOUNT. "
-                            "Assign this MANAGE_ACCOUNT role to at least one user or ensure another user has it."
-                        }
-                    )
             instance.users.clear()
             through_model_instances = [
                 UserRoleRelationship(
@@ -2743,9 +2767,21 @@ class RoleProviderGroupRelationshipSerializer(RLSSerializer, BaseWriteSerializer
         help_text="List of resource identifier objects representing provider groups.",
     )
 
+    def get_provider_groups(self, validated_data):
+        provider_group_ids = {item["id"] for item in validated_data["provider_groups"]}
+        provider_groups = list(
+            ProviderGroup.objects.filter(
+                id__in=provider_group_ids, tenant_id=self.context.get("tenant_id")
+            )
+        )
+        if {group.id for group in provider_groups} != provider_group_ids:
+            raise serializers.ValidationError(
+                {"provider_groups": "One or more provider groups do not exist."}
+            )
+        return provider_groups
+
     def create(self, validated_data):
-        provider_group_ids = [item["id"] for item in validated_data["provider_groups"]]
-        provider_groups = ProviderGroup.objects.filter(id__in=provider_group_ids)
+        provider_groups = self.get_provider_groups(validated_data)
         tenant_id = self.context.get("tenant_id")
 
         new_relationships = [
@@ -2759,8 +2795,7 @@ class RoleProviderGroupRelationshipSerializer(RLSSerializer, BaseWriteSerializer
         return self.context.get("role")
 
     def update(self, instance, validated_data):
-        provider_group_ids = [item["id"] for item in validated_data["provider_groups"]]
-        provider_groups = ProviderGroup.objects.filter(id__in=provider_group_ids)
+        provider_groups = self.get_provider_groups(validated_data)
         tenant_id = self.context.get("tenant_id")
 
         instance.provider_groups.clear()

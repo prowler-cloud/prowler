@@ -175,8 +175,9 @@ Mutelist:
 ```
 
 
-### Account, Check, Region, Resource, and Tag
+> `Exceptions` apply only to the check entry that contains them. If another entry also matches the finding, the finding is muted. To keep a finding visible, add the exception to every entry that matches it. Exception fields are combined with AND logic, so adding a field to an existing exception narrows it instead of creating a separate one; check the existing fields first.
 
+### Account, Check, Region, Resource, and Tag
 | Field| Description| Logic
 |----------|----------|----------
 | `account_id`| Use `*` to apply the mutelist to all accounts. Supports exact match or wildcard.| `AND` (with other fields)

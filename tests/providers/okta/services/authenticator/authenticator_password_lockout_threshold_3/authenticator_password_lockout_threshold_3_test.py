@@ -47,3 +47,10 @@ class Test_authenticator_password_lockout_threshold_3:
         assert len(findings) == 1
         assert findings[0].status == "FAIL"
         assert findings[0].resource_id == policy.id
+
+    def test_lockout_disabled_fails(self):
+        policy = password_policy(max_attempts=0)
+        findings = _run_check(build_authenticator_client({policy.id: policy}))
+        assert len(findings) == 1
+        assert findings[0].status == "FAIL"
+        assert findings[0].resource_id == policy.id
