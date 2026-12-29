@@ -57,3 +57,43 @@ class Test_check_event_rule_has_event_types:
         )
 
         assert has_event_types is expected
+
+    @pytest.mark.parametrize(
+        "data, expected",
+        [
+            ('{"additionalDetails": {"riskLevel": ["CRITICAL", "HIGH"]}}', True),
+            ('{"additionalDetails": {"riskLevel": "*"}}', True),
+            ('{"additionalDetails": {"riskLevel": ["CRITICAL"]}}', False),
+            ('{"additionalDetails": {"riskLevel": null}}', False),
+            ('{"additionalDetails": "CRITICAL"}', False),
+            (
+                '{"additionalDetails": {"riskLevel": ["CRITICAL", "HIGH"], "status": "OPEN"}}',
+                False,
+            ),
+            (
+                '{"additionalDetails": {"riskLevel": ["CRITICAL", "HIGH"]}, "compartmentName": "dev"}',
+                False,
+            ),
+            ('{"compartmentName": "dev"}', False),
+            ("{}", True),
+        ],
+    )
+    def test_risk_level_filter(self, data, expected):
+        rule = SimpleNamespace(
+            condition=f'{{"eventType": "{CREATE_VCN}", "data": {data}}}'
+        )
+
+        has_event_types, _ = check_event_rule_has_event_types(
+            rule, [CREATE_VCN], required_risk_levels=["critical", "high"]
+        )
+
+        assert has_event_types is expected
+
+    def test_risk_level_filter_is_not_accepted_by_default(self):
+        rule = SimpleNamespace(
+            condition='{"data": {"additionalDetails": {"riskLevel": ["CRITICAL", "HIGH"]}}}'
+        )
+
+        has_event_types, _ = check_event_rule_has_event_types(rule, [CREATE_VCN])
+
+        assert has_event_types is False
