@@ -1,0 +1,1 @@
+`DELETE` on the user roles, role provider groups and provider group providers relationships now returns 400 when the request body has no IDs, and the API reference says that a request without a body removes all of them
