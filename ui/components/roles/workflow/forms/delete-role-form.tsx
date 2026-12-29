@@ -31,10 +31,9 @@ export const DeleteRoleForm = ({
     const roleId = formData.get("id") as string;
     const data = await deleteRole(roleId);
 
-    if (data?.errors && data.errors.length > 0) {
-      const error = data.errors[0];
-      const errorMessage = `${error.detail}`;
-      // show error
+    const errorMessage = data?.errors?.[0]?.detail ?? data?.error;
+
+    if (errorMessage) {
       toast({
         variant: "destructive",
         title: "Oops! Something went wrong",

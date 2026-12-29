@@ -198,3 +198,81 @@ class Test_DirectConnect_Service:
             "vif-moto-test-conn",
             "vif-moto-test-conn-2",
         ]
+
+
+def _mock_vifs(vifs):
+    """Return the VIFs as DescribeVirtualInterfaces does: only with the gateway they use."""
+
+    def _mock(self, operation_name, kwargs):
+        if operation_name == "DescribeConnections":
+            return {"connections": []}
+        if operation_name == "DescribeVirtualInterfaces":
+            return {
+                "virtualInterfaces": [
+                    {
+                        "virtualInterfaceName": vif["virtualInterfaceId"],
+                        "location": "Ashburn",
+                        **vif,
+                    }
+                    for vif in vifs
+                ]
+            }
+        return make_api_call(self, operation_name, kwargs)
+
+    return _mock
+
+
+@patch(
+    "prowler.providers.aws.aws_provider.AwsProvider.generate_regional_clients",
+    new=mock_generate_regional_clients,
+)
+class Test_DirectConnect_Service_VIF_Gateways:
+    @mock_aws
+    def test_vifs_with_one_gateway_or_none(self):
+        vifs = [
+            {
+                "virtualInterfaceId": "dxvif-vgw",
+                "connectionId": "dxcon-1",
+                "virtualGatewayId": "vgw-1",
+            },
+            {
+                "virtualInterfaceId": "dxvif-dxgw",
+                "connectionId": "dxcon-1",
+                "directConnectGatewayId": "dxgw-1",
+            },
+            {"virtualInterfaceId": "dxvif-public", "connectionId": "dxcon-1"},
+        ]
+        with patch("botocore.client.BaseClient._make_api_call", new=_mock_vifs(vifs)):
+            directconnect = DirectConnect(set_mocked_aws_provider(AWS_REGION_US_EAST_1))
+        assert {
+            vif.id: (vif.vgw_gateway_id, vif.dx_gateway_id)
+            for vif in directconnect.vifs.values()
+        } == {
+            "dxvif-vgw": ("vgw-1", None),
+            "dxvif-dxgw": (None, "dxgw-1"),
+            "dxvif-public": (None, None),
+        }
+        assert [vgw.vifs for vgw in directconnect.vgws.values()] == [["dxvif-vgw"]]
+        assert [dxgw.vifs for dxgw in directconnect.dxgws.values()] == [["dxvif-dxgw"]]
+
+    @mock_aws
+    def test_vifs_on_the_same_connection(self):
+        vifs = [
+            {
+                "virtualInterfaceId": f"dxvif-{gateway}-{number}",
+                "connectionId": "dxcon-1",
+                key: gateway,
+            }
+            for key, gateway in (
+                ("virtualGatewayId", "vgw-1"),
+                ("directConnectGatewayId", "dxgw-1"),
+            )
+            for number in (1, 2)
+        ]
+        with patch("botocore.client.BaseClient._make_api_call", new=_mock_vifs(vifs)):
+            directconnect = DirectConnect(set_mocked_aws_provider(AWS_REGION_US_EAST_1))
+        gateways = [*directconnect.vgws.values(), *directconnect.dxgws.values()]
+        assert len(gateways) == 2
+        for gateway in gateways:
+            assert len(gateway.vifs) == 2
+            assert gateway.connections == ["dxcon-1"]
