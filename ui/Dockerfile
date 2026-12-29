@@ -1,5 +1,5 @@
 # Keep in sync with ui/.nvmrc.
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS base
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS base
 
 LABEL maintainer="https://github.com/prowler-cloud"
 
@@ -11,11 +11,13 @@ LABEL maintainer="https://github.com/prowler-cloud"
 RUN corepack enable && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 # Targeted exception: zlib 1.4-r0 fixes critical CVE-2026-4738, but even the newest
-# node:24.22.3-alpine still ships 1.3.2-r1. Same for openssl 3.5.9-r1
-# (CVE-2026-88823, -95691, -95692, -107496): the base image ships 3.5.9-r0.
+# node:24.24.0-alpine3.24 still ships 1.3.2-r1. Same for openssl 3.5.9-r1
+# (CVE-2026-88823, -95691, -95692, -107496): the base image ships 3.5.9-r0. Same for
+# busybox/busybox-binsh/ssl_client 1.37.0-r32 (CVE-2026-140044): it ships 1.37.0-r31.
 # Drop once the base image ships them.
 #hadolint ignore=DL3018
-RUN apk add --no-cache --upgrade 'zlib>=1.4-r0' 'libssl3>=3.5.9-r1' 'libcrypto3>=3.5.9-r1'
+RUN apk add --no-cache --upgrade 'zlib>=1.4-r0' 'libssl3>=3.5.9-r1' 'libcrypto3>=3.5.9-r1' \
+    'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32'
 
 # Install dependencies only when needed
 FROM base AS deps

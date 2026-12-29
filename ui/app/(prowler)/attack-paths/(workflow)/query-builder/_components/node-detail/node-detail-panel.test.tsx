@@ -85,6 +85,30 @@ describe("NodeDetailPanel", () => {
     expect(screen.getByText("Node findings")).toBeInTheDocument();
   });
 
+  it("links resource nodes to the resource search", () => {
+    // Given/When
+    render(<NodeDetailPanel node={resourceNode} />);
+
+    // Then
+    expect(
+      screen.getByRole("link", { name: /view resource bucket-123/i }),
+    ).toHaveAttribute("href", "/resources?filter%5Bsearch%5D=bucket-123");
+  });
+
+  it("does not link finding nodes to the resource search", () => {
+    const { rerender } = render(<NodeDetailPanel node={findingNode} />);
+
+    expect(
+      screen.queryByRole("link", { name: /view resource/i }),
+    ).not.toBeInTheDocument();
+
+    rerender(<NodeDetailPanel node={guardDutyNode} />);
+
+    expect(
+      screen.queryByRole("link", { name: /view resource/i }),
+    ).not.toBeInTheDocument();
+  });
+
   it("calls onViewFinding with the node finding id", async () => {
     const user = userEvent.setup();
     const onViewFinding = vi.fn();

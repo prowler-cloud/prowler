@@ -1,15 +1,16 @@
 import json
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from os import environ
 from typing import Generator, List
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from alive_progress import alive_bar
 from colorama import Fore, Style
 from dulwich import porcelain
+from dulwich.config import ConfigDict
 
 from prowler.config.config import (
     default_config_file_path,
@@ -105,10 +106,21 @@ class IacProvider(Provider):
         self._temp_clone_dir = None  # Track temporary directory for cleanup
 
         if scan_repository_url:
-            oauth_app_token = oauth_app_token or environ.get("GITHUB_OAUTH_APP_TOKEN")
-            github_username = github_username or environ.get("GITHUB_USERNAME")
-            personal_access_token = personal_access_token or environ.get(
-                "GITHUB_PERSONAL_ACCESS_TOKEN"
+            # read once: the credentials are chosen and the clone is routed with the
+            # same Git configuration, even if its files change in between
+            config = git_config()
+            # The GITHUB_* variables only ever reach github.com: the GitHub provider
+            # reads them too, and another Git host must not receive that token
+            (
+                oauth_app_token,
+                github_username,
+                personal_access_token,
+            ) = self._with_github_environment(
+                config,
+                scan_repository_url,
+                oauth_app_token,
+                github_username,
+                personal_access_token,
             )
 
             if oauth_app_token:
@@ -116,21 +128,21 @@ class IacProvider(Provider):
                 self.github_username = None
                 self.personal_access_token = None
                 self._auth_method = "OAuth App Token"
-                logger.info("Using OAuth App Token for GitHub authentication")
+                logger.info("Using OAuth App Token for repository authentication")
             elif github_username and personal_access_token:
                 self.github_username = github_username
                 self.personal_access_token = personal_access_token
                 self.oauth_app_token = None
                 self._auth_method = "Personal Access Token"
                 logger.info(
-                    "Using GitHub username and personal access token for authentication"
+                    "Using username and personal access token for repository authentication"
                 )
             else:
                 self.github_username = None
                 self.personal_access_token = None
                 self.oauth_app_token = None
                 logger.debug(
-                    "No GitHub authentication method provided; proceeding without authentication."
+                    "No authentication method provided; proceeding without authentication."
                 )
 
             # Clone repository and detect branch during initialization
@@ -140,6 +152,7 @@ class IacProvider(Provider):
                 self.github_username,
                 self.personal_access_token,
                 self.oauth_app_token,
+                config,
             )
             # Update scan_path to point to the cloned repository
             self.scan_path = self._temp_clone_dir
@@ -351,40 +364,178 @@ class IacProvider(Provider):
             logger.error(f"Error detecting branch name: {error}")
             return "main"  # Safe fallback
 
+    @staticmethod
+    def _with_credentials(repository_url: str, username: str, secret: str) -> str:
+        """
+        Return the repository URL with the credentials in it, for any Git host.
+
+        The URL is returned unchanged when it already carries its own credentials,
+        when it is not HTTPS, or when its host is an IPv6 literal, which the Git
+        client cannot parse once credentials are added.
+        """
+        parts = urlsplit(repository_url)
+        if "@" in parts.netloc:
+            return repository_url
+        if parts.scheme != "https" or ":" in (parts.hostname or ""):
+            return repository_url
+        userinfo = f"{quote(username, safe='')}:{quote(secret, safe='')}"
+        return urlunsplit(parts._replace(netloc=f"{userinfo}@{parts.netloc}"))
+
+    @staticmethod
+    def _with_github_environment(
+        config,
+        repository_url: str,
+        oauth_app_token: str = None,
+        github_username: str = None,
+        personal_access_token: str = None,
+    ) -> tuple:
+        """
+        Complete the given credentials with the GITHUB_* variables, only when they stay on github.com.
+
+        A ``url.*.insteadOf`` rule can send a github.com URL to another host and the
+        credentials follow it there, so the decision uses the URL the clone will use
+        with these same credentials.
+        """
+        given = (oauth_app_token, github_username, personal_access_token)
+        if urlsplit(repository_url).hostname != "github.com":
+            return given
+        completed = (
+            oauth_app_token or environ.get("GITHUB_OAUTH_APP_TOKEN"),
+            github_username or environ.get("GITHUB_USERNAME"),
+            personal_access_token or environ.get("GITHUB_PERSONAL_ACCESS_TOKEN"),
+        )
+        selected = IacProvider._selected_credentials(*completed)
+        if not selected:
+            return completed
+        try:
+            destination = IacProvider._credentialed_url(
+                config, repository_url, *selected
+            )
+        except ValueError:
+            return given
+        if destination and urlsplit(destination).hostname == "github.com":
+            return completed
+        if (
+            not destination
+            and effective_url(config, repository_url) == repository_url
+            and not IacProvider._credentialed_url(
+                ConfigDict(), repository_url, *selected
+            )
+        ):
+            # no rule is involved: the URL as given takes no credentials
+            return completed
+        # another host, or a destination these credentials cannot go to: an
+        # environment value must not displace the explicit ones either
+        if selected != IacProvider._selected_credentials(*given):
+            logger.warning(
+                "The GITHUB_* environment credentials are not used: the Git configuration routes this github.com URL, as given or once it carries them, to another host or to a destination that cannot take them. Only credentials passed explicitly are used."
+            )
+        return given
+
+    @staticmethod
+    def _selected_credentials(
+        oauth_app_token: str = None,
+        github_username: str = None,
+        personal_access_token: str = None,
+    ):
+        """Return the user name and secret as ``__init__`` selects them, or None: the OAuth app token comes first."""
+        if oauth_app_token:
+            return "oauth2", oauth_app_token
+        if github_username and personal_access_token:
+            return github_username, personal_access_token
+        return None
+
+    @staticmethod
+    def _credentialed_url(config, repository_url: str, username: str, secret: str):
+        """
+        Return the URL carrying the credentials that the Git client would connect to, or None when no URL can take them.
+
+        Git rewrites URLs through ``url.*.insteadOf``, so the credentials go on the rewritten
+        URL: a rule that sends the repository to a mirror keeps working. A rule whose
+        destination cannot take them (for example plain HTTP, the ``git://`` protocol, an
+        IPv6 literal, a local path or a mirror with its own credentials) gets none and still
+        routes the clone, so no URL is returned.
+        A rule that turns HTTPS into SSH is the exception: the credentials go on the supplied
+        URL, which then stays on HTTPS.
+        A URL that Git would rewrite again once it carries credentials is never used.
+        """
+        effective = effective_url(config, repository_url)
+        authenticated = IacProvider._with_credentials(effective, username, secret)
+        if authenticated == effective and IacProvider._is_ssh(effective):
+            authenticated = IacProvider._with_credentials(
+                repository_url, username, secret
+            )
+        if (
+            authenticated in (effective, repository_url)
+            or effective_url(config, authenticated) != authenticated
+        ):
+            return None
+        return authenticated
+
+    @staticmethod
+    def _is_ssh(url: str) -> bool:
+        """Whether Git reaches the URL over SSH: ``ssh://``, ``git+ssh://`` or the ``[user@]host:path`` form."""
+        if "://" in url:
+            return urlsplit(url).scheme in ("ssh", "git+ssh")
+        host, separator, _ = url.split("/", 1)[0].rpartition(":")
+        # "C:/git/" and "C:\git\" are Windows drive paths, not the SSH host "C"
+        drive = len(host) == 1 and host.isalpha() and url[2:3] in ("/", "\\")
+        return bool(separator and host) and not drive
+
+    @staticmethod
+    def _authenticated_url(
+        config, repository_url: str, username: str, secret: str
+    ) -> str:
+        """Return the URL to hand to the Git client: with the credentials where one can take them, unchanged otherwise."""
+        if "@" in urlsplit(repository_url).netloc:
+            return repository_url
+        authenticated = IacProvider._credentialed_url(
+            config, repository_url, username, secret
+        )
+        if authenticated:
+            return authenticated
+        logger.warning(
+            "Credentials not added: they only go on an HTTPS URL with a host name or IPv4 address, and the Git configuration must not route it to a destination that cannot take them (plain HTTP, for example). Continuing without them."
+        )
+        return repository_url
+
     def _clone_repository(
         self,
         repository_url: str,
         github_username: str = None,
         personal_access_token: str = None,
         oauth_app_token: str = None,
+        config=None,
     ) -> tuple[str, str]:
         """
-        Clone a git repository to a temporary directory, supporting GitHub authentication.
+        Clone a git repository to a temporary directory, authenticating over HTTPS when credentials are given.
 
         Returns:
             tuple[str, str]: (temporary_directory, branch_name)
         """
         # one config for both: git rewrites the URL again inside porcelain, and the
         # guard must judge the same destination dulwich will connect to
-        config = git_config()
-        target = effective_url(config, repository_url)
-        validate_outbound_url(target, allowed_schemes=ALLOWED_SCHEMES)
+        if config is None:
+            config = git_config()
+        original_url = repository_url
         try:
-            original_url = repository_url
-
             if github_username and personal_access_token:
-                repository_url = repository_url.replace(
-                    "https://github.com/",
-                    f"https://{github_username}:{personal_access_token}@github.com/",
+                repository_url = self._authenticated_url(
+                    config, repository_url, github_username, personal_access_token
                 )
             elif oauth_app_token:
-                repository_url = repository_url.replace(
-                    "https://github.com/",
-                    f"https://oauth2:{oauth_app_token}@github.com/",
+                repository_url = self._authenticated_url(
+                    config, repository_url, "oauth2", oauth_app_token
                 )
-
+            target = proxy_base_url(effective_url(config, repository_url))
+        except ValueError as error:
+            raise OutboundURLNotAllowedError(
+                f"Could not read the repository URL: {error}"
+            )
+        validate_outbound_url(target, allowed_schemes=ALLOWED_SCHEMES)
+        try:
             temporary_directory = tempfile.mkdtemp()
-            pool_manager = guarded_pool_manager(config, proxy_base_url(target))
+            pool_manager = guarded_pool_manager(config, target)
             logger.info(
                 f"Cloning repository {original_url} into {temporary_directory}..."
             )
@@ -765,16 +916,12 @@ class IacProvider(Provider):
             with tempfile.TemporaryDirectory():
                 try:
                     if oauth_app_token:
-                        # If token is provided, use it for authentication
-                        # Extract the domain and path from the URL
-                        url_pattern = r"(https?://)([^/]+)/(.+)"
-                        match = re.match(url_pattern, scan_repository_url)
-                        if match:
-                            protocol, domain, path = match.groups()
-                            # Construct URL with token
-                            auth_url = f"{protocol}x-access-token:{oauth_app_token}@{domain}/{path}"
-                        else:
-                            auth_url = scan_repository_url
+                        auth_url = IacProvider._authenticated_url(
+                            git_config(),
+                            scan_repository_url,
+                            "oauth2",
+                            oauth_app_token,
+                        )
                     else:
                         # Public repository
                         auth_url = scan_repository_url
