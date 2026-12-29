@@ -44,7 +44,8 @@ class authenticator_password_lockout_threshold_3(Check):
             report = CheckReportOkta(
                 metadata=self.metadata(), resource=policy, org_domain=org_domain
             )
-            if policy.max_attempts is not None and policy.max_attempts <= 3:
+            # Okta uses 0 for "no limit", so the account is never locked
+            if policy.max_attempts is not None and 0 < policy.max_attempts <= 3:
                 report.status = "PASS"
                 report.status_extended = (
                     f"{password_policy_label(policy)} enforces {requirement} "
