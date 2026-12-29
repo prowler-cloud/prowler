@@ -412,6 +412,17 @@ class AWSProviderConfig(ProviderConfigBase):
     )
     threat_detection_privilege_escalation_actions: Optional[list[str]] = None
 
+    # --- CloudTrail threat detection: every check -------------------------
+    threat_detection_max_events_per_action: Optional[int] = Field(
+        default=None,
+        ge=50,
+        le=10000,
+        description=(
+            "Latest CloudTrail events to read per action. Range: 50..10000 "
+            "(LookupEvents returns 50 per call, at two calls per second)."
+        ),
+    )
+
     # --- CloudTrail threat detection: enumeration -------------------------
     threat_detection_enumeration_threshold: Optional[float] = Field(
         default=None,

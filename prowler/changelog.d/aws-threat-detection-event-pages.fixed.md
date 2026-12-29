@@ -1,0 +1,1 @@
+`cloudtrail_threat_detection_enumeration`, `cloudtrail_threat_detection_privilege_escalation` and `cloudtrail_threat_detection_llm_jacking` checks for AWS provider reading only the latest 50 events of each action; they now read up to 500, configurable with `threat_detection_max_events_per_action`
