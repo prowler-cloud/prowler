@@ -24,6 +24,7 @@ from prowler.lib.outputs.finding import Finding as FindingOutput
 from prowler.lib.outputs.html.html import HTML
 from prowler.lib.outputs.jira.exceptions.exceptions import JiraBaseException
 from prowler.lib.outputs.jira.jira import Jira
+from prowler.lib.outputs.jira.models import JiraCreationOutcome
 from prowler.lib.outputs.ocsf.ocsf import OCSF
 from prowler.providers.aws.aws_provider import AwsProvider
 from prowler.providers.aws.lib.s3.s3 import S3
@@ -565,6 +566,31 @@ def get_tenant_name(tenant_id: str) -> str:
         return ""
 
 
+def _is_jira_labels_rejection(result) -> bool:
+    """Return whether Jira refused to create the issue because of its labels."""
+    if getattr(result, "outcome", None) != JiraCreationOutcome.CONFIRMED_REJECTION:
+        return False
+    return "'labels': " in (result.error_message or "")
+
+
+def _send_finding_to_jira(jira_integration, **finding):
+    """Send a finding to Jira, without labels if the project does not accept them.
+
+    Jira rejects the whole issue when the Labels field is not on the create screen
+    of the project. Only a confirmed rejection is retried, so no issue is duplicated.
+    """
+    result = jira_integration.send_finding(**finding)
+    if finding.get("issue_labels") and _is_jira_labels_rejection(result):
+        logger.warning(
+            "Jira project %s rejected the issue labels, retrying without them: %s",
+            finding.get("project_key"),
+            result.error_message,
+        )
+        del finding["issue_labels"]
+        result = jira_integration.send_finding(**finding)
+    return result
+
+
 def send_findings_to_jira(
     tenant_id: str,
     integration_id: str,
@@ -619,7 +645,8 @@ def send_findings_to_jira(
 
             try:
                 # Send the individual finding to Jira
-                result = jira_integration.send_finding(
+                result = _send_finding_to_jira(
+                    jira_integration,
                     check_id=finding_instance.check_id,
                     check_title=check_metadata.get("checktitle", ""),
                     severity=finding_instance.severity,
