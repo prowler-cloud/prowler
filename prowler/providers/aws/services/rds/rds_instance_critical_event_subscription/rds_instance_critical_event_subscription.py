@@ -19,10 +19,16 @@ class rds_instance_critical_event_subscription(Check):
                 ]
                 if matching_subscriptions:
                     for db_event in matching_subscriptions:
+                        # Other subscribed categories are not relevant here
+                        critical_events = {
+                            "maintenance",
+                            "configuration change",
+                            "failure",
+                        }.intersection(db_event.event_list)
                         report = Check_Report_AWS(
                             metadata=self.metadata(), resource=db_event
                         )
-                        if db_event.event_list == [] or set(db_event.event_list) == {
+                        if db_event.event_list == [] or critical_events == {
                             "maintenance",
                             "configuration change",
                             "failure",
@@ -31,28 +37,28 @@ class rds_instance_critical_event_subscription(Check):
                             report.status_extended = (
                                 "RDS instance events are subscribed."
                             )
-                        elif set(db_event.event_list) == {"maintenance"}:
+                        elif critical_events == {"maintenance"}:
                             report.status = "FAIL"
                             report.status_extended = "RDS instance event categories of configuration change and failure are not subscribed."
-                        elif set(db_event.event_list) == {"configuration change"}:
+                        elif critical_events == {"configuration change"}:
                             report.status = "FAIL"
                             report.status_extended = "RDS instance event categories of maintenance and failure are not subscribed."
-                        elif set(db_event.event_list) == {"failure"}:
+                        elif critical_events == {"failure"}:
                             report.status = "FAIL"
                             report.status_extended = "RDS instance event categories of maintenance and configuration change are not subscribed."
-                        elif set(db_event.event_list) == {
+                        elif critical_events == {
                             "maintenance",
                             "configuration change",
                         }:
                             report.status = "FAIL"
                             report.status_extended = "RDS instance event category of failure is not subscribed."
-                        elif set(db_event.event_list) == {
+                        elif critical_events == {
                             "maintenance",
                             "failure",
                         }:
                             report.status = "FAIL"
                             report.status_extended = "RDS instance event category of configuration change is not subscribed."
-                        elif set(db_event.event_list) == {
+                        elif critical_events == {
                             "configuration change",
                             "failure",
                         }:
