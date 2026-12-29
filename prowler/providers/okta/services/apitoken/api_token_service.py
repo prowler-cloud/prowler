@@ -67,6 +67,11 @@ class ApiToken(OktaService):
         # memoize the resolutions within a single service instance.
         self._user_roles_cache: dict[str, list[str]] = {}
         self._group_roles_cache: dict[str, list[str]] = {}
+        # Okta resources whose role lookup failed. Their empty role lists mean
+        # "unknown", not "no roles", so the check must not read them as safe.
+        self._users_with_unread_direct_roles: set[str] = set()
+        self._users_with_unread_group_roles: set[str] = set()
+        self._groups_with_unread_roles: set[str] = set()
         self.known_network_zone_ids: set[str] = (
             set()
             if self.missing_scope["api_tokens"] or self.missing_scope["network_zones"]
@@ -116,6 +121,12 @@ class ApiToken(OktaService):
                 network_includes=list(getattr(network, "include", None) or []),
                 network_excludes=list(getattr(network, "exclude", None) or []),
                 owner_roles=roles,
+                owner_direct_roles_unread=(
+                    user_id in self._users_with_unread_direct_roles
+                ),
+                owner_group_roles_unread=(
+                    user_id in self._users_with_unread_group_roles
+                ),
             )
             result[token_obj.id] = token_obj
         return result
@@ -156,10 +167,20 @@ class ApiToken(OktaService):
             return []
         # `list_assigned_roles_for_user` is non-paginated in the SDK
         # (no `after` parameter); inline the tuple unwrap.
-        sdk_result = await self.client.list_assigned_roles_for_user(user_id)
+        try:
+            sdk_result = await self.client.list_assigned_roles_for_user(user_id)
+        except Exception as error:
+            # One failed lookup must not lose the findings of the other tokens
+            logger.error(
+                f"Error listing roles for token owner {user_id}: "
+                f"{error.__class__.__name__}: {error}"
+            )
+            self._users_with_unread_direct_roles.add(user_id)
+            return []
         err = sdk_result[-1]
         if err is not None:
             logger.error(f"Error listing roles for token owner {user_id}: {err}")
+            self._users_with_unread_direct_roles.add(user_id)
             return []
         items = sdk_result[0] or []
         roles = [_role_to_string(role) for role in items if _role_to_string(role)]
@@ -188,6 +209,7 @@ class ApiToken(OktaService):
             context=f"user roles for {user_id}",
         )
         if raw_items is None:
+            self._users_with_unread_direct_roles.add(user_id)
             return []
         roles = [
             _value(role.get("type")) or _value(role.get("label"))
@@ -207,8 +229,8 @@ class ApiToken(OktaService):
         # Defensive try/except: tenants we've seen in the wild return 403
         # on `/api/v1/users/{id}/groups` even when `okta.groups.read` is
         # granted (admin-role on the service app gates the response
-        # separately). Treat any failure as "no inherited roles" so the
-        # caller still surfaces direct roles cleanly.
+        # separately). Keep going on any failure so the caller still surfaces
+        # direct roles, and record it so the check does not treat them as read.
         try:
             sdk_result = await self.client.list_user_groups(user_id)
         except Exception as error:
@@ -216,10 +238,12 @@ class ApiToken(OktaService):
                 f"Error listing groups for token owner {user_id}: "
                 f"{error.__class__.__name__}: {error}"
             )
+            self._users_with_unread_group_roles.add(user_id)
             return []
         err = sdk_result[-1]
         if err is not None:
             logger.error(f"Error listing groups for token owner {user_id}: {err}")
+            self._users_with_unread_group_roles.add(user_id)
             return []
         groups = sdk_result[0] or []
         roles: list[str] = []
@@ -227,21 +251,22 @@ class ApiToken(OktaService):
             group_id = _value(getattr(group, "id", None))
             if not group_id:
                 continue
-            if group_id in self._group_roles_cache:
-                roles.extend(self._group_roles_cache[group_id])
-                continue
-            # Per-group try/except: one group's parse or auth failure
-            # must not erase admin-role coverage for other groups.
-            try:
-                group_roles = await self._fetch_group_role_types(group_id)
-            except Exception as error:
-                logger.error(
-                    f"Error listing roles for group {group_id} "
-                    f"(owner={user_id}): {error.__class__.__name__}: {error}"
-                )
-                group_roles = []
-            self._group_roles_cache[group_id] = group_roles
-            roles.extend(group_roles)
+            if group_id not in self._group_roles_cache:
+                # Per-group try/except: one group's parse or auth failure
+                # must not erase admin-role coverage for other groups.
+                try:
+                    group_roles = await self._fetch_group_role_types(group_id)
+                except Exception as error:
+                    logger.error(
+                        f"Error listing roles for group {group_id} "
+                        f"(owner={user_id}): {error.__class__.__name__}: {error}"
+                    )
+                    self._groups_with_unread_roles.add(group_id)
+                    group_roles = []
+                self._group_roles_cache[group_id] = group_roles
+            if group_id in self._groups_with_unread_roles:
+                self._users_with_unread_group_roles.add(user_id)
+            roles.extend(self._group_roles_cache[group_id])
         return roles
 
     async def _fetch_group_role_types(self, group_id: str) -> list[str]:
@@ -250,6 +275,7 @@ class ApiToken(OktaService):
         err = sdk_result[-1]
         if err is not None:
             logger.error(f"Error listing roles for group {group_id}: {err}")
+            self._groups_with_unread_roles.add(group_id)
             return []
         items = sdk_result[0] or []
         return [_role_to_string(role) for role in items if _role_to_string(role)]
@@ -325,3 +351,5 @@ class OktaApiToken(BaseModel):
     network_includes: list[str] = Field(default_factory=list)
     network_excludes: list[str] = Field(default_factory=list)
     owner_roles: list[str] = Field(default_factory=list)
+    owner_direct_roles_unread: bool = False
+    owner_group_roles_unread: bool = False
