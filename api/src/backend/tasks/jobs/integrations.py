@@ -2,7 +2,7 @@ import os
 import time
 from datetime import UTC, datetime
 from glob import glob
-from urllib.parse import quote
+from urllib.parse import urlencode
 
 from api.db_router import READ_REPLICA_ALIAS, MainRouter
 from api.db_utils import REPLICA_MAX_ATTEMPTS, REPLICA_RETRY_BASE_DELAY, rls_transaction
@@ -519,16 +519,24 @@ def upload_security_hub_integration(
 JIRA_LABEL_PREFIX = "prowler"
 
 
-def build_jira_finding_url(finding_uid: str) -> str:
+def build_jira_finding_url(check_id: str, resource_uid: str = "") -> str:
     """Build the Prowler UI link for a finding, or "" when no UI base URL is set.
 
-    The link filters by the finding ``uid`` rather than the per-scan record id so
-    it keeps resolving after the finding is seen again in later scans.
+    The link filters by check and resource rather than the per-scan record id so
+    it keeps resolving after the finding is seen again in later scans. It does not
+    use ``filter[uid]``: the resources of an expanded group read it as the resource
+    uid, so the group would open empty.
     """
     base_url = getattr(settings, "UI_BASE_URL", "")
-    if not base_url or not finding_uid:
+    if not base_url or not check_id:
         return ""
-    return f"{base_url}/findings?filter[uid]={quote(finding_uid, safe='')}"
+    query = {"filter[check_id]": check_id}
+    if resource_uid:
+        query["filter[resource_uid]"] = resource_uid
+    # The findings page hides muted findings unless the link asks for them.
+    query["filter[muted]"] = "include"
+    query["expandedCheckId"] = check_id
+    return f"{base_url}/findings?{urlencode(query)}"
 
 
 def build_jira_issue_labels(
@@ -615,7 +623,9 @@ def send_findings_to_jira(
                 severity=finding_instance.severity,
                 check_id=finding_instance.check_id,
             )
-            finding_url = build_jira_finding_url(finding_instance.uid)
+            finding_url = build_jira_finding_url(
+                finding_instance.check_id, resource_uid
+            )
 
             try:
                 # Send the individual finding to Jira
