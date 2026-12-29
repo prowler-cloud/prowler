@@ -112,6 +112,40 @@ AWS_RDS_UNENCRYPTED_STORAGE = AttackPathsQueryDefinition(
     parameters=[],
 )
 
+AWS_CLOUDFRONT_PUBLIC_WRITE_S3_ORIGINS = AttackPathsQueryDefinition(
+    id="aws-cloudfront-public-write-s3-origins",
+    name="CloudFront S3 Origins with Public Write Policy Findings",
+    short_description="Find enabled CloudFront distributions with S3 origins flagged for public write access.",
+    description=(
+        "Find enabled CloudFront distributions using same-account S3 origins with a failed "
+        "public write bucket policy check. This check covers both uploads and deletions. "
+        "Review explicit denies, object key prefixes, origin paths, and cache behaviors "
+        "to determine whether the policy affects content served by CloudFront."
+    ),
+    provider="aws",
+    outcome=AttackPathsQueryOutcome.PUBLIC_EXPOSURE,
+    cypher=f"""
+        MATCH path = (aws:AWSAccount {{id: $provider_uid}})-[:RESOURCE]->(dist:CloudFrontDistribution)-[:SERVES_FROM]->(bucket:S3Bucket)
+        WHERE dist.enabled = true
+        MATCH (aws)-[:RESOURCE]->(bucket)
+        MATCH (bucket)-[:HAS_FINDING]-(evidence:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
+        WHERE evidence.check_id = 's3_bucket_policy_public_write_access'
+
+        // Keep one path per distribution and bucket even with parallel edges.
+        WITH dist, bucket, head(collect(path)) AS origin_path
+        WITH collect(origin_path) AS paths
+        UNWIND paths AS p
+        UNWIND nodes(p) AS n
+
+        WITH paths, collect(DISTINCT n) AS unique_nodes
+        UNWIND unique_nodes AS n
+        OPTIONAL MATCH (n)-[pfr:HAS_FINDING]-(pf:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
+
+        RETURN paths, collect(DISTINCT pf) as dpf, collect(DISTINCT pfr) as dpfr
+    """,
+    parameters=[],
+)
+
 AWS_S3_ANONYMOUS_ACCESS_BUCKETS = AttackPathsQueryDefinition(
     id="aws-s3-anonymous-access-buckets",
     name="S3 Buckets with Anonymous Access",
@@ -4894,6 +4928,7 @@ AWS_QUERIES: list[AttackPathsQueryDefinition] = [
     AWS_INTERNET_EXPOSED_EC2_SENSITIVE_S3_ACCESS,
     AWS_RDS_INSTANCES,
     AWS_RDS_UNENCRYPTED_STORAGE,
+    AWS_CLOUDFRONT_PUBLIC_WRITE_S3_ORIGINS,
     AWS_S3_ANONYMOUS_ACCESS_BUCKETS,
     AWS_IAM_STATEMENTS_ALLOW_ALL_ACTIONS,
     AWS_IAM_STATEMENTS_ALLOW_DELETE_POLICY,
