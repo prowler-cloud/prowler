@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from pytest import raises
 
 from prowler.providers.aws.exceptions.exceptions import (
@@ -9,7 +11,11 @@ from prowler.providers.aws.exceptions.exceptions import (
     AWSIAMRoleARNRegionNotEmtpyError,
     AWSIAMRoleARNServiceNotIAMnorSTSError,
 )
-from prowler.providers.aws.lib.arn.arn import is_valid_arn, parse_iam_credentials_arn
+from prowler.providers.aws.lib.arn.arn import (
+    get_arns_without_findings,
+    is_valid_arn,
+    parse_iam_credentials_arn,
+)
 from prowler.providers.aws.lib.arn.models import ARN
 
 ACCOUNT_ID = "123456789012"
@@ -454,3 +460,18 @@ class Test_ARN_Parsing:
         assert not is_valid_arn("arn:azure:::012345678910:user/test")
         assert not is_valid_arn("arn:aws:iam::account:user/test")
         assert not is_valid_arn("arn:aws:::012345678910:resource")
+
+    def test_get_arns_without_findings(self):
+        bucket = "arn:aws:s3:::bucket"
+        user = "arn:aws:iam::123456789012:user/test"
+        findings = [
+            SimpleNamespace(resource_arn=bucket),
+            SimpleNamespace(resource_arn="arn:aws:s3:::other-bucket"),
+        ]
+
+        assert get_arns_without_findings([bucket], findings) == []
+        assert get_arns_without_findings([user, bucket], findings) == [user]
+        assert get_arns_without_findings([f"{bucket},{user}"], findings) == [
+            f"{bucket},{user}"
+        ]
+        assert get_arns_without_findings([bucket], []) == [bucket]

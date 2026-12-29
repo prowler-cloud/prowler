@@ -13,3 +13,7 @@ prowler aws --resource-arn arn:aws:iam::012345678910:user/test arn:aws:ec2:us-ea
 ```
 
 Example: This configuration scans only the specified two resources using their ARNs.
+
+<Note>
+ARNs are separated by spaces, not commas: some resource names can contain commas. After the scan, Prowler lists the ARNs without findings, for example because the resource does not exist or no executed check applies to it. With `--status`, the list is not shown.
+</Note>

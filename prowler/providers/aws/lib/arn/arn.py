@@ -20,6 +20,22 @@ def arn_type(arn: str) -> bool:
     return arn
 
 
+def get_arns_without_findings(arns: list[str], findings: list) -> list[str]:
+    """Return the ARNs that no finding refers to.
+
+    Args:
+        arns: ARNs given as input to the scan.
+        findings: Check reports of the scan.
+
+    Returns:
+        The ARNs without findings, in the same order.
+    """
+    arns_with_findings = {
+        getattr(finding, "resource_arn", None) for finding in findings
+    }
+    return [arn for arn in arns if arn not in arns_with_findings]
+
+
 # TODO: review this function just to parse the ARN not to re-instantiate it
 def parse_iam_credentials_arn(arn: str) -> ARN:
     arn_parsed = ARN(arn)
