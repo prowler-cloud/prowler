@@ -190,8 +190,18 @@ class TestUserViewSet:
         assert target_user.name == "Updated Target Name"
 
     def test_delete_user_with_all_permissions(
-        self, authenticated_client_rbac, create_test_user_rbac
+        self,
+        authenticated_client_rbac,
+        create_test_user_rbac,
+        create_test_user,
+        tenants_fixture,
     ):
+        # Another user of the tenant must keep MANAGE_ACCOUNT
+        UserRoleRelationship.objects.create(
+            user=create_test_user,
+            role=create_test_user_rbac.roles.get(),
+            tenant=tenants_fixture[0],
+        )
         response = authenticated_client_rbac.delete(
             reverse("user-detail", kwargs={"pk": create_test_user_rbac.id})
         )

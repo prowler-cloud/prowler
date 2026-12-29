@@ -20,7 +20,7 @@ from cartography.config import Config as CartographyConfig
 from cartography.intel import aws as cartography_aws
 from celery.utils.log import get_task_logger
 from prowler.providers.common.provider import Provider as ProwlerSDKProvider
-from tasks.jobs.attack_paths import db_utils, utils
+from tasks.jobs.attack_paths import db_utils, eks, utils
 
 logger = get_task_logger(__name__)
 
@@ -103,6 +103,16 @@ def start_aws_ingestion(
     failed_syncs = sync_aws_account(
         prowler_api_provider, requested_syncs, sync_args, attack_paths_scan
     )
+
+    if all(s in requested_syncs and s not in failed_syncs for s in ("iam", "eks")):
+        failed_syncs.update(
+            eks.sync_access_entries(
+                neo4j_session,
+                boto3_session,
+                prowler_api_provider.uid,
+                prowler_sdk_provider.identity.partition,
+            )
+        )
 
     if "permission_relationships" in requested_syncs:
         logger.info(

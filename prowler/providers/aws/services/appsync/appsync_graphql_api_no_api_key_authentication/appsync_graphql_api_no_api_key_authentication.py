@@ -13,6 +13,9 @@ class appsync_graphql_api_no_api_key_authentication(Check):
                 if api.authentication_type == "API_KEY":
                     report.status = "FAIL"
                     report.status_extended = f"AppSync GraphQL API {api.name} is using an API KEY for authentication."
+                elif "API_KEY" in api.additional_authentication_types:
+                    report.status = "FAIL"
+                    report.status_extended = f"AppSync GraphQL API {api.name} is using an API KEY as an additional authentication provider."
                 findings.append(report)
 
         return findings
