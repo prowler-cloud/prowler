@@ -52,6 +52,10 @@ def _requirements() -> list[dict]:
     ],
 )
 class TestENSOracleCloudRequirement:
+    def test_has_attributes(self, requirement):
+        # Without attributes the ENS output has no row for the requirement.
+        assert requirement["Attributes"]
+
     def test_id_names_the_measure_it_is_filed_under(self, requirement):
         match = REQUIREMENT_ID.fullmatch(requirement["Id"])
         assert match, f"{requirement['Id']} is not <measure>.oci.<service>.<number>"
