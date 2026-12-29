@@ -7,8 +7,10 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from threading import Event, Lock
+from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, Mock, patch
 from urllib.parse import parse_qs, urlparse
@@ -86,7 +88,7 @@ from conftest import (
 from django.conf import settings
 from django.db import close_old_connections, connection, connections
 from django.db.models import Count
-from django.db.models.signals import pre_delete
+from django.db.models.signals import m2m_changed, pre_delete, pre_save
 from django.http import JsonResponse
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -907,6 +909,604 @@ class TestTenantDeletionTransactions:
 
 
 @pytest.mark.django_db
+class TestLastManageAccountUser:
+    """The last user with MANAGE_ACCOUNT cannot leave while others need it"""
+
+    @pytest.fixture
+    def last_admin(self, tenants_fixture, authenticated_client_for_tenant_factory):
+        tenant = tenants_fixture[2]
+        user = User.objects.create_user(
+            name="last admin", email="last_admin@prowler.com", password=TEST_PASSWORD
+        )
+        membership = Membership.objects.create(user=user, tenant=tenant)
+        role = Role.objects.create(
+            name="last_admin", tenant=tenant, manage_account=True, manage_users=True
+        )
+        UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+        return SimpleNamespace(
+            user=user,
+            tenant=tenant,
+            membership=membership,
+            client=authenticated_client_for_tenant_factory(user, tenant),
+        )
+
+    @staticmethod
+    def add_member(tenant, manage_account):
+        user = User.objects.create_user(
+            name="other", email="other_member@prowler.com", password=TEST_PASSWORD
+        )
+        Membership.objects.create(
+            user=user, tenant=tenant, role=Membership.RoleChoices.OWNER
+        )
+        role = Role.objects.create(
+            name="other", tenant=tenant, manage_account=manage_account
+        )
+        UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+
+    @pytest.mark.parametrize(
+        "other_manages_account, expected_status",
+        [(False, status.HTTP_403_FORBIDDEN), (True, status.HTTP_204_NO_CONTENT)],
+    )
+    def test_leave_tenant(self, last_admin, other_manages_account, expected_status):
+        self.add_member(last_admin.tenant, other_manages_account)
+
+        response = last_admin.client.delete(
+            reverse(
+                "tenant-membership-detail",
+                kwargs={
+                    "tenant_pk": last_admin.tenant.id,
+                    "pk": last_admin.membership.id,
+                },
+            )
+        )
+
+        assert response.status_code == expected_status
+        assert (
+            Membership.objects.filter(id=last_admin.membership.id).exists()
+            is not other_manages_account
+        )
+
+    def test_former_members_do_not_count(self, last_admin):
+        self.add_member(last_admin.tenant, manage_account=False)
+        former_member = User.objects.create_user(
+            name="former", email="former_member@prowler.com", password=TEST_PASSWORD
+        )
+        UserRoleRelationship.objects.create(
+            user=former_member,
+            role=UserRoleRelationship.objects.get(user=last_admin.user).role,
+            tenant=last_admin.tenant,
+        )
+
+        response = last_admin.client.delete(
+            reverse(
+                "tenant-membership-detail",
+                kwargs={
+                    "tenant_pk": last_admin.tenant.id,
+                    "pk": last_admin.membership.id,
+                },
+            )
+        )
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert Membership.objects.filter(id=last_admin.membership.id).exists()
+
+    @pytest.mark.parametrize(
+        "other_manages_account, expected_status",
+        [
+            (False, status.HTTP_400_BAD_REQUEST),
+            (True, status.HTTP_204_NO_CONTENT),
+            # Nobody else in the tenant
+            (None, status.HTTP_204_NO_CONTENT),
+        ],
+    )
+    def test_delete_account(self, last_admin, other_manages_account, expected_status):
+        if other_manages_account is not None:
+            self.add_member(last_admin.tenant, other_manages_account)
+
+        response = last_admin.client.delete(
+            reverse("user-detail", kwargs={"pk": last_admin.user.id})
+        )
+
+        assert response.status_code == expected_status
+        assert User.objects.filter(id=last_admin.user.id).exists() is (
+            expected_status == status.HTTP_400_BAD_REQUEST
+        )
+
+
+class TestConcurrentRoleAndMembershipChanges:
+    """Requests that change who manages a tenant run one after the other"""
+
+    SAML_METADATA = """<?xml version='1.0' encoding='UTF-8'?>
+    <md:EntityDescriptor entityID='TEST' xmlns:md='urn:oasis:names:tc:SAML:2.0:metadata'>
+    <md:IDPSSODescriptor WantAuthnRequestsSigned='false' protocolSupportEnumeration='urn:oasis:names:tc:SAML:2.0:protocol'>
+        <md:KeyDescriptor use='signing'>
+        <ds:KeyInfo xmlns:ds='http://www.w3.org/2000/09/xmldsig#'>
+            <ds:X509Data>
+            <ds:X509Certificate>TEST</ds:X509Certificate>
+            </ds:X509Data>
+        </ds:KeyInfo>
+        </md:KeyDescriptor>
+        <md:SingleSignOnService Binding='urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect' Location='https://TEST/sso/saml'/>
+    </md:IDPSSODescriptor>
+    </md:EntityDescriptor>
+    """
+
+    @pytest.fixture
+    def tenant(self, tenants_fixture):
+        return tenants_fixture[2]
+
+    @pytest.fixture
+    def make_admin(self, tenant, authenticated_client_for_tenant_factory):
+        def _make_admin(name):
+            user = User.objects.create_user(
+                name=name, email=f"{name}@prowler.com", password=TEST_PASSWORD
+            )
+            membership = Membership.objects.create(
+                user=user, tenant=tenant, role=Membership.RoleChoices.OWNER
+            )
+            role = Role.objects.create(
+                name=name, tenant=tenant, manage_account=True, manage_users=True
+            )
+            UserRoleRelationship.objects.create(user=user, role=role, tenant=tenant)
+            return SimpleNamespace(
+                user=user,
+                membership=membership,
+                role=role,
+                client=authenticated_client_for_tenant_factory(user, tenant),
+            )
+
+        return _make_admin
+
+    @staticmethod
+    def run_together(signal, sender, *requests):
+        """Send two requests, holding the first change until the other one waits for it.
+
+        Fails if the second request gets to change the data too instead of waiting.
+        """
+        second_change_reached = Event()
+        second_request_blocked = Event()
+        first_backend = []
+        lock = Lock()
+
+        def wait_for_second_request(**kwargs):
+            backend = connection.connection.info.backend_pid
+            with lock:
+                is_first_call = not first_backend
+                if is_first_call:
+                    first_backend.append(backend)
+            if not is_first_call:
+                if backend != first_backend[0]:
+                    second_change_reached.set()
+                return
+            deadline = monotonic() + 10
+            while monotonic() < deadline and not second_change_reached.is_set():
+                with connection.cursor() as cursor:
+                    # PostgreSQL keeps the first read of the activity for the
+                    # rest of the transaction
+                    cursor.execute("SELECT pg_stat_clear_snapshot()")
+                    cursor.execute(
+                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                        "WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
+                    )
+                    if cursor.fetchone()[0]:
+                        second_request_blocked.set()
+                        return
+                sleep(0.05)
+
+        def send(request):
+            close_old_connections()
+            try:
+                return request()
+            finally:
+                connections.close_all()
+
+        signal.connect(wait_for_second_request, sender=sender)
+        try:
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                responses = list(executor.map(send, requests))
+        finally:
+            signal.disconnect(wait_for_second_request, sender=sender)
+
+        assert second_request_blocked.is_set()
+        return sorted(response.status_code for response in responses)
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_owners_leave(self, tenant, make_admin):
+        admins = [make_admin("first"), make_admin("second")]
+
+        status_codes = self.run_together(
+            pre_delete,
+            Membership,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse(
+                        "tenant-membership-detail",
+                        kwargs={"tenant_pk": tenant.id, "pk": admin.membership.id},
+                    ),
+                )
+                for admin in admins
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
+        ]
+        assert Membership.objects.filter(tenant=tenant).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_owners_expel_each_other(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+
+        status_codes = self.run_together(
+            pre_delete,
+            Membership,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse(
+                        "tenant-membership-detail",
+                        kwargs={"tenant_pk": tenant.id, "pk": other.membership.id},
+                    ),
+                )
+                for admin, other in ((first, second), (second, first))
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
+        ]
+        assert (
+            Membership.objects.filter(
+                tenant=tenant, role=Membership.RoleChoices.OWNER
+            ).count()
+            == 1
+        )
+
+    @pytest.mark.django_db(transaction=True)
+    def test_expelled_user_does_not_get_roles_back(
+        self, tenant, tenants_fixture, make_admin
+    ):
+        admin, target = make_admin("first"), make_admin("target")
+        # The account remains after the expulsion
+        Membership.objects.create(user=target.user, tenant=tenants_fixture[0])
+
+        self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            partial(
+                admin.client.delete,
+                reverse(
+                    "tenant-membership-detail",
+                    kwargs={"tenant_pk": tenant.id, "pk": target.membership.id},
+                ),
+            ),
+            partial(
+                admin.client.patch,
+                reverse("user-roles-relationship", kwargs={"pk": target.user.id}),
+                data=json.dumps(
+                    {"data": [{"type": "roles", "id": str(admin.role.id)}]}
+                ),
+                content_type="application/vnd.api+json",
+            ),
+        )
+
+        assert not UserRoleRelationship.objects.filter(
+            user=target.user, tenant=tenant
+        ).exists()
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_admins_edit_the_role_of_each_other(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+
+        status_codes = self.run_together(
+            pre_save,
+            Role,
+            *(
+                partial(
+                    admin.client.patch,
+                    reverse("role-detail", kwargs={"pk": other.role.id}),
+                    data=json.dumps(
+                        {
+                            "data": {
+                                "type": "roles",
+                                "id": str(other.role.id),
+                                "attributes": {"manage_account": False},
+                            }
+                        }
+                    ),
+                    content_type="application/vnd.api+json",
+                )
+                for admin, other in ((first, second), (second, first))
+            ),
+        )
+
+        assert status_codes == [status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST]
+        assert Role.objects.filter(tenant=tenant, manage_account=True).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_saml_maps_the_last_admins_to_another_role(
+        self, tenant, make_admin, monkeypatch
+    ):
+        monkeypatch.setenv("SAML_SSO_CALLBACK_URL", "http://localhost/sso-complete")
+        admins = [make_admin("first"), make_admin("second")]
+        domain = "prowler.com"
+        SAMLConfiguration.objects.create(
+            tenant=tenant, email_domain=domain, metadata_xml=self.SAML_METADATA
+        )
+        Role.objects.create(name="viewer", tenant=tenant)
+        for admin in admins:
+            SocialAccount.objects.create(
+                user=admin.user,
+                # Entity ID of the identity provider
+                provider="TEST",
+                uid=admin.user.email,
+                extra_data={"userType": ["viewer"]},
+            )
+
+        def sign_in(user):
+            request = RequestFactory().get(
+                reverse("saml_finish_acs", kwargs={"organization_slug": domain})
+            )
+            request.user = user
+            request.session = {}
+            return TenantFinishACSView.as_view()(request, organization_slug=domain)
+
+        with patch("allauth.socialaccount.providers.saml.views.get_app_or_404"):
+            self.run_together(
+                pre_delete,
+                UserRoleRelationship,
+                *(partial(sign_in, admin.user) for admin in admins),
+            )
+
+        assert (
+            UserRoleRelationship.objects.filter(
+                tenant=tenant, role__manage_account=True
+            ).count()
+            == 1
+        )
+
+    @pytest.mark.django_db(transaction=True)
+    def test_replace_provider_groups_from_both_role_endpoints(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+        role = Role.objects.create(name="target", tenant=tenant)
+        groups = [
+            ProviderGroup.objects.create(name=name, tenant=tenant)
+            for name in ("old group", "new group")
+        ]
+        RoleProviderGroupRelationship.objects.create(
+            role=role, provider_group=groups[0], tenant=tenant
+        )
+        new_groups = {"data": [{"type": "provider-groups", "id": str(groups[1].id)}]}
+
+        status_codes = self.run_together(
+            m2m_changed,
+            RoleProviderGroupRelationship,
+            partial(
+                first.client.patch,
+                reverse("role-detail", kwargs={"pk": role.id}),
+                data=json.dumps(
+                    {
+                        "data": {
+                            "type": "roles",
+                            "id": str(role.id),
+                            "relationships": {"provider_groups": new_groups},
+                        }
+                    }
+                ),
+                content_type="application/vnd.api+json",
+            ),
+            partial(
+                second.client.patch,
+                reverse("role-provider-groups-relationship", kwargs={"pk": role.id}),
+                data=json.dumps(new_groups),
+                content_type="application/vnd.api+json",
+            ),
+        )
+
+        assert status_codes == [status.HTTP_200_OK, status.HTTP_204_NO_CONTENT]
+        assert list(role.provider_groups.all()) == [groups[1]]
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_admins_delete_their_accounts(self, tenant, make_admin):
+        admins = [make_admin("first"), make_admin("second")]
+        # Someone else stays in the tenant
+        Membership.objects.create(user=User.objects.get(email=TEST_USER), tenant=tenant)
+
+        status_codes = self.run_together(
+            pre_delete,
+            User,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse("user-detail", kwargs={"pk": admin.user.id}),
+                )
+                for admin in admins
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_400_BAD_REQUEST,
+        ]
+
+    @pytest.mark.django_db(transaction=True)
+    def test_last_admins_remove_each_other(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+
+        status_codes = self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            *(
+                partial(
+                    admin.client.delete,
+                    reverse("user-roles-relationship", kwargs={"pk": other.user.id}),
+                    content_type="application/vnd.api+json",
+                )
+                for admin, other in ((first, second), (second, first))
+            ),
+        )
+
+        assert status_codes == [
+            status.HTTP_204_NO_CONTENT,
+            status.HTTP_403_FORBIDDEN,
+        ]
+        assert UserRoleRelationship.objects.filter(tenant=tenant).count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    @pytest.mark.parametrize("second_request", ["delete role", "leave tenant"])
+    def test_last_admins_lose_their_role(self, tenant, make_admin, second_request):
+        first, second = make_admin("first"), make_admin("second")
+        delete_first_role, delete_second_role = (
+            partial(
+                admin.client.delete,
+                reverse("role-detail", kwargs={"pk": admin.role.id}),
+            )
+            for admin in (first, second)
+        )
+        leave_tenant = partial(
+            second.client.delete,
+            reverse(
+                "tenant-membership-detail",
+                kwargs={"tenant_pk": tenant.id, "pk": second.membership.id},
+            ),
+        )
+
+        status_codes = self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            delete_first_role,
+            delete_second_role if second_request == "delete role" else leave_tenant,
+        )
+
+        assert status_codes[0] == status.HTTP_204_NO_CONTENT
+        assert status_codes[1] in (
+            status.HTTP_400_BAD_REQUEST,
+            status.HTTP_403_FORBIDDEN,
+        )
+        assert (
+            UserRoleRelationship.objects.filter(
+                tenant=tenant, role__manage_account=True
+            ).count()
+            == 1
+        )
+
+    @pytest.mark.django_db(transaction=True)
+    def test_replace_the_roles_of_a_user(self, tenant, make_admin):
+        first, second, target = (
+            make_admin(name) for name in ("first", "second", "target")
+        )
+
+        status_codes = self.run_together(
+            pre_delete,
+            UserRoleRelationship,
+            *(
+                partial(
+                    admin.client.patch,
+                    reverse("user-roles-relationship", kwargs={"pk": target.user.id}),
+                    data=json.dumps(
+                        {"data": [{"type": "roles", "id": str(admin.role.id)}]}
+                    ),
+                    content_type="application/vnd.api+json",
+                )
+                for admin in (first, second)
+            ),
+        )
+
+        assert status_codes == [status.HTTP_204_NO_CONTENT] * 2
+        assert target.user.roles.count() == 1
+
+    @pytest.mark.django_db(transaction=True)
+    def test_replace_the_provider_groups_of_a_role(self, tenant, make_admin):
+        first, second = make_admin("first"), make_admin("second")
+        role = Role.objects.create(name="target", tenant=tenant)
+        groups = [
+            ProviderGroup.objects.create(name=name, tenant=tenant)
+            for name in ("group one", "group two")
+        ]
+
+        status_codes = self.run_together(
+            m2m_changed,
+            RoleProviderGroupRelationship,
+            *(
+                partial(
+                    admin.client.patch,
+                    reverse(
+                        "role-provider-groups-relationship", kwargs={"pk": role.id}
+                    ),
+                    data=json.dumps(
+                        {"data": [{"type": "provider-groups", "id": str(group.id)}]}
+                    ),
+                    content_type="application/vnd.api+json",
+                )
+                for admin, group in zip((first, second), groups)
+            ),
+        )
+
+        assert status_codes == [status.HTTP_204_NO_CONTENT] * 2
+        assert role.provider_groups.count() == 1
+
+
+@pytest.mark.django_db
+class TestUnknownRelationshipIds:
+    """An ID that does not exist is rejected instead of being ignored"""
+
+    @pytest.mark.parametrize("method", ["post", "patch"])
+    @pytest.mark.parametrize("with_known_id", [False, True])
+    def test_user_roles(
+        self, authenticated_client, roles_fixture, method, with_known_id
+    ):
+        user = User.objects.create_user(
+            name="target", email="target@prowler.com", password=TEST_PASSWORD
+        )
+        current_role, new_role = roles_fixture[0], roles_fixture[1]
+        tenant = current_role.tenant
+        Membership.objects.create(user=user, tenant=tenant)
+        UserRoleRelationship.objects.create(user=user, role=current_role, tenant=tenant)
+        ids = [uuid4(), new_role.id] if with_known_id else [uuid4()]
+
+        response = getattr(authenticated_client, method)(
+            reverse("user-roles-relationship", kwargs={"pk": user.id}),
+            data=json.dumps({"data": [{"type": "roles", "id": str(i)} for i in ids]}),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert list(user.roles.all()) == [current_role]
+
+    @pytest.mark.parametrize("method", ["post", "patch"])
+    @pytest.mark.parametrize("with_known_id", [False, True])
+    def test_role_provider_groups(
+        self,
+        authenticated_client,
+        roles_fixture,
+        provider_groups_fixture,
+        method,
+        with_known_id,
+    ):
+        role = roles_fixture[0]
+        current_group, new_group = provider_groups_fixture[:2]
+        RoleProviderGroupRelationship.objects.filter(role=role).delete()
+        RoleProviderGroupRelationship.objects.create(
+            role=role, provider_group=current_group, tenant=role.tenant
+        )
+        ids = [uuid4(), new_group.id] if with_known_id else [uuid4()]
+
+        response = getattr(authenticated_client, method)(
+            reverse("role-provider-groups-relationship", kwargs={"pk": role.id}),
+            data=json.dumps(
+                {"data": [{"type": "provider-groups", "id": str(i)} for i in ids]}
+            ),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert list(role.provider_groups.all()) == [current_group]
+
+
+@pytest.mark.django_db
 class TestTenantViewSet:
     @pytest.fixture
     def valid_tenant_payload(self):
@@ -1277,6 +1877,14 @@ class TestTenantViewSet:
     ):
         # With extra_users, tenant2 has 2 owners
         _, tenant2, _ = tenants_fixture
+        (other_owner, _), _ = extra_users
+        # Another user must keep MANAGE_ACCOUNT
+        other_role = Role.objects.create(
+            name="other_owner", tenant=tenant2, manage_account=True
+        )
+        UserRoleRelationship.objects.create(
+            user=other_owner, role=other_role, tenant=tenant2
+        )
         user_membership = Membership.objects.get(tenant=tenant2, user__email=TEST_USER)
         response = authenticated_client.delete(
             reverse(
@@ -8196,6 +8804,66 @@ class TestResourceViewSet:
         assert set(attributes["types"]) == {"test"}
         assert set(attributes["groups"]) == {"compute"}
 
+    @pytest.mark.parametrize(
+        "endpoint", ["resource-metadata", "resource-metadata_latest"]
+    )
+    @pytest.mark.parametrize(
+        "filter_name",
+        ["provider", "provider_id.in", "provider_uid", "provider_groups"],
+    )
+    def test_resources_metadata_provider_filters(
+        self,
+        authenticated_client,
+        scans_per_provider_fixture,
+        provider_groups_fixture,
+        filter_name,
+        endpoint,
+    ):
+        tenant, provider2 = scans_per_provider_fixture
+        group = provider_groups_fixture[0]
+        ProviderGroupMembership.objects.create(
+            tenant=tenant, provider=provider2, provider_group=group
+        )
+        filter_value = {
+            "provider_uid": provider2.uid,
+            "provider_groups": group.id,
+        }.get(filter_name, provider2.id)
+
+        response = authenticated_client.get(
+            reverse(endpoint),
+            {
+                "filter[updated_at]": TODAY,
+                f"filter[{filter_name}]": str(filter_value),
+            },
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == ["ec2"]
+        assert attributes["regions"] == ["us-east-1"]
+        assert attributes["types"] == ["test"]
+        assert attributes["groups"] == ["compute"]
+
+    @pytest.mark.parametrize(
+        "endpoint", ["resource-metadata", "resource-metadata_latest"]
+    )
+    def test_resources_metadata_provider_type_without_scans(
+        self, authenticated_client, scans_per_provider_fixture, endpoint
+    ):
+        response = authenticated_client.get(
+            reverse(endpoint),
+            {
+                "filter[updated_at]": TODAY,
+                "filter[provider_type]": "gcp",
+            },
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == []
+        assert attributes["regions"] == []
+        assert attributes["types"] == []
+
     def test_resources_metadata_latest_restricted_to_provider_group(
         self, authenticated_client_for_tenant_factory, scans_per_provider_fixture
     ):
@@ -10010,6 +10678,66 @@ class TestFindingViewSet:
         assert set(attributes["resource_types"]) == {"test"}
         assert set(attributes["categories"]) == {"data-protection"}
 
+    @pytest.mark.parametrize(
+        "endpoint", ["finding-metadata", "finding-metadata_latest"]
+    )
+    @pytest.mark.parametrize(
+        "filter_name",
+        ["provider", "provider_id.in", "provider_uid", "provider_groups"],
+    )
+    @patch("api.v1.views.backfill_scan_resource_summaries_task.apply_async")
+    def test_findings_metadata_provider_filters(
+        self,
+        mock_backfill,
+        authenticated_client,
+        scans_per_provider_fixture,
+        provider_groups_fixture,
+        filter_name,
+        endpoint,
+    ):
+        tenant, provider2 = scans_per_provider_fixture
+        group = provider_groups_fixture[0]
+        ProviderGroupMembership.objects.create(
+            tenant=tenant, provider=provider2, provider_group=group
+        )
+        filter_value = {
+            "provider_uid": provider2.uid,
+            "provider_groups": group.id,
+        }.get(filter_name, provider2.id)
+
+        response = authenticated_client.get(
+            reverse(endpoint),
+            {
+                "filter[inserted_at]": TODAY,
+                f"filter[{filter_name}]": str(filter_value),
+            },
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == ["ec2"]
+        assert attributes["regions"] == ["us-east-1"]
+        assert attributes["resource_types"] == ["test"]
+        assert attributes["categories"] == ["data-protection"]
+        mock_backfill.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "endpoint", ["finding-metadata", "finding-metadata_latest"]
+    )
+    def test_findings_metadata_provider_type_without_scans(
+        self, authenticated_client, scans_per_provider_fixture, endpoint
+    ):
+        params = {"filter[provider_type]": "gcp"}
+        if endpoint == "finding-metadata":
+            params["filter[inserted_at]"] = TODAY
+        response = authenticated_client.get(reverse(endpoint), params)
+
+        assert response.status_code == status.HTTP_200_OK
+        attributes = response.json()["data"]["attributes"]
+        assert attributes["services"] == []
+        assert attributes["regions"] == []
+        assert attributes["resource_types"] == []
+
     @patch("api.v1.views.backfill_scan_resource_summaries_task.apply_async")
     def test_findings_metadata_latest_restricted_to_provider_group(
         self,
@@ -11591,6 +12319,60 @@ class TestUserRoleRelationshipViewSet:
         relationships = UserRoleRelationship.objects.filter(user=other_user.id)
         assert relationships.count() == 0
 
+    @pytest.mark.parametrize("as_list", [True, False])
+    def test_destroy_relationship_removes_only_named_role(
+        self, authenticated_client, roles_fixture, tenants_fixture, as_list
+    ):
+        tenant = tenants_fixture[0]
+        other_user = User.objects.create_user(
+            name="other",
+            email="other_user@prowler.com",
+            password="TmpPass123@",
+        )
+        Membership.objects.create(user=other_user, tenant=tenant)
+        for role in roles_fixture[:2]:
+            UserRoleRelationship.objects.create(
+                user=other_user, role=role, tenant_id=tenant.id
+            )
+
+        identifier = {"type": "roles", "id": str(roles_fixture[0].id)}
+        response = authenticated_client.delete(
+            reverse("user-roles-relationship", kwargs={"pk": other_user.id}),
+            data={"data": [identifier] if as_list else identifier},
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert set(
+            UserRoleRelationship.objects.filter(user=other_user).values_list(
+                "role_id", flat=True
+            )
+        ) == {roles_fixture[1].id}
+
+    def test_destroy_relationship_invalid_role_id(
+        self, authenticated_client, roles_fixture, tenants_fixture
+    ):
+        tenant = tenants_fixture[0]
+        other_user = User.objects.create_user(
+            name="other",
+            email="other_user@prowler.com",
+            password="TmpPass123@",
+        )
+        Membership.objects.create(user=other_user, tenant=tenant)
+        UserRoleRelationship.objects.create(
+            user=other_user, role=roles_fixture[0], tenant_id=tenant.id
+        )
+
+        response = authenticated_client.delete(
+            reverse("user-roles-relationship", kwargs={"pk": other_user.id}),
+            data={"data": [{"type": "roles", "id": "not-a-uuid"}]},
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "valid UUID" in response.json()["errors"][0]["detail"]
+        assert UserRoleRelationship.objects.filter(user=other_user).count() == 1
+
     def test_cannot_delete_own_roles(self, authenticated_client, create_test_user):
         # Attempt to delete own roles should be forbidden
         response = authenticated_client.delete(
@@ -11684,6 +12466,50 @@ class TestUserRoleRelationshipViewSet:
         response = client.delete(reverse("role-detail", kwargs={"pk": only_role.id}))
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert Role.objects.filter(id=only_role.id).exists()
+
+    @pytest.mark.parametrize("other_role_assigned", [False, True])
+    def test_role_destroy_last_assigned_manage_account(
+        self,
+        authenticated_client_for_tenant_factory,
+        tenants_fixture,
+        other_role_assigned,
+    ):
+        # Use a tenant without default admin role (tenant3)
+        tenant = tenants_fixture[2]
+        user = User.objects.get(email=TEST_USER)
+        Membership.objects.create(user=user, tenant=tenant)
+        assigned_role, other_role = (
+            Role.objects.create(name=name, tenant=tenant, manage_account=True)
+            for name in ("assigned_ma", "other_ma")
+        )
+        UserRoleRelationship.objects.create(
+            user=user, role=assigned_role, tenant=tenant
+        )
+        client = authenticated_client_for_tenant_factory(user, tenant)
+        if other_role_assigned:
+            other_user = User.objects.create_user(
+                name="other_ma_user",
+                email="other_ma_user@prowler.com",
+                password="TmpPass123@",
+            )
+            Membership.objects.create(user=other_user, tenant=tenant)
+            UserRoleRelationship.objects.create(
+                user=other_user, role=other_role, tenant=tenant
+            )
+
+        response = client.delete(
+            reverse("role-detail", kwargs={"pk": assigned_role.id})
+        )
+
+        if other_role_assigned:
+            assert response.status_code == status.HTTP_204_NO_CONTENT
+        else:
+            assert response.status_code == status.HTTP_400_BAD_REQUEST
+            assert (
+                response.json()["errors"][0]["detail"]
+                == "Cannot delete the only role with MANAGE_ACCOUNT assigned to a user in the tenant."
+            )
+            assert UserRoleRelationship.objects.filter(role=assigned_role).exists()
 
     def test_invalid_provider_group_id(self, authenticated_client, create_test_user):
         invalid_id = "non-existent-id"
@@ -11819,6 +12645,42 @@ class TestRoleProviderGroupRelationshipViewSet:
             role=roles_fixture[0].id
         )
         assert relationships.count() == 0
+
+    def test_destroy_relationship_removes_only_named_group(
+        self,
+        authenticated_client,
+        roles_fixture,
+        provider_groups_fixture,
+        tenants_fixture,
+    ):
+        role = roles_fixture[1]
+        RoleProviderGroupRelationship.objects.filter(role=role).delete()
+        for provider_group in provider_groups_fixture[:2]:
+            RoleProviderGroupRelationship.objects.create(
+                role=role,
+                provider_group=provider_group,
+                tenant_id=tenants_fixture[0].id,
+            )
+
+        response = authenticated_client.delete(
+            reverse("role-provider-groups-relationship", kwargs={"pk": role.id}),
+            data={
+                "data": [
+                    {
+                        "type": "provider-groups",
+                        "id": str(provider_groups_fixture[0].id),
+                    }
+                ]
+            },
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert set(
+            RoleProviderGroupRelationship.objects.filter(role=role).values_list(
+                "provider_group_id", flat=True
+            )
+        ) == {provider_groups_fixture[1].id}
 
     def test_invalid_provider_group_id(self, authenticated_client, roles_fixture):
         invalid_id = "non-existent-id"
@@ -11991,6 +12853,38 @@ class TestProviderGroupMembershipViewSet:
             provider_group=provider_group.id
         )
         assert relationships.count() == 0
+
+    def test_destroy_relationship_removes_only_named_provider(
+        self,
+        authenticated_client,
+        provider_groups_fixture,
+        aws_provider_pair,
+        tenants_fixture,
+    ):
+        provider_group = provider_groups_fixture[0]
+        ProviderGroupMembership.objects.filter(provider_group=provider_group).delete()
+        for provider in aws_provider_pair:
+            ProviderGroupMembership.objects.create(
+                provider_group=provider_group,
+                provider=provider,
+                tenant_id=tenants_fixture[0].id,
+            )
+
+        response = authenticated_client.delete(
+            reverse(
+                "provider_group-providers-relationship",
+                kwargs={"pk": provider_group.id},
+            ),
+            data={"data": [{"type": "providers", "id": str(aws_provider_pair[0].id)}]},
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert set(
+            ProviderGroupMembership.objects.filter(
+                provider_group=provider_group
+            ).values_list("provider_id", flat=True)
+        ) == {aws_provider_pair[1].id}
 
     def test_invalid_provider_group_id(
         self, authenticated_client, provider_groups_fixture
@@ -17333,6 +18227,9 @@ class TestTenantFinishACSView:
         second_admin = User.objects.using(MainRouter.admin_db).create(
             email="admin2@prowler.com", name="Second Admin"
         )
+        Membership.objects.using(MainRouter.admin_db).create(
+            user=second_admin, tenant=tenant
+        )
         admin_role = admin_role_fixture
         viewer_role = roles_fixture[3]
         UserRoleRelationship.objects.using(MainRouter.admin_db).create(
@@ -20427,6 +21324,39 @@ class TestMuteRuleViewSet:
                 "provider_ids": [str(finding.scan.provider_id)],
             }
         )
+
+    @patch("api.v1.views.mute_findings_in_latest_scans_task.apply_async")
+    def test_mute_rules_create_keeps_long_finding_uids(
+        self,
+        _mock_task,
+        authenticated_client,
+        findings_fixture,
+    ):
+        """Test that the UIDs of a mute rule are not cut, so they match the findings."""
+        finding = findings_fixture[0]
+        finding.uid = "prowler-aws-check-".ljust(300, "x")
+        finding.save()
+
+        response = authenticated_client.post(
+            reverse("mute-rule-list"),
+            data=json.dumps(
+                {
+                    "data": {
+                        "type": "mute-rules",
+                        "attributes": {
+                            "name": "Long UID Rule",
+                            "reason": "Security exception approved",
+                            "finding_ids": [str(finding.id)],
+                        },
+                    }
+                }
+            ),
+            content_type="application/vnd.api+json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        mute_rule = MuteRule.objects.get(id=response.json()["data"]["id"])
+        assert mute_rule.finding_uids == [finding.uid]
 
     @patch("api.v1.views.mute_findings_in_latest_scans_task.apply_async")
     def test_mute_rules_create_converts_finding_ids_to_uids(

@@ -828,9 +828,10 @@ def execute(
                         )
                     )
                 is_finding_muted_args["finding"] = finding
-                finding.muted = global_provider.mutelist.is_finding_muted(
-                    **is_finding_muted_args
-                )
+                # A check can mute its own findings (e.g. mute_non_default_regions),
+                # so the mutelist can only add mutes
+                if global_provider.mutelist.is_finding_muted(**is_finding_muted_args):
+                    finding.muted = True
 
     except ModuleNotFoundError:
         logger.error(
