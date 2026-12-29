@@ -19,6 +19,9 @@ ROLE_ASSIGNMENT_CAPABILITIES = [
     "Microsoft.Authorization/roleAssignments/write",
     "Microsoft.Authorization/roleAssignments/delete",
     "Microsoft.Authorization/elevateAccess/Action",
+    # Updating a custom role definition lets a holder strip the NotActions
+    # from their own role, so it is owner-equivalent too.
+    "Microsoft.Authorization/roleDefinitions/write",
 ]
 
 
