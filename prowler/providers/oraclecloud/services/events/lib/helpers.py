@@ -43,9 +43,13 @@ def check_event_rule_has_event_types(
                 event_types = [event_types]
             if isinstance(event_types, list):
                 # Check if all required event types are present. OCI supports the
-                # asterisk as a wildcard
+                # asterisk as a wildcard. Runs of them are collapsed: they backtrack
                 patterns = [
-                    re.compile(re.escape(str(event_type)).replace(r"\*", ".*"))
+                    re.compile(
+                        re.escape(re.sub(r"\*+", "*", str(event_type))).replace(
+                            r"\*", ".*"
+                        )
+                    )
                     for event_type in event_types
                 ]
                 has_all = all(

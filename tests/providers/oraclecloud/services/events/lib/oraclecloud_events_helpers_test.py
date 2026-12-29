@@ -28,6 +28,12 @@ class Test_check_event_rule_has_event_types:
                 False,
             ),
             ('{"eventType": ["com.oraclecloud.objectstorage.*"]}', [CREATE_VCN], False),
+            (
+                '{"eventType": ["com.oraclecloud.virtualnetwork.***vcn"]}',
+                [CREATE_VCN, DELETE_VCN],
+                True,
+            ),
+            (f'{{"eventType": ["{"*" * 30}z"]}}', [CREATE_VCN], False),
             ('{"eventType": []}', [CREATE_VCN], False),
             ("{}", [CREATE_VCN], False),
             ("not json", [CREATE_VCN], False),
