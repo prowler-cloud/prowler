@@ -26,13 +26,13 @@ class Project(VercelService):
     def _list_projects(self):
         """List all projects, optionally filtered by --project argument."""
         try:
-            raw_projects = self._paginate("/v9/projects", "projects")
+            raw_projects = self._paginate_scopes("/v9/projects", "projects")
             identity = getattr(self.provider, "identity", None)
 
             filter_projects = self.provider.filter_projects
             seen_ids: set[str] = set()
 
-            for proj in raw_projects:
+            for team_id, proj in raw_projects:
                 project_id = proj.get("id")
                 if not project_id or project_id in seen_ids:
                     continue
@@ -90,7 +90,7 @@ class Project(VercelService):
                         skew == "enabled" if isinstance(skew, str) else bool(skew)
                     )
 
-                project_team_id = proj.get("accountId") or self.provider.session.team_id
+                project_team_id = proj.get("accountId") or team_id
 
                 self.projects[project_id] = VercelProject(
                     id=project_id,
@@ -135,7 +135,11 @@ class Project(VercelService):
     def _fetch_env_vars(self, project: "VercelProject"):
         """Fetch environment variables for a single project."""
         try:
-            env_data = self._paginate(f"/v9/projects/{project.id}/env", "envs")
+            env_data = self._paginate(
+                f"/v9/projects/{project.id}/env",
+                "envs",
+                self._team_params(project.team_id),
+            )
 
             env_vars = []
             for env in env_data:

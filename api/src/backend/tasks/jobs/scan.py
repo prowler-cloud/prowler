@@ -1164,20 +1164,37 @@ def _process_finding_micro_batch(
                     candidate_resource_ids = {
                         m.resource_id for m in tag_mappings_to_create
                     }
-                    candidate_tag_ids = {m.tag_id for m in tag_mappings_to_create}
-                    existing_pairs = set(
-                        ResourceTagMapping.objects.filter(
+                    reported_pairs = {
+                        (m.resource_id, m.tag_id) for m in tag_mappings_to_create
+                    }
+                    existing_mapping_ids = {
+                        (resource_id, tag_id): mapping_id
+                        for mapping_id, resource_id, tag_id in ResourceTagMapping.objects.filter(
                             tenant_id=tenant_id,
                             resource_id__in=candidate_resource_ids,
-                            tag_id__in=candidate_tag_ids,
-                        ).values_list("resource_id", "tag_id")
-                    )
+                        ).values_list("id", "resource_id", "tag_id")
+                    }
                     resource_uid_by_id = {
                         str(r.id): uid for uid, r in resource_cache.items()
                     }
                     for m in tag_mappings_to_create:
-                        if (m.resource_id, m.tag_id) not in existing_pairs:
+                        if (m.resource_id, m.tag_id) not in existing_mapping_ids:
                             uid = resource_uid_by_id.get(str(m.resource_id))
+                            if uid is not None:
+                                resources_with_new_tag_mappings.add(uid)
+
+                    # The tags reported with a finding are the current ones of its
+                    # resource, so the mappings to any other tag are outdated.
+                    # Findings without tags are not in `tag_mappings_to_create`: not
+                    # every check reports them, so they do not remove anything.
+                    stale_pairs = existing_mapping_ids.keys() - reported_pairs
+                    if stale_pairs:
+                        ResourceTagMapping.objects.filter(
+                            tenant_id=tenant_id,
+                            id__in=[existing_mapping_ids[pair] for pair in stale_pairs],
+                        ).delete()
+                        for resource_id, _ in stale_pairs:
+                            uid = resource_uid_by_id.get(str(resource_id))
                             if uid is not None:
                                 resources_with_new_tag_mappings.add(uid)
 
@@ -2174,11 +2191,12 @@ def aggregate_attack_surface(tenant_id: str, scan_id: str):
         logger.info(f"No attack surface overview records created for scan {scan_id}")
         return
 
-    # Map every check_id to its attack surface, so we can aggregate with a single query
-    check_id_to_surface: dict[str, str] = {}
+    # Map every check_id to its attack surfaces, so we can aggregate with a single
+    # query. A check can belong to several of them.
+    check_id_to_surfaces: dict[str, list[str]] = defaultdict(list)
     for attack_surface_type, check_ids in supported_mappings.items():
         for check_id in check_ids:
-            check_id_to_surface[check_id] = attack_surface_type
+            check_id_to_surfaces[check_id].append(attack_surface_type)
 
     aggregated_counts = {
         attack_surface_type: {"total": 0, "failed": 0, "muted": 0}
@@ -2190,7 +2208,7 @@ def aggregate_attack_surface(tenant_id: str, scan_id: str):
             Finding.all_objects.filter(
                 tenant_id=tenant_id,
                 scan_id=scan_id,
-                check_id__in=list(check_id_to_surface.keys()),
+                check_id__in=list(check_id_to_surfaces.keys()),
             )
             .values("check_id")
             .annotate(
@@ -2203,13 +2221,11 @@ def aggregate_attack_surface(tenant_id: str, scan_id: str):
         )
 
         for stats in finding_stats:
-            attack_surface_type = check_id_to_surface.get(stats["check_id"])
-            if not attack_surface_type:
-                continue
-
-            aggregated_counts[attack_surface_type]["total"] += stats["total"] or 0
-            aggregated_counts[attack_surface_type]["failed"] += stats["failed"] or 0
-            aggregated_counts[attack_surface_type]["muted"] += stats["muted_count"] or 0
+            for attack_surface_type in check_id_to_surfaces.get(stats["check_id"], []):
+                surface_counts = aggregated_counts[attack_surface_type]
+                surface_counts["total"] += stats["total"] or 0
+                surface_counts["failed"] += stats["failed"] or 0
+                surface_counts["muted"] += stats["muted_count"] or 0
 
     overview_objects = []
     for attack_surface_type, counts in aggregated_counts.items():

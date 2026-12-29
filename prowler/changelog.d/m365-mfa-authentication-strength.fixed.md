@@ -1,0 +1,1 @@
+`entra_admin_users_mfa_enabled`, `entra_conditional_access_policy_device_registration_mfa_required`, `entra_conditional_access_policy_require_mfa_for_management_api` and `entra_users_mfa_enabled` for M365 now accept Conditional Access policies that require MFA with an authentication strength

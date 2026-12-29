@@ -8,6 +8,10 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 import httpx
 import pytest
 from azure.core.credentials import AccessToken
+from kiota_serialization_json.json_parse_node_factory import JsonParseNodeFactory
+from msgraph.generated.models.conditional_access_policy import (
+    ConditionalAccessPolicy as GraphConditionalAccessPolicy,
+)
 
 from prowler.providers.m365.m365_provider import M365Provider
 from prowler.providers.m365.models import M365IdentityInfo, M365RegionConfig
@@ -755,6 +759,105 @@ class Test_Entra_Service:
                 state=ConditionalAccessPolicyState.ENABLED_FOR_REPORTING,
             )
         }
+
+    @pytest.mark.parametrize(
+        "operator, built_in_controls, requires_mfa",
+        [
+            ("OR", [], True),
+            ("AND", [], True),
+            ("AND", ["compliantDevice"], True),
+            ("OR", ["compliantDevice"], False),
+        ],
+    )
+    def test_grant_controls_requires_mfa_with_authentication_strength(
+        self, operator, built_in_controls, requires_mfa
+    ):
+        grant_controls = GrantControls(
+            built_in_controls=built_in_controls,
+            operator=operator,
+            authentication_strength="Multifactor authentication",
+            authentication_strength_requirements=["mfa"],
+        )
+
+        assert grant_controls.requires_mfa is requires_mfa
+
+    @pytest.mark.parametrize(
+        "authentication_strength, other_controls, requirements, requires_mfa",
+        [
+            ({"requirementsSatisfied": "mfa"}, {}, ["mfa"], True),
+            ({"requirementsSatisfied": "none"}, {}, ["none"], False),
+            ({"id": "strength-id"}, {}, [], False),
+            (None, {}, [], False),
+            (
+                {"requirementsSatisfied": "mfa"},
+                {"termsOfUse": ["terms-id"]},
+                ["mfa"],
+                False,
+            ),
+            (
+                {"requirementsSatisfied": "mfa"},
+                {"customAuthenticationFactors": ["factor-id"]},
+                ["mfa"],
+                False,
+            ),
+            (
+                {"requirementsSatisfied": "mfa"},
+                {"operator": "AND", "termsOfUse": ["terms-id"]},
+                ["mfa"],
+                True,
+            ),
+        ],
+    )
+    def test_conditional_access_policy_authentication_strength_requirements(
+        self, authentication_strength, other_controls, requirements, requires_mfa
+    ):
+        payload = {
+            "id": "id-1",
+            "displayName": "Name 1",
+            "state": "enabled",
+            "conditions": {
+                "clientAppTypes": ["all"],
+                "userRiskLevels": [],
+                "signInRiskLevels": [],
+                "applications": {
+                    "includeApplications": ["All"],
+                    "excludeApplications": [],
+                    "includeUserActions": [],
+                },
+                "users": {
+                    "includeUsers": ["All"],
+                    "excludeUsers": [],
+                    "includeGroups": [],
+                    "excludeGroups": [],
+                    "includeRoles": [],
+                    "excludeRoles": [],
+                },
+            },
+            "grantControls": {
+                "operator": "OR",
+                "builtInControls": [],
+                "authenticationStrength": authentication_strength
+                and {"displayName": "Strength", **authentication_strength},
+                **other_controls,
+            },
+        }
+        sdk_policy = (
+            JsonParseNodeFactory()
+            .get_root_parse_node("application/json", json.dumps(payload).encode())
+            .get_object_value(GraphConditionalAccessPolicy)
+        )
+        entra_client = Entra.__new__(Entra)
+        entra_client.client = MagicMock()
+        entra_client.client.identity.conditional_access.policies.get = AsyncMock(
+            return_value=SimpleNamespace(value=[sdk_policy])
+        )
+        entra_client._get_raw_authentication_flows = AsyncMock(return_value={})
+
+        policies = asyncio.run(entra_client._get_conditional_access_policies())
+
+        grant_controls = policies["id-1"].grant_controls
+        assert grant_controls.authentication_strength_requirements == requirements
+        assert grant_controls.requires_mfa is requires_mfa
 
     @patch(
         "prowler.providers.m365.services.entra.entra_service.Entra._get_groups",
