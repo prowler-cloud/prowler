@@ -1,0 +1,38 @@
+{
+  "Provider": "azure",
+  "CheckID": "recovery_vault_immutability_enabled",
+  "CheckTitle": "Recovery Services vault has immutability enabled",
+  "CheckType": [],
+  "ServiceName": "recovery",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "microsoft.recoveryservices/vaults",
+  "ResourceGroup": "storage",
+  "Description": "**Azure Recovery Services** vaults are evaluated for **immutability** (`Unlocked` or `Locked`), a vault setting that blocks operations that could lead to the loss of recovery points, such as stopping protection with deletion of data or reducing the retention of a backup policy.",
+  "Risk": "Without **immutability**, anyone with sufficient permissions on the vault can **delete backup data or shorten its retention** before it expires.\n\nAn attacker with a privileged identity can destroy recovery points before encrypting production data, so **ransomware** or a malicious insider can leave the organization with no backup to restore from.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/azure/backup/backup-azure-immutable-vault-concept",
+    "https://learn.microsoft.com/en-us/azure/backup/backup-azure-immutable-vault-how-to-manage",
+    "https://learn.microsoft.com/en-us/azure/backup/security-overview"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "az backup vault update --name <vault_name> --resource-group <resource_group> --immutability-state Unlocked",
+      "NativeIaC": "```bicep\n// Recovery Services vault with immutability enabled\nresource vault 'Microsoft.RecoveryServices/vaults@2025-02-01' = {\n  name: '<example_resource_name>'\n  location: '<location>'\n  sku: {\n    name: 'Standard'\n  }\n  properties: {\n    securitySettings: {\n      immutabilitySettings: {\n        state: 'Unlocked' // Critical: enables immutability to pass the check\n      }\n    }\n  }\n}\n```",
+      "Other": "1. Sign in to the Azure portal\n2. Go to Recovery Services vaults and select the vault\n3. Under Settings, select Properties\n4. Under Immutable vault, select Settings\n5. Select Enable vault immutability and click Apply",
+      "Terraform": "```hcl\nresource \"azurerm_recovery_services_vault\" \"example\" {\n  name                = \"<example_resource_name>\"\n  resource_group_name = \"<example_resource_name>\"\n  location            = \"<location>\"\n  sku                 = \"Standard\"\n\n  immutability = \"Unlocked\" # Critical: enables immutability to pass the check\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Enable **immutability** on Recovery Services vaults so recovery points cannot be deleted or have their retention reduced before they expire.\n\nApply **defense in depth** by locking immutability once retention is validated, and pair it with multi-user authorization. Locking is irreversible, so confirm the retention settings first.",
+      "Url": "https://hub.prowler.com/check/recovery_vault_immutability_enabled"
+    }
+  },
+  "Categories": [
+    "resilience"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Both `Unlocked` and `Locked` are reported as compliant; the check does not require the irreversible `Locked` state. A vault whose immutability was never configured returns no immutability settings and is reported as not enabled. The vault list response does not include security settings, so each vault is retrieved individually."
+}
