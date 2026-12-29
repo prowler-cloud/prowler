@@ -3,6 +3,7 @@ import json
 from boto3 import client
 from moto import mock_aws
 
+from prowler.providers.aws.lib.service.service import MAX_WORKERS
 from prowler.providers.aws.services.kms.kms_service import KMS
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
@@ -85,6 +86,31 @@ class Test_KMS_Service:
         assert kms.keys[0].tags == [
             {"TagKey": "test", "TagValue": "test"},
         ]
+
+    # Test that the details of every key are fetched, each on its own key
+    @mock_aws
+    def test_key_details_with_more_keys_than_workers(self):
+        kms_client = client("kms", region_name=AWS_REGION_US_EAST_1)
+        rotation_by_arn = {}
+        for index in range(MAX_WORKERS * 2 + 5):
+            key = kms_client.create_key(
+                Description=f"key-{index}",
+                MultiRegion=False,
+                Policy=json.dumps({"Version": "2012-10-17", "Id": f"policy-{index}"}),
+                Tags=[{"TagKey": "index", "TagValue": str(index)}],
+            )["KeyMetadata"]
+            rotation_by_arn[key["Arn"]] = bool(index % 2)
+            if index % 2:
+                kms_client.enable_key_rotation(KeyId=key["KeyId"])
+
+        kms = KMS(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        assert [key.arn for key in kms.keys] == list(rotation_by_arn)
+        for index, key in enumerate(kms.keys):
+            assert key.description == f"key-{index}"
+            assert key.policy["Id"] == f"policy-{index}"
+            assert key.tags == [{"TagKey": "index", "TagValue": str(index)}]
+            assert key.rotation_enabled is rotation_by_arn[key.arn]
 
     # Test KMS Get rotation status
     @mock_aws
@@ -206,9 +232,9 @@ class Test_KMS_Service:
         for k in kms.keys:
             k.policy = None
             k.policy_fetch_error = None
-        kms._get_key_policy()
-
         target = next(k for k in kms.keys if k.id == key["KeyId"])
+        kms._get_key_policy(target)
+
         assert target.policy is None
         assert target.policy_fetch_error == "RuntimeError"
 
@@ -227,6 +253,6 @@ class Test_KMS_Service:
             raise RuntimeError("simulated GetKeyRotationStatus failure")
 
         kms.regional_clients[AWS_REGION_US_EAST_1].get_key_rotation_status = _boom
-        kms._get_key_rotation_status()
+        kms._get_key_rotation_status(target)
 
         assert target.rotation_fetch_error == "RuntimeError"
