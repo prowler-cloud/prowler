@@ -2,9 +2,13 @@ from datetime import datetime, timezone
 from unittest import mock
 
 from prowler.providers.vercel.services.domain.domain_service import (
-    Domain, VercelSSLCertificate)
-from tests.providers.vercel.vercel_fixtures import (DOMAIN_NAME,
-                                                    set_mocked_vercel_provider)
+    Domain,
+    VercelSSLCertificate,
+)
+from tests.providers.vercel.vercel_fixtures import (
+    DOMAIN_NAME,
+    set_mocked_vercel_provider,
+)
 
 CERT = {
     "uid": "cert_abc123",
@@ -132,7 +136,20 @@ class TestDomainSSLCertificateLookup:
 
     def test_certs_list_failure_leaves_ssl_certificate_unset(self):
         service = _make_domain_service(Exception("boom"))
-        assert service.domains[DOMAIN_NAME].ssl_certificate is None
+        domain = service.domains[DOMAIN_NAME]
+        assert domain.ssl_certificate is None
+        # Unresolved, not confirmed absent: the check reports MANUAL.
+        assert domain.ssl_certificate_lookup_incomplete is True
+
+    def test_malformed_cert_item_is_skipped(self):
+        """A malformed certs list item (null cns/autoRenew) must not stop
+        Domain construction; valid certificates are still attached."""
+        malformed = dict(CERT, uid="cert_bad", cns=None, autoRenew=None)
+        service = _make_domain_service([malformed, CERT])
+        domain = service.domains[DOMAIN_NAME]
+        assert domain.ssl_certificate is not None
+        assert domain.ssl_certificate.id == "cert_abc123"
+        assert domain.ssl_certificate_lookup_incomplete is True
 
     def test_cert_covers_domain(self):
         cert = VercelSSLCertificate(id="cert_1", cns=[DOMAIN_NAME])
@@ -145,16 +162,28 @@ class TestDomainSSLCertificateLookup:
         assert Domain._cert_covers_domain(wildcard, DOMAIN_NAME) is False
 
     def test_cert_found_across_teams(self):
-        """Certs must be read across all team scopes: a domain owned by one
-        team gets its certificate from that team's scope, and a cert repeated
-        in the default scope is deduplicated."""
+        """Certs must be read across all team scopes: a certificate available
+        only in the owning team's scope is matched to its domain."""
         team_domain = dict(DOMAIN, name="team.example.com", id="dom_team")
         team_cert = dict(CERT, uid="cert_team", cns=["team.example.com"])
         service = _make_domain_service(
-            certs=[(None, team_cert), ("team_1", team_cert)],
+            certs=[("team_1", team_cert)],
             domains=[("team_1", team_domain)],
         )
         domain = service.domains["team.example.com"]
         assert domain.team_id == "team_1"
+        assert domain.ssl_certificate is not None
+        assert domain.ssl_certificate.id == "cert_team"
+
+    def test_cert_repeated_across_scopes_is_deduplicated(self):
+        """The default scope can repeat a team's certificate; the duplicate
+        must not break matching."""
+        team_domain = dict(DOMAIN, name="team.example.com", id="dom_team")
+        team_cert = dict(CERT, uid="cert_team", cns=["team.example.com"])
+        service = _make_domain_service(
+            certs=[("team_1", team_cert), (None, team_cert)],
+            domains=[("team_1", team_domain)],
+        )
+        domain = service.domains["team.example.com"]
         assert domain.ssl_certificate is not None
         assert domain.ssl_certificate.id == "cert_team"

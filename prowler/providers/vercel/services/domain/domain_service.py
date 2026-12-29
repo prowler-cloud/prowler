@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from prowler.lib.logger import logger
 from prowler.providers.vercel.lib.service.service import VercelService
@@ -78,19 +78,33 @@ class Domain(VercelService):
         domains. ``GET /v4/certs`` lists those certificates, so match each
         domain against the ``cns`` of the listed certificates instead.
         """
+        incomplete = False
         try:
             raw_certs = self._paginate_scopes("/v4/certs", "certs")
+            incomplete = self._incomplete_pagination
         except Exception as error:
             logger.error(
                 "Domain - Error listing SSL certificates: "
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-            return
+            raw_certs = []
+            incomplete = True
 
         seen_cert_ids: set[str] = set()
         certs = []
         for _team_id, raw_cert in raw_certs or []:
-            cert = self._build_ssl_certificate(raw_cert)
+            try:
+                cert = self._build_ssl_certificate(raw_cert)
+            except ValidationError as error:
+                # One malformed list item must not stop Domain construction
+                # for every domain; skip it and mark the lookup incomplete.
+                incomplete = True
+                logger.error(
+                    "Domain - Skipping malformed SSL certificate entry: "
+                    f"{error.__class__.__name__}"
+                    f"[{error.__traceback__.tb_lineno}]: {error}"
+                )
+                continue
             if cert is None:
                 continue
             dedupe_key = cert.id or repr(sorted(cert.cns))
@@ -100,6 +114,7 @@ class Domain(VercelService):
             certs.append(cert)
 
         for domain in self.domains.values():
+            domain.ssl_certificate_lookup_incomplete = incomplete
             matches = [
                 cert for cert in certs if self._cert_covers_domain(cert, domain.name)
             ]
@@ -192,6 +207,9 @@ class VercelDomain(BaseModel):
     verified: bool = False
     configured: bool = False
     ssl_certificate: Optional[VercelSSLCertificate] = None
+    # True when the certificate listing could not be read completely, so a
+    # missing ssl_certificate is unresolved rather than confirmed absent.
+    ssl_certificate_lookup_incomplete: bool = False
     redirect: Optional[str] = None
     dns_records: list[dict] = Field(default_factory=list)
     team_id: Optional[str] = None

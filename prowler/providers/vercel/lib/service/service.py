@@ -31,6 +31,10 @@ class VercelService:
         )
         self._base_url = provider.session.base_url
         self._team_id = provider.session.team_id
+        # Set when the most recent _paginate_scopes() call could not read
+        # every page of every scope, so callers can tell an incomplete
+        # listing apart from a confirmed-empty one.
+        self._incomplete_pagination = False
 
         # Thread pool for parallel API calls
         self.thread_pool = ThreadPoolExecutor(max_workers=MAX_WORKERS)
@@ -137,7 +141,21 @@ class VercelService:
         all_items = []
 
         while True:
-            data = self._get(path, params)
+            try:
+                data = self._get(path, params)
+            except Exception as error:
+                if not all_items:
+                    raise
+                # Preserve the pages already retrieved instead of discarding
+                # them because a later page failed.
+                self._incomplete_pagination = True
+                logger.error(
+                    f"{self.service} - Error paginating {path} after "
+                    f"{len(all_items)} item(s), keeping partial results: "
+                    f"{error.__class__.__name__}"
+                    f"[{error.__traceback__.tb_lineno}]: {error}"
+                )
+                break
             if data is None:
                 break
 
@@ -170,8 +188,19 @@ class VercelService:
         Returns:
             List of (team ID, item) tuples; the team ID is None in the default scope.
         """
+        self._incomplete_pagination = False
         if self._team_id:
-            items = self._paginate(path, key, dict(params or {}))
+            try:
+                items = self._paginate(path, key, dict(params or {}))
+            except Exception as error:
+                self._incomplete_pagination = True
+                logger.error(
+                    f"{self.service} - Error listing {key} of "
+                    f"{self._team_id}: "
+                    f"{error.__class__.__name__}"
+                    f"[{error.__traceback__.tb_lineno}]: {error}"
+                )
+                return []
             return [(self._team_id, item) for item in items]
 
         scoped_items = []
@@ -182,6 +211,7 @@ class VercelService:
             try:
                 items = self._paginate(path, key, scope_params)
             except Exception as error:
+                self._incomplete_pagination = True
                 logger.error(
                     f"{self.service} - Error listing {key} of "
                     f"{team_id or 'the default scope'}: "

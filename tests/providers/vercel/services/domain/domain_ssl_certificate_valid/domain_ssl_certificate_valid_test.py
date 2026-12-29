@@ -290,3 +290,39 @@ class Test_domain_ssl_certificate_valid:
             assert result[0].status == "FAIL"
             assert "expired" in result[0].status_extended
             assert result[0].team_id == TEAM_ID
+
+    def test_ssl_lookup_incomplete_is_manual(self):
+        """An incomplete certificate listing is unresolved, not a
+        confirmed missing certificate: MANUAL, not FAIL."""
+        domain_client = mock.MagicMock
+        domain_client.audit_config = {"days_to_expire_threshold": 7}
+        domain_client.domains = {
+            DOMAIN_NAME: VercelDomain(
+                name=DOMAIN_NAME,
+                id="dom_test",
+                verified=True,
+                ssl_certificate=None,
+                ssl_certificate_lookup_incomplete=True,
+                team_id=TEAM_ID,
+            )
+        }
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_vercel_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.vercel.services.domain.domain_ssl_certificate_valid.domain_ssl_certificate_valid.domain_client",
+                new=domain_client,
+            ),
+        ):
+            from prowler.providers.vercel.services.domain.domain_ssl_certificate_valid.domain_ssl_certificate_valid import (
+                domain_ssl_certificate_valid,
+            )
+
+            check = domain_ssl_certificate_valid()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].status == "MANUAL"
+            assert "incomplete" in result[0].status_extended

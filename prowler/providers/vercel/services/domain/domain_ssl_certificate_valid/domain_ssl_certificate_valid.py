@@ -37,7 +37,16 @@ class domain_ssl_certificate_valid(Check):
                 resource_id=domain.id or domain.name,
             )
 
-            if domain.ssl_certificate is None:
+            if (
+                domain.ssl_certificate is None
+                and domain.ssl_certificate_lookup_incomplete
+            ):
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"Domain {domain.name} SSL certificate could not be "
+                    "determined because the certificate listing was incomplete."
+                )
+            elif domain.ssl_certificate is None:
                 report.status = "FAIL"
                 report.check_metadata.Severity = Severity.high
                 report.status_extended = f"Domain {domain.name} does not have an SSL certificate provisioned."
