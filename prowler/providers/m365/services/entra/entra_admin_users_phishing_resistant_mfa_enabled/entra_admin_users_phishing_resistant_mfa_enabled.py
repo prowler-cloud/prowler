@@ -25,14 +25,19 @@ class entra_admin_users_phishing_resistant_mfa_enabled(Check):
         report.status = "FAIL"
         report.status_extended = "No Conditional Access Policy requires Phishing-resistant MFA strength for admin users."
 
+        admin_roles = {role.value for role in AdminRoles}
+
         for policy in entra_client.conditional_access_policies.values():
             if policy.state == ConditionalAccessPolicyState.DISABLED:
                 continue
 
-            if not (
-                {role.value for role in AdminRoles}.issuperset(
-                    policy.conditions.user_conditions.included_roles
-                )
+            if "All" not in policy.conditions.user_conditions.included_users and not (
+                admin_roles.issubset(policy.conditions.user_conditions.included_roles)
+            ):
+                continue
+
+            if admin_roles.intersection(
+                policy.conditions.user_conditions.excluded_roles
             ):
                 continue
 
