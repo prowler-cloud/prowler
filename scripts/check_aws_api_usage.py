@@ -31,6 +31,7 @@ TOKEN_NAME = re.compile(
     r"(next_?)?(page_?)?token|(next_?)?marker|continuationtoken", re.IGNORECASE
 )
 FIXED_PARTITION = "arn:aws:"
+DOCUMENTED_NODES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 Finding = tuple[str, int]
 
@@ -147,9 +148,11 @@ def find_single_page_calls(tree: ast.AST) -> list[Finding]:
 def find_fixed_partitions(tree: ast.AST) -> list[Finding]:
     """Return the string literals, docstrings aside, with an `arn:aws:` ARN."""
     docstrings = {
-        id(node.value)
+        id(node.body[0].value)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+        if isinstance(node, DOCUMENTED_NODES)
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
     }
     return [
         (FIXED_PARTITION, node.lineno)

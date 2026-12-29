@@ -57,6 +57,7 @@ def write_service(root, body):
         ("return 'arn:aws:iam::aws:policy/ReadOnlyAccess'", 1),
         ("return f'arn:{partition}:iam::aws:policy/ReadOnlyAccess'", 0),
         ("'''Example: arn:aws:iam::aws:policy/ReadOnlyAccess'''", 0),
+        ("pass; 'arn:aws:iam::aws:policy/ReadOnlyAccess'", 1),
     ],
 )
 def test_scan(tmp_path, body, expected):
