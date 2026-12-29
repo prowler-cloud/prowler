@@ -2,6 +2,8 @@
 title: 'Logging'
 ---
 
+import { VersionBadge } from "/snippets/version-badge.mdx"
+
 Prowler has a logging feature to be as transparent as possible, so that you can see every action that is being performed whilst the tool is being executed.
 
 ## Set Log Level
@@ -24,6 +26,18 @@ prowler <provider> --log-level {DEBUG,INFO,WARNING,ERROR,CRITICAL}
 By default, Prowler will run with the `CRITICAL` log level, since critical errors will abort the execution.
 
 </Note>
+## Set Log Level for Third-Party Libraries
+
+<VersionBadge version="5.56.0" />
+
+The libraries that Prowler uses, like the Azure SDK or `httpx`, write to the same logs. At the `INFO` level some of them log every HTTP request. To keep the Prowler logs and reduce the logs of the libraries, set a higher level for them with the `--library-log-level` option:
+
+```console
+prowler azure --log-level INFO --library-log-level ERROR
+```
+
+The option applies to all the libraries, both in the console and in the `--log-file` output. It only hides logs, so a level below `--log-level` has no effect.
+
 ## Export Logs to File
 
 Prowler allows you to export the logs in json format with the `--log-file` option:

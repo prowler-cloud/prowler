@@ -448,6 +448,17 @@ class Test_Parser:
         parsed = self.parser.parse(command)
         assert parsed.log_level == log_level
 
+    def test_logging_parser_library_log_level_default(self):
+        command = [prowler_command]
+        parsed = self.parser.parse(command)
+        assert parsed.library_log_level is None
+
+    def test_logging_parser_library_log_level(self):
+        log_level = "ERROR"
+        command = [prowler_command, "--library-log-level", log_level]
+        parsed = self.parser.parse(command)
+        assert parsed.library_log_level == log_level
+
     def test_logging_parser_log_file_default(self):
         command = [prowler_command]
         parsed = self.parser.parse(command)

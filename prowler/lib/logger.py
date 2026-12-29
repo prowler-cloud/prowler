@@ -11,7 +11,12 @@ logging_levels = {
 }
 
 
-def set_logging_config(log_level: str, log_file: str = None, only_logs: bool = False):
+def set_logging_config(
+    log_level: str,
+    log_file: str = None,
+    only_logs: bool = False,
+    library_log_level: str = None,
+):
     # Logs formatter
     stream_formatter = logging.Formatter(
         "\n%(asctime)s [File: %(filename)s:%(lineno)d] \t[Module: %(module)s]\t %(levelname)s: %(message)s"
@@ -38,6 +43,14 @@ def set_logging_config(log_level: str, log_file: str = None, only_logs: bool = F
         log_file_handler.setFormatter(log_file_formatter)
         # Append the log formatter
         logging_handlers.append(log_file_handler)
+
+    # Prowler logs through the root logger, any other logger belongs to a library
+    if library_log_level:
+        for handler in logging_handlers:
+            handler.addFilter(
+                lambda record: record.name == logger.name
+                or record.levelno >= logging_levels[library_log_level]
+            )
 
     # Set Log Level, environment takes precedence over the --log-level argument
     try:
