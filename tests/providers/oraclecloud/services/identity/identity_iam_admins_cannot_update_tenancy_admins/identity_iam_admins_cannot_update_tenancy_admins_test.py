@@ -339,6 +339,14 @@ class Test_identity_iam_admins_cannot_update_tenancy_admins:
                 "Allow group Ops to manage all-resources in tenancy where target.group.name != /A-*/",
                 "FAIL",
             ),
+            (
+                "Allow group Ops to manage all-resources in tenancy where target.group.name != '/Admin*/'",
+                "FAIL",
+            ),
+            (
+                "Allow group Ops to manage all-resources in tenancy where target.group.name != /Admin**/",
+                "PASS",
+            ),
             ("Allow group IAMAdmins to inspect groups in tenancy", "PASS"),
             ("Allow group IAMAdmins to manage groups in compartment dev", "PASS"),
             ("Allow group Users to manage instance-family in tenancy", "PASS"),

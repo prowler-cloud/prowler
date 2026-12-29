@@ -44,7 +44,7 @@ def _excludes_administrators(conditions: str) -> bool:
             continue
         operator, name = target.groups()
         if len(name) > 1 and name.startswith("/") and name.endswith("/"):
-            pattern = re.escape(name[1:-1]).replace(r"\*", ".*")
+            pattern = re.sub(r"(?:\\\*)+", ".*", re.escape(name[1:-1]))
         else:
             pattern = re.escape(name)
         matches_administrators = bool(re.fullmatch(pattern, "ADMINISTRATORS"))
@@ -76,10 +76,13 @@ def _grants_unprotected_group_or_user_management(statement: str) -> bool:
     if not resources & SENSITIVE_RESOURCES:
         return False
 
-    # Separators inside quoted values and patterns are not part of the condition syntax
+    # Separators inside quoted values and patterns are not part of the condition
+    # syntax, and slashes only delimit a pattern outside quotes
     conditions = re.sub(
         r"'[^']*'|\"[^\"]*\"|/[^/]*/",
-        lambda value: re.sub(r"[\s,{}=]", "_", value[0]),
+        lambda value: re.sub(
+            r"[\s,{}=]" if value[0].startswith("/") else r"[\s,{}=/]", "_", value[0]
+        ),
         match["conditions"],
     )
     conditions = re.sub(r"[\s'\"]", "", conditions).upper()
