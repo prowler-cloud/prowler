@@ -1,7 +1,16 @@
 from enum import Enum
 
 from api.db_router import MainRouter
-from api.models import Integration, Provider, Role, Task, User
+from api.models import (
+    Integration,
+    Membership,
+    Provider,
+    Role,
+    Task,
+    Tenant,
+    User,
+    UserRoleRelationship,
+)
 from django.db.models import Q, QuerySet
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import BasePermission
@@ -96,6 +105,26 @@ def get_role(user: User, tenant_id: str) -> Role:
     if role is None:
         raise PermissionDenied("User has no role in this tenant.")
     return role
+
+
+def lock_tenant(tenant_id: str, using: str | None = None) -> None:
+    """Make requests that change who manages the tenant run one after the other.
+
+    Take it before any other lock and before reading the data to check.
+    """
+    Tenant.objects.using(using).select_for_update(no_key=True).get(id=tenant_id)
+
+
+def get_manage_account_assignments(
+    tenant_id: str, using: str | None = None
+) -> QuerySet[UserRoleRelationship]:
+    """Return the assignments that give MANAGE_ACCOUNT to members of the tenant."""
+    members = Membership.objects.using(using).filter(tenant_id=tenant_id)
+    return UserRoleRelationship.objects.using(using).filter(
+        tenant_id=tenant_id,
+        role__manage_account=True,
+        user_id__in=members.values("user_id"),
+    )
 
 
 def get_providers(role: Role) -> QuerySet[Provider]:

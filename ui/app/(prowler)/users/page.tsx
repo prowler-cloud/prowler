@@ -2,7 +2,7 @@ import { User } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { getRoles } from "@/actions/roles/roles";
+import { getAllRoles } from "@/actions/roles/roles";
 import { getCurrentUserTenantRole, getUsers } from "@/actions/users/users";
 import { auth } from "@/auth.config";
 import { Button } from "@/components/shadcn";
@@ -56,7 +56,7 @@ const SSRDataTable = async ({
 
   const [usersData, rolesData, currentTenantRole, session] = await Promise.all([
     getUsers({ query, page, sort, filters, pageSize }),
-    getRoles({}),
+    getAllRoles(),
     getCurrentUserTenantRole(),
     auth(),
   ]);
