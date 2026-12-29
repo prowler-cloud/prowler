@@ -522,6 +522,20 @@ class Entra(M365Service):
                             is not None
                             else None
                         ),
+                        authentication_strength_requirements=[
+                            requirement.value
+                            for requirement in getattr(
+                                getattr(
+                                    policy.grant_controls,
+                                    "authentication_strength",
+                                    None,
+                                ),
+                                "requirements_satisfied",
+                                None,
+                            )
+                            or []
+                            if requirement
+                        ],
                     ),
                     session_controls=SessionControls(
                         persistent_browser=PersistentBrowser(
@@ -2632,6 +2646,16 @@ class GrantControls(BaseModel):
     built_in_controls: List[ConditionalAccessGrantControl]
     operator: GrantControlOperator
     authentication_strength: Optional[str]
+    # What the authentication strength guarantees, e.g. ["mfa"] or ["none"]
+    authentication_strength_requirements: List[str] = []
+
+    @property
+    def requires_mfa(self) -> bool:
+        """Whether access needs MFA, by itself or through an authentication strength."""
+        return (
+            ConditionalAccessGrantControl.MFA in self.built_in_controls
+            or "mfa" in self.authentication_strength_requirements
+        )
 
 
 class ConditionalAccessPolicy(BaseModel):

@@ -745,6 +745,7 @@ class Test_m365_entra_conditional_access_policy_require_mfa_for_management_api:
                         built_in_controls=[],
                         operator=GrantControlOperator.OR,
                         authentication_strength="Phishing-resistant MFA",
+                        authentication_strength_requirements=["mfa"],
                     ),
                     session_controls=SessionControls(
                         persistent_browser=PersistentBrowser(

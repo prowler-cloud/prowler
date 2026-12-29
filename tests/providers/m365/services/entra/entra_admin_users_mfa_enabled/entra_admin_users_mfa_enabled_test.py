@@ -724,7 +724,7 @@ class Test_entra_admin_users_mfa_enabled:
          - State enabled (ENABLED)
          - Applies to administrative roles
          - Application conditions include "All"
-         - MFA is configured in grant_controls
+         - An authentication strength requires MFA
 
          Expected PASS.
         """
@@ -786,6 +786,7 @@ class Test_entra_admin_users_mfa_enabled:
                     grant_controls=GrantControls(
                         built_in_controls=[],
                         authentication_strength="Phishing-resistant MFA",
+                        authentication_strength_requirements=["mfa"],
                         operator=GrantControlOperator.AND,
                     ),
                     session_controls=SessionControls(

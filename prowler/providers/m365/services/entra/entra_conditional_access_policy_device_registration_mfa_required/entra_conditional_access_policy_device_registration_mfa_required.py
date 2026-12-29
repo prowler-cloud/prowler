@@ -1,7 +1,6 @@
 from prowler.lib.check.models import Check, CheckReportM365
 from prowler.providers.m365.services.entra.entra_client import entra_client
 from prowler.providers.m365.services.entra.entra_service import (
-    ConditionalAccessGrantControl,
     ConditionalAccessPolicyState,
     UserAction,
 )
@@ -39,12 +38,7 @@ class entra_conditional_access_policy_device_registration_mfa_required(Check):
             ):
                 continue
 
-            # An authentication strength also requires MFA to grant access
-            if (
-                ConditionalAccessGrantControl.MFA
-                not in policy.grant_controls.built_in_controls
-                and policy.grant_controls.authentication_strength is None
-            ):
+            if not policy.grant_controls.requires_mfa:
                 continue
 
             if policy.state == ConditionalAccessPolicyState.ENABLED:

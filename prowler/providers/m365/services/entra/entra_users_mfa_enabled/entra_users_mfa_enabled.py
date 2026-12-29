@@ -3,7 +3,6 @@ from typing import List
 from prowler.lib.check.models import Check, CheckReportM365
 from prowler.providers.m365.services.entra.entra_client import entra_client
 from prowler.providers.m365.services.entra.entra_service import (
-    ConditionalAccessGrantControl,
     ConditionalAccessPolicyState,
 )
 
@@ -55,12 +54,7 @@ class entra_users_mfa_enabled(Check):
             ):
                 continue
 
-            # An authentication strength also requires MFA to grant access
-            if (
-                ConditionalAccessGrantControl.MFA
-                in policy.grant_controls.built_in_controls
-                or policy.grant_controls.authentication_strength is not None
-            ):
+            if policy.grant_controls.requires_mfa:
                 report = CheckReportM365(
                     metadata=self.metadata(),
                     resource=entra_client.conditional_access_policies,
