@@ -1,7 +1,10 @@
 import json
 
 from prowler.lib.logger import logger
-from prowler.providers.aws.services.iam.lib.policy import is_condition_block_restrictive
+from prowler.providers.aws.services.iam.lib.policy import (
+    has_public_principal,
+    is_condition_block_restrictive,
+)
 from prowler.providers.aws.services.sqs.sqs_client import sqs_client
 
 
@@ -14,14 +17,12 @@ def _is_public_statement(statement: dict, account_id: str) -> bool:
     Returns:
         bool: True if the statement grants public access, False otherwise.
     """
-    principal = statement.get("Principal")
-    if statement.get("Effect") != "Allow" or not principal:
+    if statement.get("Effect") != "Allow":
         return False
-    if not (
-        "*" in principal
-        or ("AWS" in principal and "*" in principal["AWS"])
-        or ("CanonicalUser" in principal and "*" in principal["CanonicalUser"])
-    ):
+    # An Allow statement with NotPrincipal grants access to every principal
+    # except the listed ones, so it counts as public unless its conditions
+    # restrict it below.
+    if not (has_public_principal(statement) or "NotPrincipal" in statement):
         return False
     if "Condition" in statement:
         return not is_condition_block_restrictive(
