@@ -1,0 +1,1 @@
+CloudFront `cloudfront_distributions_multiple_origin_failover_configured` check no longer passes for distributions without origin groups
