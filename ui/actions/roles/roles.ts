@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { apiBaseUrl, getAuthHeaders } from "@/lib";
 import { handleApiError, handleApiResponse } from "@/lib/server-actions-helper";
 import { isCloud } from "@/lib/shared/env";
+import type { Role } from "@/types/components";
 
 export const getRoles = async ({
   page = 1,
@@ -41,6 +42,40 @@ export const getRoles = async ({
     console.error("Error fetching roles:", error);
     return undefined;
   }
+};
+
+/**
+ * Fetches every role by iterating through all the pages.
+ * Used to populate the role selectors without the pagination cap that
+ * `getRoles` applies for the roles table.
+ * If a later page fails, returns the roles already loaded so the selectors
+ * stay usable. A failure on the first page behaves as in `getRoles`.
+ */
+export const getAllRoles = async (): Promise<{ data: Role[] } | undefined> => {
+  const pageSize = 100; // Largest page the API allows
+  const allRoles: Role[] = [];
+  let totalPages = 1;
+
+  for (let page = 1; page <= totalPages; page++) {
+    try {
+      const response = await getRoles({ page, pageSize });
+
+      if (!response?.data) {
+        if (page === 1) return undefined;
+        console.error(`Error fetching all roles: page ${page} has no data`);
+        break;
+      }
+
+      allRoles.push(...response.data);
+      totalPages = response.meta?.pagination?.pages ?? 1;
+    } catch (error) {
+      if (page === 1) throw error;
+      console.error(`Error fetching all roles: page ${page} failed`, error);
+      break;
+    }
+  }
+
+  return { data: allRoles };
 };
 
 export const getRoleInfoById = async (roleId: string) => {
