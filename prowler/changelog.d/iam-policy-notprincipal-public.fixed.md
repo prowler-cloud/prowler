@@ -1,0 +1,1 @@
+AWS public-access checks (including SQS and Glacier, which evaluate statements themselves) and the SQS and Glacier fixers now treat Allow statements with NotPrincipal as public, since they grant access to every principal except the listed ones, and the SNS check now passes wildcard-principal policies restricted to private IP addresses

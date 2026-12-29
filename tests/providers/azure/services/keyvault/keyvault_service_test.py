@@ -1,3 +1,4 @@
+from multiprocessing import get_context
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
@@ -554,3 +555,124 @@ class Test_KeyVault_get_keys:
 
         assert keys == []
         mock_key_client_cls.assert_not_called()
+
+    def test_get_keys_adds_the_rotation_policy_of_each_key(self):
+        key = MagicMock()
+        key.name = "key"
+        mock_client = MagicMock()
+        mock_client.keys.list.return_value = [key]
+
+        mock_provider = MagicMock()
+        mock_provider.identity = MagicMock()
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=mock_provider,
+            ),
+            patch(
+                "prowler.providers.azure.services.monitor.monitor_service.Monitor",
+                new=MagicMock(),
+            ),
+            patch(
+                "prowler.providers.azure.services.keyvault.keyvault_service.KeyVault._get_key_vaults",
+                return_value={},
+            ),
+        ):
+            from prowler.providers.azure.services.keyvault.keyvault_service import (
+                KeyVault,
+            )
+
+            keyvault = KeyVault(set_mocked_azure_provider())
+
+        keyvault.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        provider = set_mocked_azure_provider()
+
+        with patch(
+            "prowler.providers.azure.services.keyvault.keyvault_service.KeyClient"
+        ) as mock_key_client_cls:
+            key_client = mock_key_client_cls.return_value
+            key_client.list_properties_of_keys.return_value = [key]
+            key_client.get_key_rotation_policy.return_value = MagicMock(
+                lifetime_actions=[MagicMock(action="Rotate")]
+            )
+            keys = keyvault._get_keys(
+                AZURE_SUBSCRIPTION_ID,
+                RESOURCE_GROUP,
+                "my-vault",
+                "https://my-vault.vault.azure.net/",
+                provider,
+            )
+
+        assert len(keys) == 1
+        assert keys[0].rotation_policy.lifetime_actions[0].action == "Rotate"
+
+
+def scan_many_key_vaults(connection):
+    """Scan more vaults than workers and send the rotation action of each one."""
+
+    def key_vault(index):
+        vault = MagicMock()
+        vault.id = f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/{RESOURCE_GROUP}/providers/Microsoft.KeyVault/vaults/vault-{index}"
+        vault.name = f"vault-{index}"
+        vault.properties.vault_uri = f"https://vault-{index}.vault.azure.net/"
+        return vault
+
+    key = MagicMock()
+    key.name = "key"
+    rotation_policy = MagicMock(lifetime_actions=[MagicMock(action="Rotate")])
+    mock_client = MagicMock()
+    mock_client.vaults.list_by_subscription.return_value = [
+        key_vault(index) for index in range(25)
+    ]
+    mock_client.keys.list.return_value = [key]
+    mock_client.secrets.list.return_value = []
+
+    with (
+        patch(
+            "prowler.providers.common.provider.Provider.get_global_provider",
+            return_value=MagicMock(),
+        ),
+        patch(
+            "prowler.providers.azure.services.monitor.monitor_service.Monitor",
+            new=MagicMock(),
+        ),
+    ):
+        from prowler.providers.azure.services.keyvault.keyvault_service import KeyVault
+
+        with patch.object(KeyVault, "_get_key_vaults", return_value={}):
+            keyvault = KeyVault(set_mocked_azure_provider())
+
+    keyvault.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+    keyvault.resource_groups = None
+
+    with patch(
+        "prowler.providers.azure.services.keyvault.keyvault_service.KeyClient"
+    ) as mock_key_client_cls:
+        key_client = mock_key_client_cls.return_value
+        key_client.list_properties_of_keys.return_value = [key]
+        key_client.get_key_rotation_policy.return_value = rotation_policy
+        vaults = keyvault._get_key_vaults(set_mocked_azure_provider())
+
+    connection.send(
+        [
+            vault.keys[0].rotation_policy.lifetime_actions[0].action
+            for vault in vaults[AZURE_SUBSCRIPTION_ID]
+        ]
+    )
+
+
+class Test_KeyVault_many_vaults:
+    def test_get_key_vaults_with_more_vaults_than_workers(self):
+        # A deadlocked scan can only be stopped from outside its process.
+        context = get_context("spawn")
+        receiver, sender = context.Pipe(duplex=False)
+        scan = context.Process(target=scan_many_key_vaults, args=(sender,))
+        scan.start()
+        sender.close()
+        try:
+            assert receiver.poll(timeout=30), "The scan of the Key Vaults is blocked"
+            assert receiver.recv() == ["Rotate"] * 25
+        finally:
+            scan.kill()
+            scan.join()
+            receiver.close()

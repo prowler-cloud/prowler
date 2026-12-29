@@ -245,7 +245,8 @@ def mock_storage_get_storage_accounts_with_none(_):
         type="type",
         default_service_version="2019-07-07",
         container_delete_retention_policy=DeleteRetentionPolicy(
-            enabled=True, days=0  # None converted to 0
+            enabled=True,
+            days=0,  # None converted to 0
         ),
         versioning_enabled=False,
     )
@@ -255,7 +256,8 @@ def mock_storage_get_storage_accounts_with_none(_):
         type="type",
         default_service_version=None,
         container_delete_retention_policy=DeleteRetentionPolicy(
-            enabled=False, days=30  # None enabled converted to False
+            enabled=False,
+            days=30,  # None enabled converted to False
         ),
         versioning_enabled=True,
     )
@@ -264,7 +266,8 @@ def mock_storage_get_storage_accounts_with_none(_):
         name="name-file-none",
         type="type",
         share_delete_retention_policy=DeleteRetentionPolicy(
-            enabled=False, days=0  # None converted to 0
+            enabled=False,
+            days=0,  # None converted to 0
         ),
         smb_protocol_settings=SMBProtocolSettings(
             channel_encryption=[], supported_versions=[]
@@ -654,3 +657,46 @@ class Test_Storage_get_storage_accounts:
         mock_client.storage_accounts.list_by_resource_group.assert_called_once_with(
             resource_group_name="RG"
         )
+
+
+class Test_Storage_unset_properties:
+    def test_get_storage_accounts_with_unset_minimum_tls_version(self):
+        def account(name, **properties):
+            storage_account = StorageAccount(location="westeurope", **properties)
+            storage_account.id = f"/subscriptions/{AZURE_SUBSCRIPTION_ID}/resourceGroups/{RESOURCE_GROUP}/providers/Microsoft.Storage/storageAccounts/{name}"
+            storage_account.name = name
+            storage_account.sku = MagicMock()
+            storage_account.sku.name = "Standard_LRS"
+            storage_account.encryption = MagicMock(
+                require_infrastructure_encryption=None, key_source="Microsoft.Storage"
+            )
+            return storage_account
+
+        mock_client = MagicMock()
+        mock_client.storage_accounts.list.return_value = [
+            account("legacy", enable_https_traffic_only=True),
+            account(
+                "current",
+                enable_https_traffic_only=True,
+                minimum_tls_version="TLS1_2",
+                allow_blob_public_access=False,
+            ),
+        ]
+
+        with (
+            patch(
+                "prowler.providers.azure.services.storage.storage_service.Storage._get_storage_accounts",
+                return_value={},
+            ),
+        ):
+            storage = Storage(set_mocked_azure_provider())
+        storage.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        storage.resource_groups = None
+
+        accounts = storage._get_storage_accounts()[AZURE_SUBSCRIPTION_ID]
+
+        assert [account.name for account in accounts] == ["legacy", "current"]
+        assert accounts[0].minimum_tls_version is None
+        assert accounts[0].allow_blob_public_access is True
+        assert accounts[1].minimum_tls_version == "TLS1_2"
+        assert accounts[1].allow_blob_public_access is False
