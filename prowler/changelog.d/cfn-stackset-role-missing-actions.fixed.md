@@ -1,0 +1,1 @@
+CloudFormation StackSet scan role now grants the `datapipeline`, `oam` and `rolesanywhere` actions the local role already had, so `datapipeline_pipeline_no_secrets_in_definition`, `oam_sink_not_publicly_accessible`, `rolesanywhere_profile_restricts_session_permissions` and `rolesanywhere_trust_anchor_pqc_pki` can scan accounts onboarded through AWS Organizations

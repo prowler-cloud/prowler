@@ -60,10 +60,11 @@ BROAD_INLINE_POLICY = {
 make_api_call = botocore.client.BaseClient._make_api_call
 
 
-def _mock_bedrock_agent_factory(role_arn):
+def _mock_bedrock_agent_factory(role_arn, attached_policies=None):
     """Return a mock_make_api_call function that returns role_arn from GetAgent.
 
-    Pass role_arn=None to simulate an agent whose role can't be resolved.
+    Pass role_arn=None to simulate an agent whose role can't be resolved, and
+    attached_policies to replace the managed policies that moto returns for the role.
     """
 
     def _mock_make_api_call(self, operation_name, kwarg):
@@ -85,6 +86,8 @@ def _mock_bedrock_agent_factory(role_arn):
             return {"tags": {}}
         if operation_name == "ListPrompts":
             return {"promptSummaries": []}
+        if operation_name == "ListAttachedRolePolicies" and attached_policies:
+            return {"AttachedPolicies": attached_policies}
         return make_api_call(self, operation_name, kwarg)
 
     return _mock_make_api_call
@@ -126,7 +129,7 @@ def _setup_role(
     return ROLE_ARN
 
 
-def _run_check(role_arn_for_get_agent):
+def _run_check(role_arn_for_get_agent, attached_policies=None):
     """Build the IAM + BedrockAgent services, patch them in, run the check."""
     from prowler.providers.aws.services.bedrock.bedrock_service import BedrockAgent
     from prowler.providers.aws.services.iam.iam_service import IAM
@@ -135,7 +138,7 @@ def _run_check(role_arn_for_get_agent):
 
     with mock.patch(
         "botocore.client.BaseClient._make_api_call",
-        new=_mock_bedrock_agent_factory(role_arn_for_get_agent),
+        new=_mock_bedrock_agent_factory(role_arn_for_get_agent, attached_policies),
     ):
         with (
             mock.patch(
@@ -216,6 +219,34 @@ class Test_bedrock_agent_role_least_privilege:
         assert len(result) == 1
         assert result[0].status == "FAIL"
         assert "grants full access" in result[0].status_extended
+
+    @mock_aws(config={"iam": {"load_aws_managed_policies": True}})
+    def test_agent_role_full_access_attached_in_other_partition(self):
+        """AmazonBedrockFullAccess of AWS GovCloud (US) attached -> FAIL."""
+        role_arn = _setup_role(
+            inline_policies={"NarrowAccess": NARROW_INLINE_POLICY},
+            permissions_boundary=BOUNDARY_ARN,
+        )
+
+        result = _run_check(
+            role_arn_for_get_agent=role_arn,
+            attached_policies=[
+                {
+                    "PolicyName": "AmazonBedrockFullAccess",
+                    "PolicyArn": "arn:aws-us-gov:iam::aws:policy/AmazonBedrockFullAccess",
+                }
+            ],
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            "managed policy AmazonBedrockFullAccess grants full access"
+            in result[0].status_extended
+        )
+        assert result[0].region == AWS_REGION_US_EAST_1
+        assert result[0].resource_id == AGENT_ID
+        assert result[0].resource_arn == AGENT_ARN
 
     @mock_aws(config={"iam": {"load_aws_managed_policies": True}})
     def test_agent_role_administrator_access_attached(self):
