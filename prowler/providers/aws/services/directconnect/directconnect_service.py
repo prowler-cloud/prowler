@@ -175,8 +175,8 @@ class VirtualInterface(BaseModel):
     id: str
     name: str
     connection_id: Optional[str] = None
-    # Public and transit VIFs carry neither gateway ID, and a private
-    # VIF may have no Direct Connect gateway attached.
+    # Public VIFs carry neither gateway ID, and a private VIF may
+    # have no Direct Connect gateway attached.
     vgw_gateway_id: Optional[str] = None
     dx_gateway_id: Optional[str] = None
     location: str
