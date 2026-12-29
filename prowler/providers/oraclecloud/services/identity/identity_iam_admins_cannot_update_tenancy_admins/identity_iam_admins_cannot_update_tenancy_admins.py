@@ -17,37 +17,38 @@ TENANCY_MANAGE_STATEMENT = re.compile(
 SENSITIVE_RESOURCES = {"all-resources", "groups", "users"}
 
 
-def _only_targets_other_groups(conditions: str) -> bool:
-    """Check whether the conditions limit a statement to groups other than Administrators.
+def _excludes_administrators(conditions: str) -> bool:
+    """Check whether the conditions of a statement leave out the Administrators group.
 
     Args:
         conditions: Statement text after the location, uppercase, without spaces
             or quotes.
 
     Returns:
-        True if a condition that always applies compares target.group.name with a
-        name or pattern that does not match Administrators.
+        True if a target.group.name condition that always applies cannot match
+        Administrators.
     """
     conditions = conditions.removeprefix("WHERE")
-    all_block = re.fullmatch(r"ALL\{(.*)\}", conditions)
-    if all_block:
-        conditions = all_block[1]
-        # Nested blocks are ignored: their conditions may be optional
-        while re.search(r"\w+\{[^{}]*\}", conditions):
-            conditions = re.sub(r"\w+\{[^{}]*\}", "", conditions)
-    elif "{" in conditions:
-        return False
+    # Every condition in all {} applies, while the ones in any {} are optional
+    blocks = 1
+    while blocks:
+        conditions, blocks = re.subn(
+            r"(\w+)\{([^{}]*)\}",
+            lambda block: block[2] if block[1] == "ALL" else "",
+            conditions,
+        )
 
     for condition in conditions.split(","):
-        target = re.fullmatch(r"TARGET\.GROUP\.NAME=([^{}]+)", condition)
+        target = re.fullmatch(r"TARGET\.GROUP\.NAME(!?=)([^{}]+)", condition)
         if not target:
             continue
-        name = target[1]
+        operator, name = target.groups()
         if len(name) > 1 and name.startswith("/") and name.endswith("/"):
-            pattern = re.escape(name[1:-1]).replace(r"\*", ".*")
+            pattern = re.sub(r"(?:\\\*)+", ".*", re.escape(name[1:-1]))
         else:
             pattern = re.escape(name)
-        if not re.fullmatch(pattern, "ADMINISTRATORS"):
+        matches_administrators = bool(re.fullmatch(pattern, "ADMINISTRATORS"))
+        if matches_administrators == (operator == "!="):
             return True
     return False
 
@@ -75,16 +76,17 @@ def _grants_unprotected_group_or_user_management(statement: str) -> bool:
     if not resources & SENSITIVE_RESOURCES:
         return False
 
-    # Separators inside quoted values and patterns are not part of the condition syntax
+    # Separators inside quoted values and patterns are not part of the condition
+    # syntax, and slashes only delimit a pattern outside quotes
     conditions = re.sub(
         r"'[^']*'|\"[^\"]*\"|/[^/]*/",
-        lambda value: re.sub(r"[\s,{}=]", "_", value[0]),
+        lambda value: re.sub(
+            r"[\s,{}=]" if value[0].startswith("/") else r"[\s,{}=/]", "_", value[0]
+        ),
         match["conditions"],
     )
     conditions = re.sub(r"[\s'\"]", "", conditions).upper()
-    return not re.search(
-        r"TARGET\.GROUP\.NAME!=ADMINISTRATORS(?=[,}]|$)", conditions
-    ) and not _only_targets_other_groups(conditions)
+    return not _excludes_administrators(conditions)
 
 
 class identity_iam_admins_cannot_update_tenancy_admins(Check):
