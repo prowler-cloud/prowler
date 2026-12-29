@@ -1420,12 +1420,14 @@ class Test_Parser:
         expected_regions = [
             "AzureChinaCloud",
             "AzureUSGovernment",
+            "AzureBleuCloud",
             "AzureCloud",
             "AzureCustom",
         ]
         input_regions = [
             "AzureChinaCloud",
             "AzureUSGovernment",
+            "AzureBleuCloud",
             "AzureCloud",
             "AzureCustom",
         ]
@@ -1436,6 +1438,7 @@ class Test_Parser:
         expected_regions = [
             "AzureChinaCloud",
             "AzureUSGovernment",
+            "AzureBleuCloud",
             "AzureCloud",
             "AzureCustom",
         ]
