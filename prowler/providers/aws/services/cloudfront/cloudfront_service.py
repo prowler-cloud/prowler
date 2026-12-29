@@ -39,7 +39,7 @@ class CloudFront(AWSService):
                             origin_groups = item.get("OriginGroups", {}).get(
                                 "Items", []
                             )
-                            origin_failover = all(
+                            origin_failover = bool(origin_groups) and all(
                                 origin_group.get("Members", {}).get("Quantity", 0) >= 2
                                 for origin_group in origin_groups
                             )
