@@ -772,7 +772,7 @@ def generate_compliance_reports(
         results["ens"] = {"upload": False, "path": ""}
         generate_ens = False
 
-    if generate_nis2 and provider_type not in ["aws", "azure", "gcp"]:
+    if generate_nis2 and provider_type not in ["aws", "azure", "gcp", "m365"]:
         logger.info("Provider %s not supported for NIS2 report", provider_type)
         results["nis2"] = {"upload": False, "path": ""}
         generate_nis2 = False

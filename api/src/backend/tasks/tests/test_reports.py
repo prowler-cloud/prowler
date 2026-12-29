@@ -1383,6 +1383,68 @@ class TestGenerateComplianceReportsOptimized:
             _, call_kwargs = mock_wrapper.call_args
             assert call_kwargs.get("prowler_provider") is shared
 
+    @pytest.mark.parametrize(
+        "provider_type, generated",
+        [
+            ("aws", True),
+            ("azure", True),
+            ("gcp", True),
+            ("m365", True),
+            ("kubernetes", False),
+        ],
+    )
+    @patch("tasks.jobs.report.build_provider_metadata")
+    @patch("tasks.jobs.report.rmtree")
+    @patch("tasks.jobs.report._upload_to_s3")
+    @patch("tasks.jobs.report.generate_nis2_report")
+    @patch("tasks.jobs.report._generate_compliance_output_directory")
+    @patch("tasks.jobs.report._aggregate_requirement_statistics_from_database")
+    @patch("tasks.jobs.report.Compliance.get_bulk")
+    @patch("tasks.jobs.report.Provider.objects.get")
+    @patch("tasks.jobs.report.ScanSummary.objects.filter")
+    def test_nis2_report_supported_providers(
+        self,
+        mock_scan_summary_filter,
+        mock_provider_get,
+        mock_get_bulk,
+        mock_aggregate_stats,
+        mock_generate_output_dir,
+        mock_nis2,
+        mock_upload_to_s3,
+        mock_rmtree,
+        mock_build_metadata,
+        provider_type,
+        generated,
+    ):
+        """The NIS2 PDF is generated for the providers with a NIS2 framework."""
+        mock_scan_summary_filter.return_value.exists.return_value = True
+        mock_provider_get.return_value = Mock(
+            uid="provider-uid", provider=provider_type
+        )
+        mock_get_bulk.return_value = {}
+        mock_aggregate_stats.return_value = {}
+        mock_generate_output_dir.return_value = "/tmp/tenant/scan/x/prowler-out"
+        mock_upload_to_s3.return_value = "s3://bucket/tenant/scan/x/report.pdf"
+
+        result = generate_compliance_reports(
+            tenant_id=str(uuid.uuid4()),
+            scan_id=str(uuid.uuid4()),
+            provider_id=str(uuid.uuid4()),
+            generate_threatscore=False,
+            generate_ens=False,
+            generate_nis2=True,
+            generate_csa=False,
+            generate_cis=False,
+        )
+
+        assert result["nis2"]["upload"] is generated
+        if generated:
+            assert (
+                mock_nis2.call_args.kwargs["compliance_id"] == f"nis2_{provider_type}"
+            )
+        else:
+            mock_nis2.assert_not_called()
+
     @patch("tasks.jobs.report.rmtree")
     @patch("tasks.jobs.report._upload_to_s3")
     @patch("tasks.jobs.report.generate_threatscore_report")
