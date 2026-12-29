@@ -142,6 +142,16 @@ class Test_autoscaling_group_capacity_rebalance_enabled:
         assert result[0].status == "FAIL"
 
     @mock_aws
+    def test_launch_template_that_cannot_be_read(self):
+        launch_template = create_launch_template({"MarketType": "spot"})
+        create_group(LaunchTemplate=launch_template)
+        client("ec2", region_name=AWS_REGION_US_EAST_1).delete_launch_template(
+            LaunchTemplateId=launch_template["LaunchTemplateId"]
+        )
+
+        assert run_check() == []
+
+    @mock_aws
     def test_launch_template_uses_the_version_of_the_group(self):
         launch_template = create_launch_template({"MarketType": "spot"})
         create_group(LaunchTemplate={**launch_template, "Version": "$Default"})
