@@ -1164,20 +1164,37 @@ def _process_finding_micro_batch(
                     candidate_resource_ids = {
                         m.resource_id for m in tag_mappings_to_create
                     }
-                    candidate_tag_ids = {m.tag_id for m in tag_mappings_to_create}
-                    existing_pairs = set(
-                        ResourceTagMapping.objects.filter(
+                    reported_pairs = {
+                        (m.resource_id, m.tag_id) for m in tag_mappings_to_create
+                    }
+                    existing_mapping_ids = {
+                        (resource_id, tag_id): mapping_id
+                        for mapping_id, resource_id, tag_id in ResourceTagMapping.objects.filter(
                             tenant_id=tenant_id,
                             resource_id__in=candidate_resource_ids,
-                            tag_id__in=candidate_tag_ids,
-                        ).values_list("resource_id", "tag_id")
-                    )
+                        ).values_list("id", "resource_id", "tag_id")
+                    }
                     resource_uid_by_id = {
                         str(r.id): uid for uid, r in resource_cache.items()
                     }
                     for m in tag_mappings_to_create:
-                        if (m.resource_id, m.tag_id) not in existing_pairs:
+                        if (m.resource_id, m.tag_id) not in existing_mapping_ids:
                             uid = resource_uid_by_id.get(str(m.resource_id))
+                            if uid is not None:
+                                resources_with_new_tag_mappings.add(uid)
+
+                    # The tags reported with a finding are the current ones of its
+                    # resource, so the mappings to any other tag are outdated.
+                    # Findings without tags are not in `tag_mappings_to_create`: not
+                    # every check reports them, so they do not remove anything.
+                    stale_pairs = existing_mapping_ids.keys() - reported_pairs
+                    if stale_pairs:
+                        ResourceTagMapping.objects.filter(
+                            tenant_id=tenant_id,
+                            id__in=[existing_mapping_ids[pair] for pair in stale_pairs],
+                        ).delete()
+                        for resource_id, _ in stale_pairs:
+                            uid = resource_uid_by_id.get(str(resource_id))
                             if uid is not None:
                                 resources_with_new_tag_mappings.add(uid)
 
