@@ -21,6 +21,8 @@ from prowler.lib.utils.utils import dict_to_lowercase, get_nested_attribute
 from prowler.providers.common.provider import Provider
 from prowler.providers.github.models import GithubAppIdentityInfo, GithubIdentityInfo
 
+RESOURCE_METADATA_WARNING_SIZE = 10 * 1024 * 1024
+
 
 class Finding(BaseModel):
     """
@@ -125,7 +127,7 @@ class Finding(BaseModel):
         output_data.update(common_finding_data)
 
         try:
-            output_data["compliance"] = check_output.compliance
+            output_data["compliance"] = check_output.compliance or {}
         except AttributeError:
             bulk_checks_metadata = {}
             if hasattr(output_options, "bulk_checks_metadata"):
@@ -589,6 +591,12 @@ class Finding(BaseModel):
                     f"Check {check_output.check_metadata.CheckID} has no resource_name."
                 )
 
+            # A check's structured payload (Check_Report.raw) rides along with
+            # whatever the provider branch already put there.
+            check_raw = getattr(check_output, "raw", None)
+            if isinstance(check_raw, dict) and check_raw:
+                output_data["raw"] = {**output_data.get("raw", {}), **check_raw}
+
             return cls(**output_data)
         except ValidationError as validation_error:
             logger.error(
@@ -601,8 +609,29 @@ class Finding(BaseModel):
             )
             raise error
 
+    @staticmethod
+    def _load_resource_metadata(resource, metadata_cache: dict | None) -> dict:
+        """Parse the stored metadata once per resource when a cache is given."""
+        raw_metadata = resource.metadata or "{}"
+        if metadata_cache is None:
+            return json.loads(raw_metadata)
+        if resource.id in metadata_cache:
+            return metadata_cache[resource.id]
+
+        metadata_size = len(raw_metadata)
+        if metadata_size > RESOURCE_METADATA_WARNING_SIZE:
+            logger.warning(
+                f"Resource {resource.id} ({resource.uid}) has {metadata_size} characters of metadata"
+            )
+
+        metadata = json.loads(raw_metadata)
+        metadata_cache[resource.id] = metadata
+        return metadata
+
     @classmethod
-    def transform_api_finding(cls, finding, provider) -> "Finding":
+    def transform_api_finding(
+        cls, finding, provider, metadata_cache: dict | None = None
+    ) -> "Finding":
         """
         Transform a FindingModel instance into an API-friendly Finding object.
 
@@ -616,6 +645,8 @@ class Finding(BaseModel):
         Args:
             finding (API Finding): An API Finding instance containing data from the database.
             provider (Provider): the provider object.
+            metadata_cache (dict | None): parsed resource metadata keyed by resource id,
+                shared by the findings of a batch so each resource is parsed once.
 
         Returns:
             Finding: A new Finding instance populated with data from the provided model.
@@ -624,8 +655,9 @@ class Finding(BaseModel):
         resource = finding.resources.first()
         finding.resource_arn = resource.uid
         finding.resource_name = resource.name
-        finding.resource = json.loads(resource.metadata)
-        finding.resource_details = resource.details
+        finding.resource = cls._load_resource_metadata(resource, metadata_cache)
+        finding.resource_details = resource.details or ""
+        finding.status_extended = finding.status_extended or ""
 
         finding.resource_id = resource.name if provider.type == "aws" else resource.uid
 

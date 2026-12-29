@@ -32,10 +32,9 @@ export const DeleteForm = ({
     // client-side validation
     const data = await deleteProvider(formData);
 
-    if (data?.errors && data.errors.length > 0) {
-      const error = data.errors[0];
-      const errorMessage = `${error.detail}`;
-      // show error
+    const errorMessage = data?.errors?.[0]?.detail ?? data?.error;
+
+    if (errorMessage) {
       toast({
         variant: "destructive",
         title: "Oops! Something went wrong",
