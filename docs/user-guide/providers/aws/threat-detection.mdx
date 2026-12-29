@@ -15,7 +15,11 @@ This command runs checks to detect:
 * `cloudtrail_threat_detection_llm_jacking`: LLM Jacking attacks
 
 <Note>
-Threat detection checks are executed only when the `--category threat-detection` flag is used, due to performance considerations.
+Threat detection checks are skipped by default for performance reasons. They run with `--category threat-detection`, when you name them with `--check`, or when a framework selected with `--compliance` maps them.
+
+The three CloudTrail checks make many `LookupEvents` calls, so compliance runs that include them take longer, above all in accounts without a multi-region trail. Use `--excluded-checks` to skip them in those runs.
+
+With `--fixer`, their fixers attach a deny-all policy to the IAM user or role they flag. Review the findings before using `--fixer` together with `--compliance`.
 
 </Note>
 ## Config File for Threat Detection

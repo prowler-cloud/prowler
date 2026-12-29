@@ -1,11 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { apiBaseUrl, getAuthHeaders } from "@/lib";
 import { handleApiError, handleApiResponse } from "@/lib/server-actions-helper";
 import { isCloud } from "@/lib/shared/env";
+import type { Role } from "@/types/components";
 
 export const getRoles = async ({
   page = 1,
@@ -42,6 +42,40 @@ export const getRoles = async ({
     console.error("Error fetching roles:", error);
     return undefined;
   }
+};
+
+/**
+ * Fetches every role by iterating through all the pages.
+ * Used to populate the role selectors without the pagination cap that
+ * `getRoles` applies for the roles table.
+ * If a later page fails, returns the roles already loaded so the selectors
+ * stay usable. A failure on the first page behaves as in `getRoles`.
+ */
+export const getAllRoles = async (): Promise<{ data: Role[] } | undefined> => {
+  const pageSize = 100; // Largest page the API allows
+  const allRoles: Role[] = [];
+  let totalPages = 1;
+
+  for (let page = 1; page <= totalPages; page++) {
+    try {
+      const response = await getRoles({ page, pageSize });
+
+      if (!response?.data) {
+        if (page === 1) return undefined;
+        console.error(`Error fetching all roles: page ${page} has no data`);
+        break;
+      }
+
+      allRoles.push(...response.data);
+      totalPages = response.meta?.pagination?.pages ?? 1;
+    } catch (error) {
+      if (page === 1) throw error;
+      console.error(`Error fetching all roles: page ${page} failed`, error);
+      break;
+    }
+  }
+
+  return { data: allRoles };
 };
 
 export const getRoleInfoById = async (roleId: string) => {
@@ -142,9 +176,9 @@ export const addRole = async (formData: FormData) => {
       body,
     });
 
-    return handleApiResponse(response, "/roles", false);
+    return await handleApiResponse(response, "/roles", false);
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -152,7 +186,7 @@ export const updateRole = async (formData: FormData, roleId: string) => {
   const headers = await getAuthHeaders({ contentType: true });
 
   const name = formData.get("name") as string;
-  const groups = formData.getAll("groups[]") as string[];
+  const groups = (formData.getAll("groups[]") as string[]).filter(Boolean);
 
   const payload: any = {
     data: {
@@ -185,8 +219,9 @@ export const updateRole = async (formData: FormData, roleId: string) => {
       formData.get("manage_prowler_realtime") === "true";
   }
 
-  // Add provider groups relationships only if there are items
-  if (groups.length > 0) {
+  // Add provider groups relationships only if they changed. An empty list is a
+  // change too: it removes every group from the role.
+  if (formData.has("groups[]")) {
     payload.data.relationships.provider_groups = {
       data: groups.map((groupId: string) => ({
         type: "provider-groups",
@@ -205,9 +240,9 @@ export const updateRole = async (formData: FormData, roleId: string) => {
       body,
     });
 
-    return handleApiResponse(response, "/roles", false);
+    return await handleApiResponse(response, "/roles", false);
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -221,23 +256,8 @@ export const deleteRole = async (roleId: string) => {
       headers,
     });
 
-    if (!response.ok) {
-      try {
-        const errorData = await response.json();
-        throw new Error(errorData?.message || "Failed to delete the role");
-      } catch {
-        throw new Error("Failed to delete the role");
-      }
-    }
-
-    let data = null;
-    if (response.status !== 204) {
-      data = await response.json();
-    }
-
-    revalidatePath("/roles");
-    return data || { success: true };
+    return await handleApiResponse(response, "/roles");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
