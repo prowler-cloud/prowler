@@ -10975,8 +10975,8 @@ paths:
           description: Relationship updated successfully
     delete:
       operationId: api_v1_provider_groups_relationships_providers_destroy
-      description: Remove the provider_group-providers relationship from the system
-        by their ID.
+      description: Remove the providers given in the request body from the provider
+        group. Without a request body, all the providers of the group are removed.
       summary: Delete a provider_group-providers relationship
       tags:
       - Provider Group
@@ -13848,8 +13848,8 @@ paths:
           description: Bad request (e.g., a provider group does not exist)
     delete:
       operationId: api_v1_roles_relationships_provider_groups_destroy
-      description: Remove the role-provider_groups relationship from the system by
-        their ID.
+      description: Remove the provider groups given in the request body from the role.
+        Without a request body, all the provider groups of the role are removed.
       summary: Delete a role-provider_groups relationship
       tags:
       - Role
@@ -16353,11 +16353,11 @@ paths:
           description: Bad request (e.g., a role does not exist)
     delete:
       operationId: api_v1_users_relationships_roles_destroy
-      description: Remove the user-roles relationship from the system by their ID.
-        If removing MANAGE_ACCOUNT would take it away from the last remaining user
-        in the tenant, the API rejects the request with a 400 response. Users also
-        cannot delete their own role assignments; attempting to do so returns a 400
-        response.
+      description: Remove the roles given in the request body from the user. Without
+        a request body, all the roles of the user in the tenant are removed. If removing
+        MANAGE_ACCOUNT would take it away from the last remaining user in the tenant,
+        the API rejects the request with a 400 response. Users also cannot delete
+        their own role assignments; attempting to do so returns a 400 response.
       summary: Delete a user-roles relationship
       tags:
       - User
