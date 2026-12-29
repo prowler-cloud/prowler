@@ -60,7 +60,10 @@ class SecretManager(GCPService):
         self.__threading_call__(self._get_secret_iam_policy, self.secrets)
 
     def _get_secret_iam_policy(self, secret: "Secret") -> None:
-        """Mark a secret as publicly accessible when bound to `allUsers` or `allAuthenticatedUsers`."""
+        """Mark whether a secret is bound to `allUsers` or `allAuthenticatedUsers`.
+
+        Leaves `publicly_accessible` as `None` when the IAM policy cannot be read.
+        """
         try:
             response = (
                 self.client.projects()
@@ -71,11 +74,13 @@ class SecretManager(GCPService):
                     num_retries=DEFAULT_RETRY_ATTEMPTS,
                 )
             )
+            is_public = False
             for binding in response.get("bindings", []):
                 members = binding.get("members", [])
                 if "allUsers" in members or "allAuthenticatedUsers" in members:
-                    secret.publicly_accessible = True
+                    is_public = True
                     break
+            secret.publicly_accessible = is_public
         except Exception as error:
             logger.error(
                 f"{secret.project_id} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -91,4 +96,5 @@ class Secret(BaseModel):
     location: str = "global"
     rotation_period: Optional[str] = None
     next_rotation_time: Optional[str] = None
-    publicly_accessible: bool = False
+    # None means the IAM policy could not be read
+    publicly_accessible: Optional[bool] = None

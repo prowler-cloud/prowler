@@ -16,8 +16,9 @@ class secretmanager_secret_not_publicly_accessible(Check):
 
         Returns:
             A list of `Check_Report_GCP` findings, one per secret. Status is
-            `FAIL` when the secret is accessible to `allUsers` or
-            `allAuthenticatedUsers` and `PASS` otherwise.
+            `MANUAL` when the IAM policy could not be read, `FAIL` when the
+            secret is accessible to `allUsers` or `allAuthenticatedUsers`, and
+            `PASS` otherwise.
         """
         findings = []
         for secret in secretmanager_client.secrets:
@@ -26,7 +27,13 @@ class secretmanager_secret_not_publicly_accessible(Check):
                 resource=secret,
                 resource_id=secret.name,
             )
-            if secret.publicly_accessible:
+            if secret.publicly_accessible is None:
+                report.status = "MANUAL"
+                report.status_extended = (
+                    f"Secret {secret.name} IAM policy could not be read, "
+                    "so its public access is unknown."
+                )
+            elif secret.publicly_accessible:
                 report.status = "FAIL"
                 report.status_extended = (
                     f"Secret {secret.name} is publicly accessible "
