@@ -83,6 +83,7 @@ class TestProjectService:
     ):
         service = Project.__new__(Project)
         service.provider = set_mocked_vercel_provider()
+        service._team_id = service.provider.session.team_id
         service.projects = {}
         service._paginate = mock.MagicMock(
             return_value=[{"id": PROJECT_ID, "name": PROJECT_NAME, **settings}]
@@ -106,6 +107,7 @@ class TestProjectService:
     def test_list_projects_parses_security_metadata(self):
         service = Project.__new__(Project)
         service.provider = set_mocked_vercel_provider()
+        service._team_id = service.provider.session.team_id
         service.projects = {}
         service._paginate = mock.MagicMock(
             return_value=[
@@ -143,6 +145,7 @@ class TestProjectService:
             billing_plan="enterprise",
             team_billing_plan="hobby",
         )
+        service._team_id = service.provider.session.team_id
         service.projects = {}
         service._paginate = mock.MagicMock(
             return_value=[
@@ -165,6 +168,7 @@ class TestProjectService:
             billing_plan="enterprise",
             team_billing_plan="hobby",
         )
+        service._team_id = service.provider.session.team_id
         service.projects = {}
         service._paginate = mock.MagicMock(
             return_value=[
@@ -187,7 +191,10 @@ class TestProjectService:
             billing_plan="enterprise",
             team_billing_plan="hobby",
         )
+        # Listed only by the default scope, which does not name its team.
+        service.provider.identity.teams = []
         service.provider.session.team_id = None
+        service._team_id = None
         service.projects = {}
         service._paginate = mock.MagicMock(
             return_value=[
