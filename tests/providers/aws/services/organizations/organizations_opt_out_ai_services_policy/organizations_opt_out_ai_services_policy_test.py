@@ -361,7 +361,32 @@ class Test_organizations_tags_policies_enabled_and_attached:
                 )
                 assert result[0].region == AWS_REGION_EU_WEST_1
 
+    def _compliant_policy(self, policy_id, targets, targets_complete=True):
+        return Policy(
+            id=policy_id,
+            arn=f"arn:aws:organizations::1234567890:policy/o-1234567890/{policy_id}",
+            type="AISERVICES_OPT_OUT_POLICY",
+            aws_managed=False,
+            content={
+                "services": {
+                    "default": {
+                        "opt_out_policy": {
+                            "@@operators_allowed_for_child_policies": ["@@none"],
+                            "@@assign": "optOut",
+                        }
+                    }
+                }
+            },
+            targets=targets,
+            targets_complete=targets_complete,
+        )
+
     def _run_check_with_compliant_policy_targets(self, targets, targets_complete=True):
+        return self._run_check_with_compliant_policies(
+            [self._compliant_policy("p-1234567890", targets, targets_complete)]
+        )
+
+    def _run_check_with_compliant_policies(self, policies):
         organizations_client = mock.MagicMock
         organizations_client.region = AWS_REGION_EU_WEST_1
         organizations_client.audited_partition = "aws"
@@ -371,30 +396,7 @@ class Test_organizations_tags_policies_enabled_and_attached:
             arn="arn:aws:organizations::1234567890:organization/o-1234567890",
             status="ACTIVE",
             master_id="1234567890",
-            policies={
-                "AISERVICES_OPT_OUT_POLICY": [
-                    Policy(
-                        id="p-1234567890",
-                        arn="arn:aws:organizations::1234567890:policy/o-1234567890/p-1234567890",
-                        type="AISERVICES_OPT_OUT_POLICY",
-                        aws_managed=False,
-                        content={
-                            "services": {
-                                "default": {
-                                    "opt_out_policy": {
-                                        "@@operators_allowed_for_child_policies": [
-                                            "@@none"
-                                        ],
-                                        "@@assign": "optOut",
-                                    }
-                                }
-                            }
-                        },
-                        targets=targets,
-                        targets_complete=targets_complete,
-                    )
-                ]
-            },
+            policies={"AISERVICES_OPT_OUT_POLICY": policies},
             delegated_administrators=None,
         )
 
@@ -479,3 +481,32 @@ class Test_organizations_tags_policies_enabled_and_attached:
 
         assert len(result) == 1
         assert result[0].status == "PASS"
+
+    def test_organization_with_two_AI_optout_policies_second_attached_to_root(self):
+        # The search must continue past a compliant policy that is
+        # attached nowhere and find the second, root-attached one.
+        result = self._run_check_with_compliant_policies(
+            [
+                self._compliant_policy("p-unattached", []),
+                self._compliant_policy(
+                    "p-root-attached",
+                    [
+                        {
+                            "TargetId": "r-1234",
+                            "Arn": "arn:aws:organizations::1234567890:root/o-1234567890/r-1234",
+                            "Type": "ROOT",
+                            "Name": "Root",
+                        }
+                    ],
+                ),
+            ]
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert (
+            result[0].status_extended
+            == "AWS Organization o-1234567890 has opted out of all AI services and also disallows child-accounts to overwrite this policy."
+        )
+        assert result[0].resource_id == "o-1234567890"
+        assert result[0].region == AWS_REGION_EU_WEST_1
