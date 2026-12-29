@@ -10,10 +10,46 @@ from prowler.providers.oraclecloud.services.identity.identity_client import (
 # OCI policy keywords are case-insensitive.
 TENANCY_MANAGE_STATEMENT = re.compile(
     r"\ballow\s+group\b.+?\bto\s+(?:manage|use)\s+(?P<resources>.+?)"
-    r"\s+in\s+tenancy\b(?P<conditions>.*)",
+    r"\s+in\s+(?:tenancy|compartment\s+id\s+(?P<compartment>[^\s{}]+))"
+    r"(?=\s|$)(?P<conditions>.*)",
     re.IGNORECASE | re.DOTALL,
 )
 SENSITIVE_RESOURCES = {"all-resources", "groups", "users"}
+
+
+def _only_targets_other_groups(conditions: str) -> bool:
+    """Check whether the conditions limit a statement to groups other than Administrators.
+
+    Args:
+        conditions: Statement text after the location, uppercase, without spaces
+            or quotes.
+
+    Returns:
+        True if a condition that always applies compares target.group.name with a
+        name or pattern that does not match Administrators.
+    """
+    conditions = conditions.removeprefix("WHERE")
+    all_block = re.fullmatch(r"ALL\{(.*)\}", conditions)
+    if all_block:
+        conditions = all_block[1]
+        # Nested blocks are ignored: their conditions may be optional
+        while re.search(r"\w+\{[^{}]*\}", conditions):
+            conditions = re.sub(r"\w+\{[^{}]*\}", "", conditions)
+    elif "{" in conditions:
+        return False
+
+    for condition in conditions.split(","):
+        target = re.fullmatch(r"TARGET\.GROUP\.NAME=([^{}]+)", condition)
+        if not target:
+            continue
+        name = target[1]
+        if len(name) > 1 and name.startswith("/") and name.endswith("/"):
+            pattern = re.escape(name[1:-1]).replace(r"\*", ".*")
+        else:
+            pattern = re.escape(name)
+        if not re.fullmatch(pattern, "ADMINISTRATORS"):
+            return True
+    return False
 
 
 def _grants_unprotected_group_or_user_management(statement: str) -> bool:
@@ -30,12 +66,20 @@ def _grants_unprotected_group_or_user_management(statement: str) -> bool:
     if not match:
         return False
 
+    # The OCID of the tenancy is also the OCID of its root compartment
+    compartment = (match["compartment"] or "").strip("'\"").lower()
+    if compartment and compartment != identity_client.audited_tenancy.lower():
+        return False
+
     resources = {resource.strip().lower() for resource in match["resources"].split(",")}
     if not resources & SENSITIVE_RESOURCES:
         return False
 
     conditions = re.sub(r"[\s'\"]", "", match["conditions"]).upper()
-    return "TARGET.GROUP.NAME!=ADMINISTRATORS" not in conditions
+    return (
+        "TARGET.GROUP.NAME!=ADMINISTRATORS" not in conditions
+        and not _only_targets_other_groups(conditions)
+    )
 
 
 class identity_iam_admins_cannot_update_tenancy_admins(Check):
@@ -46,7 +90,7 @@ class identity_iam_admins_cannot_update_tenancy_admins(Check):
         findings = []
 
         # Policies that grant manage/use on groups or users in tenancy must have
-        # a where clause with "target.group.name != 'Administrators'"
+        # a where clause that leaves out the Administrators group
 
         for policy in identity_client.policies:
             # Skip default tenant admin policies
