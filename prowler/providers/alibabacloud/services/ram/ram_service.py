@@ -302,7 +302,7 @@ class RAM(AlibabaCloudService):
                 if response and response.body and response.body.login_profile:
                     profile = response.body.login_profile
                     user.has_console_access = True
-                    user.password_last_used = self._get_user_last_login(user.name)
+                    self._get_user_last_login(user)
                     user.mfa_bind_required = getattr(profile, "mfabind_required", False)
 
             except Exception:
@@ -311,26 +311,27 @@ class RAM(AlibabaCloudService):
                 user.password_last_used = None
                 user.mfa_bind_required = False
 
-    def _get_user_last_login(self, user_name: str) -> Optional[datetime]:
-        """Get the last console login of a user, or None if there is none.
+    def _get_user_last_login(self, user: "User") -> None:
+        """Set the last console login of a user, or that it could not be read.
 
         GetLoginProfile does not return it: only GetUser does, as LastLoginDate.
         """
+        user.password_last_used = None
         try:
             response = self.client.get_user(
-                ram_models.GetUserRequest(user_name=user_name)
+                ram_models.GetUserRequest(user_name=user.name)
             )
             if response and response.body and response.body.user:
                 last_login_date = response.body.user.last_login_date
                 if last_login_date:
-                    return datetime.fromisoformat(
+                    user.password_last_used = datetime.fromisoformat(
                         last_login_date.replace("Z", "+00:00")
                     )
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-        return None
+            user.last_login_retrieved = False
 
     def _list_policies_for_user(self):
         """List policies attached to each user."""
@@ -433,6 +434,7 @@ class User(BaseModel):
     update_date: Optional[datetime] = None
     has_console_access: bool = False
     password_last_used: Optional[datetime] = None
+    last_login_retrieved: bool = True
     mfa_bind_required: bool = False
     mfa_devices: list = []
     access_keys: list = []

@@ -1,3 +1,4 @@
+import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest import mock
@@ -10,8 +11,8 @@ from tests.providers.alibabacloud.alibabacloud_fixtures import (
 )
 
 
-def run_check(last_login_date):
-    """Run the check on a console user as the RAM API describes it."""
+def run_check(last_login_date=None, user_names=("user1",)):
+    """Run the check on console users as the RAM API describes them."""
     with mock.patch(
         "prowler.providers.common.provider.Provider.get_global_provider",
         return_value=set_mocked_alibabacloud_provider(),
@@ -22,7 +23,7 @@ def run_check(last_login_date):
         ram_client.audit_config = {}
         ram_client.audited_account = "1234567890"
         ram_client.region = "cn-hangzhou"
-        ram_client.users = [User(name="user1", user_id="u1")]
+        ram_client.users = [User(name=name, user_id=name) for name in user_names]
         ram_client.client = mock.MagicMock()
         ram_client.client.get_login_profile.return_value = SimpleNamespace(
             body=sdk_models.GetLoginProfileResponseBody(
@@ -54,12 +55,17 @@ def run_check(last_login_date):
             return ram_client, ram_user_console_access_unused().execute()
 
 
-def days_ago(days):
-    login = datetime.now(timezone.utc) - timedelta(days=days)
+def days_ago(days, hours=0):
+    login = datetime.now(timezone.utc) - timedelta(days=days, hours=hours)
     return login.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Test_ram_user_console_access_unused:
+    def test_no_resources(self):
+        _, result = run_check(user_names=())
+
+        assert result == []
+
     def test_recent_login_passes(self):
         _, result = run_check(days_ago(10))
 
@@ -73,6 +79,19 @@ class Test_ram_user_console_access_unused:
         assert result[0].status == "FAIL"
         assert "has not logged in to the console" in result[0].status_extended
 
+    @pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset")
+    def test_login_date_is_compared_in_utc(self, monkeypatch):
+        monkeypatch.setenv("TZ", "UTC+8")
+        time.tzset()
+        try:
+            _, result = run_check(days_ago(91, hours=4))
+        finally:
+            monkeypatch.undo()
+            time.tzset()
+
+        assert result[0].status == "FAIL"
+        assert "(91 days)" in result[0].status_extended
+
     @pytest.mark.parametrize("last_login_date", [None, ""])
     def test_never_logged_in_fails(self, last_login_date):
         _, result = run_check(last_login_date)
@@ -81,7 +100,8 @@ class Test_ram_user_console_access_unused:
         assert "never logged in" in result[0].status_extended
 
     def test_failed_user_read_keeps_the_console_access(self):
-        ram_client, _ = run_check(Exception("NoPermission"))
+        ram_client, result = run_check(Exception("NoPermission"))
 
         assert ram_client.users[0].has_console_access is True
         assert ram_client.users[0].mfa_bind_required is True
+        assert result == []
