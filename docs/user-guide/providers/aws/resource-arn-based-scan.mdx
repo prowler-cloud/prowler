@@ -2,6 +2,8 @@
 title: 'Resource ARN-based Scanning'
 ---
 
+import { VersionBadge } from "/snippets/version-badge.mdx"
+
 Prowler enables scanning of resources based on specific AWS Resource ARNs.
 
 ## Resource ARN-Based Scanning
@@ -15,5 +17,11 @@ prowler aws --resource-arn arn:aws:iam::012345678910:user/test arn:aws:ec2:us-ea
 Example: This configuration scans only the specified two resources using their ARNs.
 
 <Note>
-ARNs are separated by spaces, not commas: some resource names can contain commas. After the scan, Prowler lists the ARNs without findings, for example because the resource does not exist or no executed check applies to it. With `--status`, the list is not shown.
+ARNs are separated by spaces, not commas: some resource names can contain commas.
 </Note>
+
+## ARNs Without Findings
+
+<VersionBadge version="5.56.0" />
+
+After the scan, Prowler lists the ARNs without findings, for example because the resource does not exist or no executed check applies to it. The list is not shown with `--status` or `--only-logs`.

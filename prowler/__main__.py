@@ -609,7 +609,7 @@ def prowler():
         )
 
     # With --status, an ARN can have findings that are not in this list
-    if getattr(args, "resource_arn", None) and not args.status:
+    if getattr(args, "resource_arn", None) and not args.status and not args.only_logs:
         arns_without_findings = get_arns_without_findings(args.resource_arn, findings)
         if arns_without_findings:
             arns = "\n".join(f"- {arn}" for arn in arns_without_findings)
