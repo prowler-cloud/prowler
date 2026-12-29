@@ -110,6 +110,10 @@ class Test_Repository_FileExists:
         self.mock_repo.get_contents.side_effect = Exception("404 Not Found")
         assert self.repository._file_exists(self.mock_repo, "nofile.txt") is False
 
+    def test_directory_returns_false(self):
+        self.mock_repo.get_contents.return_value = [object()]
+        assert self.repository._file_exists(self.mock_repo, "somedir") is False
+
     def test_other_error_returns_none_and_logs(self):
         self.mock_repo.get_contents.side_effect = Exception("Some other error")
         with patch(
@@ -194,12 +198,12 @@ class Test_Repository_HasSecurityPolicy:
         assert self.repository._has_security_policy(self.mock_repo) is True
 
     def test_fallback_file_missing_everywhere(self):
-        """When GitHub cannot answer and no SECURITY.md exists, there is no policy."""
+        """When GitHub cannot answer and no SECURITY.md exists, the status is unknown."""
         self.mock_repo.requester.graphql_query.side_effect = GithubException(
             502, "Bad Gateway", None
         )
         self._set_files({})
-        assert self.repository._has_security_policy(self.mock_repo) is False
+        assert self.repository._has_security_policy(self.mock_repo) is None
 
     def test_fallback_unknown_when_a_location_cannot_be_read(self):
         """An unreadable location with no SECURITY.md found leaves the status unknown."""
@@ -222,51 +226,73 @@ class Test_Repository_HasSecurityPolicy:
         )
         assert self.repository._has_security_policy(self.mock_repo) is True
 
-    def test_rate_limit_is_not_swallowed(self):
-        """A rate limit while asking GitHub is raised instead of falling back."""
-        self.mock_repo.requester.graphql_query.side_effect = RateLimitExceededException(
-            403, "rate limit", None
-        )
-        with raises(RateLimitExceededException):
-            self.repository._has_security_policy(self.mock_repo)
-
     @pytest.mark.parametrize(
-        "graphql_error",
+        "error",
         [
-            {
-                "type": "RATE_LIMITED",
-                "message": "API rate limit already exceeded for user ID 1.",
-            },
-            {
-                "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."
-            },
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "type": "RATE_LIMITED",
+                            "message": "API rate limit exceeded for user ID 1.",
+                        }
+                    ]
+                },
+                {},
+            ),
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "type": "RATE_LIMIT",
+                            "message": "API rate limit already exceeded for user ID 1.",
+                        }
+                    ]
+                },
+                {},
+            ),
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."
+                        }
+                    ]
+                },
+                {},
+            ),
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "type": "FORBIDDEN",
+                            "message": "Resource not accessible by integration",
+                        }
+                    ]
+                },
+                {},
+            ),
+            RateLimitExceededException(403, "rate limit", None),
+        ],
+        ids=[
+            "rate_limited",
+            "rate_limit",
+            "secondary_rate_limit",
+            "forbidden",
+            "http_403_rate_limit",
         ],
     )
-    def test_graphql_rate_limit_is_not_swallowed(self, graphql_error):
-        """A rate limit GitHub reports as a GraphQL error is raised instead of falling back."""
-        self.mock_repo.requester.graphql_query.side_effect = GithubException(
-            400, {"errors": [graphql_error]}, {}
-        )
-        with raises(RateLimitExceededException):
-            self.repository._has_security_policy(self.mock_repo)
-        self.mock_repo.get_contents.assert_not_called()
-
-    def test_fallback_on_other_graphql_error(self):
-        """A GraphQL error that is not a rate limit falls back to the file lookup."""
-        self.mock_repo.requester.graphql_query.side_effect = GithubException(
-            400,
-            {
-                "errors": [
-                    {
-                        "type": "FORBIDDEN",
-                        "message": "Resource not accessible by integration",
-                    }
-                ]
-            },
-            {},
-        )
+    def test_fallback_on_graphql_error(self, error):
+        """Any GraphQL error, rate limits included, falls back to the file lookup."""
+        self.mock_repo.requester.graphql_query.side_effect = error
         self._set_files({".github/SECURITY.md": True})
         assert self.repository._has_security_policy(self.mock_repo) is True
+        self._set_files({})
+        assert self.repository._has_security_policy(self.mock_repo) is None
 
     def test_fallback_rate_limit_is_not_swallowed(self):
         """A rate limit while looking for SECURITY.md is raised instead of ignored."""
