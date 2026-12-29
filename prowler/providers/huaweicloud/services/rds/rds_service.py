@@ -28,10 +28,17 @@ class RDS(HuaweiCloudService):
         try:
             from huaweicloudsdkrds.v3 import ListInstancesRequest
 
-            request = ListInstancesRequest()
-            response = self._call_with_retries(regional_client.list_instances, request)
+            # The API returns 100 instances per call, by default and at most
+            page_size = 100
+            offset = 0
+            while True:
+                request = ListInstancesRequest(limit=page_size, offset=offset)
+                response = self._call_with_retries(
+                    regional_client.list_instances, request
+                )
+                if not response or not response.instances:
+                    break
 
-            if response and response.instances:
                 for inst_data in response.instances:
                     public_ips = getattr(inst_data, "public_ips", None) or []
                     public_ips = [ip for ip in public_ips if ip and ip.strip()]
@@ -68,6 +75,10 @@ class RDS(HuaweiCloudService):
                             ),
                         )
                     )
+
+                if len(response.instances) < page_size:
+                    break
+                offset += page_size
 
         except Exception as error:
             logger.error(

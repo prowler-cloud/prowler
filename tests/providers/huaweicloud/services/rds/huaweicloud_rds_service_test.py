@@ -89,3 +89,28 @@ class TestRDSService:
 
         # Errors are logged and swallowed; no partial/garbage resources.
         assert rds.instances == []
+
+    def test_list_instances_reads_every_page(self):
+        instances = [SimpleNamespace(id=f"rds-{i}") for i in range(205)]
+        regional_client = mock.MagicMock(region=REGION)
+        regional_client.list_instances.side_effect = lambda request: SimpleNamespace(
+            instances=instances[request.offset or 0 :][: request.limit or 100],
+            total_count=len(instances),
+        )
+
+        rds = RDS(_provider_with_client(regional_client))
+
+        assert [i.id for i in rds.instances] == [i.id for i in instances]
+        assert regional_client.list_instances.call_count == 3
+
+    def test_list_instances_keeps_read_pages_after_error(self):
+        first_page = [SimpleNamespace(id=f"rds-{i}") for i in range(100)]
+        regional_client = mock.MagicMock(region=REGION)
+        regional_client.list_instances.side_effect = [
+            SimpleNamespace(instances=first_page),
+            Exception("boom"),
+        ]
+
+        rds = RDS(_provider_with_client(regional_client))
+
+        assert len(rds.instances) == 100

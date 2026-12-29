@@ -60,3 +60,23 @@ class TestWAFService:
 
         # Errors are logged and swallowed; no partial/garbage resources.
         assert waf.instances == []
+
+    def test_list_instances_reads_every_page(self):
+        instances = [
+            SimpleNamespace(id=f"waf-{i}", instancename=f"waf-{i}", status=1)
+            for i in range(25)
+        ]
+
+        def list_instance(request):
+            start = ((request.page or 1) - 1) * 10
+            return SimpleNamespace(
+                items=instances[start : start + 10], total=len(instances)
+            )
+
+        service_client = mock.MagicMock(region=REGION)
+        service_client.list_instance.side_effect = list_instance
+
+        waf = WAF(_provider_with_client(service_client))
+
+        assert [i.id for i in waf.instances] == [i.id for i in instances]
+        assert service_client.list_instance.call_count == 3
