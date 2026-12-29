@@ -232,21 +232,35 @@ class Test_events_rule_cloudguard_problems:
                     assert fail_results[0].check_metadata.ServiceName == "events"
 
     @pytest.mark.parametrize(
-        "risk_levels, status, status_extended",
+        "risk_levels, status, status_extended, resource_id, resource_name, region",
         [
             (
                 ["CRITICAL", "HIGH"],
                 "PASS",
                 "Event rule 'cloud-guard' is configured to monitor Cloud Guard problems with notifications.",
+                "ocid1.eventrule.oc1.iad.aaaaaaaexample",
+                "cloud-guard",
+                OCI_REGION,
             ),
             (
                 ["CRITICAL"],
                 "FAIL",
                 "No event rule monitors all Cloud Guard problems (detected, dismissed, remediated).",
+                OCI_TENANCY_ID,
+                "Cloud Guard Problem Notifications",
+                "global",
             ),
         ],
     )
-    def test_rule_filtered_by_risk_level(self, risk_levels, status, status_extended):
+    def test_rule_filtered_by_risk_level(
+        self,
+        risk_levels,
+        status,
+        status_extended,
+        resource_id,
+        resource_name,
+        region,
+    ):
         """events_rule_cloudguard_problems: Rule of the CIS remediation"""
         rule = mock.MagicMock()
         rule.id = "ocid1.eventrule.oc1.iad.aaaaaaaexample"
@@ -295,3 +309,6 @@ class Test_events_rule_cloudguard_problems:
         assert len(result) == 1
         assert result[0].status == status
         assert result[0].status_extended == status_extended
+        assert result[0].resource_id == resource_id
+        assert result[0].resource_name == resource_name
+        assert result[0].region == region
