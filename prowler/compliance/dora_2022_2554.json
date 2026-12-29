@@ -160,6 +160,34 @@
           "ram_password_policy_max_login_attempts",
           "ram_policy_attached_only_to_group_or_roles",
           "ram_policy_no_administrative_privileges"
+        ],
+        "m365": [
+          "admincenter_users_between_two_and_four_global_admins",
+          "entra_admin_users_mfa_enabled",
+          "entra_admin_users_phishing_resistant_mfa_enabled",
+          "entra_admin_users_cloud_only",
+          "entra_admin_portals_access_restriction",
+          "entra_conditional_access_policy_require_mfa_for_management_api",
+          "entra_users_mfa_enabled",
+          "entra_pim_global_administrator_approval_required",
+          "entra_pim_privileged_role_administrator_approval_required",
+          "entra_access_review_privileged_roles_configured",
+          "entra_break_glass_account_fido2_security_key_registered",
+          "entra_service_principal_no_secrets_for_permanent_tier0_roles",
+          "entra_service_principal_privileged_role_no_owners",
+          "entra_policy_default_user_cannot_create_security_groups",
+          "entra_policy_default_user_cannot_create_m365_groups",
+          "entra_policy_ensure_default_user_cannot_create_tenants"
+        ],
+        "oraclecloud": [
+          "identity_user_mfa_enabled_console_access",
+          "identity_tenancy_admin_permissions_limited",
+          "identity_tenancy_admin_users_no_api_keys",
+          "identity_iam_admins_cannot_update_tenancy_admins",
+          "identity_service_level_admins_exist",
+          "identity_password_policy_minimum_length_14",
+          "identity_password_policy_expires_within_365_days",
+          "identity_password_policy_prevents_reuse"
         ]
       }
     },
@@ -214,6 +242,18 @@
           "securitycenter_all_assets_agent_installed",
           "securitycenter_vulnerability_scan_enabled",
           "actiontrail_multi_region_enabled"
+        ],
+        "m365": [
+          "purview_audit_log_search_enabled",
+          "defenderxdr_critical_asset_management_pending_approvals",
+          "defenderidentity_health_issues_no_open",
+          "defender_strict_preset_security_policy_enabled"
+        ],
+        "oraclecloud": [
+          "cloudguard_enabled",
+          "audit_log_retention_period_365_days",
+          "identity_non_root_compartment_exists",
+          "identity_no_resources_in_root_compartment"
         ]
       },
       "config_requirements": [
@@ -328,6 +368,23 @@
           "ecs_attached_disk_encrypted",
           "ecs_unattached_disk_encrypted",
           "ecs_instance_no_legacy_network"
+        ],
+        "m365": [
+          "entra_legacy_authentication_blocked",
+          "entra_policy_msol_powershell_blocked",
+          "entra_seamless_sso_disabled",
+          "entra_dynamic_group_member_of_rule_not_used",
+          "exchange_organization_modern_authentication_enabled",
+          "exchange_transport_config_smtp_auth_disabled",
+          "sharepoint_modern_authentication_required",
+          "defender_domain_dkim_enabled"
+        ],
+        "oraclecloud": [
+          "compute_instance_in_transit_encryption_enabled",
+          "compute_instance_legacy_metadata_endpoint_disabled",
+          "compute_instance_secure_boot_enabled",
+          "kms_key_rotation_enabled",
+          "network_default_security_list_restricts_traffic"
         ]
       },
       "config_requirements": [
@@ -404,6 +461,17 @@
         "alibabacloud": [
           "securitycenter_all_assets_agent_installed",
           "ram_user_console_access_unused"
+        ],
+        "m365": [
+          "defenderxdr_critical_asset_management_pending_approvals",
+          "entra_access_review_privileged_roles_configured",
+          "entra_access_review_guest_users_configured",
+          "entra_app_registration_no_unused_privileged_permissions"
+        ],
+        "oraclecloud": [
+          "cloudguard_enabled",
+          "identity_non_root_compartment_exists",
+          "identity_no_resources_in_root_compartment"
         ]
       },
       "config_requirements": [
@@ -581,6 +649,62 @@
           "cs_kubernetes_private_cluster_enabled",
           "cs_kubernetes_rbac_enabled",
           "cs_kubernetes_dashboard_disabled"
+        ],
+        "m365": [
+          "entra_conditional_access_policy_all_apps_all_users",
+          "entra_conditional_access_policy_no_exclusion_gaps",
+          "entra_conditional_access_policy_block_high_medium_sign_in_risk",
+          "entra_conditional_access_policy_device_code_flow_blocked",
+          "entra_conditional_access_policy_token_protection_enforced",
+          "entra_conditional_access_policy_mdm_compliant_device_required",
+          "entra_managed_device_required_for_authentication",
+          "entra_idle_session_timeout_configured",
+          "entra_legacy_authentication_blocked",
+          "entra_password_protection_custom_banned_list_enforced",
+          "entra_password_protection_lockout_threshold_limited",
+          "entra_device_registration_laps_enabled",
+          "entra_app_registration_client_secret_unused",
+          "entra_default_app_management_policy_enabled",
+          "defender_antiphishing_policy_configured",
+          "defender_antispam_outbound_policy_forwarding_disabled",
+          "defender_atp_safe_attachments_and_docs_configured",
+          "defender_safe_attachments_policy_enabled",
+          "defender_safelinks_policy_enabled",
+          "defender_malware_policy_common_attachments_filter_enabled",
+          "defender_zap_for_teams_enabled",
+          "defender_domain_dmarc_records_published",
+          "exchange_organization_reject_direct_send_enabled",
+          "exchange_transport_rules_mail_forwarding_disabled",
+          "exchange_shared_mailbox_sign_in_disabled",
+          "intune_device_compliance_policy_unassigned_devices_not_compliant_by_default",
+          "admincenter_groups_not_public_visibility",
+          "sharepoint_external_sharing_restricted",
+          "sharepoint_onedrive_sync_restricted_unmanaged_devices",
+          "teams_meeting_anonymous_user_join_disabled"
+        ],
+        "oraclecloud": [
+          "analytics_instance_access_restricted",
+          "database_autonomous_database_access_restricted",
+          "integration_instance_access_restricted",
+          "objectstorage_bucket_not_publicly_accessible",
+          "network_default_security_list_restricts_traffic",
+          "network_security_group_ingress_from_internet_to_rdp_port",
+          "network_security_group_ingress_from_internet_to_ssh_port",
+          "network_security_list_ingress_from_internet_to_rdp_port",
+          "network_security_list_ingress_from_internet_to_ssh_port",
+          "blockstorage_block_volume_encrypted_with_cmk",
+          "blockstorage_boot_volume_encrypted_with_cmk",
+          "filestorage_file_system_encrypted_with_cmk",
+          "objectstorage_bucket_encrypted_with_cmk",
+          "kms_key_rotation_enabled",
+          "compute_instance_in_transit_encryption_enabled",
+          "compute_instance_legacy_metadata_endpoint_disabled",
+          "compute_instance_secure_boot_enabled",
+          "identity_instance_principal_used",
+          "identity_user_api_keys_rotated_90_days",
+          "identity_user_auth_tokens_rotated_90_days",
+          "identity_user_customer_secret_keys_rotated_90_days",
+          "identity_user_db_passwords_rotated_90_days"
         ]
       }
     },
@@ -649,6 +773,25 @@
           "securitycenter_all_assets_agent_installed",
           "ecs_instance_endpoint_protection_installed",
           "cs_kubernetes_cloudmonitor_enabled"
+        ],
+        "m365": [
+          "entra_identity_protection_sign_in_risk_enabled",
+          "entra_identity_protection_user_risk_enabled",
+          "defenderidentity_health_issues_no_open",
+          "defenderxdr_endpoint_privileged_user_exposed_credentials",
+          "defender_antiphishing_policy_configured",
+          "defender_safe_attachments_policy_enabled",
+          "defender_safelinks_policy_enabled",
+          "defender_zap_for_teams_enabled",
+          "defender_priority_account_protection_enabled",
+          "defender_malware_policy_notifications_internal_users_malware_enabled",
+          "defender_antispam_outbound_policy_configured"
+        ],
+        "oraclecloud": [
+          "cloudguard_enabled",
+          "events_rule_cloudguard_problems",
+          "events_rule_local_user_authentication",
+          "network_vcn_subnet_flow_logs_enabled"
         ]
       },
       "config_requirements": [
@@ -713,6 +856,18 @@
           "securitycenter_notification_enabled_high_risk",
           "cs_kubernetes_cluster_check_recent",
           "cs_kubernetes_cluster_check_weekly"
+        ],
+        "m365": [
+          "entra_break_glass_account_fido2_security_key_registered",
+          "entra_emergency_access_exclusion",
+          "entra_password_hash_sync_enabled",
+          "exchange_organization_delicensing_resiliency_enabled",
+          "defender_malware_policy_notifications_internal_users_malware_enabled",
+          "defender_antispam_outbound_policy_configured"
+        ],
+        "oraclecloud": [
+          "events_rule_cloudguard_problems",
+          "events_notification_topic_and_subscription_exists"
         ]
       }
     },
@@ -777,6 +932,10 @@
           "compute_instance_deletion_protection_enabled",
           "compute_snapshot_not_outdated",
           "compute_instance_suspended_without_persistent_disks"
+        ],
+        "oraclecloud": [
+          "objectstorage_bucket_versioning_enabled",
+          "identity_storage_service_level_admins_scoped"
         ]
       }
     },
@@ -817,6 +976,16 @@
           "securitycenter_vulnerability_scan_enabled",
           "securitycenter_all_assets_agent_installed",
           "ecs_instance_latest_os_patches_applied"
+        ],
+        "m365": [
+          "defenderxdr_endpoint_privileged_user_exposed_credentials",
+          "defenderidentity_health_issues_no_open",
+          "defender_chat_report_policy_configured",
+          "teams_security_reporting_enabled"
+        ],
+        "oraclecloud": [
+          "cloudguard_enabled",
+          "events_rule_cloudguard_problems"
         ]
       },
       "config_requirements": [
@@ -864,6 +1033,16 @@
         ],
         "alibabacloud": [
           "securitycenter_notification_enabled_high_risk"
+        ],
+        "m365": [
+          "defender_domain_dkim_enabled",
+          "defender_domain_dmarc_records_published",
+          "defender_antispam_outbound_policy_configured",
+          "defender_malware_policy_notifications_internal_users_malware_enabled"
+        ],
+        "oraclecloud": [
+          "events_notification_topic_and_subscription_exists",
+          "identity_user_valid_email_address"
         ]
       }
     },
@@ -952,8 +1131,34 @@
           "rds_instance_postgresql_log_connections_enabled",
           "rds_instance_postgresql_log_disconnections_enabled",
           "rds_instance_postgresql_log_duration_enabled"
+        ],
+        "m365": [
+          "purview_audit_log_search_enabled",
+          "exchange_organization_mailbox_auditing_enabled",
+          "exchange_user_mailbox_auditing_enabled",
+          "exchange_mailbox_audit_bypass_disabled",
+          "defender_antispam_outbound_policy_configured",
+          "defender_malware_policy_notifications_internal_users_malware_enabled",
+          "defender_chat_report_policy_configured",
+          "teams_security_reporting_enabled"
+        ],
+        "oraclecloud": [
+          "audit_log_retention_period_365_days",
+          "network_vcn_subnet_flow_logs_enabled",
+          "objectstorage_bucket_logging_enabled",
+          "events_rule_cloudguard_problems",
+          "events_notification_topic_and_subscription_exists"
         ]
-      }
+      },
+      "config_requirements": [
+        {
+          "Check": "exchange_user_mailbox_auditing_enabled",
+          "Provider": "m365",
+          "ConfigKey": "audit_log_age",
+          "Operator": "gte",
+          "Value": 90
+        }
+      ]
     },
     {
       "id": "DORA-Art18",
@@ -995,6 +1200,16 @@
         "alibabacloud": [
           "securitycenter_notification_enabled_high_risk",
           "securitycenter_vulnerability_scan_enabled"
+        ],
+        "m365": [
+          "defender_priority_account_protection_enabled",
+          "defenderxdr_critical_asset_management_pending_approvals",
+          "entra_identity_protection_sign_in_risk_enabled",
+          "entra_identity_protection_user_risk_enabled"
+        ],
+        "oraclecloud": [
+          "cloudguard_enabled",
+          "events_rule_cloudguard_problems"
         ]
       },
       "config_requirements": [
@@ -1083,6 +1298,27 @@
           "sls_vpc_network_route_changes_alert_enabled",
           "sls_cloud_firewall_changes_alert_enabled",
           "sls_customer_created_cmk_changes_alert_enabled"
+        ],
+        "m365": [
+          "defender_antispam_outbound_policy_configured",
+          "defender_malware_policy_notifications_internal_users_malware_enabled",
+          "defender_chat_report_policy_configured",
+          "teams_security_reporting_enabled"
+        ],
+        "oraclecloud": [
+          "events_notification_topic_and_subscription_exists",
+          "events_rule_cloudguard_problems",
+          "events_rule_iam_group_changes",
+          "events_rule_iam_policy_changes",
+          "events_rule_identity_provider_changes",
+          "events_rule_idp_group_mapping_changes",
+          "events_rule_local_user_authentication",
+          "events_rule_network_gateway_changes",
+          "events_rule_network_security_group_changes",
+          "events_rule_route_table_changes",
+          "events_rule_security_list_changes",
+          "events_rule_user_changes",
+          "events_rule_vcn_changes"
         ]
       }
     },
@@ -1127,6 +1363,13 @@
           "ecs_instance_latest_os_patches_applied",
           "cs_kubernetes_cluster_check_recent",
           "cs_kubernetes_cluster_check_weekly"
+        ],
+        "m365": [
+          "defenderxdr_endpoint_privileged_user_exposed_credentials",
+          "defenderidentity_health_issues_no_open"
+        ],
+        "oraclecloud": [
+          "cloudguard_enabled"
         ]
       },
       "config_requirements": [
@@ -1198,6 +1441,16 @@
           "securitycenter_vulnerability_scan_enabled",
           "ecs_instance_latest_os_patches_applied",
           "ecs_instance_no_legacy_network"
+        ],
+        "m365": [
+          "defenderxdr_endpoint_privileged_user_exposed_credentials",
+          "entra_legacy_authentication_blocked",
+          "entra_policy_msol_powershell_blocked",
+          "entra_dynamic_group_member_of_rule_not_used"
+        ],
+        "oraclecloud": [
+          "cloudguard_enabled",
+          "compute_instance_legacy_metadata_endpoint_disabled"
         ]
       },
       "config_requirements": [
@@ -1279,6 +1532,36 @@
           "ram_policy_no_administrative_privileges",
           "oss_bucket_not_publicly_accessible",
           "actiontrail_oss_bucket_not_publicly_accessible"
+        ],
+        "m365": [
+          "admincenter_organization_customer_lockbox_enabled",
+          "admincenter_external_calendar_sharing_disabled",
+          "entra_policy_guest_users_access_restrictions",
+          "entra_policy_guest_invite_only_for_admin_roles",
+          "entra_policy_guest_invitations_restricted_to_allowed_domains",
+          "entra_access_review_guest_users_configured",
+          "entra_conditional_access_policy_mfa_enforced_for_guest_users",
+          "entra_cross_tenant_access_default_outbound_restricted",
+          "entra_policy_restricts_user_consent_for_apps",
+          "entra_admin_consent_workflow_enabled",
+          "entra_thirdparty_integrated_apps_not_allowed",
+          "exchange_application_access_policy_restricts_mailbox_apps",
+          "exchange_mailbox_policy_additional_storage_restricted",
+          "exchange_roles_assignment_policy_addins_disabled",
+          "sharepoint_external_sharing_managed",
+          "sharepoint_external_sharing_restricted",
+          "sharepoint_guest_sharing_restricted",
+          "teams_external_domains_restricted",
+          "teams_external_access_trial_tenants_blocked",
+          "teams_unmanaged_communication_disabled"
+        ],
+        "oraclecloud": [
+          "analytics_instance_access_restricted",
+          "database_autonomous_database_access_restricted",
+          "integration_instance_access_restricted",
+          "objectstorage_bucket_not_publicly_accessible",
+          "events_rule_identity_provider_changes",
+          "events_rule_idp_group_mapping_changes"
         ]
       },
       "config_requirements": [
@@ -1344,6 +1627,22 @@
           "ram_policy_no_administrative_privileges",
           "ram_policy_attached_only_to_group_or_roles",
           "ram_no_root_access_key"
+        ],
+        "m365": [
+          "admincenter_organization_customer_lockbox_enabled",
+          "admincenter_users_between_two_and_four_global_admins",
+          "entra_app_registration_no_unused_privileged_permissions",
+          "entra_service_principal_no_secrets_for_permanent_tier0_roles",
+          "entra_service_principal_privileged_role_no_owners",
+          "entra_policy_restricts_user_consent_for_apps",
+          "entra_thirdparty_integrated_apps_not_allowed",
+          "exchange_application_access_policy_restricts_mailbox_apps"
+        ],
+        "oraclecloud": [
+          "identity_tenancy_admin_permissions_limited",
+          "identity_service_level_admins_exist",
+          "identity_iam_admins_cannot_update_tenancy_admins",
+          "identity_storage_service_level_admins_scoped"
         ]
       },
       "config_requirements": [
@@ -1398,6 +1697,17 @@
           "securitycenter_notification_enabled_high_risk",
           "actiontrail_multi_region_enabled",
           "sls_logstore_retention_period"
+        ],
+        "m365": [
+          "purview_audit_log_search_enabled",
+          "defenderidentity_health_issues_no_open",
+          "defender_chat_report_policy_configured",
+          "teams_security_reporting_enabled"
+        ],
+        "oraclecloud": [
+          "cloudguard_enabled",
+          "events_rule_cloudguard_problems",
+          "audit_log_retention_period_365_days"
         ]
       },
       "config_requirements": [
