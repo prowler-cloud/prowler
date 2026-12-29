@@ -100,7 +100,13 @@ class ObjectStorageService:
                 mode = response.get("mode")
             return days, str(mode) if mode else None
         except Exception as e:
-            if getattr(e, "status", None) == 404:
+            status = getattr(e, "status", None)
+            # Without the project compliance lock, StackIT answers 409 instead
+            # of 404. Other conflicts are real errors.
+            if status == 404 or (
+                status == 409
+                and "compliance_lock.required" in str(getattr(e, "body", ""))
+            ):
                 return None, None
             raise
 

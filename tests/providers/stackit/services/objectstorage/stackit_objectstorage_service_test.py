@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+from stackit.objectstorage.exceptions import ConflictException
 
 from prowler.providers.stackit.services.objectstorage.objectstorage_service import (
     AccessKey,
@@ -520,6 +521,51 @@ class TestObjectStorageService:
         )
         assert len(service.access_keys) == 1
         assert service.access_keys[0].key_id == "key-valid"
+
+    def test_missing_compliance_lock_keeps_buckets_and_access_keys(self):
+        client = mock.MagicMock()
+        client.list_buckets.return_value = SimpleNamespace(
+            buckets=[SimpleNamespace(name="my-bucket", object_lock_enabled=False)]
+        )
+        client.get_default_retention.side_effect = ConflictException(
+            status=409,
+            body='{"detail":[{"key":"compliance_lock.required",'
+            '"msg":"Project compliance lock must be enabled"}]}',
+        )
+        client.list_credentials_groups.return_value = SimpleNamespace(
+            credentials_groups=[SimpleNamespace(id="cg-1", display_name="group")]
+        )
+        client.list_access_keys.return_value = SimpleNamespace(
+            access_keys=[SimpleNamespace(key_id="key-1", display_name="key")]
+        )
+        provider = mock.MagicMock()
+        provider.identity.project_id = STACKIT_PROJECT_ID
+        provider.generate_regional_clients.return_value = {"eu01": client}
+
+        service = ObjectStorageService(provider)
+
+        assert [bucket.name for bucket in service.buckets] == ["my-bucket"]
+        assert service.buckets[0].retention_days is None
+        assert service.buckets[0].retention_mode is None
+        assert [key.key_id for key in service.access_keys] == ["key-1"]
+
+    @pytest.mark.parametrize(
+        "body", ['{"detail":[{"key":"bucket.conflict","msg":"Conflict"}]}', None]
+    )
+    def test_other_retention_conflicts_are_raised(self, body):
+        client = mock.MagicMock()
+        client.list_buckets.return_value = SimpleNamespace(
+            buckets=[SimpleNamespace(name="my-bucket", object_lock_enabled=False)]
+        )
+        client.get_default_retention.side_effect = ConflictException(
+            status=409, body=body
+        )
+        provider = mock.MagicMock()
+        provider.identity.project_id = STACKIT_PROJECT_ID
+        provider.generate_regional_clients.return_value = {"eu01": client}
+
+        with pytest.raises(ConflictException):
+            ObjectStorageService(provider)
 
     def test_fetch_all_regions_calls_both_list_methods(self):
         service = ObjectStorageService.__new__(ObjectStorageService)
