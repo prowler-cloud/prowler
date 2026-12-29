@@ -75,10 +75,10 @@ def _grants_unprotected_group_or_user_management(statement: str) -> bool:
     if not resources & SENSITIVE_RESOURCES:
         return False
 
-    # Separators inside quoted values are not part of the condition syntax
+    # Separators inside quoted values and patterns are not part of the condition syntax
     conditions = re.sub(
-        r"'[^']*'|\"[^\"]*\"",
-        lambda value: re.sub(r"[,{}=]", "_", value[0]),
+        r"'[^']*'|\"[^\"]*\"|/[^/]*/",
+        lambda value: re.sub(r"[\s,{}=]", "_", value[0]),
         match["conditions"],
     )
     conditions = re.sub(r"[\s'\"]", "", conditions).upper()
