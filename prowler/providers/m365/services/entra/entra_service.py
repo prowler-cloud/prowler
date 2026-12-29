@@ -536,6 +536,20 @@ class Entra(M365Service):
                             or []
                             if requirement
                         ],
+                        other_controls=[
+                            *(
+                                getattr(policy.grant_controls, "terms_of_use", None)
+                                or []
+                            ),
+                            *(
+                                getattr(
+                                    policy.grant_controls,
+                                    "custom_authentication_factors",
+                                    None,
+                                )
+                                or []
+                            ),
+                        ],
                     ),
                     session_controls=SessionControls(
                         persistent_browser=PersistentBrowser(
@@ -2648,6 +2662,8 @@ class GrantControls(BaseModel):
     authentication_strength: Optional[str]
     # What the authentication strength guarantees, e.g. ["mfa"] or ["none"]
     authentication_strength_requirements: List[str] = []
+    # IDs of the terms of use and custom authentication factors
+    other_controls: List[str] = []
 
     @property
     def requires_mfa(self) -> bool:
@@ -2656,7 +2672,8 @@ class GrantControls(BaseModel):
             return True
         # With OR, any other control can grant access instead of the strength
         return "mfa" in self.authentication_strength_requirements and (
-            self.operator == GrantControlOperator.AND or not self.built_in_controls
+            self.operator == GrantControlOperator.AND
+            or not (self.built_in_controls or self.other_controls)
         )
 
 

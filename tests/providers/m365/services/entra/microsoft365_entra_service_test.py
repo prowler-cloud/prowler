@@ -782,16 +782,34 @@ class Test_Entra_Service:
         assert grant_controls.requires_mfa is requires_mfa
 
     @pytest.mark.parametrize(
-        "authentication_strength, requirements, requires_mfa",
+        "authentication_strength, other_controls, requirements, requires_mfa",
         [
-            ({"requirementsSatisfied": "mfa"}, ["mfa"], True),
-            ({"requirementsSatisfied": "none"}, ["none"], False),
-            ({"id": "strength-id"}, [], False),
-            (None, [], False),
+            ({"requirementsSatisfied": "mfa"}, {}, ["mfa"], True),
+            ({"requirementsSatisfied": "none"}, {}, ["none"], False),
+            ({"id": "strength-id"}, {}, [], False),
+            (None, {}, [], False),
+            (
+                {"requirementsSatisfied": "mfa"},
+                {"termsOfUse": ["terms-id"]},
+                ["mfa"],
+                False,
+            ),
+            (
+                {"requirementsSatisfied": "mfa"},
+                {"customAuthenticationFactors": ["factor-id"]},
+                ["mfa"],
+                False,
+            ),
+            (
+                {"requirementsSatisfied": "mfa"},
+                {"operator": "AND", "termsOfUse": ["terms-id"]},
+                ["mfa"],
+                True,
+            ),
         ],
     )
     def test_conditional_access_policy_authentication_strength_requirements(
-        self, authentication_strength, requirements, requires_mfa
+        self, authentication_strength, other_controls, requirements, requires_mfa
     ):
         payload = {
             "id": "id-1",
@@ -820,6 +838,7 @@ class Test_Entra_Service:
                 "builtInControls": [],
                 "authenticationStrength": authentication_strength
                 and {"displayName": "Strength", **authentication_strength},
+                **other_controls,
             },
         }
         sdk_policy = (
