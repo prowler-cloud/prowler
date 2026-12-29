@@ -59,5 +59,7 @@ def parse_iam_credentials_arn(arn: str) -> ARN:
 
 def is_valid_arn(arn: str) -> bool:
     """is_valid_arn returns True or False whether the given AWS ARN (Amazon Resource Name) is valid or not."""
-    regex = r"^arn:aws(-cn|-eusc|-us-gov|-iso|-iso-b)?:[a-zA-Z0-9\-]+:([a-z]{2}-[a-z]+-\d{1})?:(\d{12})?:[a-zA-Z0-9\-_\/:\.\*]+(:\d+)?$"
+    # Each service sets its own rules for resource names, some with spaces or symbols,
+    # and the account of the resources managed by AWS is "aws".
+    regex = r"^arn:aws(-cn|-eusc|-us-gov|-iso|-iso-b|-iso-e|-iso-f)?:[a-zA-Z0-9\-]+:([a-z]{2,4}(-[a-z]+)+-\d{1})?:(\d{12}|aws)?:.*\S$"
     return re.match(regex, arn) is not None
