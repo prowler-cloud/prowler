@@ -2257,6 +2257,31 @@ class Test_Policy:
             not_allowed_actions=["elasticfilesystem:ClientMount"],
         )
 
+    def test_is_policy_public_with_single_statement_object(self):
+        # IAM allows "Statement" to be a single object instead of a list
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": {
+                "Effect": "Allow",
+                "Principal": "*",
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::bucket/*",
+            },
+        }
+        assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_with_single_statement_object_not_public(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": {
+                "Effect": "Allow",
+                "Principal": {"AWS": f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:root"},
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::bucket/*",
+            },
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
     def test_is_policy_public_with_principal_dict(self):
         policy = {
             "Statement": [
@@ -2402,6 +2427,106 @@ class Test_Policy:
                         "AWS": f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:root"
                     },
                     "Action": "*",
+                    "Resource": "*",
+                }
+            ]
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_other_account(self):
+        # Allow with NotPrincipal grants access to every principal except
+        # the listed one, so it is public even though there is no Principal.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "s3:GetObject",
+                    "Resource": "*",
+                }
+            ]
+        }
+        assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_own_account(self):
+        # Excluding the audited account still allows every other account.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "sqs:SendMessage",
+                    "Resource": "*",
+                }
+            ]
+        }
+        assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_service(self):
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {"Service": "ec2.amazonaws.com"},
+                    "Action": "sns:Publish",
+                    "Resource": "*",
+                }
+            ]
+        }
+        assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_with_private_ip_condition(self):
+        # A private-IP condition restricts the NotPrincipal grant, so the
+        # policy is not public.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "s3:GetObject",
+                    "Resource": "*",
+                    "Condition": {"IpAddress": {"aws:SourceIp": "10.0.0.0/8"}},
+                }
+            ]
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_with_org_condition(self):
+        # A restrictive organization condition still limits the grant, so
+        # the NotPrincipal statement is not public.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "s3:GetObject",
+                    "Resource": "*",
+                    "Condition": {
+                        "StringEquals": {"aws:PrincipalOrgID": TRUSTED_ORGANIZATION_ID}
+                    },
+                }
+            ]
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_deny_not_principal(self):
+        # Deny statements never make a policy public.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Deny",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "s3:*",
                     "Resource": "*",
                 }
             ]
@@ -2681,6 +2806,40 @@ class Test_Policy:
             ],
         }
         assert check_admin_access(policy)
+
+    def test_check_admin_access_wildcard_among_other_resources(self):
+        for resources in (
+            ["*", "arn:aws:s3:::bucket/*"],
+            ["arn:aws:s3:::bucket/*", "*"],
+        ):
+            policy = {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {"Effect": "Allow", "Action": "*", "Resource": resources}
+                ],
+            }
+            assert check_admin_access(policy)
+
+    def test_check_admin_access_specific_resources(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "*",
+                    "Resource": ["arn:aws:s3:::bucket", "arn:aws:s3:::bucket/*"],
+                }
+            ],
+        }
+        assert not check_admin_access(policy)
+
+    def test_check_admin_access_service_and_action_wildcard(self):
+        for actions in ("*:*", ["*:*"], ["s3:GetObject", "*:*"]):
+            policy = {
+                "Version": "2012-10-17",
+                "Statement": [{"Effect": "Allow", "Action": actions, "Resource": "*"}],
+            }
+            assert check_admin_access(policy)
 
 
 def test_is_codebuild_using_allowed_github_org_allows():
