@@ -812,8 +812,8 @@ class TestCheckLoader:
         """When --severity selects the checks, the compliance branch never
         runs (it sits below severities in the elif chain), so a passed
         --compliance must not exempt the threat-detection discard, even
-        when the framework maps the check (CodeRabbit review on #13360).
-        Only checks the compliance branch itself selected are exempt."""
+        when the framework maps the check. Only checks the compliance
+        branch itself selected are exempt."""
         bulk_checks_metadata = {
             CLOUDTRAIL_THREAT_DETECTION_ENUMERATION_NAME: self.get_threat_detection_check_metadata()
         }
@@ -848,8 +848,7 @@ class TestCheckLoader:
         """Same for the SDK path, where services and compliances are both
         passed: the services branch wins the elif chain, so the compliance
         branch never runs and the threat-detection discard still applies,
-        even when the framework maps the check (CodeRabbit review on
-        #13360)."""
+        even when the framework maps the check."""
         bulk_checks_metadata = {
             CLOUDTRAIL_THREAT_DETECTION_ENUMERATION_NAME: self.get_threat_detection_check_metadata()
         }

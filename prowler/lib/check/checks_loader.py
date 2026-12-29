@@ -230,21 +230,9 @@ def load_checks_to_execute(
                 bulk_checks_metadata=bulk_checks_metadata
             ):
                 checks_to_execute.add(check_name)
-        # Only execute threat detection checks if threat-detection category is set
-        # Skip this exclusion when listing checks (--list-checks or --list-checks-json)
-        # and when the checks were explicitly selected, either by name (--checks)
-        # or by the compliance branch (--compliance): a framework requirement
-        # naming a check means that check must be evaluated, otherwise the
-        # requirement would silently disappear from the compliance report.
-        # The exemption keys on the compliance branch having run, not on
-        # --compliance merely being passed: severity, services or checks sit
-        # above compliance in the elif chain, so a combined run (for example
-        # --severity with --compliance, or services with compliances via the
-        # SDK) selects without the framework, and those threat-detection
-        # checks must still be dropped.
-        # Unfiltered runs (no selection, by service, severity or category) still
-        # drop threat-detection checks, preserving the performance gate from #7742
-        # for the heavy CloudTrail event-lookup checks.
+        # Threat-detection checks are dropped unless explicitly selected
+        # (category, --checks, listing, or the compliance branch itself,
+        # not merely a passed --compliance), preserving the #7742 gate.
         if (
             (not categories or "threat-detection" not in categories)
             and not check_list
