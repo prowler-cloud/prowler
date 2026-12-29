@@ -100,6 +100,10 @@ const DETECTION_STATUS_BADGES: Record<
     label: "Compliant",
     tone: BADGE_TONE.SUCCESS,
   },
+  [REALTIME_DETECTION_STATUS.FIXED]: {
+    label: "Fixed and verified",
+    tone: BADGE_TONE.SUCCESS,
+  },
   [REALTIME_DETECTION_STATUS.OUT_OF_SCOPE]: {
     label: "Out of scope",
     tone: BADGE_TONE.OUTLINE,
@@ -389,6 +393,20 @@ export const shortArn = (arn: string): string => {
   if (!arn) return "Unknown";
   const resource = arn.split(":").slice(5).join(":");
   return resource || arn;
+};
+
+export interface ActorParts {
+  name: string;
+  via: string | null;
+}
+
+/** Who acted and through what: `assumed-role/Admin/ana` is `ana` via `Admin`. */
+export const actorParts = (arn: string): ActorParts => {
+  const [kind, ...path] = shortArn(arn).split("/");
+  if (kind === "assumed-role" && path.length >= 2) {
+    return { name: path.slice(1).join("/") || "Unknown", via: path[0] };
+  }
+  return { name: (path.length ? path.at(-1) : kind) || "Unknown", via: null };
 };
 
 /** `3.8x · +$184.00`. */
