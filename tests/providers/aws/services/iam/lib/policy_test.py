@@ -1,10 +1,15 @@
+from unittest.mock import patch
+
 import pytest
+from py_iam_expand.actions import InvalidActionPatternError
+from py_iam_expand.actions import expand_actions as library_expand_actions
 
 from prowler.providers.aws.services.iam.lib.policy import (
     _get_patterns_from_standard_value,
     check_admin_access,
     check_full_service_access,
     condition_value_matches_any_account,
+    expand_actions,
     get_effective_actions,
     has_codebuild_trusted_principal,
     has_public_principal,
@@ -3729,3 +3734,25 @@ class Test_is_policy_public_wildcard_conditions:
             ],
         }
         assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+
+class Test_expand_actions:
+    @pytest.mark.parametrize("pattern", ["s3:GetObject", "s3:get*", "iam:*", "*"])
+    def test_matches_the_library(self, pattern):
+        assert expand_actions(pattern) == set(library_expand_actions(pattern))
+
+    def test_repeated_pattern_is_expanded_once(self):
+        expand_actions.cache_clear()
+        with patch(
+            "prowler.providers.aws.services.iam.lib.policy._expand_actions",
+            wraps=library_expand_actions,
+        ) as library:
+            for _ in range(3):
+                expand_actions("s3:Get*")
+
+        assert library.call_count == 1
+
+    def test_invalid_pattern_always_raises(self):
+        for _ in range(2):
+            with pytest.raises(InvalidActionPatternError):
+                expand_actions("notaservice:DoSomething")

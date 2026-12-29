@@ -1,11 +1,36 @@
 import re
+from functools import lru_cache
 from ipaddress import ip_address, ip_network
 from typing import Optional, Tuple, Union
 
-from py_iam_expand.actions import InvalidActionHandling, expand_actions
+from py_iam_expand.actions import InvalidActionHandling
+from py_iam_expand.actions import expand_actions as _expand_actions
 
 from prowler.lib.logger import logger
 from prowler.providers.aws.aws_provider import read_aws_regions_file
+
+
+@lru_cache(maxsize=1024)
+def expand_actions(
+    pattern: str,
+    invalid_handling: InvalidActionHandling = InvalidActionHandling.RAISE_ERROR,
+) -> frozenset[str]:
+    """Expand an IAM action pattern into the actions it matches.
+
+    Expanding a pattern walks the whole IAM actions catalog of its service, and the
+    policies of an account repeat the same patterns, so the result is cached.
+
+    Args:
+        pattern: The action pattern, e.g. "s3:Get*" or "*".
+        invalid_handling: How to handle a pattern that matches no known action.
+
+    Returns:
+        frozenset[str]: The matching actions. It is immutable because callers share it.
+
+    Raises:
+        InvalidActionPatternError: If the pattern is invalid and invalid_handling is RAISE_ERROR.
+    """
+    return frozenset(_expand_actions(pattern, invalid_handling))
 
 
 def _get_patterns_from_standard_value(value):

@@ -4,9 +4,10 @@ import json
 import re
 from typing import Any
 
-from py_iam_expand.actions import InvalidActionHandling, expand_actions
+from py_iam_expand.actions import InvalidActionHandling
 
 from prowler.lib.logger import logger
+from prowler.providers.aws.services.iam.lib.policy import expand_actions
 
 # CloudTrail event names that carry a Recipient attestation document when
 # invoked by a Nitro Enclave. Kept in sync with ``SENSITIVE_ENCLAVE_ACTIONS``
