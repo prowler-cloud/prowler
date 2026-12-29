@@ -125,9 +125,12 @@ AWS_CLOUDFRONT_PUBLIC_WRITE_S3_ORIGINS = AttackPathsQueryDefinition(
     provider="aws",
     outcome=AttackPathsQueryOutcome.PUBLIC_EXPOSURE,
     cypher=f"""
+        // Follow enabled CloudFront distributions to their S3 origins.
         MATCH path = (aws:AWSAccount {{id: $provider_uid}})-[:RESOURCE]->(dist:CloudFrontDistribution)-[:SERVES_FROM]->(bucket:S3Bucket)
         WHERE dist.enabled = true
+        // Restrict origin buckets to the selected AWS account.
         MATCH (aws)-[:RESOURCE]->(bucket)
+        // Require a failed public write policy check on the origin bucket.
         MATCH (bucket)-[:HAS_FINDING]-(evidence:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
         WHERE evidence.check_id = 's3_bucket_policy_public_write_access'
 
@@ -139,6 +142,7 @@ AWS_CLOUDFRONT_PUBLIC_WRITE_S3_ORIGINS = AttackPathsQueryDefinition(
 
         WITH paths, collect(DISTINCT n) AS unique_nodes
         UNWIND unique_nodes AS n
+        // Attach all failing findings for the nodes in the returned paths.
         OPTIONAL MATCH (n)-[pfr:HAS_FINDING]-(pf:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
 
         RETURN paths, collect(DISTINCT pf) as dpf, collect(DISTINCT pfr) as dpfr
