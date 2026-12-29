@@ -70,9 +70,12 @@ def get_s3_client_from_integration(
 
 def _mark_integration_as_disconnected(tenant_id: str, integration: Integration) -> None:
     """Persist that the integration connection failed, within the tenant RLS context."""
+    now = datetime.now(tz=UTC)
     with rls_transaction(tenant_id, using=MainRouter.default_db):
-        integration.connected = False
-        integration.save()
+        # Only the status: the integration may have been edited or deleted meanwhile
+        Integration.objects.filter(pk=integration.pk).update(
+            connected=False, connection_last_checked_at=now, updated_at=now
+        )
 
 
 def upload_s3_integration(
