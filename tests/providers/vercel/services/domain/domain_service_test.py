@@ -2,13 +2,9 @@ from datetime import datetime, timezone
 from unittest import mock
 
 from prowler.providers.vercel.services.domain.domain_service import (
-    Domain,
-    VercelSSLCertificate,
-)
-from tests.providers.vercel.vercel_fixtures import (
-    DOMAIN_NAME,
-    set_mocked_vercel_provider,
-)
+    Domain, VercelSSLCertificate)
+from tests.providers.vercel.vercel_fixtures import (DOMAIN_NAME,
+                                                    set_mocked_vercel_provider)
 
 CERT = {
     "uid": "cert_abc123",
@@ -30,23 +26,26 @@ def _make_domain_service(certs, domains=None, paginate_side_effect=None):
     """Build a Domain service with mocked Vercel API responses.
 
     Args:
-        certs: List of raw cert payloads returned for GET /v4/certs, or an
-            exception to raise from that call.
-        domains: Raw domain payloads returned for GET /v5/domains.
-        paginate_side_effect: Optional side-effect function for _paginate.
+        certs: List of raw cert payloads (or ``(team_id, payload)`` tuples)
+            returned for GET /v4/certs, or an exception to raise.
+        domains: Raw domain payloads (or ``(team_id, payload)`` tuples)
+            returned for GET /v5/domains.
+        paginate_side_effect: Optional side-effect for _paginate_scopes.
     """
     provider = set_mocked_vercel_provider()
 
-    def paginate(path, key, params=None):
+    def paginate_scopes(path, key, params=None):
         if paginate_side_effect is not None:
             return paginate_side_effect(path, key, params)
         if path == "/v5/domains":
-            return domains if domains is not None else [DOMAIN]
-        if path == "/v4/certs":
+            items = domains if domains is not None else [DOMAIN]
+        elif path == "/v4/certs":
             if isinstance(certs, Exception):
                 raise certs
-            return certs
-        raise AssertionError(f"unexpected _paginate path: {path}")
+            items = certs
+        else:
+            raise AssertionError(f"unexpected _paginate_scopes path: {path}")
+        return [item if isinstance(item, tuple) else (None, item) for item in items]
 
     def get(path, params=None):
         # The per-domain /v8/certs/{domain} endpoint 404s for Vercel-issued
@@ -57,7 +56,7 @@ def _make_domain_service(certs, domains=None, paginate_side_effect=None):
         raise AssertionError(f"unexpected _get path: {path}")
 
     with (
-        mock.patch.object(Domain, "_paginate", side_effect=paginate),
+        mock.patch.object(Domain, "_paginate_scopes", side_effect=paginate_scopes),
         mock.patch.object(Domain, "_get", side_effect=get),
     ):
         return Domain(provider)
@@ -144,3 +143,18 @@ class TestDomainSSLCertificateLookup:
         assert Domain._cert_covers_domain(wildcard, f"app.{DOMAIN_NAME}") is True
         assert Domain._cert_covers_domain(wildcard, f"deep.app.{DOMAIN_NAME}") is False
         assert Domain._cert_covers_domain(wildcard, DOMAIN_NAME) is False
+
+    def test_cert_found_across_teams(self):
+        """Certs must be read across all team scopes: a domain owned by one
+        team gets its certificate from that team's scope, and a cert repeated
+        in the default scope is deduplicated."""
+        team_domain = dict(DOMAIN, name="team.example.com", id="dom_team")
+        team_cert = dict(CERT, uid="cert_team", cns=["team.example.com"])
+        service = _make_domain_service(
+            certs=[(None, team_cert), ("team_1", team_cert)],
+            domains=[("team_1", team_domain)],
+        )
+        domain = service.domains["team.example.com"]
+        assert domain.team_id == "team_1"
+        assert domain.ssl_certificate is not None
+        assert domain.ssl_certificate.id == "cert_team"

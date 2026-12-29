@@ -73,7 +73,7 @@ class TestVercelScopes:
         [
             (Project, "/v9/projects/prj_team_b/env"),
             (Domain, "/v4/domains/team_b.com/records"),
-            (Domain, "/v8/certs/team_b.com"),
+            (Domain, "/v4/certs"),
         ],
     )
     def test_details_are_requested_to_the_owning_team(self, service_class, detail_path):
