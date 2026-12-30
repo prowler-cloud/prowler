@@ -362,6 +362,41 @@ AWS_EKS_PUBLIC_CLUSTER_ADMIN = AttackPathsQueryDefinition(
     parameters=[],
 )
 
+AWS_IAM_ADMIN_USERS_WITHOUT_MFA = AttackPathsQueryDefinition(
+    id="aws-iam-admin-users-without-mfa",
+    name="IAM Console Users with AdministratorAccess and No MFA",
+    short_description="Trace AdministratorAccess attachments for IAM console users without MFA.",
+    description=(
+        "Shows IAM users with a failed console MFA check and the AWS-managed "
+        "AdministratorAccess policy attached directly or through a group. "
+        "Review the attachment and enable MFA. Permissions boundaries, service "
+        "control policies and explicit denies can restrict effective access."
+    ),
+    provider="aws",
+    outcome=AttackPathsQueryOutcome.RESOURCE_INVENTORY,
+    cypher=f"""
+        MATCH account_path = (aws:AWSAccount {{id: $provider_uid}})-[:RESOURCE]->(user:AWSUser)
+        MATCH (user)-[:HAS_FINDING]-(mfa:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
+        WHERE mfa.check_id = 'iam_user_mfa_enabled_console_access'
+
+        // Zero hops selects the user, one hop selects a group the user belongs to.
+        MATCH policy_path = (user)-[:MEMBER_AWS_GROUP*0..1]->(holder)-[:POLICY]->(policy:AWSManagedPolicy)
+        WHERE policy.arn IN [
+            'arn:aws:iam::aws:policy/AdministratorAccess',
+            'arn:aws-cn:iam::aws:policy/AdministratorAccess',
+            'arn:aws-us-gov:iam::aws:policy/AdministratorAccess'
+        ]
+
+        WITH collect(DISTINCT account_path) + collect(DISTINCT policy_path) AS paths,
+             collect(DISTINCT user) AS users
+        UNWIND users AS n
+        MATCH (n)-[pfr:HAS_FINDING]-(pf:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
+        WHERE pf.check_id = 'iam_user_mfa_enabled_console_access'
+        RETURN paths, collect(DISTINCT pf) as dpf, collect(DISTINCT pfr) as dpfr
+    """,
+    parameters=[],
+)
+
 AWS_PUBLIC_IP_RESOURCE_LOOKUP = AttackPathsQueryDefinition(
     id="aws-public-ip-resource-lookup",
     name="Resource Lookup by Public IP",
@@ -4903,6 +4938,7 @@ AWS_QUERIES: list[AttackPathsQueryDefinition] = [
     AWS_CLASSIC_ELB_INTERNET_EXPOSED,
     AWS_ELBV2_INTERNET_EXPOSED,
     AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_IAM_ADMIN_USERS_WITHOUT_MFA,
     AWS_PUBLIC_IP_RESOURCE_LOOKUP,
     AWS_APPRUNNER_PRIVESC_PASSROLE_CREATE_SERVICE,
     AWS_APPRUNNER_PRIVESC_UPDATE_SERVICE,
