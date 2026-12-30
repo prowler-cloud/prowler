@@ -150,10 +150,20 @@ jobs:
           "$graph/bin/neo4j" console > "$graph/console.log" 2>&1 &
           graph_pid=$!
           trap 'kill "$graph_pid" 2>/dev/null || true' EXIT
-          timeout 90 bash -c 'until grep -q "INFO  Started." "$1"; do sleep 1; done' _ "$graph/console.log" || {
-            cat "$graph/console.log"
-            exit 1
-          }
+          startup_deadline=$((SECONDS + 90))
+          until grep -q "INFO  Started." "$graph/console.log"; do
+            if ! kill -0 "$graph_pid" 2>/dev/null; then
+              echo "::error::Neo4j exited before startup completed"
+              cat "$graph/console.log"
+              exit 1
+            fi
+            if (( SECONDS >= startup_deadline )); then
+              echo "::error::Neo4j startup timed out after 90 seconds"
+              cat "$graph/console.log"
+              exit 1
+            fi
+            sleep 1
+          done
           uv run pytest --cov=./src/backend --cov-report=xml src/backend
 
       - name: Upload coverage reports to Codecov
