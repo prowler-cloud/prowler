@@ -17,6 +17,7 @@ import re
 import pytest
 from api.attack_paths.queries import get_query_by_id
 from api.attack_paths.queries.aws import (
+    AWS_EC2_PRIVESC_PASSROLE_IAM,
     AWS_EKS_PUBLIC_CLUSTER_ADMIN,
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_QUERIES,
@@ -233,6 +234,12 @@ class TestNewPathfindingQueriesAccuracy:
             )
             assert resource_match in query.cypher
             assert f"WHERE res{suffix}.value = '*'" in query.cypher
+
+    def test_ec2_passrole_uses_computed_relationship(self):
+        cypher = AWS_EC2_PRIVESC_PASSROLE_IAM.cypher
+        assert "(principal)-[:CAN_PASS_ROLE]->(target_role:AWSRole)" in cypher
+        assert "iam:passrole" not in cypher.lower()
+        assert "'ec2:runinstances'" in cypher
 
 
 def test_eks_public_cluster_admin_path():

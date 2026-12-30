@@ -63,6 +63,7 @@ The Prowler sync task enriches the Cartography graph with the following labels a
 | `HAS_FINDING`          | `(resource)-[:HAS_FINDING]->(:ProwlerFinding)` finding link |
 | `TRUSTS_AWS_PRINCIPAL` | Role trust relationship                                     |
 | `STS_ASSUMEROLE_ALLOW` | Principal can assume a role                                 |
+| `CAN_PASS_ROLE`        | Principal can pass a role to an AWS service                 |
 
 ### Internal Isolation Labels
 
@@ -158,7 +159,7 @@ Key points:
 
 - The principal walk types the `POLICY` and `STATEMENT` hops. Both are low-fan-out (each principal has a handful of policies; each policy a handful of statements), so the typed edge lets the planner cost a cheap inline filter.
 - The `(aws)--` hub hops stay anonymous. `AWSAccount` is a high-degree node that fans out to every principal, role, policy, and resource in the account; typing those edges forces the planner to enumerate from the hub and collapses performance on multi-tenant Neptune.
-- Other relationship types appear only where the file's existing queries already use one (`TRUSTS_AWS_PRINCIPAL`, `STS_ASSUMEROLE_ALLOW`, `MEMBER_AWS_GROUP`, `HAS_EXECUTION_ROLE`).
+- Other relationship types appear only where the file's existing queries already use one (`TRUSTS_AWS_PRINCIPAL`, `STS_ASSUMEROLE_ALLOW`, `CAN_PASS_ROLE`, `MEMBER_AWS_GROUP`, `HAS_EXECUTION_ROLE`).
 - The finding probe is typed `:HAS_FINDING` and left undirected. The type lets Neptune apply an inline edge filter; the missing direction matches the convention of the rest of the file.
 - Collapse duplicate rows after each permission gate with `WITH DISTINCT`, carrying only the variables needed by later clauses.
 - The `RETURN` shape `paths, dpf, dpfr` is the contract the serializer and visualizer depend on. Do not change it.
