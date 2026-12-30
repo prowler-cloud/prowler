@@ -341,6 +341,16 @@ const KNOWN_NODE_VISUALS = {
     description: "Permission Role",
     Icon: ShieldCheck,
   },
+  eksaccessentry: {
+    category: NODE_CATEGORY.IDENTITY,
+    description: "EKS Access Entry",
+    Icon: ShieldCheck,
+  },
+  eksaccesspolicy: {
+    category: NODE_CATEGORY.IDENTITY,
+    description: "EKS Access Policy",
+    Icon: FileKey2,
+  },
   awsmanagedpolicy: {
     category: NODE_CATEGORY.IDENTITY,
     description: "AWS Managed Policy",
@@ -502,6 +512,29 @@ export const resolveNodeVisual = (node: GraphNode): NodeVisual => {
       displayName: "Internet",
       description: "Internet",
       Icon: Globe2,
+      fallbackUsed: false,
+    };
+  }
+
+  if (node.labels.includes("EKSAccessEntry")) {
+    const {
+      has_active_access_key,
+      unrestricted_ipv4_cidr,
+      unrestricted_ipv6_cidr,
+    } = node.properties;
+    const cidrs = [unrestricted_ipv4_cidr, unrestricted_ipv6_cidr].filter(
+      Boolean,
+    );
+    // The legend and collapsed groups share the type description across entries.
+    return {
+      ...KNOWN_NODE_VISUALS.eksaccessentry,
+      displayName: [
+        resolveDisplayName(node),
+        has_active_access_key === true && "Active IAM key",
+        cidrs.join(", "),
+      ]
+        .filter(Boolean)
+        .join(" · "),
       fallbackUsed: false,
     };
   }
