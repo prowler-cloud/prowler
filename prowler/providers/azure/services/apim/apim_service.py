@@ -40,6 +40,8 @@ class APIM(AzureService):
             provider: The Azure provider instance containing authentication and client configuration
         """
         super().__init__(ApiManagementClient, provider)
+        # Subscriptions with instances or diagnostic settings that could not be read
+        self.unread_subscriptions = set()
         self.instances = self._get_instances()
 
     def _get_workspace_customer_id(
@@ -88,11 +90,15 @@ class APIM(AzureService):
 
         Returns:
             The ARM ID of the Log Analytics workspace if diagnostic settings are found
-            and GatewayLogs are enabled, None otherwise
+            and GatewayLogs are enabled, None otherwise. If they cannot be read, the
+            subscription is added to `unread_subscriptions`
         """
         try:
             diagnostic_settings = monitor_client.diagnostic_settings_with_uri(
-                subscription, instance_id, monitor_client.clients[subscription]
+                subscription,
+                instance_id,
+                monitor_client.clients[subscription],
+                raise_errors=True,
             )
             for setting in diagnostic_settings:
                 if setting.workspace_id and setting.logs:
@@ -106,6 +112,7 @@ class APIM(AzureService):
                             )
                             return setting.workspace_id
         except Exception as error:
+            self.unread_subscriptions.add(subscription)
             logger.error(
                 f"Failed to get diagnostic settings for {instance_id}: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -150,6 +157,7 @@ class APIM(AzureService):
                         )
                     )
             except Exception as error:
+                self.unread_subscriptions.add(subscription)
                 logger.error(
                     f"Subscription ID: {subscription} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )

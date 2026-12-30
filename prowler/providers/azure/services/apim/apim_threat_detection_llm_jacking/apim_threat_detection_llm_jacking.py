@@ -59,7 +59,7 @@ class apim_threat_detection_llm_jacking(Check):
                 subscription, subscription
             )
             all_llm_logs: List[LogsQueryLogEntry] = []
-            unread_logs = False
+            unread_logs = subscription in apim_client.unread_subscriptions
             for instance in instances:
                 if instance.log_analytics_workspace_id:
                     logs = apim_client.get_llm_operations_logs(

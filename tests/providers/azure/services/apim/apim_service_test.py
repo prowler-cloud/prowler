@@ -360,6 +360,49 @@ class Test_APIM_Service(TestCase):
                     )
                 client.query_workspace.assert_called_once()
 
+    def test_get_instances_unread(self):
+        """Subscriptions whose instances or diagnostic settings cannot be read are kept."""
+        with patch(
+            "prowler.providers.azure.azure_provider.Provider.get_global_provider",
+            return_value=mock.MagicMock(),
+        ):
+            from prowler.providers.azure.services.apim.apim_service import APIM
+
+            instance = mock.MagicMock(id=APIM_INSTANCE_ID, location=LOCATION)
+            instance.name = APIM_INSTANCE_NAME
+            error = Exception("403 Forbidden")
+
+            for instances, settings, unread, number_of_instances in (
+                ([[instance]], [[]], set(), 1),
+                ([[instance]], error, {AZURE_SUBSCRIPTION_ID}, 1),
+                (error, [[]], {AZURE_SUBSCRIPTION_ID}, 0),
+            ):
+                with (
+                    self.subTest(
+                        number_of_instances=number_of_instances, unread=len(unread)
+                    ),
+                    patch(
+                        "prowler.providers.azure.services.apim.apim_service.APIM.list_with_rg_scope",
+                        side_effect=instances,
+                    ),
+                    patch(
+                        "prowler.providers.azure.services.apim.apim_service.monitor_client"
+                    ) as monitor_client,
+                ):
+                    monitor_client.diagnostic_settings_with_uri.side_effect = settings
+                    apim = APIM(set_mocked_azure_provider())
+
+                    self.assertEqual(apim.unread_subscriptions, unread)
+                    self.assertEqual(
+                        len(apim.instances[AZURE_SUBSCRIPTION_ID]), number_of_instances
+                    )
+                    if instances is not error:
+                        self.assertTrue(
+                            monitor_client.diagnostic_settings_with_uri.call_args.kwargs[
+                                "raise_errors"
+                            ]
+                        )
+
 
 class Test_APIM_get_instances:
     def test_get_instances_no_resource_groups(self):
