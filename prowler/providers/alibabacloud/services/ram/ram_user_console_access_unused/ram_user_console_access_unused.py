@@ -1,4 +1,4 @@
-import datetime
+from datetime import datetime, timezone
 
 from prowler.lib.check.models import Check, CheckReportAlibabaCloud
 from prowler.providers.alibabacloud.services.ram.ram_client import ram_client
@@ -11,6 +11,11 @@ class ram_user_console_access_unused(Check):
         maximum_unused_days = ram_client.audit_config.get("max_console_access_days", 90)
         findings = []
         for user in ram_client.users:
+            # Without the login profile or the last login there is nothing to evaluate
+            if user.has_console_access is None or (
+                user.has_console_access and not user.last_login_retrieved
+            ):
+                continue
             report = CheckReportAlibabaCloud(metadata=self.metadata(), resource=user)
             report.region = ram_client.region
             report.resource_id = user.name
@@ -20,10 +25,7 @@ class ram_user_console_access_unused(Check):
             if user.has_console_access:
                 if user.password_last_used:
                     time_since_insertion = (
-                        datetime.datetime.now()
-                        - datetime.datetime.strptime(
-                            str(user.password_last_used), "%Y-%m-%d %H:%M:%S+00:00"
-                        )
+                        datetime.now(timezone.utc) - user.password_last_used
                     )
                     if time_since_insertion.days > maximum_unused_days:
                         report.status = "FAIL"
