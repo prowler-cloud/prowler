@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 
-import { getRoles } from "@/actions/roles";
+import { getAllRoles } from "@/actions/roles";
 import { SkeletonInvitationInfo } from "@/components/invitations/workflow";
 import { SendInvitationForm } from "@/components/invitations/workflow/forms/send-invitation-form";
 
 export default async function SendInvitationPage() {
-  const rolesData = await getRoles({});
+  const rolesData = await getAllRoles();
 
   return (
     <Suspense fallback={<SkeletonInvitationInfo />}>

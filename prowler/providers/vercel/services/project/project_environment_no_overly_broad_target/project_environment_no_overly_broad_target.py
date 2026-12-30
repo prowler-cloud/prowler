@@ -42,6 +42,8 @@ class project_environment_no_overly_broad_target(Check):
                     f"variable(s) targeting all three environments: "
                     f"{', '.join(broad_keys)}."
                 )
+            elif not project.environment_variables_fetched:
+                continue
             else:
                 report.status = "PASS"
                 report.status_extended = (

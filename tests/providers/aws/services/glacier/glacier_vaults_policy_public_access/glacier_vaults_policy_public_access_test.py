@@ -303,3 +303,57 @@ class Test_glacier_vaults_policy_public_access:
                 result[0].status_extended
                 == f"Vault {vault_name} has policy which does not allow access to everyone."
             )
+
+    def test_vault_policy_not_principal(self):
+        glacier_client = mock.MagicMock
+        vault_name = "test-vault"
+        vault_arn = f"arn:aws:glacier:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:vaults/examplevault"
+        glacier_client.vaults = {
+            vault_name: Vault(
+                name=vault_name,
+                arn=vault_arn,
+                access_policy={
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        {
+                            "Sid": "not-principal-upload",
+                            "NotPrincipal": {"AWS": AWS_ACCOUNT_NUMBER},
+                            "Effect": "Allow",
+                            "Action": [
+                                "glacier:UploadArchive",
+                                "glacier:InitiateMultipartUpload",
+                            ],
+                            "Resource": [vault_arn],
+                        }
+                    ],
+                },
+                region=AWS_REGION_EU_WEST_1,
+            )
+        }
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.glacier.glacier_service.Glacier",
+                new=glacier_client,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.glacier.glacier_client.glacier_client",
+                new=glacier_client,
+            ),
+        ):
+            # Test Check
+            from prowler.providers.aws.services.glacier.glacier_vaults_policy_public_access.glacier_vaults_policy_public_access import (
+                glacier_vaults_policy_public_access,
+            )
+
+            check = glacier_vaults_policy_public_access()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].region == AWS_REGION_EU_WEST_1
+            assert result[0].resource_id == vault_name
+            assert result[0].resource_arn == vault_arn
+            assert result[0].status == "FAIL"
+            assert (
+                result[0].status_extended
+                == f"Vault {vault_name} has policy which allows access to everyone."
+            )
