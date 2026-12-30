@@ -6,6 +6,9 @@ class compute_instance_public_ip(Check):
     def execute(self):
         findings = []
         for instance in compute_client.instances:
+            if instance.public_ip is None:
+                continue
+
             report = CheckReportNHN(
                 metadata=self.metadata(),
                 resource=instance,

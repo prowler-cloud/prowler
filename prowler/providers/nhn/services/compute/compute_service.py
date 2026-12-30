@@ -1,3 +1,5 @@
+from typing import Optional
+
 from pydantic.v1 import BaseModel
 
 from prowler.lib.logger import logger
@@ -73,9 +75,13 @@ class NHNComputeService:
             detail = self._get_server_detail(server_id)
             server_info = detail.get("server", {})
 
-            server_public_ip = self._check_public_ip(server_info)
-            server_security_groups = self._check_security_groups(server_info)
-            server_login_user = self._check_login_user(server_info)
+            server_public_ip = None
+            server_security_groups = None
+            server_login_user = None
+            if server_info:
+                server_public_ip = self._check_public_ip(server_info)
+                server_security_groups = self._check_security_groups(server_info)
+                server_login_user = self._check_login_user(server_info)
 
             instance = Instance(
                 id=server_id,
@@ -90,6 +96,7 @@ class NHNComputeService:
 class Instance(BaseModel):
     id: str
     name: str
-    public_ip: bool
-    security_groups: bool
-    login_user: bool
+    # None when the server detail could not be read
+    public_ip: Optional[bool]
+    security_groups: Optional[bool]
+    login_user: Optional[bool]
