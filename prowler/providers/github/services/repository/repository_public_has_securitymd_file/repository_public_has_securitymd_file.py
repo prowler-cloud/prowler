@@ -7,15 +7,16 @@ from prowler.providers.github.services.repository.repository_client import (
 
 
 class repository_public_has_securitymd_file(Check):
-    """Check if a public repository has a SECURITY.md file
+    """Check if a public repository has a security policy
 
-    This class verifies whether each public repository has a SECURITY.md file.
+    This class verifies whether each public repository has a security policy,
+    either its own SECURITY.md file or one inherited from the repository owner.
     """
 
     def execute(self) -> List[CheckReportGithub]:
         """Execute the Github Repository Public Has SECURITY.md File check
 
-        Iterates over all public repositories and checks if they have a SECURITY.md file.
+        Iterates over all public repositories and checks if they have a security policy.
 
         Returns:
             List[CheckReportGithub]: A list of reports for each repository
@@ -26,13 +27,13 @@ class repository_public_has_securitymd_file(Check):
                 report = CheckReportGithub(metadata=self.metadata(), resource=repo)
                 report.status = "PASS"
                 report.status_extended = (
-                    f"Repository {repo.name} does have a SECURITY.md file."
+                    f"Repository {repo.name} has a security policy."
                 )
 
                 if not repo.securitymd:
                     report.status = "FAIL"
                     report.status_extended = (
-                        f"Repository {repo.name} does not have a SECURITY.md file."
+                        f"Repository {repo.name} does not have a security policy."
                     )
 
                 findings.append(report)

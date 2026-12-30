@@ -1,7 +1,7 @@
 {
   "Provider": "github",
   "CheckID": "repository_public_has_securitymd_file",
-  "CheckTitle": "Public repository has a SECURITY.md file",
+  "CheckTitle": "Public repository has a security policy",
   "CheckType": [],
   "ServiceName": "repository",
   "SubServiceName": "",
@@ -9,8 +9,8 @@
   "Severity": "low",
   "ResourceType": "NotDefined",
   "ResourceGroup": "devops",
-  "Description": "**GitHub public repository** include a `SECURITY.md` policy file that tells researchers how to report vulnerabilities. The evaluation focuses on the presence of this file in public repositories.",
-  "Risk": "Without **SECURITY.md**, reporters may use public issues or ad-hoc channels, causing premature disclosure or missed reports. This widens the exploit window and impacts **confidentiality** (leaked details), **integrity** (unauthorized changes), and **availability** (DoS from unpatched flaws).",
+  "Description": "**GitHub public repository** has a security policy that tells researchers how to report vulnerabilities. The policy can be a `SECURITY.md` file in the repository root, `.github/` or `docs/` folder, or one inherited from the owner's `.github` repository.",
+  "Risk": "Without a **security policy**, reporters may use public issues or ad-hoc channels, causing premature disclosure or missed reports. This widens the exploit window and impacts **confidentiality** (leaked details), **integrity** (unauthorized changes), and **availability** (DoS from unpatched flaws).",
   "RelatedUrl": "",
   "AdditionalURLs": [
     "https://docs.github.com/en/code-security/getting-started/adding-a-security-policy-to-your-repository",

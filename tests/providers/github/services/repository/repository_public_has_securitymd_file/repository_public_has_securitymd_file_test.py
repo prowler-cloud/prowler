@@ -84,7 +84,7 @@ class Test_repository_public_has_securitymd_file_test:
             assert result[0].status == "FAIL"
             assert (
                 result[0].status_extended
-                == f"Repository {repo_name} does not have a SECURITY.md file."
+                == f"Repository {repo_name} does not have a security policy."
             )
 
     def test_one_repository_securitymd(self):
@@ -143,5 +143,5 @@ class Test_repository_public_has_securitymd_file_test:
             assert result[0].status == "PASS"
             assert (
                 result[0].status_extended
-                == f"Repository {repo_name} does have a SECURITY.md file."
+                == f"Repository {repo_name} has a security policy."
             )
