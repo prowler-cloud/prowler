@@ -1,5 +1,6 @@
 from prowler.lib.check.models import Check, Check_Report_AWS
 from prowler.providers.aws.services.glacier.glacier_client import glacier_client
+from prowler.providers.aws.services.iam.lib.policy import has_public_principal
 
 
 class glacier_vaults_policy_public_access(Check):
@@ -13,18 +14,12 @@ class glacier_vaults_policy_public_access(Check):
             public_access = False
             if vault.access_policy:
                 for statement in vault.access_policy["Statement"]:
-                    # Only check allow statements
+                    # Only check allow statements. An Allow statement with
+                    # NotPrincipal grants access to every principal except
+                    # the listed ones, so it counts as public.
                     if statement["Effect"] == "Allow":
-                        if (
-                            "*" in statement["Principal"]
-                            or (
-                                "AWS" in statement["Principal"]
-                                and "*" in statement["Principal"]["AWS"]
-                            )
-                            or (
-                                "CanonicalUser" in statement["Principal"]
-                                and "*" in statement["Principal"]["CanonicalUser"]
-                            )
+                        if has_public_principal(statement) or (
+                            "NotPrincipal" in statement
                         ):
                             public_access = True
                             break

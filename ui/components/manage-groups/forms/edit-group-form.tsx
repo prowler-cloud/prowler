@@ -123,6 +123,12 @@ export const EditGroupForm = ({
               });
           }
         });
+      } else if (data?.error) {
+        toast({
+          variant: "destructive",
+          title: "Oops! Something went wrong",
+          description: data.error,
+        });
       } else {
         toast({
           title: "Success!",
