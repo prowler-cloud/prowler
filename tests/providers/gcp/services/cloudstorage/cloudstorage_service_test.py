@@ -270,7 +270,7 @@ class TestCloudStorageService:
         http_clients = []
 
         def get_iam_policy(bucket):
-            def execute(http=None, num_retries=0):
+            def execute(http=None, **_):
                 http_clients.append(http)
                 barrier.wait()
                 members = ["allUsers"] if bucket == "bucket3" else ["user:a@b.com"]
