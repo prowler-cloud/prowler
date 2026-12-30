@@ -9,7 +9,7 @@
   "Severity": "high",
   "ResourceType": "NotDefined",
   "ResourceGroup": "network",
-  "Description": "Ensure that **Virtual Private Cloud (VPC)** **security groups** do not have `ingress` rules that allow all protocols from `0.0.0.0/0` (i.e., rules with no port range specified).",
+  "Description": "Ensure that **Virtual Private Cloud (VPC)** **security groups** do not have `ingress` rules that allow all protocols from `0.0.0.0/0`; ICMP-only rules are not counted.",
   "Risk": "**Security group** rules that allow all protocols from `0.0.0.0/0` expose the associated resources to unrestricted **inbound** traffic on every port, significantly increasing the **attack surface**.",
   "RelatedUrl": "",
   "AdditionalURLs": [

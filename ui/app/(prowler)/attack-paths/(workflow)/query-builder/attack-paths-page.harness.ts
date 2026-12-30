@@ -583,10 +583,8 @@ export class AttackPathPageHarness extends BrowserHarness<PageFixture> {
   }
 
   /**
-   * Click every resource that the fixture's relationships connect to a finding.
-   * Findings are hidden by default in the full graph view (Tier 1) — clicking
-   * their adjacent resources reveals them. Restore the full view after each
-   * expansion because its contextual fit can move the next resource off-screen.
+   * Click every resource connected to a finding, to reveal the hidden findings.
+   * Restore the full view first: the previous expansion can move it off-screen.
    */
   async expandAllFindings(): Promise<void> {
     const findingIds = new Set(
@@ -602,6 +600,9 @@ export class AttackPathPageHarness extends BrowserHarness<PageFixture> {
     for (const id of Array.from(resourceWithFindingIds)) {
       const el = this.getNodeById(id);
       if (el) {
+        await this.waitForViewportSettled();
+        await this.fit();
+        await this.waitForNodesInViewport([id]);
         const beforeExpansion = await this.waitForViewportSettled();
         await this.user.click(el);
         // Measuring new findings can delay the automatic fit. A quiet viewport
@@ -654,6 +655,22 @@ export class AttackPathPageHarness extends BrowserHarness<PageFixture> {
     const btn = this.toolbar.fitButton;
     if (!btn) throw new Error("fit: toolbar not rendered");
     await this.user.click(btn);
+  }
+
+  /**
+   * Fit, and render the graph again before the fit is applied. Same-tick native
+   * events, because awaited pointer actions let the fit finish first.
+   */
+  async fitWhilePointerLeavesNode(nodeId: string): Promise<void> {
+    const node = this.getNodeById(nodeId);
+    const btn = this.toolbar.fitButton;
+    if (!node || !btn) {
+      throw new Error("fitWhilePointerLeavesNode: node or toolbar missing");
+    }
+    node.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    await this.waitForTransition(50);
+    btn.click();
+    node.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
   }
 
   async exitFilteredView(): Promise<void> {

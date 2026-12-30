@@ -29,7 +29,14 @@ def is_rule_allowing_permissions(rules, resources, verbs, api_groups=("",)):
             continue
         if (
             rule.resources
-            and (any(r in rule.resources for r in resources) or "*" in rule.resources)
+            and (
+                any(r in rule.resources for r in resources)
+                or "*" in rule.resources
+                or any(
+                    "/" in r and "*/" + r.split("/", 1)[1] in rule.resources
+                    for r in resources
+                )
+            )
             and rule.verbs
             and (any(v in rule.verbs for v in verbs) or "*" in rule.verbs)
         ):

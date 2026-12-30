@@ -27,9 +27,9 @@ class bedrock_full_access_policy_attached(Check):
                     report.status = "PASS"
                     report.status_extended = f"IAM Role {role.name} does not have AmazonBedrockFullAccess policy attached."
                     for policy in role.attached_policies:
-                        if (
-                            policy["PolicyArn"]
-                            == "arn:aws:iam::aws:policy/AmazonBedrockFullAccess"
+                        # Partition-independent: aws, aws-us-gov and aws-cn
+                        if policy["PolicyArn"].endswith(
+                            ":iam::aws:policy/AmazonBedrockFullAccess"
                         ):
                             report.status = "FAIL"
                             report.status_extended = f"IAM Role {role.name} has AmazonBedrockFullAccess policy attached."
