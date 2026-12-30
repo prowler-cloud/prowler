@@ -15,7 +15,7 @@ class fms_policy_compliant(Check):
             non_compliant_policy = False
             if fms_client.fms_policies:
                 for policy in fms_client.fms_policies:
-                    for policy_to_account in policy.compliance_status:
+                    for policy_to_account in policy.compliance_status or []:
                         if (
                             policy_to_account.status == "NON_COMPLIANT"
                             or not policy_to_account.status
@@ -30,6 +30,12 @@ class fms_policy_compliant(Check):
                             break
                     if non_compliant_policy:
                         break
+                # A policy without its compliance status cannot prove a PASS
+                if not non_compliant_policy and any(
+                    policy.compliance_status is None
+                    for policy in fms_client.fms_policies
+                ):
+                    return findings
             else:
                 report.status = "FAIL"
                 report.status_extended = f"FMS without any compliant policy for account {fms_client.audited_account}."

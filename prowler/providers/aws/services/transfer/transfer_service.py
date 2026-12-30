@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from pydantic.v1 import BaseModel, Field
 
@@ -51,6 +51,7 @@ class Transfer(AWSService):
             )
             server.tags = server_description.get("Tags", [])
         except Exception as error:
+            server.protocols = None
             logger.error(
                 f"{server.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -67,6 +68,7 @@ class Server(BaseModel):
     arn: str
     id: str
     region: str
-    protocols: List[Protocol] = Field(default_factory=list)
+    # None when the server could not be described
+    protocols: Optional[List[Protocol]] = Field(default_factory=list)
     security_policy_name: str = ""
     tags: List[Dict[str, str]] = Field(default_factory=list)

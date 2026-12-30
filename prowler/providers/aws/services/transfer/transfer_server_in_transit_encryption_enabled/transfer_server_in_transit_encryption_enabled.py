@@ -21,6 +21,9 @@ class transfer_server_in_transit_encryption_enabled(Check):
         """
         findings = []
         for server in transfer_client.servers.values():
+            if server.protocols is None:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=server)
             report.status = "PASS"
             report.status_extended = (

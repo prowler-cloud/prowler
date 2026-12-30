@@ -113,3 +113,33 @@ class Test_AccessAnalyzer_Service:
         assert len(access_analyzer.analyzers[0].findings) == 1
         assert access_analyzer.analyzers[0].findings[0].status == "ARCHIVED"
         assert access_analyzer.analyzers[0].findings[0].id == "test_id1"
+
+    def test_findings_access_denied(self):
+        for denied_operation in ("ListFindings", "GetFinding"):
+
+            def mock_access_denied(self, operation_name, kwarg):
+                if operation_name == denied_operation:
+                    raise botocore.exceptions.ClientError(
+                        {
+                            "Error": {
+                                "Code": "AccessDeniedException",
+                                "Message": "Denied",
+                            }
+                        },
+                        operation_name,
+                    )
+                return mock_make_api_call(self, operation_name, kwarg)
+
+            with patch(
+                "botocore.client.BaseClient._make_api_call", new=mock_access_denied
+            ):
+                access_analyzer = AccessAnalyzer(
+                    set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+                )
+            assert len(access_analyzer.analyzers) == 1
+            findings = access_analyzer.analyzers[0].findings
+            if denied_operation == "ListFindings":
+                assert findings is None
+            else:
+                assert len(findings) == 1
+                assert findings[0].status is None

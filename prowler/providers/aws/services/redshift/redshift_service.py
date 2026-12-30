@@ -85,6 +85,7 @@ class Redshift(AWSService):
                 ]
                 cluster.subnets = subnets
         except Exception as error:
+            cluster.subnets = None
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -148,4 +149,5 @@ class Cluster(BaseModel):
     parameter_group_name: str = None
     require_ssl: bool = False
     subnet_group: str = None
-    subnets: list[str] = []
+    # None when the subnet group could not be described
+    subnets: Optional[list[str]] = []

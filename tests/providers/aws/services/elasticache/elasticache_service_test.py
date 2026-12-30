@@ -236,3 +236,17 @@ class Test_ElastiCache_Service:
         )
 
         assert elasticache.replication_groups == {}
+
+    def test_describe_cache_subnet_groups_access_denied(self):
+        def mock_access_denied(self, operation_name, kwargs):
+            if operation_name == "DescribeCacheSubnetGroups":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDenied", "Message": "Denied"}},
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwargs)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_access_denied):
+            elasticache = ElastiCache(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+        assert elasticache.clusters
+        assert all(cluster.subnets is None for cluster in elasticache.clusters.values())

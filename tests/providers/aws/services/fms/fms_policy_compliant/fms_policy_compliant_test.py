@@ -302,3 +302,105 @@ class Test_fms_policy_compliant:
             assert result[0].resource_arn == "arn:aws:fms:us-east-1:12345678901"
             assert result[0].region == AWS_REGION_US_EAST_1
             assert result[0].resource == fms_client.fms_policies[0]
+
+    def test_fms_admin_with_unread_compliance_status(self):
+        fms_client = mock.MagicMock
+        fms_client.audited_account = AWS_ACCOUNT_NUMBER
+        fms_client.audited_account_arn = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:root"
+        fms_client.region = AWS_REGION_US_EAST_1
+        fms_client.audited_partition = "aws"
+        fms_client.fms_admin_account = True
+        fms_client.fms_policies = [
+            Policy(
+                arn=f"arn:aws:fms:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:policy",
+                id=AWS_ACCOUNT_NUMBER,
+                name="test",
+                resource_type="AWS::EC2::Instance",
+                service_type="WAF",
+                remediation_enabled=True,
+                delete_unused_managed_resources=True,
+                compliance_status=None,
+            ),
+            Policy(
+                arn=f"arn:aws:fms:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:policy",
+                id=AWS_ACCOUNT_NUMBER,
+                name="test",
+                resource_type="AWS::EC2::Instance",
+                service_type="WAF",
+                remediation_enabled=True,
+                delete_unused_managed_resources=True,
+                compliance_status=[
+                    PolicyAccountComplianceStatus(
+                        account_id=AWS_ACCOUNT_NUMBER,
+                        policy_id=AWS_ACCOUNT_NUMBER,
+                        status="COMPLIANT",
+                    )
+                ],
+            ),
+        ]
+        fms_client.policy_arn_template = f"arn:{fms_client.audited_partition}:fms:{fms_client.region}:{fms_client.audited_account}:policy"
+        fms_client.__get_policy_arn_template__ = mock.MagicMock(
+            return_value=fms_client.policy_arn_template
+        )
+        with mock.patch(
+            "prowler.providers.aws.services.fms.fms_service.FMS",
+            new=fms_client,
+        ):
+            # Test Check
+            from prowler.providers.aws.services.fms.fms_policy_compliant.fms_policy_compliant import (
+                fms_policy_compliant,
+            )
+
+            assert fms_policy_compliant().execute() == []
+
+    def test_fms_admin_with_unread_and_non_compliant_policies(self):
+        fms_client = mock.MagicMock
+        fms_client.audited_account = AWS_ACCOUNT_NUMBER
+        fms_client.audited_account_arn = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:root"
+        fms_client.region = AWS_REGION_US_EAST_1
+        fms_client.audited_partition = "aws"
+        fms_client.fms_admin_account = True
+        fms_client.fms_policies = [
+            Policy(
+                arn=f"arn:aws:fms:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:policy",
+                id=AWS_ACCOUNT_NUMBER,
+                name="test",
+                resource_type="AWS::EC2::Instance",
+                service_type="WAF",
+                remediation_enabled=True,
+                delete_unused_managed_resources=True,
+                compliance_status=None,
+            ),
+            Policy(
+                arn=f"arn:aws:fms:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:policy",
+                id=AWS_ACCOUNT_NUMBER,
+                name="test",
+                resource_type="AWS::EC2::Instance",
+                service_type="WAF",
+                remediation_enabled=True,
+                delete_unused_managed_resources=True,
+                compliance_status=[
+                    PolicyAccountComplianceStatus(
+                        account_id=AWS_ACCOUNT_NUMBER,
+                        policy_id=AWS_ACCOUNT_NUMBER,
+                        status="NON_COMPLIANT",
+                    )
+                ],
+            ),
+        ]
+        fms_client.policy_arn_template = f"arn:{fms_client.audited_partition}:fms:{fms_client.region}:{fms_client.audited_account}:policy"
+        fms_client.__get_policy_arn_template__ = mock.MagicMock(
+            return_value=fms_client.policy_arn_template
+        )
+        with mock.patch(
+            "prowler.providers.aws.services.fms.fms_service.FMS",
+            new=fms_client,
+        ):
+            # Test Check
+            from prowler.providers.aws.services.fms.fms_policy_compliant.fms_policy_compliant import (
+                fms_policy_compliant,
+            )
+
+            result = fms_policy_compliant().execute()
+            assert len(result) == 1
+            assert result[0].status == "FAIL"

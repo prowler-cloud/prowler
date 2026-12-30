@@ -222,3 +222,86 @@ class Test_accessanalyzer_enabled_without_findings:
             assert result[0].resource_arn == ACCESS_ANALYZER_ARN
             assert result[0].region == AWS_REGION_1
             assert result[0].resource_tags == []
+
+    def test_analyzer_unread_findings(self):
+        accessanalyzer_client = mock.MagicMock
+        accessanalyzer_client.analyzers = [
+            Analyzer(
+                arn=ACCESS_ANALYZER_ARN,
+                name=ACCESS_ANALYZER_NAME,
+                status="ACTIVE",
+                findings=None,
+                tags=[],
+                type="",
+                region=AWS_REGION_1,
+            ),
+        ]
+
+        # Patch AccessAnalyzer Client
+        with mock.patch(
+            "prowler.providers.aws.services.accessanalyzer.accessanalyzer_service.AccessAnalyzer",
+            new=accessanalyzer_client,
+        ):
+            # Test Check
+            from prowler.providers.aws.services.accessanalyzer.accessanalyzer_enabled_without_findings.accessanalyzer_enabled_without_findings import (
+                accessanalyzer_enabled_without_findings,
+            )
+
+            assert accessanalyzer_enabled_without_findings().execute() == []
+
+    def test_analyzer_unread_finding_status(self):
+        accessanalyzer_client = mock.MagicMock
+        accessanalyzer_client.analyzers = [
+            Analyzer(
+                arn=ACCESS_ANALYZER_ARN,
+                name=ACCESS_ANALYZER_NAME,
+                status="ACTIVE",
+                findings=[Finding(id="test-finding-1", status=None)],
+                tags=[],
+                type="",
+                region=AWS_REGION_1,
+            ),
+        ]
+
+        # Patch AccessAnalyzer Client
+        with mock.patch(
+            "prowler.providers.aws.services.accessanalyzer.accessanalyzer_service.AccessAnalyzer",
+            new=accessanalyzer_client,
+        ):
+            # Test Check
+            from prowler.providers.aws.services.accessanalyzer.accessanalyzer_enabled_without_findings.accessanalyzer_enabled_without_findings import (
+                accessanalyzer_enabled_without_findings,
+            )
+
+            assert accessanalyzer_enabled_without_findings().execute() == []
+
+    def test_analyzer_unread_and_active_findings(self):
+        accessanalyzer_client = mock.MagicMock
+        accessanalyzer_client.analyzers = [
+            Analyzer(
+                arn=ACCESS_ANALYZER_ARN,
+                name=ACCESS_ANALYZER_NAME,
+                status="ACTIVE",
+                findings=[
+                    Finding(id="test-finding-1", status=None),
+                    Finding(id="test-finding-2", status="ACTIVE"),
+                ],
+                tags=[],
+                type="",
+                region=AWS_REGION_1,
+            ),
+        ]
+
+        # Patch AccessAnalyzer Client
+        with mock.patch(
+            "prowler.providers.aws.services.accessanalyzer.accessanalyzer_service.AccessAnalyzer",
+            new=accessanalyzer_client,
+        ):
+            # Test Check
+            from prowler.providers.aws.services.accessanalyzer.accessanalyzer_enabled_without_findings.accessanalyzer_enabled_without_findings import (
+                accessanalyzer_enabled_without_findings,
+            )
+
+            result = accessanalyzer_enabled_without_findings().execute()
+            assert len(result) == 1
+            assert result[0].status == "FAIL"

@@ -1,3 +1,5 @@
+from typing import Optional
+
 from botocore.client import ClientError
 from pydantic.v1 import BaseModel
 
@@ -65,8 +67,8 @@ class FMS(AWSService):
 
     def _list_compliance_status(self):
         logger.info("FMS - Listing Policies...")
-        try:
-            for fms_policy in self.fms_policies:
+        for fms_policy in self.fms_policies:
+            try:
                 list_compliance_status_paginator = self.client.get_paginator(
                     "list_compliance_status"
                 )
@@ -89,10 +91,11 @@ class FMS(AWSService):
                             )
                         )
 
-        except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
-            )
+            except Exception as error:
+                fms_policy.compliance_status = None
+                logger.error(
+                    f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
+                )
 
 
 class PolicyAccountComplianceStatus(BaseModel):
@@ -109,4 +112,5 @@ class Policy(BaseModel):
     service_type: str
     remediation_enabled: bool
     delete_unused_managed_resources: bool
-    compliance_status: list[PolicyAccountComplianceStatus] = []
+    # None when the compliance status could not be read
+    compliance_status: Optional[list[PolicyAccountComplianceStatus]] = []

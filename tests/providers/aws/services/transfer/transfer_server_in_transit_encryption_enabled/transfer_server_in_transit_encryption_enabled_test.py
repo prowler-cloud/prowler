@@ -2,6 +2,7 @@ from unittest import mock
 from unittest.mock import patch
 
 import botocore
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from tests.providers.aws.utils import (
@@ -56,6 +57,24 @@ def mock_make_api_call_unencrypted(self, operation_name, kwarg):
                 "ServerId": SERVER_ID,
                 "Protocols": ["FTP", "FTPS", "SFTP", "AS2"],
             }
+        }
+    return make_api_call(self, operation_name, kwarg)
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeServer":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    if operation_name == "ListServers":
+        return {
+            "Servers": [
+                {
+                    "Arn": "arn:aws:transfer:us-east-1:123456789012:server/s-01234567890abcdef",
+                    "ServerId": "s-01234567890abcdef",
+                }
+            ]
         }
     return make_api_call(self, operation_name, kwarg)
 
@@ -154,3 +173,30 @@ class Test_transfer_server_encryption_in_transit:
                 assert result[0].resource_id == SERVER_ID
                 assert result[0].resource_arn == SERVER_ARN
                 assert result[0].region == AWS_REGION_US_EAST_1
+
+    @mock_aws
+    def test_describe_server_access_denied(self):
+
+        from prowler.providers.aws.services.transfer.transfer_service import Transfer
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.transfer.transfer_server_in_transit_encryption_enabled.transfer_server_in_transit_encryption_enabled.transfer_client",
+                new=Transfer(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.transfer.transfer_server_in_transit_encryption_enabled.transfer_server_in_transit_encryption_enabled import (
+                transfer_server_in_transit_encryption_enabled,
+            )
+
+            assert service_client.servers
+            assert transfer_server_in_transit_encryption_enabled().execute() == []

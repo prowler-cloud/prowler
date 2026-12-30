@@ -1,0 +1,1 @@
+AWS Transfer Family, SageMaker, Redshift, ElastiCache, OpenSearch, Firewall Manager, IAM Access Analyzer and VPC peering checks no longer report `PASS` when the configuration they evaluate cannot be read

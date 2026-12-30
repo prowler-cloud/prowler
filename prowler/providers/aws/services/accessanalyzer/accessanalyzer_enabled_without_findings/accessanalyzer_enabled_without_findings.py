@@ -10,6 +10,9 @@ class accessanalyzer_enabled_without_findings(Check):
         for analyzer in accessanalyzer_client.analyzers:
             report = Check_Report_AWS(metadata=self.metadata(), resource=analyzer)
             if analyzer.status == "ACTIVE":
+                if analyzer.findings is None:
+                    continue
+
                 report.status = "PASS"
                 report.status_extended = f"IAM Access Analyzer {analyzer.name} does not have active findings."
 
@@ -22,6 +25,9 @@ class accessanalyzer_enabled_without_findings(Check):
                     if active_finding_counter > 0:
                         report.status = "FAIL"
                         report.status_extended = f"IAM Access Analyzer {analyzer.name} has {active_finding_counter} active findings."
+                    elif any(finding.status is None for finding in analyzer.findings):
+                        # An unread finding may be active
+                        continue
 
                 findings.append(report)
 
