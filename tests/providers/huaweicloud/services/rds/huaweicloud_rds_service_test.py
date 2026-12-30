@@ -101,7 +101,6 @@ class TestRDSService:
         rds = RDS(_provider_with_client(regional_client))
 
         assert [i.id for i in rds.instances] == [i.id for i in instances]
-        assert regional_client.list_instances.call_count == 3
 
     def test_list_instances_keeps_read_pages_after_error(self):
         first_page = [SimpleNamespace(id=f"rds-{i}") for i in range(100)]

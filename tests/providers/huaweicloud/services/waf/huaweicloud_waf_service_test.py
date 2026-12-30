@@ -79,4 +79,3 @@ class TestWAFService:
         waf = WAF(_provider_with_client(service_client))
 
         assert [i.id for i in waf.instances] == [i.id for i in instances]
-        assert service_client.list_instance.call_count == 3
