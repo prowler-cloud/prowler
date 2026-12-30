@@ -28,10 +28,6 @@ class team_member_role_least_privilege(Check):
         max_owner_percentage = team_client.audit_config.get("max_owner_percentage", 20)
         max_owners = team_client.audit_config.get("max_owners", 3)
         for team in team_client.teams.values():
-            # The share of owners can only be measured with every member
-            if not team.members_fetched:
-                continue
-
             report = CheckReportVercel(
                 metadata=self.metadata(),
                 resource=team,
@@ -41,6 +37,19 @@ class team_member_role_least_privilege(Check):
 
             active_members = [m for m in team.members if m.status == "active"]
             total_active = len(active_members)
+            owners = [m for m in active_members if m.role == "OWNER"]
+            owner_count = len(owners)
+
+            # A partial list can prove too many owners, but not their share
+            if not team.members_fetched:
+                if owner_count > max_owners:
+                    report.status = "FAIL"
+                    report.status_extended = (
+                        f"Team {team.name} has at least {owner_count} owners, "
+                        f"which exceeds the maximum of {max_owners}."
+                    )
+                    findings.append(report)
+                continue
 
             if total_active == 0:
                 report.status = "PASS"
@@ -50,8 +59,6 @@ class team_member_role_least_privilege(Check):
                 findings.append(report)
                 continue
 
-            owners = [m for m in active_members if m.role == "OWNER"]
-            owner_count = len(owners)
             owner_percentage = (owner_count / total_active) * 100
 
             if total_active < 5 and owner_count <= 1:

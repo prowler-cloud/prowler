@@ -91,3 +91,12 @@ class Test_Team_FetchMembers:
         assert team.members_fetched is False
         assert _statuses(service, "team_member_role_least_privilege") == []
         assert _statuses(service, "team_no_stale_invitations") == ["FAIL"]
+
+    def test_too_many_owners_read_before_a_denied_page_still_fail(self):
+        service, team = _fetch(
+            _response(200, [OWNER] * 4, next_cursor=1), _response(403)
+        )
+
+        assert team.members_fetched is False
+        assert _statuses(service, "team_member_role_least_privilege") == ["FAIL"]
+        assert _statuses(service, "team_no_stale_invitations") == []

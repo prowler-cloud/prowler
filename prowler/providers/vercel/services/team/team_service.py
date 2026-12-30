@@ -100,12 +100,13 @@ class Team(VercelService):
                     raise_on_denied=True,
                 )
             except VercelAPIError as error:
-                # members already read can still prove a stale invitation
+                # members already read can still prove a failure
                 team.members_fetched = False
                 raw_members = getattr(error, "partial_items", [])
                 logger.error(
-                    f"Team - Could not read all the members of {team.name}, "
-                    f"which needs read access to the team: {error}"
+                    f"Team - Could not read all the members of {team.name}. If "
+                    f"access was denied, the token needs read access to the team: "
+                    f"{error}"
                 )
 
             for member in raw_members:
