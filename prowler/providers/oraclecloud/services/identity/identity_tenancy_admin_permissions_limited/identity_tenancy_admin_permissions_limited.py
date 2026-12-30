@@ -4,6 +4,9 @@ from prowler.lib.check.models import Check, Check_Report_OCI
 from prowler.providers.oraclecloud.services.identity.identity_client import (
     identity_client,
 )
+from prowler.providers.oraclecloud.services.identity.lib.policy_statements import (
+    grants_to_broad_subject,
+)
 
 
 class identity_tenancy_admin_permissions_limited(Check):
@@ -30,10 +33,10 @@ class identity_tenancy_admin_permissions_limited(Check):
             for statement in policy.statements:
                 statement_upper = statement.upper()
 
-                # Check for "allow group ... to manage all-resources in tenancy"
+                # Check for "allow <subject> to manage all-resources in tenancy"
                 # This should only be in "Tenant Admin Policy"
                 if (
-                    "ALLOW GROUP" in statement_upper
+                    grants_to_broad_subject(statement)
                     and "TO MANAGE ALL-RESOURCES IN TENANCY" in statement_upper
                 ):
                     # If this is not the Tenant Admin Policy, it's a violation

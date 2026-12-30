@@ -2,6 +2,9 @@ from prowler.lib.check.models import Check, Check_Report_OCI
 from prowler.providers.oraclecloud.services.identity.identity_client import (
     identity_client,
 )
+from prowler.providers.oraclecloud.services.identity.lib.policy_statements import (
+    grants_to_broad_subject,
+)
 
 
 class identity_service_level_admins_exist(Check):
@@ -31,9 +34,9 @@ class identity_service_level_admins_exist(Check):
             for statement in policy.statements:
                 statement_upper = statement.upper()
 
-                # Check for "allow group ... to manage all-resources" (not specific to service/compartment)
+                # Check for "allow <subject> to manage all-resources" (not specific to service/compartment)
                 if (
-                    "ALLOW GROUP" in statement_upper
+                    grants_to_broad_subject(statement)
                     and "TO MANAGE ALL-RESOURCES" in statement_upper
                 ):
                     has_violation = True

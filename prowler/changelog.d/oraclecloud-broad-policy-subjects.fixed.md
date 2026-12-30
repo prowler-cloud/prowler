@@ -1,0 +1,1 @@
+Oracle Cloud `identity_tenancy_admin_permissions_limited` and `identity_service_level_admins_exist` checks now detect `manage all-resources` grants to dynamic groups and unconditional `any-user` or `any-group`
