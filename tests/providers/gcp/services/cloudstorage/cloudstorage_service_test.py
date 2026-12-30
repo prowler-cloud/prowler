@@ -293,6 +293,8 @@ class TestCloudStorageService:
         # httplib2 is not thread safe: each read needs its own client
         assert None not in http_clients
         assert len({id(http) for http in http_clients}) == len(names)
+        # A stalled connection must not block the scan
+        assert all(http.http.timeout == 60 for http in http_clients)
 
     def test_connection_error_on_one_bucket_keeps_the_rest(self):
         def get_iam_policy(bucket):
