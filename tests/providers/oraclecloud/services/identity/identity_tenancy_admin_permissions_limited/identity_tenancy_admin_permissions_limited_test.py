@@ -156,6 +156,10 @@ class Test_identity_tenancy_admin_permissions_limited:
                 "Allow any-user to manage all-resources in tenancy where request.user.name = /__PSM*/",
                 "PASS",
             ),
+            (
+                "Allow any-user to manage all-resources in tenancy where request.principal.group.tag.Access.Role = 'allow dynamic-group'",
+                "PASS",
+            ),
             ("Allow service PSM to manage all-resources in tenancy", "PASS"),
             ("Allow any-user to inspect users in tenancy", "PASS"),
         ],

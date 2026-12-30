@@ -159,6 +159,14 @@ class Test_identity_service_level_admins_exist:
                 "Allow any-user to manage all-resources in compartment Dev where request.user.name = /__PSM*/",
                 "PASS",
             ),
+            (
+                "Allow any-user to manage all-resources in compartment team-where-prod",
+                "FAIL",
+            ),
+            (
+                "Allow any-user to manage all-resources in compartment Dev where request.principal.group.tag.Access.Role = 'allow dynamic-group'",
+                "PASS",
+            ),
             ("Allow service PSM to manage all-resources in compartment Dev", "PASS"),
             ("Allow any-user to inspect users in tenancy", "PASS"),
         ],
