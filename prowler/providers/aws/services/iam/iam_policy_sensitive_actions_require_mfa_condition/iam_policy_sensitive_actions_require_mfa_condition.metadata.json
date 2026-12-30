@@ -12,7 +12,7 @@
   "Severity": "medium",
   "ResourceType": "AwsIamPolicy",
   "ResourceGroup": "IAM",
-  "Description": "**Customer-managed IAM policies** are evaluated for statements that grant sensitive, escalation-capable actions (`iam:CreateAccessKey`, `iam:AttachUserPolicy`, `iam:PutUserPolicy`, `iam:PassRole`, `sts:AssumeRole`) without a `Condition` block requiring `aws:MultiFactorAuthPresent`.",
+  "Description": "**Customer-managed IAM policies attached to users or groups** are evaluated for statements granting sensitive, escalation-capable actions (`iam:CreateAccessKey`, `iam:AttachUserPolicy`, `iam:PutUserPolicy`, `iam:PassRole`, `sts:AssumeRole`) without a `Condition` requiring `aws:MultiFactorAuthPresent`. Role-only policies are skipped, as role sessions carry no MFA context.",
   "Risk": "Requiring MFA on sensitive actions is **distinct** from a principal merely having MFA enabled. A policy can still permit credential creation, policy attachment, or role assumption **without enforcing MFA at the moment that call is made**, a defense-in-depth gap exploitable if long-lived credentials are compromised.",
   "RelatedUrl": "",
   "AdditionalURLs": [
