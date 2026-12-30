@@ -9,6 +9,9 @@ class Directory(GoogleWorkspaceService):
     def __init__(self, provider):
         super().__init__(provider)
         self._service = self._build_service("admin", "directory_v1")
+        # False when the users, the roles or the role assignments could not be read
+        # or are incomplete: the admin roles read are right, but others may be missing
+        self.admin_roles_retrieved = True
         self.users = self._list_users()
         self._roles = self._list_roles()
         self._populate_role_assignments()
@@ -20,6 +23,7 @@ class Directory(GoogleWorkspaceService):
         try:
             if not self._service:
                 logger.error("Failed to build Directory service")
+                self.admin_roles_retrieved = False
                 return users
 
             request = self._service.users().list(
@@ -46,11 +50,13 @@ class Directory(GoogleWorkspaceService):
                     self._handle_api_error(
                         error, "listing users", self.provider.identity.customer_id
                     )
+                    self.admin_roles_retrieved = False
                     break
 
             logger.info(f"Found {len(users)} users in the domain")
 
         except Exception as error:
+            self.admin_roles_retrieved = False
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -94,6 +100,7 @@ class Directory(GoogleWorkspaceService):
                         "listing roles",
                         self.provider.identity.customer_id,
                     )
+                    self.admin_roles_retrieved = False
                     break
 
             logger.info(f"Found {len(roles)} roles in the domain")
@@ -102,6 +109,7 @@ class Directory(GoogleWorkspaceService):
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
+            self.admin_roles_retrieved = False
 
         return roles
 
@@ -140,12 +148,14 @@ class Directory(GoogleWorkspaceService):
                         "listing role assignments",
                         self.provider.identity.customer_id,
                     )
+                    self.admin_roles_retrieved = False
                     break
 
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
+            self.admin_roles_retrieved = False
 
 
 class Role(BaseModel):
