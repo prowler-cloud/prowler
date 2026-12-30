@@ -35,9 +35,9 @@ class sagemaker_full_access_policy_attached(Check):
                     report.status = "PASS"
                     report.status_extended = f"IAM Role {role.name} does not have AmazonSageMakerFullAccess policy attached."
                     for policy in role.attached_policies:
-                        if (
-                            policy["PolicyArn"]
-                            == "arn:aws:iam::aws:policy/AmazonSageMakerFullAccess"
+                        # Partition-independent: aws, aws-us-gov and aws-cn
+                        if policy["PolicyArn"].endswith(
+                            ":iam::aws:policy/AmazonSageMakerFullAccess"
                         ):
                             report.status = "FAIL"
                             report.status_extended = f"IAM Role {role.name} has AmazonSageMakerFullAccess policy attached."

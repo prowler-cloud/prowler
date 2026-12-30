@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from tests.providers.alibabacloud.alibabacloud_fixtures import (
     set_mocked_alibabacloud_provider,
 )
@@ -98,3 +100,37 @@ class TestRDSService:
         ips = service._describe_db_instance_ip_array(regional_client, "rm-test")
 
         assert ips == ["10.0.0.0/8", "0.0.0.0/0", "::/0"]
+
+    @pytest.mark.parametrize(
+        "tde_mode, encryption_key, expected",
+        [
+            (
+                "Customer_Provided_Key",
+                "key-custom",
+                {"TDEStatus": "Enabled", "TDEKeyId": "key-custom"},
+            ),
+            ("Customer_Provided_Key", None, {"TDEStatus": "Enabled", "TDEKeyId": ""}),
+            ("Aliyun_Generate_Key", "key-service", {"TDEStatus": "Enabled"}),
+            ("Unknown", "key-unknown", {"TDEStatus": "Enabled"}),
+        ],
+    )
+    def test_describe_db_instance_tde_reads_only_customer_keys(
+        self, tde_mode, encryption_key, expected
+    ):
+        from alibabacloud_rds20140815 import models as sdk_models
+
+        from prowler.providers.alibabacloud.services.rds import (
+            rds_service as rds_service_module,
+        )
+
+        service = rds_service_module.RDS.__new__(rds_service_module.RDS)
+        regional_client = MagicMock(region="cn-qingdao")
+        regional_client.describe_dbinstance_tde.return_value = SimpleNamespace(
+            body=sdk_models.DescribeDBInstanceTDEResponseBody(
+                tdestatus="Enabled",
+                tdemode=tde_mode,
+                encryption_key=encryption_key,
+            )
+        )
+
+        assert service._describe_db_instance_tde(regional_client, "rm-test") == expected
