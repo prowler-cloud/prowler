@@ -1,6 +1,7 @@
 from unittest import mock
 from uuid import uuid4
 
+import pytest
 from boto3 import resource
 from moto import mock_aws
 
@@ -44,7 +45,7 @@ class Test_emr_cluster_publicly_accesible:
             assert len(result) == 0
 
     @mock_aws
-    def test_clusters_master_public_sg(self):
+    def test_clusters_master_public_port_sg(self):
         # EC2 Client
         ec2 = resource("ec2", AWS_REGION_EU_WEST_1)
         # Create Security Group
@@ -53,8 +54,8 @@ class Test_emr_cluster_publicly_accesible:
         )
         master_security_group.authorize_ingress(
             IpProtocol="tcp",
-            FromPort=0,
-            ToPort=65535,
+            FromPort=22,
+            ToPort=22,
             CidrIp="0.0.0.0/0",
         )
 
@@ -120,18 +121,40 @@ class Test_emr_cluster_publicly_accesible:
             )
 
     @mock_aws
-    def test_clusters_master_private_sg(self):
+    @pytest.mark.parametrize("node", ["master", "slave"])
+    @pytest.mark.parametrize(
+        ("source_range", "from_port", "to_port"),
+        [
+            pytest.param(
+                {"IpRanges": [{"CidrIp": "10.0.0.0/8"}]}, 0, 65535, id="private-ipv4"
+            ),
+            pytest.param(
+                {"IpRanges": [{"CidrIp": "8.8.8.8/32"}]}, 22, 22, id="public-ipv4-host"
+            ),
+            pytest.param(
+                {"Ipv6Ranges": [{"CidrIpv6": "2606:4700:4700::1111/128"}]},
+                22,
+                22,
+                id="public-ipv6-host",
+            ),
+        ],
+    )
+    def test_clusters_restricted_sg(self, node, source_range, from_port, to_port):
         # EC2 Client
         ec2 = resource("ec2", AWS_REGION_EU_WEST_1)
         # Create Security Group
-        master_security_group = ec2.create_security_group(
-            GroupName=str(uuid4()), Description="test-decurity-group"
+        security_group = ec2.create_security_group(
+            GroupName=str(uuid4()), Description="test-security-group"
         )
-        master_security_group.authorize_ingress(
-            IpProtocol="tcp",
-            FromPort=0,
-            ToPort=65535,
-            CidrIp="10.0.0.0/8",
+        security_group.authorize_ingress(
+            IpPermissions=[
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": from_port,
+                    "ToPort": to_port,
+                    **source_range,
+                }
+            ],
         )
 
         # EMR Client
@@ -148,10 +171,7 @@ class Test_emr_cluster_publicly_accesible:
                 region=AWS_REGION_EU_WEST_1,
                 master_public_dns_name="test.amazonaws.com",
                 public=True,
-                master=Node(
-                    security_group_id=master_security_group.id,
-                    additional_security_groups_id=[],
-                ),
+                **{node: Node(security_group_id=security_group.id)},
             )
         }
 
@@ -194,7 +214,7 @@ class Test_emr_cluster_publicly_accesible:
             )
 
     @mock_aws
-    def test_clusters_master_private_slave_public_sg(self):
+    def test_clusters_master_private_slave_public_port_sg(self):
         # EC2 Client
         ec2 = resource("ec2", AWS_REGION_EU_WEST_1)
         # Create Master Security Group
@@ -214,8 +234,8 @@ class Test_emr_cluster_publicly_accesible:
         )
         slave_security_group.authorize_ingress(
             IpProtocol="tcp",
-            FromPort=0,
-            ToPort=65535,
+            FromPort=22,
+            ToPort=22,
             CidrIp="0.0.0.0/0",
         )
 
@@ -379,7 +399,9 @@ class Test_emr_cluster_publicly_accesible:
             )
 
     @mock_aws
-    def test_clusters_master_private_slave_public_sg_none_additional_sgs(self):
+    def test_clusters_master_private_slave_public_ipv6_port_sg_none_additional_sgs(
+        self,
+    ):
         # EC2 Client
         ec2 = resource("ec2", AWS_REGION_EU_WEST_1)
         # Create Master Security Group
@@ -398,10 +420,14 @@ class Test_emr_cluster_publicly_accesible:
             GroupName=str(uuid4()), Description="test-decurity-group"
         )
         slave_security_group.authorize_ingress(
-            IpProtocol="tcp",
-            FromPort=0,
-            ToPort=65535,
-            CidrIp="0.0.0.0/0",
+            IpPermissions=[
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 22,
+                    "ToPort": 22,
+                    "Ipv6Ranges": [{"CidrIpv6": "::/0"}],
+                }
+            ],
         )
 
         # EMR Client

@@ -221,3 +221,60 @@ class Test_config_recorder_all_regions_enabled:
                         == f"arn:aws:config:{AWS_REGION_EU_SOUTH_2}:{AWS_ACCOUNT_NUMBER}:recorder"
                     )
                     assert recorder.region == AWS_REGION_EU_SOUTH_2
+
+    @mock_aws
+    def test_same_recorder_name_with_different_regional_statuses(self):
+        from prowler.providers.aws.services.config.config_service import Config
+
+        for region in [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1]:
+            regional_client = client("config", region_name=region)
+            regional_client.put_configuration_recorder(
+                ConfigurationRecorder={
+                    "name": "default",
+                    "roleARN": "somearn",
+                }
+            )
+
+            if region == AWS_REGION_US_EAST_1:
+                regional_client.put_delivery_channel(
+                    DeliveryChannel={
+                        "name": "testchannel",
+                        "s3BucketName": "somebucket",
+                    }
+                )
+                regional_client.start_configuration_recorder(
+                    ConfigurationRecorderName="default"
+                )
+
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1]
+        )
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.config.config_recorder_all_regions_enabled.config_recorder_all_regions_enabled.config_client",
+                new=Config(aws_provider),
+            ),
+        ):
+            from prowler.providers.aws.services.config.config_recorder_all_regions_enabled.config_recorder_all_regions_enabled import (
+                config_recorder_all_regions_enabled,
+            )
+
+            results = config_recorder_all_regions_enabled().execute()
+
+            assert len(results) == 2
+
+            assert {result.region: result.status for result in results} == {
+                AWS_REGION_EU_WEST_1: "FAIL",
+                AWS_REGION_US_EAST_1: "PASS",
+            }
+
+            for result in results:
+                assert result.resource_id == "default"
+                assert result.resource_arn == (
+                    f"arn:aws:config:{result.region}:{AWS_ACCOUNT_NUMBER}:recorder"
+                )
