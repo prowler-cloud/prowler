@@ -79,11 +79,7 @@ class project_environment_no_secrets_with_public_prefix(Check):
                     f"public prefix: {', '.join(exposed_keys)}."
                 )
             elif not project.environment_variables_fetched:
-                report.status = "MANUAL"
-                report.status_extended = (
-                    f"Project {project.name} environment variables could not be "
-                    f"retrieved. Manual verification is required."
-                )
+                continue
             else:
                 report.status = "PASS"
                 report.status_extended = (

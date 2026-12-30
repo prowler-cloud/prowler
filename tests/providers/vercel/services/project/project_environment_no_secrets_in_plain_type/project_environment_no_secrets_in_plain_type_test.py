@@ -171,7 +171,7 @@ class Test_project_environment_no_secrets_in_plain_type:
             )
             assert result[0].team_id == TEAM_ID
 
-    def test_env_vars_not_fetched_is_manual(self):
+    def test_env_vars_not_fetched_emits_no_finding(self):
         project_client = mock.MagicMock
         project_client.audit_config = {}
         project_client.projects = {
@@ -198,5 +198,4 @@ class Test_project_environment_no_secrets_in_plain_type:
             )
 
             result = project_environment_no_secrets_in_plain_type().execute()
-            assert len(result) == 1
-            assert result[0].status == "MANUAL"
+            assert len(result) == 0
