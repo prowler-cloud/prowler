@@ -1,4 +1,7 @@
+from json import dumps
 from unittest import mock
+
+import pytest
 
 from tests.providers.oraclecloud.oci_fixtures import (
     OCI_COMPARTMENT_ID,
@@ -227,3 +230,85 @@ class Test_events_rule_cloudguard_problems:
                         == "events_rule_cloudguard_problems"
                     )
                     assert fail_results[0].check_metadata.ServiceName == "events"
+
+    @pytest.mark.parametrize(
+        "risk_levels, status, status_extended, resource_id, resource_name, region",
+        [
+            (
+                ["CRITICAL", "HIGH"],
+                "PASS",
+                "Event rule 'cloud-guard' is configured to monitor Cloud Guard problems with notifications.",
+                "ocid1.eventrule.oc1.iad.aaaaaaaexample",
+                "cloud-guard",
+                OCI_REGION,
+            ),
+            (
+                ["CRITICAL"],
+                "FAIL",
+                "No event rule monitors all Cloud Guard problems (detected, dismissed, remediated).",
+                OCI_TENANCY_ID,
+                "Cloud Guard Problem Notifications",
+                "global",
+            ),
+        ],
+    )
+    def test_rule_filtered_by_risk_level(
+        self,
+        risk_levels,
+        status,
+        status_extended,
+        resource_id,
+        resource_name,
+        region,
+    ):
+        """events_rule_cloudguard_problems: Rule of the CIS remediation"""
+        rule = mock.MagicMock()
+        rule.id = "ocid1.eventrule.oc1.iad.aaaaaaaexample"
+        rule.name = "cloud-guard"
+        rule.region = OCI_REGION
+        rule.compartment_id = OCI_COMPARTMENT_ID
+        rule.lifecycle_state = "ACTIVE"
+        rule.is_enabled = True
+        rule.condition = dumps(
+            {
+                "eventType": [
+                    "com.oraclecloud.cloudguard.problemdetected",
+                    "com.oraclecloud.cloudguard.problemdismissed",
+                    "com.oraclecloud.cloudguard.problemremediated",
+                ],
+                "data": {"additionalDetails": {"riskLevel": risk_levels}},
+            }
+        )
+        rule.actions = [{"action_type": "ONS", "is_enabled": True}]
+        events_client = mock.MagicMock()
+        events_client.audited_tenancy = OCI_TENANCY_ID
+        events_client.rules = [rule]
+        cloudguard_client = mock.MagicMock()
+        cloudguard_client.configuration = None
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.events.events_rule_cloudguard_problems.events_rule_cloudguard_problems.events_client",
+                new=events_client,
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.events.events_rule_cloudguard_problems.events_rule_cloudguard_problems.cloudguard_client",
+                new=cloudguard_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.events.events_rule_cloudguard_problems.events_rule_cloudguard_problems import (
+                events_rule_cloudguard_problems,
+            )
+
+            result = events_rule_cloudguard_problems().execute()
+
+        assert len(result) == 1
+        assert result[0].status == status
+        assert result[0].status_extended == status_extended
+        assert result[0].resource_id == resource_id
+        assert result[0].resource_name == resource_name
+        assert result[0].region == region

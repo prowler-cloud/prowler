@@ -48,6 +48,9 @@ class apitoken_not_super_admin(Check):
                     "with the Super Admin role. Use a dedicated service account "
                     "with least-privilege admin roles instead."
                 )
+            elif token.owner_direct_roles_unread or token.owner_group_roles_unread:
+                # Owner roles unknown: no finding, the service already logged the error
+                continue
             else:
                 roles = (
                     ", ".join(token.owner_roles)
