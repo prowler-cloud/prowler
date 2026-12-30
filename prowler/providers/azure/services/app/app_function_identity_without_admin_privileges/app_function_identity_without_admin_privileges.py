@@ -57,6 +57,9 @@ class app_function_identity_without_admin_privileges(Check):
                     if admin_roles_assigned:
                         report.status = "FAIL"
                         report.status_extended = f"Function {function.name} from subscription {subscription_name} ({subscription_id}) has a managed identity enabled and it is configure with admin privileges using {'roles: ' + ', '.join(admin_roles_assigned) if len(admin_roles_assigned) > 1 else 'role ' + admin_roles_assigned[0]}."
+                    elif subscription_id in iam_client.role_assignments_lookup_failed:
+                        # The roles read, if any, are not enough to PASS
+                        continue
 
                     findings.append(report)
 

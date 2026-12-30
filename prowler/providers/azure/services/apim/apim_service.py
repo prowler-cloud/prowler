@@ -162,7 +162,7 @@ class APIM(AzureService):
         query: str,
         timespan: timedelta,
         workspace_customer_id: str,
-    ) -> List[LogsQueryLogEntry]:
+    ) -> Optional[List[LogsQueryLogEntry]]:
         """Query a specific Log Analytics workspace using its Customer ID (GUID).
 
         This method executes Kusto Query Language (KQL) queries against a specific
@@ -179,7 +179,7 @@ class APIM(AzureService):
         Returns:
             A list of dictionaries where each dictionary represents a row from the
             query results. The keys are the column names from the query response.
-            Returns an empty list if the query fails or returns no results.
+            Returns an empty list if there are no results and None if the query fails.
         """
         try:
             response = logsquery_client.clients[subscription].query_workspace(
@@ -206,15 +206,17 @@ class APIM(AzureService):
 
                 return result
 
+            return []
+
         except Exception as error:
             logger.error(
                 f"Failed to query Log Analytics workspace with customer ID {workspace_customer_id}: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-            return []
+            return None
 
     def get_llm_operations_logs(
         self, subscription: str, instance: APIMInstance, minutes: int = 1440
-    ) -> List[LogsQueryLogEntry]:
+    ) -> Optional[List[LogsQueryLogEntry]]:
         """Get LLM-related operations from the APIM instance's specific Log Analytics workspace.
 
         This method retrieves logs related to Large Language Model (LLM) operations
@@ -231,7 +233,8 @@ class APIM(AzureService):
         Returns:
             A list of dictionaries containing log entries with fields like
             time_generated, operation_id, caller_ip_address, and correlation_id.
-            Returns an empty list if no workspace is configured or if the query fails.
+            Returns an empty list if no workspace is configured and None if the logs
+            could not be read.
         """
         if not instance.log_analytics_workspace_id:
             logger.warning(
@@ -244,7 +247,7 @@ class APIM(AzureService):
             subscription, instance.log_analytics_workspace_id
         )
         if not workspace_customer_id:
-            return []
+            return None
 
         query = f"""
         ApiManagementGatewayLogs

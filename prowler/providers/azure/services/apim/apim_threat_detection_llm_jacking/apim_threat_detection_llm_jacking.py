@@ -59,12 +59,16 @@ class apim_threat_detection_llm_jacking(Check):
                 subscription, subscription
             )
             all_llm_logs: List[LogsQueryLogEntry] = []
+            unread_logs = False
             for instance in instances:
                 if instance.log_analytics_workspace_id:
                     logs = apim_client.get_llm_operations_logs(
                         subscription, instance, threat_detection_minutes
                     )
-                    all_llm_logs.extend(logs)
+                    if logs is None:
+                        unread_logs = True
+                    else:
+                        all_llm_logs.extend(logs)
 
             # Analyze logs only within the current subscription to avoid
             # cross-subscription attribution when scanning multiple subscriptions.
@@ -101,8 +105,9 @@ class apim_threat_detection_llm_jacking(Check):
                     report.status_extended = f"Potential LLM Jacking attack detected from IP address {principal_ip} in subscription {subscription_name} ({subscription}) with an action ratio of {action_ratio}, above the configured threshold of {threshold}."
                     findings.append(report)
 
-            # If no threats were found after checking all principals, create a single PASS report.
-            if not found_potential_llm_jacking_attackers:
+            # If no threats were found after checking all principals and all the
+            # logs could be read, create a single PASS report.
+            if not found_potential_llm_jacking_attackers and not unread_logs:
                 report = Check_Report_Azure(self.metadata(), resource={})
                 report.resource_name = subscription_name
                 report.resource_id = f"/subscriptions/{subscription}"

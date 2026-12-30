@@ -326,6 +326,40 @@ class Test_APIM_Service(TestCase):
                 result = apim.get_llm_operations_logs(AZURE_SUBSCRIPTION_ID, instance)
                 self.assertEqual(result, [{"log": "data"}])
 
+    def test_get_llm_operations_logs_unread(self):
+        """Logs that cannot be read are None, not an empty list."""
+        with patch(
+            "prowler.providers.azure.azure_provider.Provider.get_global_provider",
+            return_value=mock.MagicMock(),
+        ):
+            from prowler.providers.azure.services.apim.apim_service import APIM
+
+            with (
+                patch(
+                    "prowler.providers.azure.services.apim.apim_service.APIM._get_instances",
+                    new=mock_apim_get_instances,
+                ),
+                patch(
+                    "prowler.providers.azure.services.apim.apim_service.logsquery_client"
+                ) as logsquery_client,
+                patch(
+                    "prowler.providers.azure.services.apim.apim_service.APIM._get_workspace_customer_id",
+                    side_effect=[None, WORKSPACE_CUSTOMER_ID],
+                ),
+            ):
+                client = mock.MagicMock()
+                client.query_workspace.side_effect = Exception("403 Forbidden")
+                logsquery_client.clients = {AZURE_SUBSCRIPTION_ID: client}
+                apim = APIM(set_mocked_azure_provider())
+                instance = apim.instances[AZURE_SUBSCRIPTION_ID][0]
+
+                # The workspace first, and then the query, cannot be read
+                for _ in range(2):
+                    self.assertIsNone(
+                        apim.get_llm_operations_logs(AZURE_SUBSCRIPTION_ID, instance)
+                    )
+                client.query_workspace.assert_called_once()
+
 
 class Test_APIM_get_instances:
     def test_get_instances_no_resource_groups(self):
