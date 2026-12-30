@@ -2,7 +2,9 @@ from json import dumps
 from re import search
 from unittest import mock
 
+import botocore
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from prowler.providers.aws.services.iam.lib.privilege_escalation import (
@@ -13,6 +15,17 @@ from tests.providers.aws.utils import (
     AWS_REGION_US_EAST_1,
     set_mocked_aws_provider,
 )
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "GetPolicyVersion":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_iam_policy_allows_privilege_escalation:
@@ -1726,3 +1739,44 @@ class Test_iam_policy_allows_privilege_escalation:
                 f"Custom Policy {policy_arn} allows privilege escalation",
                 result[0].status_extended,
             )
+
+    @mock_aws
+    def test_access_denied(self):
+        iam = client("iam")
+        policy_arn = iam.create_policy(
+            PolicyName="test",
+            PolicyDocument=dumps(
+                {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        {"Effect": "Allow", "Action": "iam:*", "Resource": "*"}
+                    ],
+                }
+            ),
+        )["Policy"]["Arn"]
+        iam.create_user(UserName="test")
+        iam.attach_user_policy(UserName="test", PolicyArn=policy_arn)
+
+        from prowler.providers.aws.services.iam.iam_service import IAM
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.iam.iam_policy_allows_privilege_escalation.iam_policy_allows_privilege_escalation.iam_client",
+                new=IAM(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.iam.iam_policy_allows_privilege_escalation.iam_policy_allows_privilege_escalation import (
+                iam_policy_allows_privilege_escalation,
+            )
+
+            assert service_client.policies
+            assert iam_policy_allows_privilege_escalation().execute() == []

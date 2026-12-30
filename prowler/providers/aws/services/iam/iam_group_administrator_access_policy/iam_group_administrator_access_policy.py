@@ -8,6 +8,9 @@ class iam_group_administrator_access_policy(Check):
     def execute(self) -> List[Check_Report_AWS]:
         findings = []
         for group in iam_client.groups:
+            if group.attached_policies is None:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=group)
             report.region = iam_client.region
             report.status = "PASS"

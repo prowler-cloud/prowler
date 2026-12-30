@@ -27,6 +27,9 @@ class bedrockagentcore_full_access_policy_attached(Check):
         for role in iam_client.roles:
             if role.is_service_role:
                 continue
+            if role.attached_policies is None:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=role)
             report.region = iam_client.region
             # Partition-independent: arn:aws:, arn:aws-us-gov: and arn:aws-cn: all carry ":iam::aws:policy/".

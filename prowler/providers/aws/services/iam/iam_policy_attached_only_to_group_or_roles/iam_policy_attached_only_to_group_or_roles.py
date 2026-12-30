@@ -29,7 +29,11 @@ class iam_policy_attached_only_to_group_or_roles(Check):
                             report.resource_id = f"{user.name}/{policy}"
                             findings.append(report)
 
-                else:
+                # A policy list that could not be read cannot prove there are none
+                elif (
+                    user.attached_policies is not None
+                    and user.inline_policies is not None
+                ):
                     report = Check_Report_AWS(metadata=self.metadata(), resource=user)
                     report.region = iam_client.region
                     report.status = "PASS"
