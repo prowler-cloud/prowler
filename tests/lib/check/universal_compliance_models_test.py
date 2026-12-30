@@ -24,6 +24,7 @@ from prowler.lib.check.compliance_models import (
     TableConfig,
     TableLabels,
     UniversalComplianceRequirement,
+    _load_jsons_from_dir,
     adapt_legacy_to_universal,
     get_bulk_compliance_frameworks_universal,
     get_universal_compliance_entry_point_dirs,
@@ -1516,33 +1517,33 @@ class TestLoadOnlyTheFrameworksOfTheProvider:
         return path
 
     def test_provider_match_ignores_case(self, tmp_path):
-        path = self._write_legacy_json(str(tmp_path), "AWS")
-        fw = load_compliance_framework_universal(path, "aws")
-        assert fw.framework == "Custom"
-        assert fw.get_providers() == ["aws"]
+        self._write_legacy_json(str(tmp_path), "AWS")
+        bulk = {}
+        _load_jsons_from_dir(str(tmp_path), "aws", bulk)
+        assert bulk["custom_aws"].get_providers() == ["aws"]
 
     def test_other_provider_is_not_validated(self, tmp_path):
-        path = self._write_legacy_json(str(tmp_path), "Azure")
+        self._write_legacy_json(str(tmp_path), "Azure")
+        bulk = {}
         with patch("prowler.lib.check.compliance_models.Compliance") as mock_compliance:
-            assert load_compliance_framework_universal(path, "aws") is None
+            _load_jsons_from_dir(str(tmp_path), "aws", bulk)
+        assert bulk == {}
         mock_compliance.assert_not_called()
 
-    def test_without_provider_loads_any_framework(self, tmp_path):
-        path = self._write_legacy_json(str(tmp_path), "Azure")
-        assert load_compliance_framework_universal(path).get_providers() == ["azure"]
+    def test_invalid_json_is_skipped(self, tmp_path):
+        (tmp_path / "broken.json").write_text("{")
+        self._write_legacy_json(str(tmp_path), "AWS")
+        bulk = {}
+        _load_jsons_from_dir(str(tmp_path), "aws", bulk)
+        assert list(bulk) == ["custom_aws"]
 
     @pytest.mark.parametrize("provider", ["aws", "gcp", "okta"])
     def test_bulk_matches_a_full_load(self, provider):
         bulk = get_bulk_compliance_frameworks_universal(provider)
-
-        def load_everything(path, _):
-            return load_compliance_framework_universal(path)
-
         with patch(
-            "prowler.lib.check.compliance_models.load_compliance_framework_universal",
-            side_effect=load_everything,
+            "prowler.lib.check.compliance_models._is_legacy_of_another_provider",
+            return_value=False,
         ):
             full = get_bulk_compliance_frameworks_universal(provider)
-
         assert bulk
         assert bulk == full
