@@ -569,6 +569,7 @@ class Test_CloudFront_Service:
                                     {
                                         "PathPattern": "/api/*",
                                         "ResponseHeadersPolicyId": "secure-policy",
+                                        "ViewerProtocolPolicy": "allow-all",
                                     },
                                     {"PathPattern": "/static/*"},
                                 ],
@@ -590,10 +591,52 @@ class Test_CloudFront_Service:
                 response_headers_policy_id="secure-policy",
             ),
             CacheBehavior(
-                path_pattern="/api/*", response_headers_policy_id="secure-policy"
+                path_pattern="/api/*",
+                response_headers_policy_id="secure-policy",
+                viewer_protocol_policy=ViewerProtocolPolicy.allow_all,
             ),
             CacheBehavior(path_pattern="/static/*", response_headers_policy_id=""),
         ]
+
+    @pytest.mark.parametrize(
+        "origin_groups, expected",
+        [
+            ({}, False),
+            ({"OriginGroups": {"Quantity": 0}}, False),
+            (
+                {
+                    "OriginGroups": {
+                        "Quantity": 1,
+                        "Items": [{"Id": "group", "Members": {"Quantity": 2}}],
+                    }
+                },
+                True,
+            ),
+        ],
+    )
+    def test_list_distributions_origin_failover(self, origin_groups, expected):
+        mock_client = mock.MagicMock()
+        mock_client.get_paginator.return_value.paginate.return_value = [
+            {
+                "DistributionList": {
+                    "Items": [
+                        {
+                            "Id": "E27LVI50CSW06W",
+                            "ARN": "arn:aws:cloudfront::123456789012:distribution/E27LVI50CSW06W",
+                            "ViewerCertificate": {"CloudFrontDefaultCertificate": True},
+                            **origin_groups,
+                        }
+                    ]
+                }
+            }
+        ]
+        service = mock.MagicMock()
+        service.audit_resources = []
+        service.distributions = {}
+
+        CloudFront._list_distributions(service, mock_client, AWS_REGION_US_EAST_1)
+
+        assert service.distributions["E27LVI50CSW06W"].origin_failover is expected
 
     def test_get_response_headers_policies(self):
         from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER
