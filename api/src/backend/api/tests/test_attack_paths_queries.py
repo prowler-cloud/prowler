@@ -19,6 +19,7 @@ from api.attack_paths.queries import get_query_by_id
 from api.attack_paths.queries.aws import (
     AWS_EKS_PUBLIC_CLUSTER_ADMIN,
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
+    AWS_INTERNET_EXPOSED_ECS_OVERPRIVILEGED_TASK_ROLE,
     AWS_QUERIES,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
     AWS_STS_PRIVESC_CROSS_ACCOUNT_TRUST,
@@ -36,7 +37,11 @@ PATHFINDING_CLOUD_QUERIES = [
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
 ]
-NEW_PATHFINDING_QUERIES = [*PATHFINDING_CLOUD_QUERIES, AWS_EKS_PUBLIC_CLUSTER_ADMIN]
+NEW_PATHFINDING_QUERIES = [
+    *PATHFINDING_CLOUD_QUERIES,
+    AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_INTERNET_EXPOSED_ECS_OVERPRIVILEGED_TASK_ROLE,
+]
 
 # Cypher keywords that indicate a mutating query (not allowed; queries are read-only).
 MUTATING_KEYWORDS = re.compile(
@@ -233,6 +238,13 @@ class TestNewPathfindingQueriesAccuracy:
             )
             assert resource_match in query.cypher
             assert f"WHERE res{suffix}.value = '*'" in query.cypher
+
+
+def test_internet_exposed_ecs_task_role_query_registered():
+    query = get_query_by_id("aws-internet-exposed-ecs-overprivileged-task-role")
+    assert query is AWS_INTERNET_EXPOSED_ECS_OVERPRIVILEGED_TASK_ROLE
+    assert query.outcome is AttackPathsQueryOutcome.PUBLIC_EXPOSURE
+    assert get_query_by_id(query.id, is_migrated=False) is None
 
 
 def test_eks_public_cluster_admin_path():
