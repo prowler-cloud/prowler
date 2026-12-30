@@ -11,8 +11,10 @@ class ram_user_console_access_unused(Check):
         maximum_unused_days = ram_client.audit_config.get("max_console_access_days", 90)
         findings = []
         for user in ram_client.users:
-            # Without the last login there is nothing to evaluate
-            if user.has_console_access and not user.last_login_retrieved:
+            # Without the login profile or the last login there is nothing to evaluate
+            if user.has_console_access is None or (
+                user.has_console_access and not user.last_login_retrieved
+            ):
                 continue
             report = CheckReportAlibabaCloud(metadata=self.metadata(), resource=user)
             report.region = ram_client.region
