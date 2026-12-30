@@ -107,6 +107,8 @@ class actiontrail_oss_bucket_not_publicly_accessible(Check):
                     f"is publicly accessible. {'; '.join(issues)}. "
                     "ActionTrail logs contain sensitive information and should not be publicly accessible."
                 )
+            elif bucket.acl is None or bucket.policy is None:
+                continue
             else:
                 report.status = "PASS"
                 report.status_extended = (

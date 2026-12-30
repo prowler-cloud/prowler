@@ -1,3 +1,5 @@
+from typing import Optional
+
 from alibabacloud_rds20140815 import models as rds_models
 from pydantic.v1 import BaseModel
 
@@ -203,8 +205,10 @@ class RDS(AlibabaCloudService):
             )
             return {"TDEStatus": "Disabled"}
 
-    def _describe_db_instance_ip_array(self, regional_client, instance_id: str) -> list:
-        """Get whitelist IP arrays."""
+    def _describe_db_instance_ip_array(
+        self, regional_client, instance_id: str
+    ) -> Optional[list]:
+        """Get whitelist IP arrays, or None when they cannot be read."""
         try:
             request = rds_models.DescribeDBInstanceIPArrayListRequest()
             request.dbinstance_id = instance_id
@@ -225,7 +229,7 @@ class RDS(AlibabaCloudService):
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-            return []
+            return None
 
     def _describe_sql_collector_policy(self, regional_client, instance_id: str) -> dict:
         """Check SQL audit status."""
@@ -294,7 +298,8 @@ class DBInstance(BaseModel):
     ssl_enabled: bool
     tde_status: str
     tde_key_id: str
-    security_ips: list
+    # None when the whitelist could not be read
+    security_ips: Optional[list]
     audit_log_enabled: bool
     audit_log_retention: int  # in days
     log_connections: str

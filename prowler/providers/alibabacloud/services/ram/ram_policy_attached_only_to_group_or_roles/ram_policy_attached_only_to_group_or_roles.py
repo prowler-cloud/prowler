@@ -9,6 +9,8 @@ class ram_policy_attached_only_to_group_or_roles(Check):
         findings = []
 
         for user in ram_client.users:
+            if user.attached_policies is None:
+                continue
             report = CheckReportAlibabaCloud(metadata=self.metadata(), resource=user)
             report.region = ram_client.region
             report.resource_id = user.name

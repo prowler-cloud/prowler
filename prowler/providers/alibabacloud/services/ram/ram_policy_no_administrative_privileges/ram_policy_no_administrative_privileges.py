@@ -51,6 +51,8 @@ class ram_policy_no_administrative_privileges(Check):
         for policy in ram_client.policies.values():
             # Check only for custom policies that are attached
             if policy.policy_type == "Custom" and policy.attachment_count > 0:
+                if policy.document is None:
+                    continue
                 report = CheckReportAlibabaCloud(
                     metadata=self.metadata(), resource=policy
                 )
@@ -63,10 +65,9 @@ class ram_policy_no_administrative_privileges(Check):
                 report.status = "PASS"
                 report.status_extended = f"Custom policy {policy.name} is attached but does not allow '*:*' administrative privileges."
 
-                if policy.document:
-                    if check_admin_access(policy.document):
-                        report.status = "FAIL"
-                        report.status_extended = f"Custom policy {policy.name} is attached and allows '*:*' administrative privileges."
+                if check_admin_access(policy.document):
+                    report.status = "FAIL"
+                    report.status_extended = f"Custom policy {policy.name} is attached and allows '*:*' administrative privileges."
 
                 findings.append(report)
 

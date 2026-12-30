@@ -403,3 +403,17 @@ def test_get_bucket_subresource_with_real_sdk_client_unwraps_xml_root():
             "KMSMasterKeyID": "00000000-1111-2222-3333-444444444444",
         }
     }
+
+
+def test_unreadable_acl_and_policy_are_none():
+    oss = _build_oss_service()
+    bucket = _build_bucket()
+    bucket_client = oss.session.client.return_value
+    bucket_client.execute.side_effect = Exception("AccessDenied")
+    bucket_client.get_bucket_policy.side_effect = Exception("AccessDenied")
+
+    oss._get_bucket_acl(bucket)
+    oss._get_bucket_policy(bucket)
+
+    assert bucket.acl is None
+    assert bucket.policy is None

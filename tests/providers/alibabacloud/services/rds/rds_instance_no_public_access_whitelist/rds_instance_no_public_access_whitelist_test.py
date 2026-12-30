@@ -69,3 +69,27 @@ class TestRdsInstanceNoPublicAccessWhitelist:
             assert result[0].status == status
             if entry:
                 assert f"({entry} allowed)" in result[0].status_extended
+
+    def test_whitelist_unreadable(self):
+        """An instance whose whitelist cannot be read gets no finding."""
+        rds_client = mock.MagicMock()
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_alibabacloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.alibabacloud.services.rds.rds_instance_no_public_access_whitelist.rds_instance_no_public_access_whitelist.rds_client",
+                new=rds_client,
+            ),
+        ):
+            from prowler.providers.alibabacloud.services.rds.rds_instance_no_public_access_whitelist.rds_instance_no_public_access_whitelist import (
+                rds_instance_no_public_access_whitelist,
+            )
+
+            rds_client.instances = [_instance(None)]
+
+            result = rds_instance_no_public_access_whitelist().execute()
+
+            assert len(result) == 0

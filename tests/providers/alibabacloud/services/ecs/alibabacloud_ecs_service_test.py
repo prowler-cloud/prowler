@@ -79,3 +79,35 @@ class TestECSService:
             ]
             assert security_group.ingress_rules[0]["ipv6_source_cidr_ip"] == "::/0"
             assert security_group.egress_rules[0]["ipv6_dest_cidr_ip"] == "::/0"
+
+    def test_describe_security_groups_unreadable_rules_are_none(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from prowler.providers.alibabacloud.services.ecs.ecs_service import ECS
+
+        ecs_client = ECS.__new__(ECS)
+        ecs_client.audit_resources = []
+        ecs_client.audited_account = "1234567890"
+        ecs_client.security_groups = {}
+        regional_client = MagicMock(region="cn-hangzhou")
+        regional_client.describe_security_groups.return_value = SimpleNamespace(
+            body=SimpleNamespace(
+                total_count=1,
+                security_groups=SimpleNamespace(
+                    security_group=[
+                        SimpleNamespace(
+                            security_group_id="sg-1", security_group_name="sg-1"
+                        )
+                    ]
+                ),
+            )
+        )
+        regional_client.describe_security_group_attribute.side_effect = Exception(
+            "Forbidden.RAM"
+        )
+
+        ecs_client._describe_security_groups(regional_client)
+
+        (security_group,) = ecs_client.security_groups.values()
+        assert security_group.ingress_rules is None

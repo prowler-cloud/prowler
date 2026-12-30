@@ -185,7 +185,8 @@ class ECS(AlibabaCloudService):
                                                 }
                                             )
                             except Exception as error:
-                                logger.warning(
+                                ingress_rules = None
+                                logger.error(
                                     f"Could not get ingress rules for security group {sg_id}: {error}"
                                 )
 
@@ -366,7 +367,8 @@ class SecurityGroup(BaseModel):
     arn: str
     vpc_id: str = ""
     description: str = ""
-    ingress_rules: list[dict] = []
+    # None when the ingress rules could not be read
+    ingress_rules: Optional[list[dict]] = []
     egress_rules: list[dict] = []
 
 

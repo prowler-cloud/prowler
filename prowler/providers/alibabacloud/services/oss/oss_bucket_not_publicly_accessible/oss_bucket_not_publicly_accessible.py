@@ -77,6 +77,8 @@ class oss_bucket_not_publicly_accessible(Check):
                     f"OSS bucket {bucket.name} is publicly accessible. "
                     + "; ".join(issues)
                 )
+            elif bucket.acl is None or bucket.policy is None:
+                continue
             else:
                 report.status = "PASS"
                 report.status_extended = (

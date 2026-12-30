@@ -62,6 +62,8 @@ class oss_bucket_secure_transport_enabled(Check):
         findings = []
 
         for bucket in oss_client.buckets.values():
+            if bucket.policy is None:
+                continue
             report = CheckReportAlibabaCloud(metadata=self.metadata(), resource=bucket)
             report.region = bucket.region
             report.resource_id = bucket.name

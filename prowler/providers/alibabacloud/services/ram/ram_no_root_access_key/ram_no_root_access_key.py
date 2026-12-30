@@ -21,6 +21,8 @@ class ram_no_root_access_key(Check):
             # If authenticated as RAM user, we can't verify root account access keys
             report.status = "MANUAL"
             report.status_extended = "Cannot verify root account access keys: authenticated as RAM user. This check requires root account credentials."
+        elif ram_client.root_access_keys is None:
+            return findings
         elif ram_client.root_access_keys:
             report.status = "FAIL"
             report.status_extended = "Root account has access keys."
