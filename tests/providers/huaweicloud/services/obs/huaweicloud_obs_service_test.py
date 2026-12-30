@@ -133,3 +133,10 @@ class TestOBSService:
         obs = OBS(_provider_with_client(service_client))
 
         assert [bucket.is_public for bucket in obs.buckets] == [expected]
+        for method in (
+            service_client.get_bucket_public_status,
+            service_client.get_bucket_policy_public_status,
+        ):
+            assert {call.args[0].bucket_name for call in method.call_args_list} == {
+                "bucket"
+            }
