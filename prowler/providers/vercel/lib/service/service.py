@@ -117,7 +117,13 @@ class VercelService:
 
         return {}
 
-    def _paginate(self, path: str, key: str, params: dict = None) -> list:
+    def _paginate(
+        self,
+        path: str,
+        key: str,
+        params: dict = None,
+        raise_on_denied: bool = False,
+    ) -> list:
         """Paginate through a Vercel API list endpoint.
 
         Vercel uses cursor-based pagination with a `pagination.next` field.
@@ -126,6 +132,8 @@ class VercelService:
             path: API path.
             key: JSON key containing the list of items.
             params: Additional query parameters.
+            raise_on_denied: Raise on 403, with the items read so far in the
+                error's partial_items.
 
         Returns:
             Combined list of all items across pages.
@@ -139,6 +147,12 @@ class VercelService:
         while True:
             data = self._get(path, params)
             if data is None:
+                if raise_on_denied:
+                    denied = VercelAPIError(
+                        file=__file__, message=f"Access denied for {path}"
+                    )
+                    denied.partial_items = all_items
+                    raise denied
                 break
 
             items = data.get(key, [])
