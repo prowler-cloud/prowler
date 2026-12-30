@@ -82,130 +82,115 @@ def ecs_graph(ecs_neo4j_driver):
             tx.rollback()
 
 
-def _execute(ecs_graph):
-    tx, uid = ecs_graph
-    return list(tx.run(QUERY, provider_uid=uid))
-
-
-def _mutate(ecs_graph, cypher):
-    tx, uid = ecs_graph
-    tx.run(cypher, uid=uid).consume()
-
-
-def _node_ids(record):
-    return {node["id"] for path in record["paths"] for node in path.nodes}
-
-
-def test_exposed_running_service_task_with_wildcard_role(ecs_graph):
-    records = _execute(ecs_graph)
-
-    assert len(records) == 1
-    record = records[0]
-    assert {
-        "lb",
-        "tg",
-        "service",
-        "task",
-        "container",
-        "definition",
-        "role",
-        "policy",
-        "stmt",
-        "subnet",
-    } <= _node_ids(record)
-    assert record["internet"]["id"] == "Internet"
-    assert len(record["can_access"]) == 1
-    assert [finding["id"] for finding in record["dpf"]] == ["fail"]
-    assert len(record["dpfr"]) == 1
-
-
-def test_network_load_balancer_with_ip_targets(ecs_graph):
-    _mutate(
-        ecs_graph,
-        "MATCH (n:AWSLoadBalancerV2 {fixture_id: $uid}) SET n.type = 'network'",
-    )
-
-    assert len(_execute(ecs_graph)) == 1
-
-
 @pytest.mark.parametrize(
     "mutation",
     [
-        "MATCH (n:AWSLoadBalancerV2 {fixture_id: $uid}) SET n.scheme = 'internal'",
-        "MATCH (n:AWSLoadBalancerV2 {fixture_id: $uid}) SET n.exposed_internet = false",
-        "MATCH (n:ELBV2TargetGroup {fixture_id: $uid}) SET n.target_type = 'instance'",
-        "MATCH (:Internet {fixture_id: $uid})-[r:CAN_ACCESS]->() DELETE r",
-        "MATCH (n:ECSTask {fixture_id: $uid}) SET n.last_status = 'STOPPED'",
-        "MATCH (n:ECSContainer {fixture_id: $uid}) SET n.last_status = 'STOPPED'",
-        "MATCH (n:ECSTaskDefinition {fixture_id: $uid}) SET n.network_mode = 'bridge'",
-        "MATCH (n:AWSPolicyStatement {fixture_id: $uid}) SET n.effect = 'Deny'",
-        "MATCH (n:AWSPolicyStatementActionItem {fixture_id: $uid}) SET n.value = 's3:*'",
-        "MATCH (n:AWSPolicyStatementResourceItem {fixture_id: $uid}) SET n.value = 'arn:aws:s3:::limited'",
-        "MATCH (n:AWSPolicyStatement {fixture_id: $uid}) SET n.condition = '[{\"Bool\":{}}]'",
-        "MATCH (n:ECSTask {fixture_id: $uid}) SET n.region = 'us-west-2'",
-        "MATCH (n:ECSContainer {fixture_id: $uid}) SET n.region = 'us-west-2'",
-        "MATCH (n:EC2Subnet {fixture_id: $uid}) SET n.vpc_id = 'vpc-other'",
-        "MATCH (n:ECSTask {fixture_id: $uid}) SET n.cluster_arn = 'other-cluster'",
-        "MATCH (n:ECSTask {fixture_id: $uid}) SET n.service_name = 'other-service'",
-        "MATCH (n:ECSContainer {fixture_id: $uid}) SET n.name = 'sidecar'",
-        "MATCH (n:ECSTask {fixture_id: $uid}) REMOVE n.task_definition_arn",
-        "MATCH (n:ECSTaskDefinition {fixture_id: $uid}) SET n.task_role_arn = 'other-role'",
-        "MATCH (:AWSLoadBalancerV2 {fixture_id: $uid})-[r:EXPOSE]->() SET r.target_group_arn = 'other-group'",
-        "MATCH (:ELBV2TargetGroup {fixture_id: $uid})-[r:TARGETS]->() DELETE r",
-        "MATCH (:NetworkInterface {fixture_id: $uid})-[r:PART_OF_SUBNET]->() DELETE r",
-        "MATCH (:AWSAccount {fixture_id: $uid})-[r:RESOURCE]->(:AWSRole) DELETE r",
-        "MATCH (:AWSAccount {fixture_id: $uid})-[r:RESOURCE]->(:ECSTask) DELETE r",
-    ],
-    ids=[
-        "internal-lb",
-        "not-exposed",
-        "unsupported-instance-target",
-        "missing-internet-edge",
-        "stopped-task",
-        "stopped-container",
-        "unsupported-network-mode",
-        "deny-only",
-        "limited-action",
-        "limited-resource",
-        "condition",
-        "task-region-mismatch",
-        "container-region-mismatch",
-        "different-vpc",
-        "different-cluster",
-        "different-service",
-        "wrong-container",
-        "missing-definition-arn",
-        "wrong-role-arn",
-        "wrong-target-group",
-        "missing-service-registration",
-        "missing-subnet",
-        "unowned-role",
-        "unowned-task",
-    ],
-)
-def test_excludes_unproven_or_out_of_scope_paths(ecs_graph, mutation):
-    _mutate(ecs_graph, mutation)
-
-    assert _execute(ecs_graph) == []
-
-
-def test_wildcards_must_belong_to_same_statement(ecs_graph):
-    _mutate(
-        ecs_graph,
-        """
+        pytest.param(
+            "MATCH (n:AWSLoadBalancerV2 {fixture_id: $uid}) SET n.scheme = 'internal'",
+            id="internal-lb",
+        ),
+        pytest.param(
+            "MATCH (n:AWSLoadBalancerV2 {fixture_id: $uid}) SET n.exposed_internet = false",
+            id="not-exposed",
+        ),
+        pytest.param(
+            "MATCH (n:ELBV2TargetGroup {fixture_id: $uid}) SET n.target_type = 'instance'",
+            id="unsupported-instance-target",
+        ),
+        pytest.param(
+            "MATCH (:Internet {fixture_id: $uid})-[r:CAN_ACCESS]->() DELETE r",
+            id="missing-internet-edge",
+        ),
+        pytest.param(
+            "MATCH (n:ECSTask {fixture_id: $uid}) SET n.last_status = 'STOPPED'",
+            id="stopped-task",
+        ),
+        pytest.param(
+            "MATCH (n:ECSContainer {fixture_id: $uid}) SET n.last_status = 'STOPPED'",
+            id="stopped-container",
+        ),
+        pytest.param(
+            "MATCH (n:ECSTaskDefinition {fixture_id: $uid}) SET n.network_mode = 'bridge'",
+            id="unsupported-network-mode",
+        ),
+        pytest.param(
+            "MATCH (n:AWSPolicyStatement {fixture_id: $uid}) SET n.effect = 'Deny'",
+            id="deny-only",
+        ),
+        pytest.param(
+            "MATCH (n:AWSPolicyStatementActionItem {fixture_id: $uid}) SET n.value = 's3:*'",
+            id="limited-action",
+        ),
+        pytest.param(
+            "MATCH (n:AWSPolicyStatementResourceItem {fixture_id: $uid}) SET n.value = 'arn:aws:s3:::limited'",
+            id="limited-resource",
+        ),
+        pytest.param(
+            "MATCH (n:AWSPolicyStatement {fixture_id: $uid}) SET n.condition = '[{\"Bool\":{}}]'",
+            id="condition",
+        ),
+        pytest.param(
+            "MATCH (n:ECSTask {fixture_id: $uid}) SET n.region = 'us-west-2'",
+            id="task-region-mismatch",
+        ),
+        pytest.param(
+            "MATCH (n:ECSContainer {fixture_id: $uid}) SET n.region = 'us-west-2'",
+            id="container-region-mismatch",
+        ),
+        pytest.param(
+            "MATCH (n:EC2Subnet {fixture_id: $uid}) SET n.vpc_id = 'vpc-other'",
+            id="different-vpc",
+        ),
+        pytest.param(
+            "MATCH (n:ECSTask {fixture_id: $uid}) SET n.cluster_arn = 'other-cluster'",
+            id="different-cluster",
+        ),
+        pytest.param(
+            "MATCH (n:ECSTask {fixture_id: $uid}) SET n.service_name = 'other-service'",
+            id="different-service",
+        ),
+        pytest.param(
+            "MATCH (n:ECSContainer {fixture_id: $uid}) SET n.name = 'sidecar'",
+            id="wrong-container",
+        ),
+        pytest.param(
+            "MATCH (n:ECSTask {fixture_id: $uid}) REMOVE n.task_definition_arn",
+            id="missing-definition-arn",
+        ),
+        pytest.param(
+            "MATCH (n:ECSTaskDefinition {fixture_id: $uid}) SET n.task_role_arn = 'other-role'",
+            id="wrong-role-arn",
+        ),
+        pytest.param(
+            "MATCH (:AWSLoadBalancerV2 {fixture_id: $uid})-[r:EXPOSE]->() SET r.target_group_arn = 'other-group'",
+            id="wrong-target-group",
+        ),
+        pytest.param(
+            "MATCH (:ELBV2TargetGroup {fixture_id: $uid})-[r:TARGETS]->() DELETE r",
+            id="missing-service-registration",
+        ),
+        pytest.param(
+            "MATCH (:NetworkInterface {fixture_id: $uid})-[r:PART_OF_SUBNET]->() DELETE r",
+            id="missing-subnet",
+        ),
+        pytest.param(
+            "MATCH (:AWSAccount {fixture_id: $uid})-[r:RESOURCE]->(:AWSRole) DELETE r",
+            id="unowned-role",
+        ),
+        pytest.param(
+            "MATCH (:AWSAccount {fixture_id: $uid})-[r:RESOURCE]->(:ECSTask) DELETE r",
+            id="unowned-task",
+        ),
+        pytest.param(
+            """
         MATCH (policy:AWSPolicy {fixture_id: $uid})-[:STATEMENT]->(stmt)-[r:HAS_RESOURCE]->(res)
         DELETE r
         CREATE (policy)-[:STATEMENT]->(:AWSPolicyStatement {effect: 'Allow'})-[:HAS_RESOURCE]->(res)
         """,
-    )
-
-    assert _execute(ecs_graph) == []
-
-
-def test_execution_role_is_not_task_role(ecs_graph):
-    _mutate(
-        ecs_graph,
-        """
+            id="split-wildcards",
+        ),
+        pytest.param(
+            """
         MATCH (definition:ECSTaskDefinition {fixture_id: $uid})-[r:HAS_TASK_ROLE]->(role),
               (aws:AWSAccount {fixture_id: $uid})
         DELETE r
@@ -214,29 +199,36 @@ def test_execution_role_is_not_task_role(ecs_graph):
                (aws)-[:RESOURCE]->(limited)
         SET definition.task_role_arn = 'limited-role'
         """,
-    )
+            id="execution-role-only",
+        ),
+    ],
+)
+def test_excludes_unproven_or_out_of_scope_paths(ecs_graph, mutation):
+    tx, uid = ecs_graph
+    summary = tx.run(mutation, uid=uid).consume()
+    assert summary.counters.contains_updates, "Mutation did not change the graph"
+    assert list(tx.run(QUERY, provider_uid=uid)) == []
 
-    assert _execute(ecs_graph) == []
 
-
-def test_unconditional_allow_is_configuration_risk_even_with_separate_deny(ecs_graph):
-    _mutate(
-        ecs_graph,
-        """
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        pytest.param(None, id="application-lb"),
+        pytest.param(
+            "MATCH (n:AWSLoadBalancerV2 {fixture_id: $uid}) SET n.type = 'network'",
+            id="network-lb",
+        ),
+        pytest.param(
+            """
         MATCH (policy:AWSPolicy {fixture_id: $uid})
         CREATE (policy)-[:STATEMENT]->(deny:AWSPolicyStatement {effect: 'Deny'}),
                (deny)-[:HAS_ACTION]->(:AWSPolicyStatementActionItem {value: '*'}),
                (deny)-[:HAS_RESOURCE]->(:AWSPolicyStatementResourceItem {value: '*'})
         """,
-    )
-
-    assert len(_execute(ecs_graph)) == 1
-
-
-def test_overlapping_private_ip_in_another_vpc_is_not_reported(ecs_graph):
-    _mutate(
-        ecs_graph,
-        """
+            id="allow-with-separate-deny",
+        ),
+        pytest.param(
+            """
         MATCH (aws:AWSAccount {fixture_id: $uid})-[:RESOURCE]->(lb:AWSLoadBalancerV2),
               (aws)-[:RESOURCE]->(definition:ECSTaskDefinition)
         CREATE (other_ip:EC2PrivateIp {id: 'other-ip', private_ip_address: '10.0.1.10'}),
@@ -255,22 +247,10 @@ def test_overlapping_private_ip_in_another_vpc_is_not_reported(ecs_graph):
                (other_container)-[:WORKLOAD_PARENT]->(other_task),
                (other_task)-[:HAS_TASK_DEFINITION]->(definition)
         """,
-    )
-
-    records = _execute(ecs_graph)
-    assert len(records) == 1
-    ids = _node_ids(records[0])
-    assert "task" in ids
-    assert "other-task" not in ids
-    assert "other-container" not in ids
-
-
-def test_duplicate_policy_items_and_unregistered_sidecar_do_not_duplicate_results(
-    ecs_graph,
-):
-    _mutate(
-        ecs_graph,
-        """
+            id="overlapping-ip-in-other-vpc",
+        ),
+        pytest.param(
+            """
         MATCH (stmt:AWSPolicyStatement {fixture_id: $uid}),
               (aws:AWSAccount {fixture_id: $uid})-[:RESOURCE]->(task:ECSTask)
         CREATE (stmt)-[:HAS_ACTION]->(:AWSPolicyStatementActionItem {value: '*'}),
@@ -279,18 +259,41 @@ def test_duplicate_policy_items_and_unregistered_sidecar_do_not_duplicate_result
                    last_status: 'RUNNING', region: 'us-east-1'}),
                (aws)-[:RESOURCE]->(sidecar), (sidecar)-[:WORKLOAD_PARENT]->(task)
         """,
-    )
+            id="duplicate-items-and-sidecar",
+        ),
+    ],
+)
+def test_returns_only_the_registered_workload(ecs_graph, mutation):
+    tx, uid = ecs_graph
+    if mutation:
+        summary = tx.run(mutation, uid=uid).consume()
+        assert summary.counters.contains_updates, "Mutation did not change the graph"
 
-    records = _execute(ecs_graph)
-    assert len(records) == 1
-    paths = records[0]["paths"]
+    (record,) = tx.run(QUERY, provider_uid=uid)
+    paths = record["paths"]
     assert len(paths) == len(set(paths)) == 5
-    assert "sidecar" not in _node_ids(records[0])
-    assert len(records[0]["dpf"]) == 1
-    assert len(records[0]["can_access"]) == 1
+    assert {node["id"] for path in paths for node in path.nodes} == {
+        uid,
+        "lb",
+        "ip",
+        "eni",
+        "tg",
+        "service",
+        "task",
+        "container",
+        "definition",
+        "role",
+        "policy",
+        "stmt",
+        "subnet",
+    }
+    assert record["internet"]["id"] == "Internet"
+    assert len(record["can_access"]) == 1
+    assert [finding["id"] for finding in record["dpf"]] == ["fail"]
+    assert len(record["dpfr"]) == 1
 
 
 def test_query_does_not_match_another_account(ecs_graph):
-    tx, _ = ecs_graph
-
-    assert list(tx.run(QUERY, provider_uid="000000000000")) == []
+    tx, uid = ecs_graph
+    other_uid = f"{(int(uid) + 1) % 10**12:012d}"
+    assert list(tx.run(QUERY, provider_uid=other_uid)) == []

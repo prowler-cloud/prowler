@@ -83,6 +83,7 @@ jobs:
           egress-policy: block
           allowed-endpoints: >
             github.com:443
+            dist.neo4j.org:443
             pypi.org:443
             files.pythonhosted.org:443
             release-assets.githubusercontent.com:443
@@ -125,7 +126,35 @@ jobs:
 
       - name: Run tests with pytest
         if: steps.check-changes.outputs.any_changed == 'true'
-        run: uv run pytest --cov=./src/backend --cov-report=xml src/backend
+        env:
+          PROWLER_TEST_NEO4J_URI: bolt://127.0.0.1:17687
+          PROWLER_TEST_NEO4J_USER: neo4j
+        run: |
+          # Start a disposable graph only when the API suite runs.
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          graph=$(mktemp -d "$RUNNER_TEMP/neo4j.XXXXXXXX")
+          curl -fsSL --retry 3 --max-time 120 https://dist.neo4j.org/neo4j-community-5.26.27-unix.tar.gz -o "$graph/neo4j.tar.gz"
+          echo "5e752081e2863febf3d2f11fab31e1a3185e1ea7bb5e0bcf7d8e516ddbec5349  $graph/neo4j.tar.gz" | sha256sum --check
+          tar -xzf "$graph/neo4j.tar.gz" -C "$graph" --strip-components=1
+          sed -i 's/^server.http.enabled=true/server.http.enabled=false/' "$graph/conf/neo4j.conf"
+          cat >> "$graph/conf/neo4j.conf" <<'EOF'
+          server.bolt.listen_address=127.0.0.1:17687
+          server.memory.heap.initial_size=256m
+          server.memory.heap.max_size=512m
+          server.memory.pagecache.size=128m
+          EOF
+          PROWLER_TEST_NEO4J_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$PROWLER_TEST_NEO4J_PASSWORD"
+          export PROWLER_TEST_NEO4J_PASSWORD
+          "$graph/bin/neo4j-admin" dbms set-initial-password "$PROWLER_TEST_NEO4J_PASSWORD"
+          "$graph/bin/neo4j" console > "$graph/console.log" 2>&1 &
+          graph_pid=$!
+          trap 'kill "$graph_pid" 2>/dev/null || true' EXIT
+          timeout 90 bash -c 'until grep -q "INFO  Started." "$1"; do sleep 1; done' _ "$graph/console.log" || {
+            cat "$graph/console.log"
+            exit 1
+          }
+          uv run pytest --cov=./src/backend --cov-report=xml src/backend
 
       - name: Upload coverage reports to Codecov
         if: steps.check-changes.outputs.any_changed == 'true'
