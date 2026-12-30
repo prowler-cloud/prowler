@@ -835,3 +835,48 @@ class Test_VM_get_vm_scale_sets_extra:
         mock_client.virtual_machine_scale_sets.list.assert_called_once_with(
             resource_group_name="RG"
         )
+
+
+def test_get_virtual_machines_with_unmanaged_disks(vm_service_factory):
+    def virtual_machine(name, managed_disk):
+        vm = compute_models.VirtualMachine(
+            location="westeurope",
+            storage_profile=compute_models.StorageProfile(
+                os_disk=compute_models.OSDisk(
+                    name="os-disk",
+                    os_type="Linux",
+                    create_option="FromImage",
+                    managed_disk=managed_disk,
+                ),
+                data_disks=[
+                    compute_models.DataDisk(
+                        lun=0,
+                        name="data-disk",
+                        create_option="Empty",
+                        managed_disk=managed_disk,
+                    )
+                ],
+            ),
+        )
+        vm.id = name
+        vm.name = name
+        return vm
+
+    mock_client = MagicMock()
+    mock_client.virtual_machines.list_all.return_value = [
+        virtual_machine("unmanaged", None),
+        virtual_machine(
+            "managed", compute_models.ManagedDiskParameters(id="managed-disk")
+        ),
+    ]
+    vm_service = vm_service_factory(mock_client, None)
+
+    virtual_machines = vm_service._get_virtual_machines()[AZURE_SUBSCRIPTION_ID]
+
+    assert list(virtual_machines) == ["unmanaged", "managed"]
+    unmanaged = virtual_machines["unmanaged"].storage_profile
+    assert unmanaged.os_disk.managed_disk is None
+    assert unmanaged.data_disks[0].managed_disk is None
+    managed = virtual_machines["managed"].storage_profile
+    assert managed.os_disk.managed_disk.id == "managed-disk"
+    assert managed.data_disks[0].managed_disk.id == "managed-disk"

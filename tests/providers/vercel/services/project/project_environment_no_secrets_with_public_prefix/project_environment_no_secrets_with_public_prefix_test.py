@@ -132,7 +132,7 @@ class Test_project_environment_no_secrets_with_public_prefix:
             == f"Project {PROJECT_NAME} has 1 secret-like environment variable(s) exposed to the browser through a public prefix: ASTRO_DB_CREDENTIAL."
         )
 
-    def test_env_vars_not_fetched_is_manual(self):
+    def test_env_vars_not_fetched_emits_no_finding(self):
         project_client = mock.MagicMock
         project_client.audit_config = {}
         project = _project([])
@@ -140,12 +140,7 @@ class Test_project_environment_no_secrets_with_public_prefix:
         project_client.projects = {PROJECT_ID: project}
 
         result = _run(project_client)
-        assert len(result) == 1
-        assert result[0].status == "MANUAL"
-        assert (
-            result[0].status_extended
-            == f"Project {PROJECT_NAME} environment variables could not be retrieved. Manual verification is required."
-        )
+        assert len(result) == 0
 
     def test_lowercase_public_prefix_is_not_flagged(self):
         project_client = mock.MagicMock

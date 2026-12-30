@@ -1,8 +1,16 @@
 import "@testing-library/jest-dom/vitest";
 
+import { afterAll } from "vitest";
+
 // An ambient UI_CLOUD_ENABLED in a developer's shell would silently flip
 // every test that relies on the OSS default — clear it.
 delete process.env.UI_CLOUD_ENABLED;
+
+// Let the `setTimeout(0)` of Radix's focus restore run before jsdom closes.
+// The real timer, because a test can leave fake ones on.
+const realSetTimeout = globalThis.setTimeout;
+
+afterAll(() => new Promise<void>((resolve) => realSetTimeout(resolve, 0)));
 
 class MockStorage implements Storage {
   private readonly store = new Map<string, string>();
