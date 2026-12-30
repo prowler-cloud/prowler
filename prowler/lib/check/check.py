@@ -435,7 +435,7 @@ def _resolve_check_module(
 
 def run_fixer(check_findings: list) -> int:
     """
-    Run the fixer for the check if it exists and there are any FAIL findings
+    Run the fixer for the check if it exists and there are any FAIL findings that are not muted
     Args:
         check_findings (list): list of findings
     Returns:
@@ -451,6 +451,8 @@ def run_fixer(check_findings: list) -> int:
             findings_dict[finding.check_metadata.CheckID].append(finding)
 
         for check, findings in findings_dict.items():
+            # Muted findings are accepted by the user, so they must not be fixed
+            findings = [finding for finding in findings if not finding.muted]
             # Check if there are any FAIL findings for the check
             if any("FAIL" in finding.status for finding in findings):
                 try:
@@ -826,9 +828,10 @@ def execute(
                         )
                     )
                 is_finding_muted_args["finding"] = finding
-                finding.muted = global_provider.mutelist.is_finding_muted(
-                    **is_finding_muted_args
-                )
+                # A check can mute its own findings (e.g. mute_non_default_regions),
+                # so the mutelist can only add mutes
+                if global_provider.mutelist.is_finding_muted(**is_finding_muted_args):
+                    finding.muted = True
 
     except ModuleNotFoundError:
         logger.error(

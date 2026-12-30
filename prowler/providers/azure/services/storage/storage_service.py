@@ -46,7 +46,9 @@ class Storage(AzureService):
                             resouce_group_name=resouce_group_name,
                             enable_https_traffic_only=storage_account.enable_https_traffic_only,
                             infrastructure_encryption=storage_account.encryption.require_infrastructure_encryption,
-                            allow_blob_public_access=storage_account.allow_blob_public_access,
+                            # Unset means allowed on accounts created before the 2023 change of defaults
+                            allow_blob_public_access=storage_account.allow_blob_public_access
+                            is not False,
                             public_network_access=getattr(
                                 storage_account, "public_network_access", None
                             ),
@@ -313,7 +315,7 @@ class Account(BaseModel):
     public_network_access: Optional[str] = None
     network_rule_set: NetworkRuleSet
     encryption_type: str
-    minimum_tls_version: str
+    minimum_tls_version: Optional[str] = None
     private_endpoint_connections: list[PrivateEndpointConnection]
     key_expiration_period_in_days: Optional[int] = None
     replication_settings: str = "Standard_LRS"

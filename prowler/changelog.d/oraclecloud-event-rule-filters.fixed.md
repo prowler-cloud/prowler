@@ -1,0 +1,1 @@
+Oracle Cloud `events_rule_*` checks now accept event rules without `eventType`, which match every event, and no longer accept rules that other filters, such as `data.compartmentName`, limit to part of the events

@@ -1,5 +1,4 @@
 from datetime import datetime
-from fnmatch import fnmatch
 from typing import Optional
 
 import github
@@ -13,6 +12,122 @@ from prowler.providers.github.models import GithubAppIdentityInfo
 GITHUB_GRAPHQL_TIMEOUT = (10, 60)
 
 
+def _match_bracket(pattern: str, p: int, char: str) -> Optional[int]:
+    """Match `char` against the `[...]` class whose body starts at `pattern[p]`.
+
+    Returns the index after the closing `]` if it matches, else None. Like
+    Ruby, an unclosed class never matches and a `]` right after `[` closes it.
+    """
+    end = len(pattern)
+    negate = p < end and pattern[p] in "!^"
+    if negate:
+        p += 1
+    matched = False
+    while p < end and pattern[p] != "]":
+        first = pattern[p]
+        p += 1
+        if p + 1 < end and pattern[p] == "-" and pattern[p + 1] != "]":
+            last = pattern[p + 1]
+            p += 2
+            if first <= char <= last or char in (first, last):
+                matched = True
+        elif char == first:
+            matched = True
+    if p >= end or matched == negate:
+        return None
+    return p + 1
+
+
+def _match_ruleset_segment(pattern: str, p: int, ref: str, s: int):
+    """Match one `/`-separated part of a ref, like Ruby's fnmatch_helper.
+
+    Only the last `*` is retried on a mismatch, so the work is bounded by
+    len(pattern) * len(ref). Returns (matched, p, s) where matching stopped.
+    """
+
+    def pattern_done(i):
+        return i >= len(pattern) or pattern[i] == "/"
+
+    def ref_done(i):
+        return i >= len(ref) or ref[i] == "/"
+
+    if not ref_done(s) and ref[s] == "." and not pattern.startswith(".", p):
+        return False, p, s
+
+    star_p = star_s = None
+    while True:
+        if pattern.startswith("*", p):
+            while pattern.startswith("*", p):
+                p += 1
+            if pattern_done(p):
+                return True, p, s
+            if ref_done(s):
+                return False, p, s
+            star_p, star_s = p, s
+            continue
+        if pattern.startswith("?", p):
+            if ref_done(s):
+                return False, p, s
+            p += 1
+            s += 1
+            continue
+        if pattern.startswith("[", p):
+            if ref_done(s):
+                return False, p, s
+            after = _match_bracket(pattern, p + 1, ref[s])
+            if after is not None:
+                p = after
+                s += 1
+                continue
+        elif ref_done(s):
+            return pattern_done(p), p, s
+        elif not pattern_done(p) and pattern[p] == ref[s]:
+            p += 1
+            s += 1
+            continue
+
+        if star_p is None:
+            return False, p, s
+        star_s += 1
+        p, s = star_p, star_s
+
+
+def ruleset_pattern_matches(pattern: str, ref: str) -> bool:
+    """Match a ruleset ref pattern the way GitHub does.
+
+    GitHub uses Ruby's File.fnmatch with File::FNM_PATHNAME: `*`, `?` and
+    `[...]` don't match `/`, and `**/` matches any number of directories.
+    Python's fnmatch lets `*` match `/` and has no `**/`. This follows Ruby's
+    algorithm, which only backtracks to the last `*` or `**/`, so a crafted
+    pattern can't make the check take exponential time.
+    """
+    p = s = 0
+    star_p = star_s = None
+    while True:
+        if pattern.startswith("**/", p):
+            while pattern.startswith("**/", p):
+                p += 3
+            star_p, star_s = p, s
+        matched, p, s = _match_ruleset_segment(pattern, p, ref, s)
+        if matched:
+            while s < len(ref) and ref[s] != "/":
+                s += 1
+            if p < len(pattern) and s < len(ref):
+                p += 1
+                s += 1
+                continue
+            if p >= len(pattern) and s >= len(ref):
+                return True
+        if star_p is None or ref.startswith(".", star_s):
+            return False
+        while star_s < len(ref) and ref[star_s] != "/":
+            star_s += 1
+        if star_s >= len(ref):
+            return False
+        star_s += 1
+        p, s = star_p, star_s
+
+
 class Repository(GithubService):
     def __init__(self, provider):
         super().__init__(__class__.__name__, provider)
@@ -21,7 +136,11 @@ class Repository(GithubService):
     def _file_exists(self, repo, filename):
         """Check if a file exists in the repository. Returns True if exists, False if not, None if error."""
         try:
-            return repo.get_contents(filename) is not None
+            content = repo.get_contents(filename)
+            # PyGithub returns a list when the path is a directory
+            return content is not None and not isinstance(content, list)
+        except github.RateLimitExceededException:
+            raise
         except Exception as error:
             if "404" in str(error):
                 return False
@@ -30,6 +149,45 @@ class Repository(GithubService):
                     f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
                 return None
+
+    def _has_security_policy(self, repo) -> Optional[bool]:
+        """Check if a repository has a security policy.
+
+        GitHub is asked first, since it also reports a policy inherited from the
+        organization's default community health files. When it cannot answer,
+        SECURITY.md is looked up in the folders GitHub supports, which cannot
+        rule out an inherited policy.
+        https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file
+
+        Args:
+            repo: The PyGithub repository instance to query.
+
+        Returns:
+            Optional[bool]: True when the repository has a security policy, False when GitHub reports that it does not, and None when it cannot be determined.
+        """
+        query = """
+        query ($owner: String!, $name: String!) {
+          repository(owner: $owner, name: $name) {
+            isSecurityPolicyEnabled
+          }
+        }
+        """
+        try:
+            _, response = repo.requester.graphql_query(
+                query, {"owner": repo.owner.login, "name": repo.name}
+            )
+            enabled = response["data"]["repository"]["isSecurityPolicyEnabled"]
+            if isinstance(enabled, bool):
+                return enabled
+        except Exception as error:
+            logger.warning(
+                f"{repo.full_name}: could not get the security policy status from GitHub, looking for a SECURITY.md file instead: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+        for path in ("SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"):
+            if self._file_exists(repo, path):
+                return True
+        return None
 
     def _validate_repository_format(self, repo_name: str) -> bool:
         """
@@ -176,7 +334,7 @@ class Repository(GithubService):
         if pattern in {"~ALL", "~DEFAULT_BRANCH"}:
             return True
 
-        return fnmatch(branch_ref, pattern)
+        return ruleset_pattern_matches(pattern, branch_ref)
 
     def _ruleset_targets_default_branch(
         self, ruleset: dict, default_branch: str
@@ -564,7 +722,7 @@ class Repository(GithubService):
         """Process a single repository and extract all its information."""
         try:
             default_branch = repo.default_branch
-            securitymd_exists = self._file_exists(repo, "SECURITY.md")
+            securitymd_exists = self._has_security_policy(repo)
             # CODEOWNERS file can be in .github/, root, or docs/
             # https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-file-location
             codeowners_paths = [
@@ -625,7 +783,14 @@ class Repository(GithubService):
                         required_linear_history = protection.required_linear_history
                         allow_force_pushes = protection.allow_force_pushes
                         branch_deletion = protection.allow_deletions
-                        status_checks = protection.required_status_checks is not None
+                        # GitHub returns required_status_checks whenever the setting
+                        # is enabled, even with no checks selected, which requires
+                        # nothing (same rule as the ruleset path).
+                        required_checks = protection.required_status_checks
+                        status_checks = bool(
+                            required_checks
+                            and (required_checks.contexts or required_checks.checks)
+                        )
                         enforce_admins = protection.enforce_admins
                         conversation_resolution = (
                             protection.required_conversation_resolution
@@ -846,7 +1011,8 @@ class Repository(GithubService):
                 ),
                 private=repo.private,
                 archived=repo.archived,
-                pushed_at=repo.pushed_at,
+                # Empty repositories have never been pushed to
+                pushed_at=repo.pushed_at or repo.created_at,
                 securitymd=securitymd_exists,
                 codeowners_exists=codeowners_exists,
                 secret_scanning_enabled=secret_scanning_enabled,

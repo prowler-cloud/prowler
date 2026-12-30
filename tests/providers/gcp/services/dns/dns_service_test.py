@@ -43,7 +43,7 @@ class TestDNSService:
             assert api_keys_client.policies[0].name == "policy1"
             assert api_keys_client.policies[0].id.__class__.__name__ == "str"
             assert api_keys_client.policies[0].logging
-            assert api_keys_client.policies[0].networks == ["network1"]
+            assert api_keys_client.policies[0].networks == [("project1", "network1")]
             assert api_keys_client.policies[0].project_id == GCP_PROJECT_ID
             assert api_keys_client.policies[1].name == "policy2"
             assert api_keys_client.policies[1].id.__class__.__name__ == "str"
