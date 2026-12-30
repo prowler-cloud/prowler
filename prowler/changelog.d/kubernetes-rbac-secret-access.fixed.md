@@ -1,0 +1,1 @@
+`rbac_minimize_secret_access` detects Secret read permissions, evaluates each namespaced Role against its own rules, and skips roles with both the `system:` prefix and the `kubernetes.io/bootstrapping=rbac-defaults` label

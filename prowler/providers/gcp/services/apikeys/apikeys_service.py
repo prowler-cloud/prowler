@@ -30,7 +30,7 @@ class APIKeys(GCPService):
                     for key in response.get("keys", []):
                         self.keys.append(
                             Key(
-                                name=key["displayName"],
+                                name=key.get("displayName", key["uid"]),
                                 id=key["uid"],
                                 creation_time=key["createTime"],
                                 restrictions=key.get("restrictions", {}),
