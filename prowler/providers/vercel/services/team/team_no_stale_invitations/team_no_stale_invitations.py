@@ -52,17 +52,19 @@ class team_no_stale_invitations(Check):
                 if age_days > stale_threshold_days:
                     stale_invitations.append(member)
 
-            if not stale_invitations:
-                report.status = "PASS"
-                report.status_extended = (
-                    f"Team {team.name} has no stale pending invitations "
-                    f"older than {stale_threshold_days} days."
-                )
-            else:
+            if stale_invitations:
                 report.status = "FAIL"
                 report.status_extended = (
                     f"Team {team.name} has {len(stale_invitations)} stale "
                     f"pending invitation(s) older than {stale_threshold_days} days."
+                )
+            elif not team.members_fetched:
+                continue
+            else:
+                report.status = "PASS"
+                report.status_extended = (
+                    f"Team {team.name} has no stale pending invitations "
+                    f"older than {stale_threshold_days} days."
                 )
 
             findings.append(report)

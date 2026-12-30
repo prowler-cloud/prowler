@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 # Mock Provider.get_global_provider() before importing clusters_service
@@ -19,6 +20,7 @@ from tests.providers.mongodbatlas.mongodbatlas_fixtures import (
     CLUSTER_ID,
     CLUSTER_NAME,
     CLUSTER_TYPE,
+    MOCK_CLUSTER_RESPONSE,
     MONGO_VERSION,
     PROJECT_ID,
     PROJECT_NAME,
@@ -110,3 +112,103 @@ class Test_Clusters_Service:
         assert cluster.tags[0]["key"] == "environment"
         assert cluster.tags[0]["value"] == "test"
         assert cluster.location == "us_east_1"
+
+
+class Test_Clusters_Service_List_Clusters:
+    def test_list_clusters_enriches_auth_and_tls_from_clusters_endpoint(self):
+        project = SimpleNamespace(id=PROJECT_ID, name=PROJECT_NAME)
+        mock_projects_client = SimpleNamespace(projects={PROJECT_ID: project})
+
+        insecure_cluster_payload = {
+            **MOCK_CLUSTER_RESPONSE,
+            "id": "insecure-cluster-id",
+            "name": "insecure-cluster",
+        }
+
+        def fake_paginate(endpoint):
+            if endpoint == "/clusters":
+                return [
+                    {
+                        "groupId": "empty-project-id",
+                        "groupName": "empty-project",
+                        "clusters": None,
+                    },
+                    {
+                        "groupId": PROJECT_ID,
+                        "groupName": PROJECT_NAME,
+                        "clusters": [
+                            {
+                                "clusterId": CLUSTER_ID,
+                                "name": CLUSTER_NAME,
+                                "authEnabled": True,
+                                "sslEnabled": True,
+                            },
+                            {
+                                "clusterId": "insecure-cluster-id",
+                                "name": "insecure-cluster",
+                                "authEnabled": False,
+                                "sslEnabled": False,
+                            },
+                        ],
+                    },
+                ]
+            if endpoint == f"/groups/{PROJECT_ID}/clusters":
+                return [MOCK_CLUSTER_RESPONSE, insecure_cluster_payload]
+            return []
+
+        with (
+            patch(
+                "prowler.providers.mongodbatlas.services.clusters.clusters_service.projects_client",
+                new=mock_projects_client,
+            ),
+            patch.object(Clusters, "_paginate_request", side_effect=fake_paginate),
+        ):
+            clusters_service = Clusters(set_mocked_mongodbatlas_provider())
+
+        secure_cluster = clusters_service.clusters[f"{PROJECT_ID}:{CLUSTER_NAME}"]
+        assert secure_cluster.auth_enabled is True
+        assert secure_cluster.ssl_enabled is True
+
+        insecure_cluster = clusters_service.clusters[f"{PROJECT_ID}:insecure-cluster"]
+        assert insecure_cluster.auth_enabled is False
+        assert insecure_cluster.ssl_enabled is False
+
+    def test_list_clusters_falls_back_when_cluster_details_request_fails(self):
+        project = SimpleNamespace(id=PROJECT_ID, name=PROJECT_NAME)
+        mock_projects_client = SimpleNamespace(projects={PROJECT_ID: project})
+
+        def fake_paginate(endpoint):
+            if endpoint == "/clusters":
+                raise RuntimeError("Atlas /clusters error")
+            if endpoint == f"/groups/{PROJECT_ID}/clusters":
+                return [MOCK_CLUSTER_RESPONSE]
+            return []
+
+        with (
+            patch(
+                "prowler.providers.mongodbatlas.services.clusters.clusters_service.projects_client",
+                new=mock_projects_client,
+            ),
+            patch.object(Clusters, "_paginate_request", side_effect=fake_paginate),
+        ):
+            clusters_service = Clusters(set_mocked_mongodbatlas_provider())
+
+        cluster = clusters_service.clusters[f"{PROJECT_ID}:{CLUSTER_NAME}"]
+        assert cluster.id == CLUSTER_ID
+        assert cluster.auth_enabled is None
+        assert cluster.ssl_enabled is None
+
+    def test_list_clusters_skips_cluster_details_when_no_projects(self):
+        mock_projects_client = SimpleNamespace(projects={})
+
+        with (
+            patch(
+                "prowler.providers.mongodbatlas.services.clusters.clusters_service.projects_client",
+                new=mock_projects_client,
+            ),
+            patch.object(Clusters, "_paginate_request") as mock_paginate,
+        ):
+            clusters_service = Clusters(set_mocked_mongodbatlas_provider())
+
+        assert clusters_service.clusters == {}
+        mock_paginate.assert_not_called()
