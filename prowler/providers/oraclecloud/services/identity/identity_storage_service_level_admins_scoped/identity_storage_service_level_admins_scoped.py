@@ -155,7 +155,7 @@ class identity_storage_service_level_admins_scoped(Check):
 
             findings.append(report)
 
-        if not findings:
+        if not findings and not identity_client.policies_lookup_failed:
             region = (
                 identity_client.audited_regions[0].key
                 if identity_client.audited_regions

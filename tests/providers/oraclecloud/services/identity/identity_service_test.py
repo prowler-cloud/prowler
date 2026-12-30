@@ -261,3 +261,48 @@ class TestIdentityService:
                     for domain_id, home_region in home_region_by_domain.items():
                         assert by_id[domain_id].region == home_region
                         assert by_id[domain_id].home_region == home_region
+
+    def test_read_errors_are_kept_distinct_from_empty_data(self):
+        with (
+            patch(
+                "prowler.providers.oraclecloud.services.identity.identity_service.Identity.__init__",
+                return_value=None,
+            ),
+            patch(
+                "prowler.providers.oraclecloud.services.identity.identity_service.Identity.__get_client__"
+            ),
+            patch(
+                "prowler.providers.oraclecloud.services.identity.identity_service.Identity._create_oci_client"
+            ) as create_client,
+            patch(
+                "prowler.providers.oraclecloud.services.identity.identity_service.oci.pagination.list_call_get_all_results",
+                side_effect=Exception("NotAuthorizedOrNotFound"),
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_service import (
+                Identity,
+            )
+
+            create_client.return_value.search_resources.side_effect = Exception(
+                "NotAuthorizedOrNotFound"
+            )
+            identity_client = Identity(None)
+            identity_client.provider = set_mocked_oraclecloud_provider()
+            identity_client.provider._home_region = "us-ashburn-1"
+            identity_client.audited_tenancy = "ocid1.tenancy.oc1..aaaaaaaexample"
+            identity_client.audited_compartments = [
+                MagicMock(id="ocid1.compartment.oc1..aaaaaaaexample")
+            ]
+            identity_client.policies = []
+            identity_client.policies_lookup_failed = False
+            identity_client.root_compartment_resources = []
+            regional_client = MagicMock(region="us-ashburn-1")
+
+            identity_client.__list_policies__(regional_client)
+            identity_client.__search_root_compartment_resources__(regional_client)
+
+            assert identity_client.policies_lookup_failed is True
+            assert identity_client.root_compartment_resources is None
+            assert (
+                identity_client.__list_user_api_keys__(MagicMock(), "user-id") is None
+            )

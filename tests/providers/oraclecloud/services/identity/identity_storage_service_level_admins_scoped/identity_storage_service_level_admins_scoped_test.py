@@ -32,6 +32,7 @@ def _policy(
 
 def _identity_client(policies: list[Policy]) -> mock.MagicMock:
     identity_client = mock.MagicMock()
+    identity_client.policies_lookup_failed = False
     identity_client.policies = policies
     identity_client.audited_tenancy = OCI_TENANCY_ID
     identity_client.audited_regions = [mock.MagicMock(key=OCI_REGION)]
@@ -324,3 +325,25 @@ class Test_identity_storage_service_level_admins_scoped:
         assert len(result) == 1
         assert result[0].status == "PASS"
         assert result[0].resource_name == "Tenancy"
+
+    def test_unread_data(self):
+        identity_client = mock.MagicMock()
+        identity_client.audited_tenancy = OCI_TENANCY_ID
+        identity_client.policies = []
+        identity_client.policies_lookup_failed = True
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.identity.identity_storage_service_level_admins_scoped.identity_storage_service_level_admins_scoped.identity_client",
+                new=identity_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_storage_service_level_admins_scoped.identity_storage_service_level_admins_scoped import (
+                identity_storage_service_level_admins_scoped,
+            )
+
+            assert identity_storage_service_level_admins_scoped().execute() == []

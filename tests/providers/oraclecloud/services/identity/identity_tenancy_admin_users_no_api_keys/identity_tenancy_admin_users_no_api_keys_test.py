@@ -267,3 +267,30 @@ class Test_identity_tenancy_admin_users_no_api_keys:
         assert len(result) == 1
         assert result[0].status == "FAIL"
         assert result[0].resource_id == "user-Administrators"
+
+    def test_unread_data(self):
+        identity_client = mock.MagicMock()
+        identity_client.audited_tenancy = OCI_TENANCY_ID
+        group = mock.MagicMock(id="group-id")
+        group.name = "Administrators"
+        identity_client.groups = [group]
+        user = mock.MagicMock(id="user-id", region=OCI_REGION, groups=["group-id"])
+        user.name = "admin"
+        user.api_keys = None
+        identity_client.users = [user]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.identity.identity_tenancy_admin_users_no_api_keys.identity_tenancy_admin_users_no_api_keys.identity_client",
+                new=identity_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_tenancy_admin_users_no_api_keys.identity_tenancy_admin_users_no_api_keys import (
+                identity_tenancy_admin_users_no_api_keys,
+            )
+
+            assert identity_tenancy_admin_users_no_api_keys().execute() == []

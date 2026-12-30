@@ -25,10 +25,13 @@ class Identity(OCIService):
         self.users = []
         self.groups = []
         self.policies = []
+        # True when the policies of a compartment could not be read
+        self.policies_lookup_failed = False
         self.dynamic_groups = []
         self.domains = []
         self._domains_lock = Lock()
         self.password_policy = None
+        # None when the search could not be done
         self.root_compartment_resources = []
         self.active_non_root_compartments = []
         self.__threading_call__(self.__list_users__)
@@ -184,7 +187,7 @@ class Identity(OCIService):
             logger.error(
                 f"Identity - Error listing API keys for user {user_id}: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-            return []
+            return None
 
     def __list_user_auth_tokens__(self, identity_client, user_id):
         """List auth tokens for a user."""
@@ -374,11 +377,13 @@ class Identity(OCIService):
                                 )
                             )
                 except Exception as error:
+                    self.policies_lookup_failed = True
                     logger.error(
                         f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
                     continue
         except Exception as error:
+            self.policies_lookup_failed = True
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -618,6 +623,7 @@ class Identity(OCIService):
                     )
 
         except Exception as error:
+            self.root_compartment_resources = None
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -724,7 +730,8 @@ class User(BaseModel):
     can_use_api_keys: bool
     can_use_console_password: bool
     is_mfa_activated: bool
-    api_keys: list[ApiKey] = []
+    # None when they could not be read
+    api_keys: Optional[list[ApiKey]] = []
     auth_tokens: list[AuthToken] = []
     customer_secret_keys: list[CustomerSecretKey] = []
     db_passwords: list[DbPassword] = []

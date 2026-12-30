@@ -16,6 +16,7 @@ class Test_identity_iam_admins_cannot_update_tenancy_admins:
     def test_no_resources(self):
         """identity_iam_admins_cannot_update_tenancy_admins: No resources to check"""
         identity_client = mock.MagicMock()
+        identity_client.policies_lookup_failed = False
         identity_client.audited_compartments = {OCI_COMPARTMENT_ID: mock.MagicMock()}
         identity_client.audited_tenancy = OCI_TENANCY_ID
 
@@ -65,6 +66,7 @@ class Test_identity_iam_admins_cannot_update_tenancy_admins:
     def test_resource_compliant(self):
         """identity_iam_admins_cannot_update_tenancy_admins: Resource passes the check (PASS)"""
         identity_client = mock.MagicMock()
+        identity_client.policies_lookup_failed = False
         identity_client.audited_compartments = {OCI_COMPARTMENT_ID: mock.MagicMock()}
         identity_client.audited_tenancy = OCI_TENANCY_ID
 
@@ -150,6 +152,7 @@ class Test_identity_iam_admins_cannot_update_tenancy_admins:
     def test_resource_non_compliant(self):
         """identity_iam_admins_cannot_update_tenancy_admins: Resource fails the check (FAIL)"""
         identity_client = mock.MagicMock()
+        identity_client.policies_lookup_failed = False
         identity_client.audited_compartments = {OCI_COMPARTMENT_ID: mock.MagicMock()}
         identity_client.audited_tenancy = OCI_TENANCY_ID
 
@@ -354,6 +357,7 @@ class Test_identity_iam_admins_cannot_update_tenancy_admins:
     )
     def test_policy_statements(self, statement, expected_status):
         identity_client = mock.MagicMock()
+        identity_client.policies_lookup_failed = False
         identity_client.audited_tenancy = OCI_TENANCY_ID
         identity_client.policies = [
             Policy(
@@ -389,6 +393,7 @@ class Test_identity_iam_admins_cannot_update_tenancy_admins:
 
     def test_groups_and_users_in_separate_statements(self):
         identity_client = mock.MagicMock()
+        identity_client.policies_lookup_failed = False
         identity_client.audited_tenancy = OCI_TENANCY_ID
         identity_client.policies = [
             Policy(
@@ -430,3 +435,25 @@ class Test_identity_iam_admins_cannot_update_tenancy_admins:
             "Problematic statements: 2"
         )
         assert result[0].resource_id == "ocid1.policy.oc1..example"
+
+    def test_unread_data(self):
+        identity_client = mock.MagicMock()
+        identity_client.audited_tenancy = OCI_TENANCY_ID
+        identity_client.policies = []
+        identity_client.policies_lookup_failed = True
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.identity.identity_iam_admins_cannot_update_tenancy_admins.identity_iam_admins_cannot_update_tenancy_admins.identity_client",
+                new=identity_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_iam_admins_cannot_update_tenancy_admins.identity_iam_admins_cannot_update_tenancy_admins import (
+                identity_iam_admins_cannot_update_tenancy_admins,
+            )
+
+            assert identity_iam_admins_cannot_update_tenancy_admins().execute() == []

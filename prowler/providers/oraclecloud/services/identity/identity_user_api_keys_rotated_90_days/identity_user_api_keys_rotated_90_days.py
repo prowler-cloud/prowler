@@ -24,6 +24,9 @@ class identity_user_api_keys_rotated_90_days(Check):
         findings = []
 
         for user in identity_client.users:
+            if user.api_keys is None:
+                continue
+
             # Check if user has API keys
             if user.api_keys:
                 for api_key in user.api_keys:
