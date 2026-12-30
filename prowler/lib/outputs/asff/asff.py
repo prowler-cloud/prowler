@@ -62,6 +62,9 @@ class ASFF(Output):
                     continue
                 timestamp = timestamp_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
 
+                # Security Hub rejects an empty Description
+                description = finding.status_extended or finding.metadata.CheckTitle
+
                 associated_standards, compliance_summary = ASFF.format_compliance(
                     finding.compliance
                 )
@@ -92,9 +95,9 @@ class ASFF(Output):
                         Severity=Severity(Label=finding.metadata.Severity.value),
                         Title=finding.metadata.CheckTitle,
                         Description=(
-                            (finding.status_extended[:1000] + "...")
-                            if len(finding.status_extended) > 1000
-                            else finding.status_extended
+                            (description[:1000] + "...")
+                            if len(description) > 1000
+                            else description
                         ),
                         Resources=[
                             Resource(
@@ -128,7 +131,7 @@ class ASFF(Output):
         """
         Writes the findings data to a file in JSON ASFF format.
 
-        This method iterates over the findings data stored in the '_data' attribute and writes it to the file descriptor '_file_descriptor' in JSON format. It starts by writing the JSON opening/header '[', then iterates over each finding, dumping it to the file with an indent of 4 spaces. After writing all findings, it writes the closing ']' to complete the JSON array structure. Finally, it closes the file descriptor.
+        This method iterates over the findings data stored in the '_data' attribute and writes it to the file descriptor '_file_descriptor' in JSON format. It starts by writing the JSON opening/header '[', then iterates over each finding, dumping it to the file with an indent of 4 spaces. After writing all findings, it writes the closing ']' to complete the JSON array structure and closes the file descriptor. When the findings come in batches, the file stays open until the last one.
 
         Returns:
             None
@@ -137,10 +140,10 @@ class ASFF(Output):
             if (
                 getattr(self, "_file_descriptor", None)
                 and not self._file_descriptor.closed
-                and self._data
             ):
-                # Write JSON opening/header [
-                self._file_descriptor.write("[")
+                # Write JSON opening/header [ in the first batch
+                if self._data and self._file_descriptor.tell() == 0:
+                    self._file_descriptor.write("[")
 
                 # Write findings
                 for finding in self._data:
@@ -151,17 +154,18 @@ class ASFF(Output):
                     )
                     self._file_descriptor.write(",")
 
-                # Write footer/closing ]
-                if self._file_descriptor.tell() > 0:
-                    if self._file_descriptor.tell() != 1:
-                        self._file_descriptor.seek(
-                            self._file_descriptor.tell() - 1, SEEK_SET
-                        )
-                    self._file_descriptor.truncate()
-                    self._file_descriptor.write("]")
+                if self.close_file or self._from_cli:
+                    # Write footer/closing ]
+                    if self._file_descriptor.tell() > 0:
+                        if self._file_descriptor.tell() != 1:
+                            self._file_descriptor.seek(
+                                self._file_descriptor.tell() - 1, SEEK_SET
+                            )
+                        self._file_descriptor.truncate()
+                        self._file_descriptor.write("]")
 
-                # Close file descriptor
-                self._file_descriptor.close()
+                    # Close file descriptor
+                    self._file_descriptor.close()
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"

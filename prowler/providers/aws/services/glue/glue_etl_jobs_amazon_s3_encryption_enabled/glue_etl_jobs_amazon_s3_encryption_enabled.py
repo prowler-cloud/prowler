@@ -9,7 +9,7 @@ class glue_etl_jobs_amazon_s3_encryption_enabled(Check):
             no_sec_configs = True
             report = Check_Report_AWS(metadata=self.metadata(), resource=job)
             for sec_config in glue_client.security_configs:
-                if sec_config.name == job.security:
+                if sec_config.name == job.security and sec_config.region == job.region:
                     no_sec_configs = False
                     report.status = "FAIL"
                     report.status_extended = (

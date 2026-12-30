@@ -142,3 +142,40 @@ class Test_clusters_tls_enabled:
                 result[0].status_extended
                 == f"Cluster {cluster_name} in project {project_name} does not have TLS authentication enabled."
             )
+
+    def test_clusters_tls_unknown_skipped(self):
+        clusters_client = mock.MagicMock
+        clusters_client.clusters = {
+            f"{PROJECT_ID}:{CLUSTER_NAME}": Cluster(
+                id=CLUSTER_ID,
+                name=CLUSTER_NAME,
+                project_id=PROJECT_ID,
+                project_name=PROJECT_NAME,
+                mongo_db_version=MONGO_VERSION,
+                cluster_type=CLUSTER_TYPE,
+                state_name=STATE_NAME,
+                auth_enabled=None,
+                ssl_enabled=None,
+                backup_enabled=False,
+                encryption_at_rest_provider=None,
+                provider_settings={},
+                replication_specs=[],
+            )
+        }
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_mongodbatlas_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.mongodbatlas.services.clusters.clusters_tls_enabled.clusters_tls_enabled.clusters_client",
+                new=clusters_client,
+            ),
+        ):
+            from prowler.providers.mongodbatlas.services.clusters.clusters_tls_enabled.clusters_tls_enabled import (
+                clusters_tls_enabled,
+            )
+
+            check = clusters_tls_enabled()
+            assert check.execute() == []
