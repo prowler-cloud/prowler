@@ -422,3 +422,55 @@ class Test_PrivilegeEscalation:
             ],
         }
         assert check_privilege_escalation(policy) == ""
+
+    def test_check_privilege_escalation_multiple_deny_not_action_scoped(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "iam:CreatePolicyVersion",
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": "iam:CreatePolicyVersion",
+                    "Resource": "arn:aws:iam::123456789012:policy/restricted",
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": "iam:DeletePolicy",
+                    "Resource": "arn:aws:iam::123456789012:policy/restricted",
+                },
+            ],
+        }
+        assert "'iam:CreatePolicyVersion'" in check_privilege_escalation(policy)
+
+    def test_check_privilege_escalation_multiple_deny_not_action_conditional(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {
+                    "Effect": "Deny",
+                    "NotAction": ["iam:*", "sts:*"],
+                    "Resource": "*",
+                    "Condition": {
+                        "StringNotEquals": {"aws:RequestedRegion": "eu-west-1"}
+                    },
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": [
+                        "iam:CreateVirtualMFADevice",
+                        "iam:EnableMFADevice",
+                        "sts:GetSessionToken",
+                    ],
+                    "Resource": "*",
+                    "Condition": {
+                        "BoolIfExists": {"aws:MultiFactorAuthPresent": "false"}
+                    },
+                },
+            ],
+        }
+        assert "'iam:*'" in check_privilege_escalation(policy)

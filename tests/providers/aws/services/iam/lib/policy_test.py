@@ -224,6 +224,79 @@ class Test_Policy:
         result = get_effective_actions(policy)
         assert result == {"s3:PutObject"}
 
+    def test_get_effective_actions_multiple_deny_not_action_scoped_resource(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "iam:CreatePolicyVersion",
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": "iam:CreatePolicyVersion",
+                    "Resource": "arn:aws:iam::123456789012:policy/restricted",
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": "iam:DeletePolicy",
+                    "Resource": "arn:aws:iam::123456789012:policy/restricted",
+                },
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "iam:CreatePolicyVersion" in result
+
+    def test_get_effective_actions_multiple_deny_not_action_conditional(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {
+                    "Effect": "Deny",
+                    "NotAction": ["iam:*", "sts:*"],
+                    "Resource": "*",
+                    "Condition": {
+                        "StringNotEquals": {"aws:RequestedRegion": "eu-west-1"}
+                    },
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": [
+                        "iam:CreateVirtualMFADevice",
+                        "iam:EnableMFADevice",
+                        "sts:GetSessionToken",
+                    ],
+                    "Resource": "*",
+                    "Condition": {
+                        "BoolIfExists": {"aws:MultiFactorAuthPresent": "false"}
+                    },
+                },
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "iam:CreatePolicyVersion" in result
+        assert "iam:AttachUserPolicy" in result
+
+    def test_get_effective_actions_unconditional_and_conditional_deny_not_action(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "s3:*", "Resource": "*"},
+                {
+                    "Effect": "Deny",
+                    "NotAction": "kms:*",
+                    "Resource": "*",
+                    "Condition": {"Bool": {"aws:MultiFactorAuthPresent": "false"}},
+                },
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "s3:GetObject" in result
+        assert "kms:Decrypt" not in result
+
     def test_check_full_service_access_multiple_allow_not_action(self):
         disjoint = {
             "Version": "2012-10-17",

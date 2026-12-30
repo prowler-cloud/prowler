@@ -75,6 +75,18 @@ def iam_pattern_matches(pattern: str, value: str) -> bool:
     return all(char == "*" for char in pattern[p:])
 
 
+def _is_unconditional_all_resources_statement(statement: dict) -> bool:
+    """Return True when a statement applies to Resource '*' with no Condition."""
+    if statement.get("Condition") or "NotResource" in statement:
+        return False
+    resources = statement.get("Resource", [])
+    if isinstance(resources, str):
+        resources = [resources]
+    if not isinstance(resources, list):
+        return False
+    return "*" in resources
+
+
 def get_effective_actions(policy: dict) -> set[str]:
     """
     Calculates the set of effectively allowed IAM actions from a policy document.
@@ -148,10 +160,16 @@ def get_effective_actions(policy: dict) -> set[str]:
                 else:
                     allow_not_action_exclusions.intersection_update(expanded_exclusions)
             else:  # deny
-                if deny_not_action_exclusions is None:
-                    deny_not_action_exclusions = expanded_exclusions
-                else:
-                    deny_not_action_exclusions.intersection_update(expanded_exclusions)
+                # Scoped or conditional Deny NotAction statements do not deny
+                # actions on every resource, so intersecting them globally can
+                # suppress allowed actions and hide privilege escalation.
+                if _is_unconditional_all_resources_statement(statement):
+                    if deny_not_action_exclusions is None:
+                        deny_not_action_exclusions = expanded_exclusions
+                    else:
+                        deny_not_action_exclusions.intersection_update(
+                            expanded_exclusions
+                        )
 
     all_actions = None
 
