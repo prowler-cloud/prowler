@@ -197,3 +197,43 @@ class Test_objectstorage_container_sync_not_enabled:
             assert len(result) == 2
             assert len([r for r in result if r.status == "PASS"]) == 1
             assert len([r for r in result if r.status == "FAIL"]) == 1
+
+    def test_container_details_unread(self):
+        objectstorage_client = mock.MagicMock()
+        objectstorage_client.containers = [
+            ObjectStorageContainer(
+                id="container-1",
+                name="no-sync",
+                region=OPENSTACK_REGION,
+                project_id=OPENSTACK_PROJECT_ID,
+                object_count=10,
+                bytes_used=1024,
+                read_ACL=None,
+                write_ACL=None,
+                versioning_enabled=None,
+                versions_location=None,
+                history_location=None,
+                sync_to=None,
+                sync_key=None,
+                metadata=None,
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_openstack_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.openstack.services.objectstorage.objectstorage_container_sync_not_enabled.objectstorage_container_sync_not_enabled.objectstorage_client",
+                new=objectstorage_client,
+            ),
+        ):
+            from prowler.providers.openstack.services.objectstorage.objectstorage_container_sync_not_enabled.objectstorage_container_sync_not_enabled import (
+                objectstorage_container_sync_not_enabled,
+            )
+
+            check = objectstorage_container_sync_not_enabled()
+            result = check.execute()
+
+            assert result == []

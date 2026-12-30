@@ -13,6 +13,9 @@ class objectstorage_container_sync_not_enabled(Check):
         findings: List[CheckReportOpenStack] = []
 
         for container in objectstorage_client.containers:
+            if container.sync_to is None:
+                continue
+
             report = CheckReportOpenStack(metadata=self.metadata(), resource=container)
             if container.sync_to:
                 report.status = "FAIL"

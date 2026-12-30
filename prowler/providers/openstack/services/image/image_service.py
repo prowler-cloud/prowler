@@ -135,7 +135,7 @@ class Image(OpenStackService):
             return value.lower() == "true"
         return None
 
-    def _list_image_members(self, conn, image_id: str) -> List[ImageMember]:
+    def _list_image_members(self, conn, image_id: str) -> Optional[List[ImageMember]]:
         """List members (shared projects) for a specific image.
 
         Args:
@@ -143,7 +143,7 @@ class Image(OpenStackService):
             image_id: The image UUID to list members for.
 
         Returns:
-            List of ImageMember dataclasses.
+            List of ImageMember dataclasses, or None if they could not be read.
         """
         members = []
         try:
@@ -161,11 +161,13 @@ class Image(OpenStackService):
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}] -- "
                 f"Failed to list members for image {image_id}: {error}"
             )
+            return None
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}] -- "
                 f"Unexpected error listing members for image {image_id}: {error}"
             )
+            return None
         return members
 
 
@@ -193,7 +195,8 @@ class ImageResource:
     img_signature_certificate_uuid: Optional[str]
     hw_mem_encryption: Optional[bool]
     os_secure_boot: Optional[str]
-    members: List[ImageMember] = field(default_factory=list)
+    # None when the members could not be read
+    members: Optional[List[ImageMember]] = field(default_factory=list)
     tags: List[str] = field(default_factory=list)
     project_id: str = ""
     region: str = ""

@@ -22,7 +22,11 @@ class objectstorage_container_metadata_sensitive_data(Check):
         )
         validate = objectstorage_client.audit_config.get("secrets_validate", False)
         confidence = objectstorage_client.audit_config.get("secrets_confidence", "low")
-        containers = list(objectstorage_client.containers)
+        containers = [
+            container
+            for container in objectstorage_client.containers
+            if container.metadata is not None
+        ]
 
         # Collect one payload per container (its metadata) and scan them all in
         # batched Kingfisher invocations instead of one subprocess per container.

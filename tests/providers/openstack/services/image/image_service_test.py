@@ -239,7 +239,7 @@ class TestImageService:
         image_service = Image(provider)
 
         assert len(image_service.images) == 1
-        assert image_service.images[0].members == []
+        assert image_service.images[0].members is None
 
     def test_image_hw_mem_encryption_false_not_overridden_by_properties(self):
         """Test that hw_mem_encryption=False is preserved, not overridden by properties dict."""

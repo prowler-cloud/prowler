@@ -13,6 +13,9 @@ class objectstorage_container_listing_disabled(Check):
         findings: List[CheckReportOpenStack] = []
 
         for container in objectstorage_client.containers:
+            if container.read_ACL is None:
+                continue
+
             report = CheckReportOpenStack(metadata=self.metadata(), resource=container)
             acl_entries = [entry.strip() for entry in container.read_ACL.split(",")]
             if ".rlistings" in acl_entries:

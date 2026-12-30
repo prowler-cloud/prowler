@@ -415,3 +415,46 @@ class Test_image_not_shared_with_multiple_projects:
             assert len(result) == 2
             assert result[0].status == "PASS"  # private
             assert result[1].status == "FAIL"  # overshared
+
+    def test_image_members_unread(self):
+        image_client = mock.MagicMock()
+        image_client.audit_config = {}
+        image_client.images = [
+            ImageResource(
+                id="img-1",
+                name="shared-image",
+                status="active",
+                visibility="shared",
+                protected=False,
+                owner=OPENSTACK_PROJECT_ID,
+                img_signature=None,
+                img_signature_hash_method=None,
+                img_signature_key_type=None,
+                img_signature_certificate_uuid=None,
+                hw_mem_encryption=None,
+                os_secure_boot=None,
+                members=None,
+                tags=[],
+                project_id=OPENSTACK_PROJECT_ID,
+                region=OPENSTACK_REGION,
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_openstack_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.openstack.services.image.image_not_shared_with_multiple_projects.image_not_shared_with_multiple_projects.image_client",
+                new=image_client,
+            ),
+        ):
+            from prowler.providers.openstack.services.image.image_not_shared_with_multiple_projects.image_not_shared_with_multiple_projects import (
+                image_not_shared_with_multiple_projects,
+            )
+
+            check = image_not_shared_with_multiple_projects()
+            result = check.execute()
+
+            assert result == []

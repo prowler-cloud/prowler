@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Dict, List
+from typing import ClassVar, Dict, List, Optional
 
 from openstack import exceptions as openstack_exceptions
 
@@ -33,7 +33,30 @@ class ObjectStorage(OpenStackService):
                         logger.warning(
                             f"Could not HEAD container {getattr(container, 'name', '')}: {head_error}"
                         )
-                        detail = container
+                        detail = None
+
+                    # The list data has no ACLs, metadata, versioning or sync
+                    # info: keep them as None so the checks skip the container.
+                    if detail is None:
+                        self.containers.append(
+                            ObjectStorageContainer(
+                                id=getattr(container, "name", ""),
+                                name=getattr(container, "name", ""),
+                                region=region,
+                                project_id=self.project_id,
+                                object_count=getattr(container, "count", 0),
+                                bytes_used=getattr(container, "bytes", 0),
+                                read_ACL=None,
+                                write_ACL=None,
+                                versioning_enabled=None,
+                                versions_location=None,
+                                history_location=None,
+                                sync_to=None,
+                                sync_key=None,
+                                metadata=None,
+                            )
+                        )
+                        continue
 
                     metadata = getattr(detail, "metadata", None) or {}
 
@@ -82,12 +105,13 @@ class ObjectStorageContainer:
     project_id: str
     object_count: int
     bytes_used: int
-    read_ACL: str
-    write_ACL: str
-    versioning_enabled: bool
-    versions_location: str
-    history_location: str
-    sync_to: str
-    sync_key: str
+    # The fields below are None when the container details could not be read
+    read_ACL: Optional[str]
+    write_ACL: Optional[str]
+    versioning_enabled: Optional[bool]
+    versions_location: Optional[str]
+    history_location: Optional[str]
+    sync_to: Optional[str]
+    sync_key: Optional[str]
     sensitive_fields: ClassVar[tuple[str, ...]] = ("metadata",)
-    metadata: Dict[str, str]
+    metadata: Optional[Dict[str, str]]
