@@ -70,6 +70,11 @@ class KMS(AWSService):
             )
 
     def _get_key_rotation_status(self):
+        """Fetch the automatic rotation status of the customer managed keys.
+
+        A failed call is recorded in the key's `rotation_fetch_error`, so an
+        unreadable status cannot be read as a disabled rotation.
+        """
         logger.info("KMS - Get Key Rotation Status...")
         try:
             for key in self.keys:
@@ -85,6 +90,7 @@ class KMS(AWSService):
                             KeyId=key.id
                         )["KeyRotationEnabled"]
                     except Exception as error:
+                        key.rotation_fetch_error = error.__class__.__name__
                         logger.error(
                             f"{regional_client.region} -- {error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
                         )
@@ -167,6 +173,11 @@ class Key(BaseModel):
     origin: Optional[str]
     manager: Optional[str]
     rotation_enabled: Optional[bool]
+    # Populated by _get_key_rotation_status on API failure. Distinguishes
+    # "rotation disabled or not applicable" (None + no error) from "rotation
+    # status could not be fetched" (None + error class name). Checks emit no
+    # finding for the key when this is set.
+    rotation_fetch_error: Optional[str] = None
     policy: Optional[dict]
     # Populated by _get_key_policy on API failure. Distinguishes "policy not
     # applicable" (None + no error) from "policy could not be fetched" (None +

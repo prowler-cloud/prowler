@@ -14,7 +14,7 @@ class rds_cluster_iam_authentication_enabled(Check):
                 "aurora-mysql",
                 "aurora",
             ]
-            if (
+            if any(
                 engine in rds_client.db_clusters[db_cluster].engine
                 for engine in supported_engines
             ):
