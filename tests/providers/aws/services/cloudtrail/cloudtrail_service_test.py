@@ -488,8 +488,10 @@ class Test_Cloudtrail_Service:
     @pytest.mark.parametrize(
         "audit_config, failing_page, expected_events",
         [
-            ({}, None, 130),
+            ({}, None, 500),
+            ({"threat_detection_max_events_per_action": None}, None, 500),
             ({"threat_detection_max_events_per_action": 100}, None, 100),
+            ({"threat_detection_max_events_per_action": 1000}, None, 630),
             # The pages read before an error are kept
             ({}, 2, 100),
             ({}, 0, None),
@@ -505,9 +507,9 @@ class Test_Cloudtrail_Service:
                 raise botocore.exceptions.ClientError(
                     {"Error": {"Code": "ThrottlingException"}}, operation_name
                 )
-            events = [{"EventId": str(id)} for id in range(130)]
+            events = [{"EventId": str(id)} for id in range(630)]
             response = {"Events": events[page * 50 : (page + 1) * 50]}
-            if page < 2:
+            if page < 12:
                 response["NextToken"] = str(page + 1)
             return response
 

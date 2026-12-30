@@ -242,8 +242,9 @@ class Cloudtrail(AWSService):
         events = []
         try:
             regional_client = self.regional_clients[trail.region]
-            max_events = self.audit_config.get(
-                "threat_detection_max_events_per_action", 500
+            # An empty value in the configuration file is loaded as None
+            max_events = (
+                self.audit_config.get("threat_detection_max_events_per_action") or 500
             )
             pages = regional_client.get_paginator("lookup_events").paginate(
                 LookupAttributes=[
