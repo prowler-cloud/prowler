@@ -775,7 +775,7 @@ class Test_Organization_App_Installations:
         assert orgs[3].name == "other-org"
         client_a.get_organization.assert_called_once_with("other-org")
         client_b.get_organization.assert_not_called()
-        assert "not installed on 'other-org'" in str(logger.warning.call_args)
+        assert "no active installation on 'other-org'" in str(logger.warning.call_args)
 
     def test_unscoped_app_keeps_going_when_an_installation_fails(self):
         client_a, client_b = MagicMock(), MagicMock()

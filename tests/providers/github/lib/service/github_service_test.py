@@ -9,9 +9,12 @@ from tests.providers.github.github_fixtures import (
 )
 
 
-def _installation(login):
+def _installation(login, suspended_at=None):
     installation = MagicMock()
-    installation.raw_data = {"account": {"login": login}}
+    installation.raw_data = {
+        "account": {"login": login},
+        "suspended_at": suspended_at,
+    }
     return installation
 
 
@@ -42,6 +45,28 @@ class Test_GithubService_Clients:
 
         assert service.clients == [client_a, client_b]
         assert service.installation_clients == {"org-a": client_a, "org-b": client_b}
+
+    def test_app_session_skips_suspended_installations(self):
+        """GitHub lists a suspended installation but refuses its token requests"""
+        suspended = _installation("org-a", suspended_at="2026-01-01T00:00:00Z")
+        active = _installation("org-b")
+        active_client = active.get_github_for_installation.return_value
+        provider = set_mocked_github_provider(
+            credentials=GithubSession(token="", id=APP_ID, key=APP_KEY)
+        )
+
+        with patch(
+            "prowler.providers.github.lib.service.service.GithubIntegration"
+        ) as mock_integration:
+            mock_integration.return_value.get_installations.return_value = [
+                suspended,
+                active,
+            ]
+            service = GithubService("test", provider)
+
+        assert service.clients == [active_client]
+        assert service._get_client_for_owner("org-a") is active_client
+        assert service._get_client_for_owner("other-org") is active_client
 
 
 class Test_GithubService_Client_For_Owner:
@@ -85,7 +110,7 @@ class Test_GithubService_Client_For_Owner:
 
         assert client is client_a
         logger.warning.assert_called_once()
-        assert "not installed on 'other-org'" in str(logger.warning.call_args)
+        assert "no active installation on 'other-org'" in str(logger.warning.call_args)
 
     def test_no_clients_returns_none(self):
         assert self._service([])._get_client_for_owner("any-owner") is None

@@ -40,9 +40,15 @@ class GithubService:
                 gi = GithubIntegration(auth=auth, retry=retry_config)
 
                 for installation in gi.get_installations():
+                    login = installation.raw_data.get("account", {}).get("login")
+                    # GitHub refuses every request of a suspended installation
+                    if installation.raw_data.get("suspended_at"):
+                        logger.warning(
+                            f"The GitHub App installation on '{login}' is suspended, skipping it."
+                        )
+                        continue
                     client = installation.get_github_for_installation()
                     clients.append(client)
-                    login = installation.raw_data.get("account", {}).get("login")
                     if login:
                         self.installation_clients[login.lower()] = client
 
@@ -70,7 +76,7 @@ class GithubService:
             return client
         if self.installation_clients:
             logger.warning(
-                f"The GitHub App is not installed on '{owner}': only its public data can be read."
+                f"The GitHub App has no active installation on '{owner}': only its public data can be read."
             )
         return self.clients[0] if self.clients else None
 
