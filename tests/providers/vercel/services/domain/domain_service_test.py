@@ -38,7 +38,7 @@ def _make_domain_service(certs, domains=None, paginate_side_effect=None):
     """
     provider = set_mocked_vercel_provider()
 
-    def paginate_scopes(path, key, params=None):
+    def paginate_scopes(path, key, params=None, **kwargs):
         if paginate_side_effect is not None:
             return paginate_side_effect(path, key, params)
         if path == "/v5/domains":

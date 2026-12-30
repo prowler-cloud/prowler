@@ -80,7 +80,9 @@ class Domain(VercelService):
         """
         incomplete = False
         try:
-            raw_certs = self._paginate_scopes("/v4/certs", "certs")
+            raw_certs = self._paginate_scopes(
+                "/v4/certs", "certs", preserve_partial=True
+            )
             incomplete = self._incomplete_pagination
         except Exception as error:
             logger.error(
