@@ -81,7 +81,7 @@ class events_rule_network_gateway_changes(Check):
             )
             report.status = "FAIL"
             report.status_extended = (
-                "No event rules configured to monitor network gateway changes."
+                "No event rule monitors all network gateway changes."
             )
             findings.append(report)
 

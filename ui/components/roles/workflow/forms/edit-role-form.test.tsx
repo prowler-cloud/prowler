@@ -88,7 +88,19 @@ vi.mock("@/lib", () => ({
 }));
 
 vi.mock("@/components/shadcn/select/enhanced-multi-select", () => ({
-  EnhancedMultiSelect: () => <div data-testid="group-select" />,
+  EnhancedMultiSelect: ({
+    onValueChange,
+  }: {
+    onValueChange: (values: string[]) => void;
+  }) => (
+    <button
+      type="button"
+      data-testid="group-select"
+      onClick={() => onValueChange([])}
+    >
+      Clear groups
+    </button>
+  ),
 }));
 
 vi.mock("@/components/ui", () => ({
@@ -111,11 +123,13 @@ const roleData = ({
   manageRegistry = false,
   manageRealtime = false,
   unlimitedVisibility = false,
+  groupIds = [],
 }: {
   manageProviders?: boolean;
   manageRegistry?: boolean;
   manageRealtime?: boolean;
   unlimitedVisibility?: boolean;
+  groupIds?: string[];
 } = {}) => ({
   data: {
     attributes: {
@@ -132,7 +146,7 @@ const roleData = ({
     },
     relationships: {
       provider_groups: {
-        data: [],
+        data: groupIds.map((id) => ({ id, type: "provider-groups" })),
       },
     },
   },
@@ -244,6 +258,31 @@ describe("EditRoleForm", () => {
       false,
     );
     expect(submittedFormData().has("manage_registry")).toBe(false);
+  });
+
+  it("submits an empty group list when every group is deselected", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderEditRoleForm({ groupIds: ["group-1"] });
+
+    // When
+    await user.click(screen.getByRole("button", { name: "Clear groups" }));
+    await user.click(screen.getByRole("button", { name: "Update Role" }));
+
+    // Then
+    expect(submittedFormData().getAll("groups[]")).toEqual([""]);
+  });
+
+  it("does not submit the groups when they did not change", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderEditRoleForm({ groupIds: ["group-1"] });
+
+    // When
+    await user.click(screen.getByRole("button", { name: "Update Role" }));
+
+    // Then
+    expect(submittedFormData().has("groups[]")).toBe(false);
   });
 
   it("shows the subtle Unlimited Visibility description inside Visibility", () => {

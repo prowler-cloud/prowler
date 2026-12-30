@@ -76,7 +76,7 @@ class events_rule_idp_group_mapping_changes(Check):
             )
             report.status = "FAIL"
             report.status_extended = (
-                "No event rules configured to monitor IdP group mapping changes."
+                "No event rule monitors all IdP group mapping changes."
             )
             findings.append(report)
 

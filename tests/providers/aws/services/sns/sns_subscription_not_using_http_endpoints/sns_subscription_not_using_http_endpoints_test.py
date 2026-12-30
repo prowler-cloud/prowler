@@ -17,9 +17,14 @@ class Test_sns_subscription_not_using_http_endpoints:
     def test_no_topics(self):
         sns_client = mock.MagicMock
         sns_client.topics = []
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints import (
                 sns_subscription_not_using_http_endpoints,
@@ -43,9 +48,14 @@ class Test_sns_subscription_not_using_http_endpoints:
             )
         )
 
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints import (
                 sns_subscription_not_using_http_endpoints,
@@ -79,9 +89,14 @@ class Test_sns_subscription_not_using_http_endpoints:
             )
         )
 
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints import (
                 sns_subscription_not_using_http_endpoints,
@@ -115,9 +130,14 @@ class Test_sns_subscription_not_using_http_endpoints:
             )
         )
 
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints import (
                 sns_subscription_not_using_http_endpoints,
@@ -159,9 +179,14 @@ class Test_sns_subscription_not_using_http_endpoints:
             )
         )
 
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints import (
                 sns_subscription_not_using_http_endpoints,
@@ -213,9 +238,14 @@ class Test_sns_subscription_not_using_http_endpoints:
             )
         )
 
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_subscription_not_using_http_endpoints.sns_subscription_not_using_http_endpoints import (
                 sns_subscription_not_using_http_endpoints,
