@@ -5,13 +5,14 @@ from unittest import mock
 
 import pytest
 from alibabacloud_ram20150501 import models as sdk_models
+from alibabacloud_tea_openapi.exceptions import ClientException
 
 from tests.providers.alibabacloud.alibabacloud_fixtures import (
     set_mocked_alibabacloud_provider,
 )
 
 
-def run_check(last_login_date=None, user_names=("user1",)):
+def run_check(last_login_date=None, user_names=("user1",), login_profile_error=None):
     """Run the check on console users as the RAM API describes them."""
     with mock.patch(
         "prowler.providers.common.provider.Provider.get_global_provider",
@@ -32,6 +33,7 @@ def run_check(last_login_date=None, user_names=("user1",)):
                 )
             )
         )
+        ram_client.client.get_login_profile.side_effect = login_profile_error
         if isinstance(last_login_date, Exception):
             ram_client.client.get_user.side_effect = last_login_date
         else:
@@ -104,4 +106,27 @@ class Test_ram_user_console_access_unused:
 
         assert ram_client.users[0].has_console_access is True
         assert ram_client.users[0].mfa_bind_required is True
+        assert result == []
+
+    def test_user_without_login_profile_passes(self):
+        ram_client, result = run_check(
+            login_profile_error=ClientException(code="EntityNotExist.User.LoginProfile")
+        )
+
+        assert ram_client.users[0].has_console_access is False
+        assert result[0].status == "PASS"
+        assert "does not have console access" in result[0].status_extended
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            ClientException(code="NoPermission"),
+            ClientException(code="EntityNotExist.User"),
+            ConnectionError("timeout"),
+        ],
+    )
+    def test_unreadable_login_profile_is_not_a_finding(self, error):
+        ram_client, result = run_check(login_profile_error=error)
+
+        assert ram_client.users[0].has_console_access is None
         assert result == []

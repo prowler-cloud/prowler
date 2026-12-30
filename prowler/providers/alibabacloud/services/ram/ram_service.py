@@ -305,11 +305,16 @@ class RAM(AlibabaCloudService):
                     self._get_user_last_login(user)
                     user.mfa_bind_required = getattr(profile, "mfabind_required", False)
 
-            except Exception:
-                # User doesn't have console access
-                user.has_console_access = False
-                user.password_last_used = None
-                user.mfa_bind_required = False
+            except Exception as error:
+                if getattr(error, "code", None) == "EntityNotExist.User.LoginProfile":
+                    user.has_console_access = False
+                else:
+                    user.has_console_access = None
+                    logger.error(
+                        f"Could not read the login profile of RAM user {user.name}, "
+                        "which needs ram:GetLoginProfile - "
+                        f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
 
     def _get_user_last_login(self, user: "User") -> None:
         """Set the last console login of a user, or that it could not be read.
@@ -432,7 +437,8 @@ class User(BaseModel):
     display_name: str = ""
     create_date: Optional[datetime] = None
     update_date: Optional[datetime] = None
-    has_console_access: bool = False
+    # None when the login profile could not be read
+    has_console_access: Optional[bool] = False
     password_last_used: Optional[datetime] = None
     last_login_retrieved: bool = True
     mfa_bind_required: bool = False
