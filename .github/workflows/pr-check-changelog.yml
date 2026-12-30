@@ -61,6 +61,8 @@ jobs:
             .github/towncrier/template.md.jinja
             */towncrier.toml
             tests/github/**
+            ui/.nvmrc
+            ui/Dockerfile
 
       - name: Set up Python
         if: steps.changed-files.outputs.any_changed == 'true'
