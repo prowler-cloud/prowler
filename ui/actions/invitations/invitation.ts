@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -138,14 +137,9 @@ export const updateInvite = async (formData: FormData) => {
       body: JSON.stringify(body),
     });
 
-    if (!response.ok) {
-      const error = await response.json();
-      return { error };
-    }
-
-    return handleApiResponse(response, "/invitations");
+    return await handleApiResponse(response, "/invitations");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
@@ -181,26 +175,9 @@ export const revokeInvite = async (formData: FormData) => {
       headers,
     });
 
-    if (!response.ok) {
-      try {
-        const errorData = await response.json();
-        throw new Error(
-          errorData?.message || "Failed to revoke the invitation",
-        );
-      } catch {
-        throw new Error("Failed to revoke the invitation");
-      }
-    }
-
-    let data = null;
-    if (response.status !== 204) {
-      data = await response.json();
-    }
-
-    revalidatePath("/invitations");
-    return data || { success: true };
+    return await handleApiResponse(response, "/invitations");
   } catch (error) {
-    handleApiError(error);
+    return handleApiError(error);
   }
 };
 
