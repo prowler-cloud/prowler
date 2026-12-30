@@ -43,6 +43,15 @@ class CloudFront(AWSService):
                                 origin_group.get("Members", {}).get("Quantity", 0) >= 2
                                 for origin_group in origin_groups
                             )
+                            origin_group_members = {
+                                origin_group["Id"]: [
+                                    member["OriginId"]
+                                    for member in origin_group.get("Members", {}).get(
+                                        "Items", []
+                                    )
+                                ]
+                                for origin_group in origin_groups
+                            }
                             default_certificate = item["ViewerCertificate"][
                                 "CloudFrontDefaultCertificate"
                             ]
@@ -88,6 +97,9 @@ class CloudFront(AWSService):
                                     viewer_protocol_policy=item.get(
                                         "DefaultCacheBehavior", {}
                                     ).get("ViewerProtocolPolicy"),
+                                    target_origin_id=item.get(
+                                        "DefaultCacheBehavior", {}
+                                    ).get("TargetOriginId", ""),
                                 )
                             ]
                             for cache_behavior in item.get("CacheBehaviors", {}).get(
@@ -104,6 +116,9 @@ class CloudFront(AWSService):
                                         viewer_protocol_policy=cache_behavior.get(
                                             "ViewerProtocolPolicy"
                                         ),
+                                        target_origin_id=cache_behavior.get(
+                                            "TargetOriginId", ""
+                                        ),
                                     )
                                 )
                             distribution = Distribution(
@@ -117,6 +132,7 @@ class CloudFront(AWSService):
                                 certificate=certificate,
                                 minimum_protocol_version=minimum_protocol_version,
                                 cache_behaviors=cache_behaviors,
+                                origin_group_members=origin_group_members,
                             )
                             self.distributions[distribution_id] = distribution
 
@@ -174,6 +190,9 @@ class CloudFront(AWSService):
                 distributions[distribution_id].default_cache_config = (
                     default_cache_config
                 )
+                default_cache_config.target_origin_id = distribution_config[
+                    "DistributionConfig"
+                ]["DefaultCacheBehavior"].get("TargetOriginId", "")
 
             except Exception as error:
                 logger.error(
@@ -311,6 +330,7 @@ class DefaultCacheConfigBehaviour(BaseModel):
     realtime_log_config_arn: Optional[str] = None
     viewer_protocol_policy: ViewerProtocolPolicy
     field_level_encryption_id: str
+    target_origin_id: str = ""
 
 
 class CacheBehavior(BaseModel):
@@ -323,11 +343,14 @@ class CacheBehavior(BaseModel):
             policy, empty if none is attached.
         viewer_protocol_policy: Protocols that viewers can use to access the
             files that match the path pattern.
+        target_origin_id: ID of the origin or origin group that receives the
+            requests matching the path pattern.
     """
 
     path_pattern: str
     response_headers_policy_id: str = ""
     viewer_protocol_policy: Optional[ViewerProtocolPolicy] = None
+    target_origin_id: str = ""
 
 
 class ResponseHeadersPolicy(BaseModel):
@@ -380,3 +403,4 @@ class Distribution(BaseModel):
     certificate: Optional[str] = None
     minimum_protocol_version: str = ""
     cache_behaviors: list[CacheBehavior] = []
+    origin_group_members: dict[str, list[str]] = {}
