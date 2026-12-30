@@ -230,8 +230,10 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         with:
-          flags: prowler-py${{ matrix.python-version }}-aws
+          # A run limited to some services must not replace the coverage of the whole provider
+          flags: prowler-py${{ matrix.python-version }}-aws${{ steps.aws-services.outputs.run_all != 'true' && '-partial' || '' }}
           files: ./aws_coverage.xml
+          disable_search: true
 
       # Azure Provider
       - name: Check if Azure files changed
@@ -256,6 +258,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-azure
           files: ./azure_coverage.xml
+          disable_search: true
 
       # GCP Provider
       - name: Check if GCP files changed
@@ -280,6 +283,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-gcp
           files: ./gcp_coverage.xml
+          disable_search: true
 
       # Kubernetes Provider
       - name: Check if Kubernetes files changed
@@ -304,6 +308,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-kubernetes
           files: ./kubernetes_coverage.xml
+          disable_search: true
 
       # GitHub Provider
       - name: Check if GitHub files changed
@@ -328,6 +333,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-github
           files: ./github_coverage.xml
+          disable_search: true
 
       # Okta Provider
       - name: Check if Okta files changed
@@ -352,6 +358,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-okta
           files: ./okta_coverage.xml
+          disable_search: true
 
       # NHN Provider
       - name: Check if NHN files changed
@@ -376,6 +383,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-nhn
           files: ./nhn_coverage.xml
+          disable_search: true
 
       # M365 Provider
       - name: Check if M365 files changed
@@ -400,6 +408,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-m365
           files: ./m365_coverage.xml
+          disable_search: true
 
       # IaC Provider
       - name: Check if IaC files changed
@@ -424,6 +433,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-iac
           files: ./iac_coverage.xml
+          disable_search: true
 
       # MongoDB Atlas Provider
       - name: Check if MongoDB Atlas files changed
@@ -448,6 +458,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-mongodbatlas
           files: ./mongodbatlas_coverage.xml
+          disable_search: true
 
       # OCI Provider
       - name: Check if OCI files changed
@@ -472,6 +483,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-oraclecloud
           files: ./oraclecloud_coverage.xml
+          disable_search: true
 
       # OpenStack Provider
       - name: Check if OpenStack files changed
@@ -496,6 +508,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-openstack
           files: ./openstack_coverage.xml
+          disable_search: true
 
       # Google Workspace Provider
       - name: Check if Google Workspace files changed
@@ -520,6 +533,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-googleworkspace
           files: ./googleworkspace_coverage.xml
+          disable_search: true
 
       # Vercel Provider
       - name: Check if Vercel files changed
@@ -544,6 +558,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-vercel
           files: ./vercel_coverage.xml
+          disable_search: true
 
       # Scaleway Provider
       - name: Check if Scaleway files changed
@@ -568,6 +583,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-scaleway
           files: ./scaleway_coverage.xml
+          disable_search: true
 
       # StackIT Provider
       - name: Check if StackIT files changed
@@ -592,6 +608,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-stackit
           files: ./stackit_coverage.xml
+          disable_search: true
 
       # Linode Provider
       - name: Check if Linode files changed
@@ -616,6 +633,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-linode
           files: ./linode_coverage.xml
+          disable_search: true
 
       # E2E Networks Provider
       - name: Check if E2E Networks files changed
@@ -640,6 +658,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-e2enetworks
           files: ./e2enetworks_coverage.xml
+          disable_search: true
 
       # Huawei Cloud Provider
       - name: Check if Huawei Cloud files changed
@@ -664,6 +683,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-huaweicloud
           files: ./huaweicloud_coverage.xml
+          disable_search: true
 
       # External Provider (dynamic loading)
       - name: Check if External Provider files changed
@@ -691,6 +711,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-external
           files: ./external_coverage.xml
+          disable_search: true
 
       # Lib
       - name: Check if Lib files changed
@@ -715,6 +736,7 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-lib
           files: ./lib_coverage.xml
+          disable_search: true
 
       # Config
       - name: Check if Config files changed
@@ -739,3 +761,4 @@ jobs:
         with:
           flags: prowler-py${{ matrix.python-version }}-config
           files: ./config_coverage.xml
+          disable_search: true

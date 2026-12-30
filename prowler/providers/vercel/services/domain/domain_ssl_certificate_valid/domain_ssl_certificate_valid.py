@@ -30,6 +30,8 @@ class domain_ssl_certificate_valid(Check):
         )
 
         for domain in domain_client.domains.values():
+            if not domain.ssl_certificate_fetched:
+                continue
             report = CheckReportVercel(
                 metadata=self.metadata(),
                 resource=domain,

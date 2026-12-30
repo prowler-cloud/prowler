@@ -33,6 +33,32 @@ def test_get_pods_preserves_declared_os(os_name):
     assert core.pods[pod.metadata.uid].os_name == os_name
 
 
+@pytest.mark.parametrize("value", [True, False, None])
+def test_get_pods_preserves_host_namespaces(value):
+    provider = set_mocked_kubernetes_provider()
+    provider.namespaces = ["default"]
+    pod = client.V1Pod(
+        metadata=client.V1ObjectMeta(
+            name="test-pod", uid="test-pod-uid", namespace="default"
+        ),
+        spec=client.V1PodSpec(
+            containers=[client.V1Container(name="app", image="test-image:1")],
+            host_pid=value,
+            host_ipc=value,
+        ),
+        status=client.V1PodStatus(phase="Running"),
+    )
+
+    with mock.patch.object(client, "CoreV1Api") as core_api:
+        core_api.return_value.list_namespaced_pod.return_value = client.V1PodList(
+            items=[pod]
+        )
+        core = Core(provider)
+
+    assert core.pods[pod.metadata.uid].host_pid is value
+    assert core.pods[pod.metadata.uid].host_ipc is value
+
+
 def test_pod_model_preserves_core_service_container_groups():
     containers = Core._build_containers(
         [
