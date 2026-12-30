@@ -16,6 +16,7 @@ services:
     environment:
       - DJANGO_SETTINGS_MODULE=config.django.devel
       - DJANGO_LOGGING_FORMATTER=${LOGGING_FORMATTER:-human_readable}
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
     env_file:
       - path: .env
         required: false
@@ -149,6 +150,7 @@ services:
       target: dev
     environment:
       - DJANGO_SETTINGS_MODULE=config.django.devel
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
     env_file:
       - path: .env
         required: false
@@ -176,6 +178,7 @@ services:
       target: dev
     environment:
       - DJANGO_SETTINGS_MODULE=config.django.devel
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
     env_file:
       - path: ./.env
         required: false
