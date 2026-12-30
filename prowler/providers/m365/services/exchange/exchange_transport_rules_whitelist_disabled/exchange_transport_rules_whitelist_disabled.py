@@ -38,7 +38,10 @@ class exchange_transport_rules_whitelist_disabled(Check):
                 f"Transport rule {rule.name} does not whitelist any domains."
             )
 
-            if rule.sender_domain_is and rule.scl == -1:
+            if rule.state.lower() == "disabled":
+                report.status = "PASS"
+                report.status_extended = f"Transport rule {rule.name} is disabled and does not whitelist any domains."
+            elif rule.sender_domain_is and rule.scl == -1:
                 report.status = "FAIL"
                 report.status_extended = f"Transport rule {rule.name} whitelists domains: {', '.join(rule.sender_domain_is)}."
 
