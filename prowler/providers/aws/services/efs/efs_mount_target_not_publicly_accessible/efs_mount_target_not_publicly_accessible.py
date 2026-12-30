@@ -7,8 +7,6 @@ class efs_mount_target_not_publicly_accessible(Check):
     def execute(self):
         findings = []
         for fs in efs_client.filesystems.values():
-            if fs.mount_targets is None:
-                continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=fs)
             report.status = "PASS"
             report.status_extended = (
@@ -21,6 +19,9 @@ class efs_mount_target_not_publicly_accessible(Check):
             if mount_targets:
                 report.status = "FAIL"
                 report.status_extended = f"EFS {fs.id} has public mount targets: {', '.join([mt.id for mt in mount_targets])}"
+            elif not fs.mount_targets_retrieved:
+                # An unread mount target may be public
+                continue
 
             findings.append(report)
         return findings
