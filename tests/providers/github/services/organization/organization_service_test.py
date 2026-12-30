@@ -806,3 +806,16 @@ class Test_Organization_App_Installations:
             organization_service._list_organizations()
 
         client_a.get_organization.assert_called_once_with("org-a")
+
+    @pytest.mark.parametrize("organizations", [["org-a"], []])
+    def test_app_without_active_installations_lists_nothing(self, organizations):
+        """With every installation suspended there is no client to read through"""
+        organization_service = self._service(
+            self._provider(["org-a"], organizations), [], {}
+        )
+
+        with patch("prowler.lib.logger.logger.error") as log_error:
+            orgs = organization_service._list_organizations()
+
+        assert orgs == {}
+        log_error.assert_not_called()

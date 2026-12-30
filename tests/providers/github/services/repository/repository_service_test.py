@@ -1632,3 +1632,35 @@ class Test_Repository_App_Installations:
         self.client_a.get_repo.assert_called_once_with("other-org/repo1")
         self.client_b.get_repo.assert_not_called()
         assert "no active installation on 'other-org'" in str(logger.warning.call_args)
+
+    @pytest.mark.parametrize(
+        "scope",
+        [{"repositories": ["org-a/repo1"]}, {"organizations": ["org-a"]}, {}],
+    )
+    def test_app_without_active_installations_lists_nothing(self, scope):
+        """With every installation suspended there is no client to read through"""
+        repository_service = self._service("", **scope)
+        repository_service.installation_clients = {}
+
+        with patch("prowler.lib.logger.logger.error") as log_error:
+            repos = repository_service._list_repositories()
+
+        assert repos == {}
+        log_error.assert_not_called()
+
+    @pytest.mark.parametrize("organizations", [["org-a", "org-b"], []])
+    def test_app_keeps_going_when_an_installation_fails(self, organizations):
+        repository_service = self._service("ab", organizations=organizations)
+        # PyGithub requests each page while it is iterated
+        failing_pages = MagicMock()
+        failing_pages.__iter__.side_effect = GithubException(403, "Forbidden", None)
+        org_a = self.client_a.get_organization.return_value
+        org_a.get_repos.return_value = failing_pages
+        org_b = self.client_b.get_organization.return_value
+        org_b.get_repos.return_value = [self._repo("org-b")]
+
+        repos = repository_service._list_repositories()
+
+        assert [repo.full_name for repo in repos.values()] == ["org-b/repo1"]
+        self.client_a.get_organization.assert_called_once_with("org-a")
+        self.client_b.get_organization.assert_called_once_with("org-b")
