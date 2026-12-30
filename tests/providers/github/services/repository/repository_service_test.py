@@ -110,6 +110,10 @@ class Test_Repository_FileExists:
         self.mock_repo.get_contents.side_effect = Exception("404 Not Found")
         assert self.repository._file_exists(self.mock_repo, "nofile.txt") is False
 
+    def test_directory_returns_false(self):
+        self.mock_repo.get_contents.return_value = [object()]
+        assert self.repository._file_exists(self.mock_repo, "somedir") is False
+
     def test_other_error_returns_none_and_logs(self):
         self.mock_repo.get_contents.side_effect = Exception("Some other error")
         with patch(
@@ -117,6 +121,207 @@ class Test_Repository_FileExists:
         ) as mock_logger:
             assert self.repository._file_exists(self.mock_repo, "errorfile.txt") is None
             assert mock_logger.error.called
+
+    def test_rate_limit_is_not_swallowed(self):
+        self.mock_repo.get_contents.side_effect = RateLimitExceededException(
+            403, "rate limit", None
+        )
+        with raises(RateLimitExceededException):
+            self.repository._file_exists(self.mock_repo, "somefile.txt")
+
+
+class Test_Repository_HasSecurityPolicy:
+    """Security policy detection relies on GitHub and falls back to SECURITY.md lookups."""
+
+    def setup_method(self):
+        self.repository = Repository(set_mocked_github_provider())
+        self.mock_repo = MagicMock()
+        self.mock_repo.owner.login = "owner1"
+        self.mock_repo.name = "repo1"
+
+    def _set_github_answer(self, is_security_policy_enabled):
+        """Make GitHub report the given security policy status for the repository."""
+        self.mock_repo.requester.graphql_query.return_value = (
+            {},
+            {
+                "data": {
+                    "repository": {
+                        "isSecurityPolicyEnabled": is_security_policy_enabled
+                    }
+                }
+            },
+        )
+
+    def _set_files(self, contents):
+        """Answer file lookups from ``contents`` (path -> True or exception), 404 otherwise."""
+
+        def get_contents(path):
+            answer = contents.get(path, Exception("404 Not Found"))
+            if isinstance(answer, Exception):
+                raise answer
+            return object()
+
+        self.mock_repo.get_contents.side_effect = get_contents
+
+    def test_policy_reported_by_github(self):
+        """A policy GitHub reports is found without looking for files."""
+        self._set_github_answer(True)
+        assert self.repository._has_security_policy(self.mock_repo) is True
+        self.mock_repo.requester.graphql_query.assert_called_once()
+        assert self.mock_repo.requester.graphql_query.call_args.args[1] == {
+            "owner": "owner1",
+            "name": "repo1",
+        }
+        self.mock_repo.get_contents.assert_not_called()
+
+    def test_no_policy_reported_by_github(self):
+        """A missing policy reported by GitHub is trusted without looking for files."""
+        self._set_github_answer(False)
+        assert self.repository._has_security_policy(self.mock_repo) is False
+        self.mock_repo.get_contents.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "path", ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"]
+    )
+    def test_fallback_finds_file_in_supported_location(self, path):
+        """When GitHub cannot answer, SECURITY.md is found in any supported folder."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files({path: True})
+        assert self.repository._has_security_policy(self.mock_repo) is True
+
+    def test_fallback_on_unexpected_answer(self):
+        """An answer without a boolean status falls back to the file lookup."""
+        self._set_github_answer(None)
+        self._set_files({".github/SECURITY.md": True})
+        assert self.repository._has_security_policy(self.mock_repo) is True
+
+    def test_fallback_file_missing_everywhere(self):
+        """When GitHub cannot answer and no SECURITY.md exists, the status is unknown."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files({})
+        assert self.repository._has_security_policy(self.mock_repo) is None
+
+    def test_fallback_unknown_when_a_location_cannot_be_read(self):
+        """An unreadable location with no SECURITY.md found leaves the status unknown."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files({".github/SECURITY.md": Exception("500 Server Error")})
+        assert self.repository._has_security_policy(self.mock_repo) is None
+
+    def test_fallback_found_despite_unreadable_location(self):
+        """A SECURITY.md found in one folder wins over an unreadable one."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files(
+            {
+                ".github/SECURITY.md": Exception("500 Server Error"),
+                "docs/SECURITY.md": True,
+            }
+        )
+        assert self.repository._has_security_policy(self.mock_repo) is True
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "type": "RATE_LIMITED",
+                            "message": "API rate limit exceeded for user ID 1.",
+                        }
+                    ]
+                },
+                {},
+            ),
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "type": "RATE_LIMIT",
+                            "message": "API rate limit already exceeded for user ID 1.",
+                        }
+                    ]
+                },
+                {},
+            ),
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."
+                        }
+                    ]
+                },
+                {},
+            ),
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "type": "FORBIDDEN",
+                            "message": "Resource not accessible by integration",
+                        }
+                    ]
+                },
+                {},
+            ),
+            RateLimitExceededException(403, "rate limit", None),
+        ],
+        ids=[
+            "rate_limited",
+            "rate_limit",
+            "secondary_rate_limit",
+            "forbidden",
+            "http_403_rate_limit",
+        ],
+    )
+    def test_fallback_on_graphql_error(self, error):
+        """Any GraphQL error, rate limits included, falls back to the file lookup."""
+        self.mock_repo.requester.graphql_query.side_effect = error
+        self._set_files({".github/SECURITY.md": True})
+        assert self.repository._has_security_policy(self.mock_repo) is True
+        self._set_files({})
+        assert self.repository._has_security_policy(self.mock_repo) is None
+
+    def test_fallback_rate_limit_is_not_swallowed(self):
+        """A rate limit while looking for SECURITY.md is raised instead of ignored."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files(
+            {"SECURITY.md": RateLimitExceededException(403, "rate limit", None)}
+        )
+        with raises(RateLimitExceededException):
+            self.repository._has_security_policy(self.mock_repo)
+
+    def test_process_repository_stores_security_policy(self):
+        """The detected security policy status ends up in the repository model."""
+        self._set_github_answer(True)
+        self.mock_repo.id = 1
+        self.mock_repo.full_name = "owner1/repo1"
+        self.mock_repo.default_branch = "main"
+        self.mock_repo.private = False
+        self.mock_repo.archived = False
+        self.mock_repo.pushed_at = datetime.now(timezone.utc)
+        self.mock_repo.delete_branch_on_merge = False
+        self.mock_repo.security_and_analysis = None
+        self.mock_repo.get_branch.side_effect = Exception("404 Not Found")
+        self.mock_repo.get_dependabot_alerts.side_effect = Exception("404 Not Found")
+        self._set_files({})
+        repos = {}
+        self.repository._process_repository(self.mock_repo, repos)
+        assert repos[1].securitymd is True
 
 
 class Test_Repository_GraphQL:
