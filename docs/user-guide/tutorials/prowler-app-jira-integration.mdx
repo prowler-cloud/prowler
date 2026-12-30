@@ -144,10 +144,12 @@ The Jira export includes the findings loaded in the issue panel, up to 50 per is
 Every Jira issue created from a single Finding carries a stable reference back to that Finding, so issues can be filtered, searched with Jira Query Language (JQL), or matched by automation:
 
 * **Labels**: `prowler`, `prowler-<provider>`, `prowler-<severity>`, `prowler-<check-id>` and `prowler-finding-<finding-uid>`. Labels are sanitized deterministically: whitespace becomes `_`, control characters are removed, and values are truncated to Jira's 255-character label limit.
-* **Finding URL**: a link that opens the Finding in Prowler, filtered by its unique identifier (UID) so it keeps working after later scans.
+* **Finding URL**: a link that opens the Finding Group in Prowler, filtered by check and resource so it keeps working after later scans. It also shows muted Findings. A Finding without resources links to its Finding Group.
 * **Tenant Info**: the name of the Prowler organization that sent the Finding.
 
 Prowler Cloud always includes the Finding URL. In Prowler Local Server, set `DJANGO_UI_BASE_URL` in the API environment (for example, `https://prowler.example.com`) to enable it. When the variable is empty, the issue is created without the link.
+
+If the Jira project does not accept labels when creating issues (the "Labels" field is not on its create screen), the issue is created without them.
 
 ## Integration Status
 
