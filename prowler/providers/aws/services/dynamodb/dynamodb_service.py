@@ -45,22 +45,44 @@ class DynamoDB(AWSService):
         logger.info("DynamoDB - Describing Table...")
         try:
             for table in self.tables.values():
-                regional_client = self.regional_clients[table.region]
-                properties = regional_client.describe_table(TableName=table.name)[
-                    "Table"
-                ]
-                table.billing_mode = properties.get("BillingModeSummary", {}).get(
-                    "BillingMode", "PROVISIONED"
-                )
-                if "SSEDescription" in properties:
-                    if "SSEType" in properties["SSEDescription"]:
-                        table.encryption_type = properties["SSEDescription"]["SSEType"]
-                if table.encryption_type == "KMS":
-                    table.kms_arn = properties["SSEDescription"]["KMSMasterKeyArn"]
+                try:
+                    regional_client = self.regional_clients[table.region]
+                    properties = regional_client.describe_table(TableName=table.name)[
+                        "Table"
+                    ]
+                    table.billing_mode = properties.get("BillingModeSummary", {}).get(
+                        "BillingMode", "PROVISIONED"
+                    )
+                    if "SSEDescription" in properties:
+                        if "SSEType" in properties["SSEDescription"]:
+                            table.encryption_type = properties["SSEDescription"][
+                                "SSEType"
+                            ]
+                    if table.encryption_type == "KMS":
+                        table.kms_arn = properties["SSEDescription"]["KMSMasterKeyArn"]
 
-                table.deletion_protection = properties.get(
-                    "DeletionProtectionEnabled", False
-                )
+                    table.deletion_protection = properties.get(
+                        "DeletionProtectionEnabled", False
+                    )
+                except ClientError as error:
+                    table.billing_mode = None
+                    table.deletion_protection = None
+                    if error.response["Error"]["Code"] == "ResourceNotFoundException":
+                        logger.warning(
+                            f"{table.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                        )
+                    else:
+                        logger.error(
+                            f"{table.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                        )
+                    continue
+                except Exception as error:
+                    table.billing_mode = None
+                    table.deletion_protection = None
+                    logger.error(
+                        f"{table.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
+                    continue
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
@@ -84,6 +106,7 @@ class DynamoDB(AWSService):
                         ):
                             table.pitr = True
                 except ClientError as error:
+                    table.pitr = None
                     if error.response["Error"]["Code"] == "TableNotFoundException":
                         logger.warning(
                             f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -92,6 +115,12 @@ class DynamoDB(AWSService):
                         logger.error(
                             f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
+                    continue
+                except Exception as error:
+                    table.pitr = None
+                    logger.error(
+                        f"{table.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
                     continue
         except Exception as error:
             logger.error(
@@ -224,14 +253,14 @@ class DAX(AWSService):
 class Table(BaseModel):
     arn: str
     name: str
-    billing_mode: str = "PROVISIONED"
+    billing_mode: Optional[str] = "PROVISIONED"
     encryption_type: Optional[str]
     kms_arn: Optional[str]
-    pitr: bool = False
+    pitr: Optional[bool] = False
     policy: Optional[dict] = None
     region: str
     tags: Optional[list] = []
-    deletion_protection: bool = False
+    deletion_protection: Optional[bool] = False
 
 
 class Cluster(BaseModel):

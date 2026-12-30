@@ -9,7 +9,12 @@ from freezegun import freeze_time
 from mock import patch
 from moto import mock_aws
 
-from prowler.providers.aws.services.iam.iam_service import IAM, is_service_role
+from prowler.providers.aws.services.iam.iam_service import (
+    IAM,
+    Role,
+    User,
+    is_service_role,
+)
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
     AWS_REGION_US_EAST_1,
@@ -1149,3 +1154,153 @@ nTTxU4a7x1naFxzYXK1iQ1vMARKMjDb19QEJIEJKZlDK4uS7yMlf1nFS
             audited["Arn"]
         ]
         assert server_certificates[0].expiration == audited["Expiration"]
+
+
+def service_last_accessed(namespace):
+    return {
+        "ServiceName": namespace,
+        "ServiceNamespace": namespace,
+        "TotalAuthenticatedEntities": 0,
+    }
+
+
+def last_accessed_report(namespaces, marker=None):
+    report = {
+        "JobStatus": "COMPLETED",
+        "JobCreationDate": datetime(2023, 10, 19, tzinfo=timezone.utc),
+        "ServicesLastAccessed": [
+            service_last_accessed(namespace) for namespace in namespaces
+        ],
+        "JobCompletionDate": datetime(2023, 10, 19, tzinfo=timezone.utc),
+        "IsTruncated": marker is not None,
+    }
+    if marker:
+        report["Marker"] = marker
+    return report
+
+
+# Outside Test_IAM_Service, whose patch answers GetServiceLastAccessedDetails
+# with a single page.
+class Test_IAM_Service_Last_Accessed_Pages:
+    # GetServiceLastAccessedDetails returns 100 services per call by default and
+    # has no paginator, so a principal that can access more services, such as an
+    # administrator, gets its report in several pages.
+    @mock_aws
+    def test_get_last_accessed_services_includes_later_pages(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        iam = IAM(aws_provider)
+        user_arn = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:user/admin"
+        iam.users = [
+            User(
+                name="admin",
+                arn=user_arn,
+                password_last_used=None,
+                console_access=False,
+                tags=[],
+            )
+        ]
+        job_id = str(uuid4())
+
+        with Stubber(iam.client) as stubber:
+            stubber.add_response(
+                "generate_service_last_accessed_details",
+                {"JobId": job_id},
+                {"Arn": user_arn},
+            )
+            stubber.add_response(
+                "get_service_last_accessed_details",
+                last_accessed_report(["bedrock"], marker="second-page"),
+                {"JobId": job_id},
+            )
+            stubber.add_response(
+                "get_service_last_accessed_details",
+                last_accessed_report(["sagemaker"]),
+                {"JobId": job_id, "Marker": "second-page"},
+            )
+            iam._get_last_accessed_services()
+            stubber.assert_no_pending_responses()
+
+        assert [
+            service["ServiceNamespace"]
+            for service in iam.last_accessed_services[("admin", user_arn)]
+        ] == ["bedrock", "sagemaker"]
+
+    @mock_aws
+    def test_get_last_accessed_services_keeps_pages_read_before_an_error(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        iam = IAM(aws_provider)
+        user_arn = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:user/admin"
+        iam.users = [
+            User(
+                name="admin",
+                arn=user_arn,
+                password_last_used=None,
+                console_access=False,
+                tags=[],
+            )
+        ]
+        job_id = str(uuid4())
+
+        with Stubber(iam.client) as stubber:
+            stubber.add_response(
+                "generate_service_last_accessed_details",
+                {"JobId": job_id},
+                {"Arn": user_arn},
+            )
+            stubber.add_response(
+                "get_service_last_accessed_details",
+                last_accessed_report(["bedrock"], marker="second-page"),
+                {"JobId": job_id},
+            )
+            stubber.add_client_error(
+                "get_service_last_accessed_details",
+                service_error_code="Throttling",
+                expected_params={"JobId": job_id, "Marker": "second-page"},
+            )
+            iam._get_last_accessed_services()
+            stubber.assert_no_pending_responses()
+
+        assert [
+            service["ServiceNamespace"]
+            for service in iam.last_accessed_services[("admin", user_arn)]
+        ] == ["bedrock"]
+
+    @mock_aws
+    def test_get_role_last_accessed_services_includes_later_pages(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        iam = IAM(aws_provider)
+        role_arn = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/admin"
+        iam.roles = [
+            Role(
+                name="admin",
+                arn=role_arn,
+                assume_role_policy=ASSUME_ROLE_POLICY_DOCUMENT,
+                is_service_role=False,
+                tags=[],
+            )
+        ]
+        job_id = str(uuid4())
+
+        with Stubber(iam.client) as stubber:
+            stubber.add_response(
+                "generate_service_last_accessed_details",
+                {"JobId": job_id},
+                {"Arn": role_arn},
+            )
+            stubber.add_response(
+                "get_service_last_accessed_details",
+                last_accessed_report(["athena"], marker="second-page"),
+                {"JobId": job_id},
+            )
+            stubber.add_response(
+                "get_service_last_accessed_details",
+                last_accessed_report(["bedrock"]),
+                {"JobId": job_id, "Marker": "second-page"},
+            )
+            iam._get_role_last_accessed_services()
+            stubber.assert_no_pending_responses()
+
+        assert [
+            service["ServiceNamespace"]
+            for service in iam.role_last_accessed_services[("admin", role_arn)]
+        ] == ["athena", "bedrock"]
