@@ -377,3 +377,48 @@ class Test_PrivilegeEscalation:
         assert "iam:PutUserPolicy" in result
         assert "iam:CreateAccessKey" in result
         assert "retiredservice:DoThing" not in result
+
+    def test_check_privilege_escalation_multiple_allow_not_action_disjoint(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "NotAction": "iam:*", "Resource": "*"},
+                {"Effect": "Allow", "NotAction": "s3:*", "Resource": "*"},
+            ],
+        }
+        result = check_privilege_escalation(policy)
+        assert "iam:AttachUserPolicy" in result
+        assert "iam:PassRole" in result
+
+    def test_check_privilege_escalation_multiple_allow_not_action_common_exclusion(
+        self,
+    ):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotAction": ["iam:AttachUserPolicy", "s3:*"],
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Allow",
+                    "NotAction": ["iam:AttachUserPolicy", "ec2:*"],
+                    "Resource": "*",
+                },
+            ],
+        }
+        result = check_privilege_escalation(policy)
+        assert "'iam:AttachUserPolicy'" not in result
+        assert "'ec2:RunInstances'" in result
+
+    def test_check_privilege_escalation_multiple_deny_not_action_disjoint(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "s3:*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "kms:*", "Resource": "*"},
+            ],
+        }
+        assert check_privilege_escalation(policy) == ""

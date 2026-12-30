@@ -95,10 +95,11 @@ def get_effective_actions(policy: dict) -> set[str]:
 
     directly_allowed_actions = set()
     directly_denied_actions = set()
-    allow_not_action_exclusions = set()
-    deny_not_action_exclusions = set()
-    has_allow_not_action_statement = False
-    has_deny_not_action_statement = False
+    # A statement with NotAction covers every action outside its list. Combining
+    # several NotAction statements with the same effect gives the union of their
+    # complements, which equals all actions minus the intersection of their lists.
+    allow_not_action_exclusions = None
+    deny_not_action_exclusions = None
 
     statements = policy.get("Statement", [])
     if not isinstance(statements, list):
@@ -142,11 +143,15 @@ def get_effective_actions(policy: dict) -> set[str]:
                     )
                 )
             if effect == "allow":
-                allow_not_action_exclusions.update(expanded_exclusions)
-                has_allow_not_action_statement = True
+                if allow_not_action_exclusions is None:
+                    allow_not_action_exclusions = expanded_exclusions
+                else:
+                    allow_not_action_exclusions.intersection_update(expanded_exclusions)
             else:  # deny
-                deny_not_action_exclusions.update(expanded_exclusions)
-                has_deny_not_action_statement = True
+                if deny_not_action_exclusions is None:
+                    deny_not_action_exclusions = expanded_exclusions
+                else:
+                    deny_not_action_exclusions.intersection_update(expanded_exclusions)
 
     all_actions = None
 
@@ -154,7 +159,7 @@ def get_effective_actions(policy: dict) -> set[str]:
     potentially_allowed = directly_allowed_actions
 
     # Actions allowed by "Allow NotAction" statements
-    if has_allow_not_action_statement:
+    if allow_not_action_exclusions is not None:
         if all_actions is None:
             all_actions = set(
                 expand_actions(
@@ -169,7 +174,7 @@ def get_effective_actions(policy: dict) -> set[str]:
     potentially_denied = directly_denied_actions
 
     # Actions denied by "Deny NotAction" statements
-    if has_deny_not_action_statement:
+    if deny_not_action_exclusions is not None:
         if all_actions is None:
             all_actions = set(
                 expand_actions(
