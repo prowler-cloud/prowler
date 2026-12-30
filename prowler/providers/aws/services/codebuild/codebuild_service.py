@@ -38,6 +38,7 @@ class Codebuild(AWSService):
                             name=project,
                             arn=project_arn,
                             region=regional_client.region,
+                            details_retrieved=False,
                         )
 
         except Exception as error:
@@ -215,6 +216,7 @@ class Codebuild(AWSService):
                     filter_groups=filter_groups,
                     branch_filter=webhook_data.get("branchFilter"),
                 )
+            project.details_retrieved = True
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -340,6 +342,8 @@ class Project(BaseModel):
     tags: Optional[list]
     project_visibility: Optional[str] = None
     webhook: Optional[Webhook] = None
+    # False when BatchGetProjects did not return the project
+    details_retrieved: bool = True
 
 
 class ExportConfig(BaseModel):

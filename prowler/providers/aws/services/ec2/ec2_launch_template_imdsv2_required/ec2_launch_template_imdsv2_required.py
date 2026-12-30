@@ -6,6 +6,9 @@ class ec2_launch_template_imdsv2_required(Check):
     def execute(self):
         findings = []
         for template in ec2_client.launch_templates:
+            if template.versions is None:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=template)
 
             versions_with_imdsv2_required = []

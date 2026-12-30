@@ -23,6 +23,9 @@ class codebuild_project_webhook_filters_use_anchored_patterns(Check):
         findings = []
 
         for project in codebuild_client.projects.values():
+            if not project.details_retrieved:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=project)
             report.status = "PASS"
             report.status_extended = (

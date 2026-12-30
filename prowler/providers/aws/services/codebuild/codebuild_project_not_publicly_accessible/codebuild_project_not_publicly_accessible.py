@@ -10,6 +10,9 @@ class codebuild_project_not_publicly_accessible(Check):
 
         projects = codebuild_client.projects
         for arn, project in projects.items():
+            if not project.details_retrieved:
+                continue
+
             report = Check_Report_AWS(self.metadata(), resource=project)
             report.resource_id = project.name
             report.resource_arn = arn

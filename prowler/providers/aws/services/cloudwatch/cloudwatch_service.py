@@ -308,6 +308,7 @@ class Logs(AWSService):
                     log_group.log_streams[event["logStreamName"]] = []
                 log_group.log_streams[event["logStreamName"]].append(event)
         except Exception as error:
+            log_group.log_streams = None
             logger.error(
                 f"{log_group.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -422,9 +423,9 @@ class LogGroup(BaseModel):
     inherited_properties: list[str] = []
     region: str
     sensitive_fields: ClassVar[tuple[str, ...]] = ("log_streams",)
-    log_streams: dict[str, list[str]] = (
-        {}
-    )  # Log stream name as the key, array of events as the value
+    # Log stream name as the key, array of events as the value. None when the
+    # events could not be read
+    log_streams: Optional[dict[str, list[str]]] = {}
     tags: Optional[list] = []
     data_protection_policy: Optional[dict] = None
     data_protection_policy_retrieved: bool = False

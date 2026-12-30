@@ -1,7 +1,9 @@
 from datetime import datetime
 from unittest import mock
 
+import botocore
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 from moto.core.utils import unix_time_millis
 
@@ -17,6 +19,18 @@ dttimestamp = (
     .astimezone()
     .isoformat(timespec="milliseconds")
 )
+
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "FilterLogEvents":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_cloudwatch_log_group_no_secrets_in_logs:
@@ -542,3 +556,36 @@ class Test_cloudwatch_log_group_no_secrets_in_logs:
             # Only the region with the real secret must FAIL.
             assert by_region[AWS_REGION_US_EAST_1].status == "FAIL"
             assert by_region[AWS_REGION_EU_WEST_1].status == "PASS"
+
+    @mock_aws
+    def test_log_events_access_denied(self):
+        client("logs", region_name=AWS_REGION_EU_WEST_1).create_log_group(
+            logGroupName="test"
+        )
+
+        from prowler.providers.aws.services.cloudwatch.cloudwatch_service import Logs
+
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_EU_WEST_1],
+            expected_checks=["cloudwatch_log_group_no_secrets_in_logs"],
+        )
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.cloudwatch.cloudwatch_log_group_no_secrets_in_logs.cloudwatch_log_group_no_secrets_in_logs.logs_client",
+                new=Logs(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.cloudwatch.cloudwatch_log_group_no_secrets_in_logs.cloudwatch_log_group_no_secrets_in_logs import (
+                cloudwatch_log_group_no_secrets_in_logs,
+            )
+
+            assert service_client.log_groups
+            assert cloudwatch_log_group_no_secrets_in_logs().execute() == []

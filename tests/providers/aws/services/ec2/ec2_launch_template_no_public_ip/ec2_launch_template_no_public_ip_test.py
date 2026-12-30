@@ -6,6 +6,7 @@ from unittest import mock
 
 import botocore
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from prowler.config.config import encoding_format_utf_8
@@ -16,7 +17,11 @@ from prowler.providers.aws.services.ec2.ec2_service import (
     NetworkInterface,
     TemplateData,
 )
-from tests.providers.aws.utils import AWS_REGION_US_EAST_1, set_mocked_aws_provider
+from tests.providers.aws.utils import (
+    AWS_REGION_EU_WEST_1,
+    AWS_REGION_US_EAST_1,
+    set_mocked_aws_provider,
+)
 
 ACTUAL_DIRECTORY = Path(path.dirname(path.realpath(__file__)))
 FIXTURES_DIR_NAME = "fixtures"
@@ -43,6 +48,15 @@ def get_mocked_ec2_client():
     ec2_client = mock.MagicMock()
     ec2_client.audit_config = {}
     return ec2_client
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeLaunchTemplateVersions":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_ec2_launch_template_no_public_ip:
@@ -382,3 +396,43 @@ class Test_ec2_launch_template_no_public_ip:
                 == f"arn:aws:ec2:{AWS_REGION_US_EAST_1}:123456789012:launch-template/{launch_template_id}"
             )
             assert result[0].resource_tags == []
+
+    @mock_aws
+    def test_template_versions_access_denied(self):
+        client("ec2", region_name=AWS_REGION_EU_WEST_1).create_launch_template(
+            LaunchTemplateName="test",
+            LaunchTemplateData={
+                "UserData": b64encode(b"DB_PASSWORD=foobar123").decode(),
+                "NetworkInterfaces": [
+                    {"DeviceIndex": 0, "AssociatePublicIpAddress": True}
+                ],
+                "MetadataOptions": {
+                    "HttpEndpoint": "enabled",
+                    "HttpTokens": "optional",
+                },
+            },
+        )
+
+        from prowler.providers.aws.services.ec2.ec2_service import EC2
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.ec2.ec2_launch_template_no_public_ip.ec2_launch_template_no_public_ip.ec2_client",
+                new=EC2(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.ec2.ec2_launch_template_no_public_ip.ec2_launch_template_no_public_ip import (
+                ec2_launch_template_no_public_ip,
+            )
+
+            assert service_client.launch_templates
+            assert ec2_launch_template_no_public_ip().execute() == []

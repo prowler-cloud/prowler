@@ -21,7 +21,11 @@ class codebuild_project_no_secrets_in_variables(Check):
         validate = codebuild_client.audit_config.get("secrets_validate", False)
 
         confidence = codebuild_client.audit_config.get("secrets_confidence", "low")
-        projects = list(codebuild_client.projects.values())
+        projects = [
+            project
+            for project in codebuild_client.projects.values()
+            if project.details_retrieved
+        ]
 
         # Collect every scannable plaintext variable across all projects and scan
         # them in batched Kingfisher invocations instead of one subprocess per

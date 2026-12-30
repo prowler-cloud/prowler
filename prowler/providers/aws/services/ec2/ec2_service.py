@@ -438,11 +438,17 @@ class EC2(AWSService):
             if "Value" in user_data:
                 instance.user_data = user_data["Value"]
         except ClientError as error:
+            instance.user_data_retrieved = False
             if error.response["Error"]["Code"] == "InvalidInstanceID.NotFound":
                 logger.warning(
                     f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
+            else:
+                logger.error(
+                    f"{instance.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
         except Exception as error:
+            instance.user_data_retrieved = False
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -799,6 +805,7 @@ class EC2(AWSService):
                     )
 
         except Exception as error:
+            launch_template.versions = None
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -879,6 +886,8 @@ class Instance(BaseModel):
     public_ip: Optional[str]
     sensitive_fields: ClassVar[tuple[str, ...]] = ("user_data",)
     user_data: Optional[str]
+    # False when the user data could not be read
+    user_data_retrieved: bool = True
     http_tokens: Optional[str]
     http_endpoint: Optional[str]
     monitoring_state: str
@@ -1033,7 +1042,8 @@ class LaunchTemplate(BaseModel):
     id: str
     arn: str
     region: str
-    versions: list[LaunchTemplateVersion] = []
+    # None when the versions could not be read
+    versions: Optional[list[LaunchTemplateVersion]] = []
     tags: Optional[list] = []
 
 
