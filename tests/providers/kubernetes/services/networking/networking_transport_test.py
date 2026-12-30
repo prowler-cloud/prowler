@@ -10,12 +10,12 @@ from threading import Event, Thread
 from unittest.mock import Mock
 
 import pytest
+from kubernetes import client, config
 from kubernetes.config import kube_config
 from urllib3 import HTTPResponse, PoolManager
 from urllib3.connection import HTTPConnection
 from urllib3.util.ssltransport import SSLTransport
 
-from kubernetes import client, config
 from prowler.config.schema.kubernetes import NetworkPolicyCoverageConfig
 from prowler.providers.kubernetes.kubernetes_provider import KubernetesProvider
 from prowler.providers.kubernetes.services.networking import networking_service
@@ -85,6 +85,8 @@ if refresh:
         time.sleep(2)
 
 status = {"token": "fresh" if refresh else "old"}
+if refresh and action == "invalid-token":
+    status["token"] = "invalid\\ncredential"
 if not refresh or action == "expired":
     status["expirationTimestamp"] = "2000-01-01T00:00:00Z"
 elif action != "no-expiry":
@@ -99,7 +101,7 @@ print(json.dumps({
         "apiVersion": "client.authentication.k8s.io/v1",
         "command": sys.executable,
         "args": ["-I", "-S", str(plugin), str(marker), action],
-        "interactiveMode": "Never",
+        "interactiveMode": "Always" if action == "interactive" else "Never",
     }
     _load_user(provider, {"exec": plugin_config})
     assert marker.exists()
@@ -189,7 +191,7 @@ def test_usable_kubeconfig_tokens_work_for_both_lists(
     ]
 
 
-@pytest.mark.parametrize("action", ["error", "delay", "expired"])
+@pytest.mark.parametrize("action", ["error", "delay", "expired", "invalid-token"])
 def test_exec_refresh_stops_before_transport(
     provider, tmp_path, monkeypatch, caplog, capfd, action
 ):
@@ -209,6 +211,37 @@ def test_exec_refresh_stops_before_transport(
         ErrorCode.CLIENT_ERROR if action != "delay" else ErrorCode.BUDGET_EXHAUSTED
     )
     assert result.pods_state.error.code is expected
+
+
+@pytest.mark.parametrize("source", ["interactive", "ambiguous"])
+def test_unsafe_refresh_never_runs_helper_or_sends_request(
+    provider, tmp_path, monkeypatch, source
+):
+    if source == "interactive":
+        _exec_config(provider, tmp_path, "interactive")
+    else:
+        user = _gcp_user()
+        user["exec"] = {
+            "command": "unused",
+            "apiVersion": "client.authentication.k8s.io/v1",
+        }
+        _load_user(provider, user)
+
+    helper = Mock(side_effect=AssertionError("Unexpected credential refresh"))
+    request = Mock(side_effect=AssertionError("Unexpected HTTP request"))
+    monkeypatch.setattr("subprocess.run", helper)
+    monkeypatch.setattr(PoolManager, "request", request)
+
+    result = _collect(provider)
+
+    helper.assert_not_called()
+    request.assert_not_called()
+    assert result.policies_state.status is CollectionStatus.NOT_REQUESTED
+    if source == "interactive":
+        assert result.pods_state.error.code is ErrorCode.CLIENT_ERROR
+    else:
+        assert result.pods_state.status is CollectionStatus.NOT_REQUESTED
+        assert result.pods_state.reason == ErrorCode.CLIENT_ERROR.value
 
 
 @pytest.mark.parametrize("action", ["ok", "no-expiry"])

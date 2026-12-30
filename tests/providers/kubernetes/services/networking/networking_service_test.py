@@ -9,10 +9,16 @@ from io import BytesIO
 from unittest.mock import Mock
 
 import pytest
-from urllib3 import HTTPResponse, PoolManager, ProxyManager, Retry
-from urllib3.exceptions import ProtocolError, ReadTimeoutError, SSLError
-
 from kubernetes import client
+from urllib3 import HTTPResponse, PoolManager, ProxyManager, Retry
+from urllib3.exceptions import (
+    DecodeError,
+    MaxRetryError,
+    ProtocolError,
+    ReadTimeoutError,
+    SSLError,
+)
+
 from prowler.config.schema.kubernetes import NetworkPolicyCoverageConfig
 from prowler.providers.kubernetes.services.networking import networking_service
 from prowler.providers.kubernetes.services.networking.networking_models import (
@@ -709,6 +715,23 @@ class TestPagination:
                 "continue": "cursor",
             }
 
+    def test_page03_invalid_retry_after_uses_backoff(self, provider, wire, clock):
+        limited = client.ApiException(status=429)
+        limited.headers = {"retry-after": "not-a-date"}
+        wire.side_effect = [
+            limited,
+            _response(_page("Pod", [_pod("web")])),
+            _response(_page("NetworkPolicy")),
+        ]
+
+        (collected,) = Networking(provider).collect(_config())
+
+        assert collected.status is CollectionStatus.COMPLETE
+        assert collected.pods_state.requests == 2
+        assert [pod.ref.name for pod in collected.pods] == ["web"]
+        assert clock.sleeps == [0.5]
+        assert wire.call_count == 3
+
     @pytest.mark.parametrize("retry_after", ["60", "600"])
     def test_page03_does_not_sleep_when_retry_after_exhausts_budget(
         self, provider, wire, clock, retry_after
@@ -735,6 +758,14 @@ class TestPagination:
                 3,
             ),
             (
+                MaxRetryError(
+                    None, "/mock", ReadTimeoutError(None, "/mock", "timeout")
+                ),
+                ErrorCode.TIMEOUT,
+                3,
+            ),
+            (DecodeError("invalid payload"), ErrorCode.INVALID_RESPONSE, 1),
+            (
                 ProtocolError("mock connection reset", ConnectionResetError()),
                 ErrorCode.TRANSIENT_TRANSPORT,
                 3,
@@ -751,6 +782,8 @@ class TestPagination:
         ids=[
             "504",
             "timeout",
+            "wrapped-timeout",
+            "decode-error",
             "connection-reset",
             "urllib3-tls",
             "tls",
@@ -837,6 +870,33 @@ class TestPagination:
         assert a.pods == ()
         assert b.status is CollectionStatus.COMPLETE
         assert wire.call_count == 4
+
+    @pytest.mark.parametrize("pod_count", [1, 2], ids=["after-last", "before-next"])
+    def test_page06_expiry_during_pod_parsing_discards_page(
+        self, provider, wire, clock, monkeypatch, pod_count
+    ):
+        parse_pod = networking_service._parse_pod
+
+        def slow_parse(item, namespace):
+            clock.elapsed += 30
+            return parse_pod(item, namespace)
+
+        parser = Mock(side_effect=slow_parse)
+        monkeypatch.setattr(networking_service, "_parse_pod", parser)
+        pods = [_pod(f"pod-{i}") for i in range(pod_count)]
+        wire.side_effect = [_response(_page("Pod", pods))]
+
+        first, second = Networking(provider).collect(
+            _config(("cov-a", "cov-b"), collection_timeout_seconds=30)
+        )
+
+        parser.assert_called_once()
+        assert first.pods_state.status is CollectionStatus.INCOMPLETE
+        assert first.pods_state.error.code is ErrorCode.BUDGET_EXHAUSTED
+        assert first.pods == ()
+        assert first.policies_state.status is CollectionStatus.NOT_REQUESTED
+        assert second.status is CollectionStatus.NOT_REQUESTED
+        assert wire.call_count == 1
 
     def test_page06_total_budget_expiry_closes_stream_and_marks_remaining_unrequested(
         self, provider, wire, clock, monkeypatch
