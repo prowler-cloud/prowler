@@ -6,6 +6,9 @@ class dataproc_encrypted_with_cmks_disabled(Check):
     def execute(self) -> Check_Report_GCP:
         findings = []
         for cluster in dataproc_client.clusters:
+            # The disks of a Dataproc on GKE cluster belong to the GKE node pools
+            if cluster.virtual:
+                continue
             report = Check_Report_GCP(
                 metadata=self.metadata(),
                 resource=cluster,
