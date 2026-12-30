@@ -20,12 +20,14 @@ class Deployment(VercelService):
         try:
             params = {"limit": 100}
             # Fetch only recent deployments (first page is sufficient for security checks)
-            raw_deployments = self._paginate("/v6/deployments", "deployments", params)
+            raw_deployments = self._paginate_scopes(
+                "/v6/deployments", "deployments", params
+            )
 
             seen_ids: set[str] = set()
             filter_projects = self.provider.filter_projects
 
-            for dep in raw_deployments:
+            for team_id, dep in raw_deployments:
                 dep_id = dep.get("uid", dep.get("id", ""))
                 if not dep_id or dep_id in seen_ids:
                     continue
@@ -72,7 +74,7 @@ class Deployment(VercelService):
                     ready_at=ready_at,
                     project_id=project_id,
                     project_name=dep.get("name", ""),
-                    team_id=dep.get("teamId") or self.provider.session.team_id,
+                    team_id=dep.get("teamId") or team_id,
                     git_source=git_source,
                     deployment_protection=dep.get("deploymentProtection"),
                 )

@@ -20,10 +20,10 @@ class rds_cluster_critical_event_subscription(Check):
                 if matching_subscriptions:
                     for db_event in matching_subscriptions:
                         report = self._account_fail_report(region, db_event)
-                        if db_event.event_list == [] or set(db_event.event_list) == {
+                        if db_event.event_list == [] or {
                             "maintenance",
                             "failure",
-                        }:
+                        }.issubset(db_event.event_list):
                             report = Check_Report_AWS(
                                 metadata=self.metadata(), resource=db_event
                             )
@@ -32,14 +32,14 @@ class rds_cluster_critical_event_subscription(Check):
                                 "RDS cluster events are subscribed."
                             )
 
-                        elif db_event.event_list == ["maintenance"]:
+                        elif "maintenance" in db_event.event_list:
                             report = Check_Report_AWS(
                                 metadata=self.metadata(), resource=db_event
                             )
                             report.status = "FAIL"
                             report.status_extended = "RDS cluster event category of failure is not subscribed."
 
-                        elif db_event.event_list == ["failure"]:
+                        elif "failure" in db_event.event_list:
                             report = Check_Report_AWS(
                                 metadata=self.metadata(), resource=db_event
                             )
