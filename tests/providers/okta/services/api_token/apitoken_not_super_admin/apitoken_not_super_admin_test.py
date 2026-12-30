@@ -97,3 +97,17 @@ class Test_apitoken_not_super_admin:
         assert findings[0].status == "FAIL"
         assert "Super Admin" in findings[0].status_extended
         assert "Group-inherited" not in findings[0].status_extended
+
+    def test_unread_direct_roles_has_no_finding(self):
+        token = api_token(owner_direct_roles_unread=True)
+        assert _run_check(build_api_token_client({token.id: token})) == []
+
+    def test_super_admin_found_in_groups_fails_with_unread_direct_roles(self):
+        token = api_token(owner_roles=["SUPER_ADMIN"], owner_direct_roles_unread=True)
+        findings = _run_check(build_api_token_client({token.id: token}))
+        assert len(findings) == 1
+        assert findings[0].status == "FAIL"
+
+    def test_unread_group_roles_has_no_finding(self):
+        token = api_token(owner_group_roles_unread=True)
+        assert _run_check(build_api_token_client({token.id: token})) == []

@@ -2,9 +2,11 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import aioboto3
 import boto3
 import neo4j.exceptions
 import pytest
+from prowler.providers.aws.config import BOTO3_USER_AGENT_EXTRA
 from tasks.jobs.attack_paths import aws
 
 DATABASE_NOT_FOUND_CODE = "Neo.ClientError.Database.DatabaseNotFound"
@@ -104,6 +106,35 @@ def test_sync_aws_account_warns_and_continues_for_other_exceptions(error):
     assert "Continuing to the next AWS sync function" in warning.call_args.args[0]
 
 
+@pytest.mark.parametrize("failed", [None, "iam", "eks"])
+def test_eks_enrichment_requires_complete_inventory(failed):
+    graph, session = MagicMock(), MagicMock()
+    provider = SimpleNamespace(uid="123456789012", alias="test")
+    sdk = SimpleNamespace(identity=SimpleNamespace(partition="aws"))
+    with (
+        patch.object(aws, "cartography_aws") as cartography,
+        patch.object(aws, "get_boto3_session", return_value=session),
+        patch.object(aws, "resolve_aws_regions", return_value=["us-east-1"]),
+        patch.object(aws.db_utils, "update_attack_paths_scan_progress"),
+        patch.object(
+            aws, "sync_aws_account", return_value={failed: "denied"} if failed else {}
+        ),
+        patch(
+            "tasks.jobs.attack_paths.eks.sync_access_entries",
+            return_value={"eks:access_entries": "throttled"},
+        ) as enrich,
+    ):
+        cartography.RESOURCE_FUNCTIONS = {"iam": MagicMock(), "eks": MagicMock()}
+        errors = aws.start_aws_ingestion(graph, MagicMock(), provider, sdk, MagicMock())
+
+    if failed:
+        enrich.assert_not_called()
+        assert errors == {failed: "denied"}
+    else:
+        enrich.assert_called_once_with(graph, session, provider.uid, "aws")
+        assert errors == {"eks:access_entries": "throttled"}
+
+
 def test_get_aioboto3_session_builds_async_clients_with_session_credentials():
     boto3_session = boto3.Session(
         aws_access_key_id="AKIAEXAMPLE",
@@ -124,3 +155,26 @@ def test_get_aioboto3_session_builds_async_clients_with_session_credentials():
     assert credentials.access_key == "AKIAEXAMPLE"
     assert credentials.secret_key == "secret"
     assert credentials.token == "token"
+
+
+def test_get_aioboto3_session_clients_send_the_partner_user_agent():
+    session_arguments = {
+        "aws_access_key_id": "AKIAEXAMPLE",
+        "aws_secret_access_key": "secret",
+        "region_name": "eu-west-1",
+    }
+    boto3_session = boto3.Session(**session_arguments)
+
+    async def get_ecr_client_config(session):
+        async with session.client("ecr") as client:
+            return client.meta.config
+
+    config = asyncio.run(get_ecr_client_config(aws.get_aioboto3_session(boto3_session)))
+    plain_config = asyncio.run(
+        get_ecr_client_config(aioboto3.Session(**session_arguments))
+    )
+
+    assert config.user_agent.endswith(BOTO3_USER_AGENT_EXTRA)
+    # Only the user agent changes: timeouts and retries stay as aiobotocore sets them
+    for option in ("connect_timeout", "read_timeout", "retries"):
+        assert getattr(config, option) == getattr(plain_config, option)

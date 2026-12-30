@@ -61,7 +61,7 @@ class events_rule_network_security_group_changes(Check):
             )
             report.status = "FAIL"
             report.status_extended = (
-                "No event rules configured to monitor network security group changes."
+                "No event rule monitors all network security group changes."
             )
             findings.append(report)
 

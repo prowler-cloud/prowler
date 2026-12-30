@@ -30,7 +30,7 @@ vi.mock("@/lib/server-actions-helper", () => ({
   handleApiResponse: handleApiResponseMock,
 }));
 
-import { addRole, updateRole } from "./roles";
+import { addRole, getAllRoles, updateRole } from "./roles";
 
 const lastRequestBody = () => {
   const call = fetchMock.mock.calls.at(-1);
@@ -189,5 +189,122 @@ describe("role actions", () => {
     expect(lastRequestBody().data.attributes).not.toHaveProperty(
       "manage_lighthouse_ai_configuration",
     );
+  });
+
+  it("removes every provider group from a role when the list is sent empty", async () => {
+    // Given
+    const formData = makeRoleFormData();
+    formData.append("groups[]", "");
+
+    // When
+    await updateRole(formData, "role-1");
+
+    // Then
+    expect(lastRequestBody().data.relationships.provider_groups).toEqual({
+      data: [],
+    });
+  });
+
+  it("leaves the provider groups of a role alone when they are not sent", async () => {
+    // When
+    await updateRole(makeRoleFormData(), "role-1");
+
+    // Then
+    expect(lastRequestBody().data.relationships).not.toHaveProperty(
+      "provider_groups",
+    );
+  });
+});
+
+describe("getAllRoles", () => {
+  const requestedPages = () =>
+    fetchMock.mock.calls.map(([url]) =>
+      new URL(String(url)).searchParams.get("page[number]"),
+    );
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    getAuthHeadersMock.mockResolvedValue({ Authorization: "Bearer token" });
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+  });
+
+  it("returns the roles of every page", async () => {
+    // Given
+    handleApiResponseMock
+      .mockResolvedValueOnce({
+        data: [{ id: "role-1" }, { id: "role-2" }],
+        meta: { pagination: { page: 1, pages: 2 } },
+      })
+      .mockResolvedValueOnce({
+        data: [{ id: "role-3" }],
+        meta: { pagination: { page: 2, pages: 2 } },
+      });
+
+    // When
+    const result = await getAllRoles();
+
+    // Then
+    expect(requestedPages()).toEqual(["1", "2"]);
+    expect(result?.data.map((role) => role.id)).toEqual([
+      "role-1",
+      "role-2",
+      "role-3",
+    ]);
+  });
+
+  it("reads every reported page, however many there are", async () => {
+    // Given
+    const pages = 60;
+    handleApiResponseMock.mockImplementation(async () => ({
+      data: [{ id: `role-${fetchMock.mock.calls.length}` }],
+      meta: { pagination: { pages } },
+    }));
+
+    // When
+    const result = await getAllRoles();
+
+    // Then
+    expect(requestedPages()).toEqual(
+      Array.from({ length: pages }, (_, index) => String(index + 1)),
+    );
+    expect(result?.data).toHaveLength(pages);
+  });
+
+  it.each([
+    [
+      "returns an error",
+      () => Promise.resolve({ error: "Forbidden", status: 403 }),
+    ],
+    ["is rejected", () => Promise.reject(new Error("Server error"))],
+  ])("keeps the roles already loaded when a later page %s", async (_, fail) => {
+    // Given
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    handleApiResponseMock
+      .mockResolvedValueOnce({
+        data: [{ id: "role-1" }],
+        meta: { pagination: { page: 1, pages: 3 } },
+      })
+      .mockImplementationOnce(fail);
+
+    // When
+    const result = await getAllRoles();
+
+    // Then
+    expect(requestedPages()).toEqual(["1", "2"]);
+    expect(result?.data.map((role) => role.id)).toEqual(["role-1"]);
+  });
+
+  it("returns nothing when the first page returns an error", async () => {
+    // Given
+    handleApiResponseMock.mockResolvedValueOnce({
+      error: "Forbidden",
+      status: 403,
+    });
+
+    // When
+    const result = await getAllRoles();
+
+    // Then
+    expect(result).toBeUndefined();
   });
 });
