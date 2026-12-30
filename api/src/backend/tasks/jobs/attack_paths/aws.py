@@ -16,9 +16,11 @@ from api.models import (
 from api.models import (
     Provider as ProwlerAPIProvider,
 )
+from botocore.config import Config
 from cartography.config import Config as CartographyConfig
 from cartography.intel import aws as cartography_aws
 from celery.utils.log import get_task_logger
+from prowler.providers.aws.config import BOTO3_USER_AGENT_EXTRA
 from prowler.providers.common.provider import Provider as ProwlerSDKProvider
 from tasks.jobs.attack_paths import db_utils, eks, utils
 
@@ -300,12 +302,17 @@ def get_aioboto3_session(boto3_session: boto3.Session) -> aioboto3.Session:
     # Passing `boto3_session._session` would hand aioboto3 a sync botocore session,
     # whose clients cannot be used with `async with`.
     credentials = boto3_session.get_credentials().get_frozen_credentials()
-    return aioboto3.Session(
+    aioboto3_session = aioboto3.Session(
         aws_access_key_id=credentials.access_key,
         aws_secret_access_key=credentials.secret_key,
         aws_session_token=credentials.token,
         region_name=boto3_session.region_name,
     )
+    # Only the user agent: the SDK's full client config would also change the timeouts and retries
+    aioboto3_session._session.set_default_client_config(
+        Config(user_agent_extra=BOTO3_USER_AGENT_EXTRA)
+    )
+    return aioboto3_session
 
 
 def sync_aws_account(
