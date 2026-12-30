@@ -15,7 +15,7 @@ class fms_policy_compliant(Check):
             non_compliant_policy = False
             if fms_client.fms_policies:
                 for policy in fms_client.fms_policies:
-                    for policy_to_account in policy.compliance_status or []:
+                    for policy_to_account in policy.compliance_status:
                         if (
                             policy_to_account.status == "NON_COMPLIANT"
                             or not policy_to_account.status
@@ -30,9 +30,9 @@ class fms_policy_compliant(Check):
                             break
                     if non_compliant_policy:
                         break
-                # A policy without its compliance status cannot prove a PASS
+                # A policy with unread compliance status cannot prove a PASS
                 if not non_compliant_policy and any(
-                    policy.compliance_status is None
+                    not policy.compliance_status_retrieved
                     for policy in fms_client.fms_policies
                 ):
                     return findings

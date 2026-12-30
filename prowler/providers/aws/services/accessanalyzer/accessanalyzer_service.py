@@ -64,7 +64,7 @@ class AccessAnalyzer(AWSService):
             for analyzer in self.analyzers:
                 if analyzer.status == "ACTIVE":
                     regional_client = self.regional_clients[analyzer.region]
-                    for finding in analyzer.findings or []:
+                    for finding in analyzer.findings:
                         try:
                             finding_information = regional_client.get_finding(
                                 analyzerArn=analyzer.arn, id=finding.id
@@ -113,7 +113,7 @@ class AccessAnalyzer(AWSService):
                             for finding in page["findings"]:
                                 analyzer.findings.append(Finding(id=finding["id"]))
                 except ClientError as error:
-                    analyzer.findings = None
+                    analyzer.findings_retrieved = False
                     if error.response["Error"]["Code"] == "ValidationException":
                         logger.warning(
                             f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -123,7 +123,7 @@ class AccessAnalyzer(AWSService):
                             f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
                 except Exception as error:
-                    analyzer.findings = None
+                    analyzer.findings_retrieved = False
                     logger.error(
                         f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -143,8 +143,9 @@ class Analyzer(BaseModel):
     arn: str
     name: str
     status: str
-    # None when the findings could not be listed
-    findings: Optional[list[Finding]] = []
+    findings: list[Finding] = []
+    # False when the findings could not be listed or the list is incomplete
+    findings_retrieved: bool = True
     tags: Optional[list] = []
     type: str
     region: str

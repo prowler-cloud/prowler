@@ -107,4 +107,5 @@ class Test_FMS_Service:
         with patch("botocore.client.BaseClient._make_api_call", new=mock_access_denied):
             fms = FMS(set_mocked_aws_provider())
         assert len(fms.fms_policies) == 1
-        assert fms.fms_policies[0].compliance_status is None
+        assert fms.fms_policies[0].compliance_status == []
+        assert fms.fms_policies[0].compliance_status_retrieved is False

@@ -1,5 +1,3 @@
-from typing import Optional
-
 from botocore.client import ClientError
 from pydantic.v1 import BaseModel
 
@@ -92,7 +90,7 @@ class FMS(AWSService):
                         )
 
             except Exception as error:
-                fms_policy.compliance_status = None
+                fms_policy.compliance_status_retrieved = False
                 logger.error(
                     f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
                 )
@@ -112,5 +110,6 @@ class Policy(BaseModel):
     service_type: str
     remediation_enabled: bool
     delete_unused_managed_resources: bool
-    # None when the compliance status could not be read
-    compliance_status: Optional[list[PolicyAccountComplianceStatus]] = []
+    compliance_status: list[PolicyAccountComplianceStatus] = []
+    # False when the compliance status could not be read or is incomplete
+    compliance_status_retrieved: bool = True
