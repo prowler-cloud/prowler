@@ -4794,19 +4794,12 @@ AWS_STS_PRIVESC_ASSUME_ROLE = AttackPathsQueryDefinition(
     provider="aws",
     outcome=AttackPathsQueryOutcome.PRIVILEGE_ESCALATION,
     cypher=f"""
-        // Find principals with sts:AssumeRole permission
-        MATCH path_principal = (aws:AWSAccount {{id: $provider_uid}})--(principal:AWSPrincipal)-[:POLICY]->(policy:AWSPolicy)-[:STATEMENT]->(stmt:AWSPolicyStatement {{effect: 'Allow'}})
-        MATCH (stmt)-[:HAS_ACTION]->(act:AWSPolicyStatementActionItem)
-        WHERE toLower(act.value) IN ['sts:*', 'sts:assumerole']
-            OR act.value = '*'
-        WITH DISTINCT aws, principal, stmt, path_principal
+        // Find principals in the account
+        MATCH path_principal = (aws:AWSAccount {{id: $provider_uid}})--(principal:AWSPrincipal)
 
-        // Find target roles the principal can assume (bidirectional trust via Cartography)
+        // Find target roles the principal can assume. Cartography computes the relationship
+        // from the role's trust policy and the principal's sts:AssumeRole permission
         MATCH path_target = (aws)--(target_role:AWSRole)<-[:STS_ASSUMEROLE_ALLOW]-(principal)
-        MATCH (stmt)-[:HAS_RESOURCE]->(res:AWSPolicyStatementResourceItem)
-        WHERE res.value = '*'
-            OR res.value CONTAINS target_role.name
-            OR target_role.arn CONTAINS res.value
 
         WITH DISTINCT path_principal, path_target
         WITH collect(path_principal) + collect(path_target) AS paths
