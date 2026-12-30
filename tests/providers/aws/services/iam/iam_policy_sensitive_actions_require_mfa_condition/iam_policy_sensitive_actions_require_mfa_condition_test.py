@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 from json import dumps
 from re import search
 from unittest import mock
@@ -50,17 +51,29 @@ def attach_to_role(iam, policy_arn, role_name="role1"):
     iam.attach_role_policy(RoleName=role_name, PolicyArn=policy_arn)
 
 
-def run_check(**provider_kwargs):
+def run_check(audit_resources=None, documents_unavailable=False, **provider_kwargs):
+    """Run the check against the moto account.
+
+    audit_resources mimics --resource-arn, and documents_unavailable mimics
+    get_policy_version failing, which leaves policy.document as None.
+    """
     aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1], **provider_kwargs)
+    if audit_resources:
+        aws_provider._audit_resources = audit_resources
     from prowler.providers.aws.services.iam.iam_service import IAM
 
-    with (
-        mock.patch(
-            "prowler.providers.common.provider.Provider.get_global_provider",
-            return_value=aws_provider,
-        ),
-        mock.patch(f"{CHECK_MODULE}.iam_client", new=IAM(aws_provider)),
-    ):
+    with ExitStack() as stack:
+        stack.enter_context(
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            )
+        )
+        if documents_unavailable:
+            stack.enter_context(mock.patch.object(IAM, "_list_policies_version"))
+        stack.enter_context(
+            mock.patch(f"{CHECK_MODULE}.iam_client", new=IAM(aws_provider))
+        )
         from prowler.providers.aws.services.iam.iam_policy_sensitive_actions_require_mfa_condition.iam_policy_sensitive_actions_require_mfa_condition import (
             iam_policy_sensitive_actions_require_mfa_condition,
         )
@@ -255,6 +268,47 @@ class Test_iam_policy_sensitive_actions_require_mfa_condition:
             "Attached to users: alice; groups: admins."
         )
         assert "deploy-role" not in result[0].status_extended
+
+    @mock_aws
+    def test_fail_when_scan_is_limited_to_the_policy_arn(self):
+        """With --resource-arn pointing at the policy only, the attached user
+        is not loaded by the service. The attachment must still be found, or
+        the policy would be silently skipped."""
+        iam = client("iam", region_name=AWS_REGION_US_EAST_1)
+        policy_arn = create_policy(
+            iam, {"Effect": "Allow", "Action": "iam:PassRole", "Resource": "*"}
+        )
+        attach_to_user(iam, policy_arn, user_name="alice")
+
+        result = run_check(audit_resources=[policy_arn])
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].resource_arn == policy_arn
+        assert result[0].status_extended.endswith("Attached to users: alice.")
+
+    @mock_aws
+    def test_policy_attached_only_to_role_skipped_when_scan_is_limited_to_the_policy_arn(
+        self,
+    ):
+        iam = client("iam", region_name=AWS_REGION_US_EAST_1)
+        policy_arn = create_policy(
+            iam, {"Effect": "Allow", "Action": "iam:PassRole", "Resource": "*"}
+        )
+        attach_to_role(iam, policy_arn)
+
+        assert run_check(audit_resources=[policy_arn]) == []
+
+    @mock_aws
+    def test_policy_with_unavailable_document_not_reported(self):
+        """If get_policy_version fails the document is None. Nothing was
+        evaluated, so the policy must not get a PASS that claims compliance."""
+        iam = client("iam", region_name=AWS_REGION_US_EAST_1)
+        policy_arn = create_policy(
+            iam, {"Effect": "Allow", "Action": "iam:PassRole", "Resource": "*"}
+        )
+        attach_to_user(iam, policy_arn)
+
+        assert run_check(documents_unavailable=True) == []
 
     @mock_aws
     def test_no_resources(self):

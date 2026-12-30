@@ -29,25 +29,9 @@ class iam_policy_sensitive_actions_require_mfa_condition(Check):
     control for human principals: sessions of roles assumed by AWS services,
     through OIDC or by role chaining never carry MFA context, so requiring it
     there would break the workload instead of improving security. Policies
-    attached only to roles, or not attached at all, are skipped.
+    attached only to roles, or not attached at all, are skipped, as are
+    policies whose document or attachments could not be retrieved.
     """
-
-    @staticmethod
-    def _user_and_group_attachments() -> dict[str, dict[str, list[str]]]:
-        """Map each policy ARN to the users and groups it is attached to."""
-        attachments: dict[str, dict[str, list[str]]] = {}
-        for kind, entities in (
-            ("users", iam_client.users),
-            ("groups", iam_client.groups),
-        ):
-            for entity in entities or []:
-                for attached_policy in entity.attached_policies:
-                    policy_arn = attached_policy.get("PolicyArn")
-                    if policy_arn:
-                        attachments.setdefault(policy_arn, {"users": [], "groups": []})[
-                            kind
-                        ].append(entity.name)
-        return attachments
 
     def execute(self) -> list[Check_Report_AWS]:
         """Execute the check against customer-managed policies attached to users or groups.
@@ -60,14 +44,22 @@ class iam_policy_sensitive_actions_require_mfa_condition(Check):
                 to), PASS otherwise.
         """
         findings = []
-        attachments = self._user_and_group_attachments()
 
         for policy in iam_client.policies.values():
             if policy.type != "Custom":
                 continue
 
-            attached_to = attachments.get(policy.arn)
-            if not attached_to:
+            # Attachments come from ListEntitiesForPolicy, so they do not depend
+            # on which users or groups were selected for the scan.
+            entities = policy.entities or {}
+            users = entities.get("Users", [])
+            groups = entities.get("Groups", [])
+            if not users and not groups:
+                continue
+
+            # Without the document nothing was evaluated, so a PASS would claim
+            # compliance that was never checked.
+            if not policy.document:
                 continue
 
             report = Check_Report_AWS(metadata=self.metadata(), resource=policy)
@@ -75,7 +67,7 @@ class iam_policy_sensitive_actions_require_mfa_condition(Check):
             report.status = "PASS"
             report.status_extended = f"Custom Policy {report.resource_arn} does not allow sensitive actions without requiring MFA."
 
-            statements = policy.document.get("Statement", []) if policy.document else []
+            statements = policy.document.get("Statement", [])
             if not isinstance(statements, list):
                 statements = [statements]
 
@@ -99,10 +91,10 @@ class iam_policy_sensitive_actions_require_mfa_condition(Check):
 
             if unprotected_actions:
                 attached_parts = []
-                if attached_to["users"]:
-                    attached_parts.append(f"users: {', '.join(attached_to['users'])}")
-                if attached_to["groups"]:
-                    attached_parts.append(f"groups: {', '.join(attached_to['groups'])}")
+                if users:
+                    attached_parts.append(f"users: {', '.join(users)}")
+                if groups:
+                    attached_parts.append(f"groups: {', '.join(groups)}")
                 report.status = "FAIL"
                 report.status_extended = (
                     f"Custom Policy {report.resource_arn} allows the following sensitive actions without requiring MFA: "
