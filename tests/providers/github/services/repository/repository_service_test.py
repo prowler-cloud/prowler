@@ -1,3 +1,4 @@
+import time
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
@@ -11,6 +12,7 @@ from prowler.providers.github.services.repository.repository_service import (
     Branch,
     Repo,
     Repository,
+    ruleset_pattern_matches,
 )
 from tests.providers.github.github_fixtures import set_mocked_github_provider
 
@@ -108,6 +110,10 @@ class Test_Repository_FileExists:
         self.mock_repo.get_contents.side_effect = Exception("404 Not Found")
         assert self.repository._file_exists(self.mock_repo, "nofile.txt") is False
 
+    def test_directory_returns_false(self):
+        self.mock_repo.get_contents.return_value = [object()]
+        assert self.repository._file_exists(self.mock_repo, "somedir") is False
+
     def test_other_error_returns_none_and_logs(self):
         self.mock_repo.get_contents.side_effect = Exception("Some other error")
         with patch(
@@ -115,6 +121,207 @@ class Test_Repository_FileExists:
         ) as mock_logger:
             assert self.repository._file_exists(self.mock_repo, "errorfile.txt") is None
             assert mock_logger.error.called
+
+    def test_rate_limit_is_not_swallowed(self):
+        self.mock_repo.get_contents.side_effect = RateLimitExceededException(
+            403, "rate limit", None
+        )
+        with raises(RateLimitExceededException):
+            self.repository._file_exists(self.mock_repo, "somefile.txt")
+
+
+class Test_Repository_HasSecurityPolicy:
+    """Security policy detection relies on GitHub and falls back to SECURITY.md lookups."""
+
+    def setup_method(self):
+        self.repository = Repository(set_mocked_github_provider())
+        self.mock_repo = MagicMock()
+        self.mock_repo.owner.login = "owner1"
+        self.mock_repo.name = "repo1"
+
+    def _set_github_answer(self, is_security_policy_enabled):
+        """Make GitHub report the given security policy status for the repository."""
+        self.mock_repo.requester.graphql_query.return_value = (
+            {},
+            {
+                "data": {
+                    "repository": {
+                        "isSecurityPolicyEnabled": is_security_policy_enabled
+                    }
+                }
+            },
+        )
+
+    def _set_files(self, contents):
+        """Answer file lookups from ``contents`` (path -> True or exception), 404 otherwise."""
+
+        def get_contents(path):
+            answer = contents.get(path, Exception("404 Not Found"))
+            if isinstance(answer, Exception):
+                raise answer
+            return object()
+
+        self.mock_repo.get_contents.side_effect = get_contents
+
+    def test_policy_reported_by_github(self):
+        """A policy GitHub reports is found without looking for files."""
+        self._set_github_answer(True)
+        assert self.repository._has_security_policy(self.mock_repo) is True
+        self.mock_repo.requester.graphql_query.assert_called_once()
+        assert self.mock_repo.requester.graphql_query.call_args.args[1] == {
+            "owner": "owner1",
+            "name": "repo1",
+        }
+        self.mock_repo.get_contents.assert_not_called()
+
+    def test_no_policy_reported_by_github(self):
+        """A missing policy reported by GitHub is trusted without looking for files."""
+        self._set_github_answer(False)
+        assert self.repository._has_security_policy(self.mock_repo) is False
+        self.mock_repo.get_contents.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "path", ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"]
+    )
+    def test_fallback_finds_file_in_supported_location(self, path):
+        """When GitHub cannot answer, SECURITY.md is found in any supported folder."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files({path: True})
+        assert self.repository._has_security_policy(self.mock_repo) is True
+
+    def test_fallback_on_unexpected_answer(self):
+        """An answer without a boolean status falls back to the file lookup."""
+        self._set_github_answer(None)
+        self._set_files({".github/SECURITY.md": True})
+        assert self.repository._has_security_policy(self.mock_repo) is True
+
+    def test_fallback_file_missing_everywhere(self):
+        """When GitHub cannot answer and no SECURITY.md exists, the status is unknown."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files({})
+        assert self.repository._has_security_policy(self.mock_repo) is None
+
+    def test_fallback_unknown_when_a_location_cannot_be_read(self):
+        """An unreadable location with no SECURITY.md found leaves the status unknown."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files({".github/SECURITY.md": Exception("500 Server Error")})
+        assert self.repository._has_security_policy(self.mock_repo) is None
+
+    def test_fallback_found_despite_unreadable_location(self):
+        """A SECURITY.md found in one folder wins over an unreadable one."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files(
+            {
+                ".github/SECURITY.md": Exception("500 Server Error"),
+                "docs/SECURITY.md": True,
+            }
+        )
+        assert self.repository._has_security_policy(self.mock_repo) is True
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "type": "RATE_LIMITED",
+                            "message": "API rate limit exceeded for user ID 1.",
+                        }
+                    ]
+                },
+                {},
+            ),
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "type": "RATE_LIMIT",
+                            "message": "API rate limit already exceeded for user ID 1.",
+                        }
+                    ]
+                },
+                {},
+            ),
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."
+                        }
+                    ]
+                },
+                {},
+            ),
+            GithubException(
+                400,
+                {
+                    "errors": [
+                        {
+                            "type": "FORBIDDEN",
+                            "message": "Resource not accessible by integration",
+                        }
+                    ]
+                },
+                {},
+            ),
+            RateLimitExceededException(403, "rate limit", None),
+        ],
+        ids=[
+            "rate_limited",
+            "rate_limit",
+            "secondary_rate_limit",
+            "forbidden",
+            "http_403_rate_limit",
+        ],
+    )
+    def test_fallback_on_graphql_error(self, error):
+        """Any GraphQL error, rate limits included, falls back to the file lookup."""
+        self.mock_repo.requester.graphql_query.side_effect = error
+        self._set_files({".github/SECURITY.md": True})
+        assert self.repository._has_security_policy(self.mock_repo) is True
+        self._set_files({})
+        assert self.repository._has_security_policy(self.mock_repo) is None
+
+    def test_fallback_rate_limit_is_not_swallowed(self):
+        """A rate limit while looking for SECURITY.md is raised instead of ignored."""
+        self.mock_repo.requester.graphql_query.side_effect = GithubException(
+            502, "Bad Gateway", None
+        )
+        self._set_files(
+            {"SECURITY.md": RateLimitExceededException(403, "rate limit", None)}
+        )
+        with raises(RateLimitExceededException):
+            self.repository._has_security_policy(self.mock_repo)
+
+    def test_process_repository_stores_security_policy(self):
+        """The detected security policy status ends up in the repository model."""
+        self._set_github_answer(True)
+        self.mock_repo.id = 1
+        self.mock_repo.full_name = "owner1/repo1"
+        self.mock_repo.default_branch = "main"
+        self.mock_repo.private = False
+        self.mock_repo.archived = False
+        self.mock_repo.pushed_at = datetime.now(timezone.utc)
+        self.mock_repo.delete_branch_on_merge = False
+        self.mock_repo.security_and_analysis = None
+        self.mock_repo.get_branch.side_effect = Exception("404 Not Found")
+        self.mock_repo.get_dependabot_alerts.side_effect = Exception("404 Not Found")
+        self._set_files({})
+        repos = {}
+        self.repository._process_repository(self.mock_repo, repos)
+        assert repos[1].securitymd is True
 
 
 class Test_Repository_GraphQL:
@@ -488,6 +695,40 @@ class Test_Repository_ErrorHandling:
                 repository_service._list_repositories()
 
 
+class Test_Ruleset_Pattern_Matches:
+    @pytest.mark.parametrize(
+        "pattern, ref, expected",
+        [
+            ("refs/heads/*", "refs/heads/main", True),
+            ("refs/heads/*", "refs/heads/release/1.0", False),
+            ("refs/heads/**/*", "refs/heads/main", True),
+            ("refs/heads/**/*", "refs/heads/release/1.0", True),
+            ("refs/heads/qa/*", "refs/heads/qa/foo", True),
+            ("refs/heads/qa/*", "refs/heads/qa/foo/bar", False),
+            ("refs/heads/qa/**/*", "refs/heads/qa/foo/bar/foobar/hello-world", True),
+            ("refs/heads/qa**/**/*", "refs/heads/qa-1/x", True),
+            ("refs/heads/release-[0-9]*", "refs/heads/release-1", True),
+            ("refs/heads/release-[0-9]*", "refs/heads/release-x", False),
+            ("refs/heads/v1.0", "refs/heads/v1x0", False),
+            ("refs/heads/main", "refs/heads/main", True),
+            ("refs/heads/[]a]", "refs/heads/a", False),
+            ("refs/heads/release-[!-a]", "refs/heads/release-1", True),
+            ("refs/heads/release-[!-a]", "refs/heads/release--", False),
+            ("refs/heads/release-[0-9", "refs/heads/release-1", False),
+        ],
+    )
+    def test_matches_like_github(self, pattern, ref, expected):
+        assert ruleset_pattern_matches(pattern, ref) is expected
+
+    def test_many_wildcards_do_not_backtrack_exponentially(self):
+        pattern = "refs/heads/" + "*a" * 40 + "b"
+        ref = "refs/heads/" + "a" * 80
+
+        start = time.perf_counter()
+        assert ruleset_pattern_matches(pattern, ref) is False
+        assert time.perf_counter() - start < 1
+
+
 class Test_Repository_BranchProtectionRulesets:
     def setup_method(self):
         self.repository_service = Repository.__new__(Repository)
@@ -621,6 +862,16 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].secret_scanning_enabled is True
         assert repos[1].secret_scanning_push_protection_enabled is False
 
+    def test_process_repository_never_pushed_to(self):
+        repo = self._build_repo(branch_protected=False)
+        repo.pushed_at = None
+        repo.created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].pushed_at == repo.created_at
+
     def test_process_repository_without_security_settings(self):
         repo = self._build_repo(branch_protected=False)
         repos = {}
@@ -651,6 +902,39 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].default_branch.dismiss_stale_reviews is True
         assert repos[1].default_branch.dismiss_stale_reviews_source == "classic"
 
+    @pytest.mark.parametrize(
+        ("contexts", "checks", "expected", "expected_source"),
+        [
+            # "Require status checks to pass" enabled with nothing selected
+            ([], [], False, None),
+            (["ci/build"], [], True, "classic"),
+            ([], [MagicMock(context="ci/build", app_id=None)], True, "classic"),
+        ],
+    )
+    def test_process_repository_classic_status_checks_require_a_check(
+        self, contexts, checks, expected, expected_source
+    ):
+        repo = self._build_repo(branch_protected=True)
+        protection = repo.get_branch.return_value.get_protection.return_value
+        protection.required_status_checks = MagicMock(
+            strict=True, contexts=contexts, checks=checks
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.status_checks is expected
+        assert repos[1].default_branch.status_checks_source == expected_source
+
+    def test_process_repository_classic_status_checks_disabled(self):
+        repo = self._build_repo(branch_protected=True)
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.status_checks is False
+        assert repos[1].default_branch.status_checks_source is None
+
     def test_process_repository_uses_active_ruleset_for_default_branch(self):
         repo = self._build_repo(
             branch_protected=False,
@@ -680,6 +964,38 @@ class Test_Repository_BranchProtectionRulesets:
 
         assert repos[1].default_branch.dismiss_stale_reviews is True
         assert repos[1].default_branch.dismiss_stale_reviews_source == "ruleset"
+
+    def test_process_repository_matches_default_branch_with_double_star(self):
+        repo = self._build_repo(
+            branch_protected=False,
+            ruleset_details=[
+                self._build_pull_request_ruleset(
+                    enforcement="active", include=["refs/heads/**/*"]
+                )
+            ],
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.dismiss_stale_reviews is True
+        assert repos[1].default_branch.dismiss_stale_reviews_source == "ruleset"
+
+    def test_process_repository_star_does_not_cover_nested_default_branch(self):
+        repo = self._build_repo(
+            branch_protected=False,
+            ruleset_details=[
+                self._build_pull_request_ruleset(
+                    enforcement="active", include=["refs/heads/*"]
+                )
+            ],
+        )
+        repo.default_branch = "release/1.0"
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.dismiss_stale_reviews_source != "ruleset"
 
     def test_process_repository_marks_inactive_ruleset_as_fail_signal(self):
         repo = self._build_repo(

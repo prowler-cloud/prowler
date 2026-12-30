@@ -107,6 +107,37 @@ class AlibabaCloudService:
 
         raise last_error
 
+    def _iterate_pages(self, func, request, page_size: int, get_items, get_total):
+        """
+        Yield the items of every page of a page-numbered list operation.
+
+        Items are yielded as each page is read, so the ones already processed
+        are kept when a later page fails.
+
+        Args:
+            func: The client method that lists the resources
+            request: The request, whose page number and size are set here
+            page_size: The number of items to ask for in each page
+            get_items: Function returning the list of items of a response body
+            get_total: Function returning the total item count of a response body
+        """
+        page_number = 1
+        while True:
+            request.page_number = page_number
+            request.page_size = page_size
+            response = self._call_with_retries(func, request)
+            if not response or not response.body:
+                return
+
+            items = get_items(response.body)
+            if not items:
+                return
+            yield from items
+
+            if page_number * page_size >= (get_total(response.body) or 0):
+                return
+            page_number += 1
+
     def __threading_call__(self, call, iterator=None):
         """
         Execute a function across multiple regions or items using threads.
