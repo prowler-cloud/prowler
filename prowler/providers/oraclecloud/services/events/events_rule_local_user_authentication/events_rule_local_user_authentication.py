@@ -56,7 +56,7 @@ class events_rule_local_user_authentication(Check):
             )
             report.status = "FAIL"
             report.status_extended = (
-                "No event rules configured to monitor local OCI user authentication."
+                "No event rule monitors all local OCI user authentication."
             )
             findings.append(report)
 

@@ -2677,7 +2677,7 @@ class MuteRule(RowLevelSecurityProtectedModel):
 
     # Rule criteria - array of finding UIDs
     finding_uids = ArrayField(
-        models.CharField(max_length=255), help_text="List of finding UIDs to mute"
+        models.TextField(), help_text="List of finding UIDs to mute"
     )
 
     class Meta(RowLevelSecurityProtectedModel.Meta):

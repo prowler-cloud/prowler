@@ -59,9 +59,7 @@ class events_rule_iam_group_changes(Check):
                 compartment_id=events_client.audited_tenancy,
             )
             report.status = "FAIL"
-            report.status_extended = (
-                "No event rules configured to monitor IAM group changes."
-            )
+            report.status_extended = "No event rule monitors all IAM group changes."
             findings.append(report)
 
         return findings
