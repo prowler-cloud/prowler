@@ -14,6 +14,8 @@ class sns_topics_not_publicly_accessible(Check):
     def execute(self):
         findings = []
         for topic in sns_client.topics:
+            if topic.policy is None:
+                continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=topic)
             report.status = "PASS"
             report.status_extended = (

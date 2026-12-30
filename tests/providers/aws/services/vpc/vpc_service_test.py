@@ -754,8 +754,8 @@ class Test_VPC_Service:
 
         assert len(vpc.vpc_endpoint_services) == 1
         assert vpc.vpc_endpoint_services[0].id == "vpce-svc-owned123"
-        # allowed_principals must remain empty when AccessDenied is raised
-        assert vpc.vpc_endpoint_services[0].allowed_principals == []
+        # allowed_principals must be None when AccessDenied is raised
+        assert vpc.vpc_endpoint_services[0].allowed_principals is None
 
     # Test that UnauthorizedOperation in DescribeVpcEndpointServicePermissions is handled gracefully
     @mock.patch(
@@ -768,8 +768,8 @@ class Test_VPC_Service:
 
         assert len(vpc.vpc_endpoint_services) == 1
         assert vpc.vpc_endpoint_services[0].id == "vpce-svc-owned123"
-        # allowed_principals must remain empty when UnauthorizedOperation is raised
-        assert vpc.vpc_endpoint_services[0].allowed_principals == []
+        # allowed_principals must be None when UnauthorizedOperation is raised
+        assert vpc.vpc_endpoint_services[0].allowed_principals is None
 
     # Test that InvalidVpcEndpointServiceId.NotFound in DescribeVpcEndpointServicePermissions is handled gracefully
     @mock.patch(
@@ -782,8 +782,8 @@ class Test_VPC_Service:
 
         assert len(vpc.vpc_endpoint_services) == 1
         assert vpc.vpc_endpoint_services[0].id == "vpce-svc-owned123"
-        # allowed_principals must remain empty when service is not found
-        assert vpc.vpc_endpoint_services[0].allowed_principals == []
+        # allowed_principals must be None when service is not found
+        assert vpc.vpc_endpoint_services[0].allowed_principals is None
 
     # Test VPC Endpoint Services records policy support for every service owner
     @mock.patch(

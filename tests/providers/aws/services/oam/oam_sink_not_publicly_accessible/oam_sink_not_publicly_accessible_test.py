@@ -19,8 +19,8 @@ LINK_ACTIONS = ["oam:CreateLink", "oam:UpdateLink"]
 make_api_call = botocore.client.BaseClient._make_api_call
 
 
-def build_mock_make_api_call(policy):
-    """One sink whose GetSinkPolicy returns `policy`, or no policy at all when None."""
+def build_mock_make_api_call(policy, error_code="ResourceNotFoundException"):
+    """One sink whose GetSinkPolicy returns `policy`, or `error_code` when None."""
 
     def mock_make_api_call(self, operation_name, kwarg):
         if operation_name == "ListSinks":
@@ -28,7 +28,7 @@ def build_mock_make_api_call(policy):
         if operation_name == "GetSinkPolicy":
             if policy is None:
                 raise ClientError(
-                    {"Error": {"Code": "ResourceNotFoundException", "Message": ""}},
+                    {"Error": {"Code": error_code, "Message": ""}},
                     operation_name,
                 )
             return {"Policy": json.dumps(policy), "SinkArn": SINK_ARN}
@@ -106,6 +106,13 @@ class Test_oam_sink_not_publicly_accessible:
         assert result[0].resource_arn == SINK_ARN
         assert result[0].region == AWS_REGION_EU_WEST_1
         assert result[0].resource_tags == [{}]
+
+    @mock.patch(
+        "botocore.client.BaseClient._make_api_call",
+        new=build_mock_make_api_call(None, "AccessDeniedException"),
+    )
+    def test_access_denied(self):
+        assert execute_check() == []
 
     @mock.patch(
         "botocore.client.BaseClient._make_api_call",

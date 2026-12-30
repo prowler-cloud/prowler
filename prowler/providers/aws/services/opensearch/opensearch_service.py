@@ -111,11 +111,13 @@ class OpenSearchService(AWSService):
                         describe_domain["DomainStatus"]["AccessPolicies"]
                     )
             except JSONDecodeError as error:
+                domain.access_policy = None
                 logger.warning(
                     f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
 
         except Exception as error:
+            domain.access_policy = None
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -146,7 +148,8 @@ class OpenSearchDomain(BaseModel):
     logging: list[PublishingLoggingOption] = []
     vpc_endpoints: list[str] = []
     vpc_id: str = None
-    access_policy: dict = None
+    # None when it could not be read
+    access_policy: Optional[dict] = {}
     cognito_options: bool = None
     encryption_at_rest: bool = None
     node_to_node_encryption: bool = None

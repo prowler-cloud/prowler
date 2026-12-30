@@ -83,10 +83,12 @@ class SQS(AWSService):
                         )
                         non_existing_queues.append(queue)
                     else:
+                        queue.policy = None
                         logger.error(
                             f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
                 except Exception as error:
+                    queue.policy = None
                     logger.error(
                         f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -134,6 +136,7 @@ class Queue(BaseModel):
     name: str
     arn: str
     region: str
-    policy: dict = None
+    # None when it could not be read
+    policy: Optional[dict] = {}
     kms_key_id: str = None
     tags: Optional[list] = []

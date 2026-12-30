@@ -10,6 +10,8 @@ class opensearch_service_domains_not_publicly_accessible(Check):
         findings = []
         trusted_ips = opensearch_client.audit_config.get("trusted_ips", [])
         for domain in opensearch_client.opensearch_domains.values():
+            if domain.access_policy is None and not domain.vpc_id:
+                continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=domain)
             report.status = "PASS"
             report.status_extended = (
@@ -18,7 +20,7 @@ class opensearch_service_domains_not_publicly_accessible(Check):
 
             if domain.vpc_id:
                 report.status_extended = f"Opensearch domain {domain.name} is in a VPC, then it is not publicly accessible."
-            elif domain.access_policy is not None and is_policy_public(
+            elif is_policy_public(
                 domain.access_policy,
                 opensearch_client.audited_account,
                 trusted_ips=trusted_ips,

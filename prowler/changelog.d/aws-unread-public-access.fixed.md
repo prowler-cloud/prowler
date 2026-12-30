@@ -1,0 +1,1 @@
+AWS public access checks for EBS snapshots, Lambda functions, SNS topics, SQS queues, Glacier vaults, EKS clusters, EFS mount targets, OAM sinks, OpenSearch domains, MQ brokers and VPC endpoint services no longer report PASS when the policy or configuration could not be read

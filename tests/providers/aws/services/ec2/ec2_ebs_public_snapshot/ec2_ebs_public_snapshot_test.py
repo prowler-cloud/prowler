@@ -1,6 +1,8 @@
 from unittest import mock
 
+import botocore
 from boto3 import client, resource
+from botocore.exceptions import ClientError
 from mock import patch
 from moto import mock_aws
 
@@ -17,6 +19,18 @@ def mock_generate_regional_clients(provider, service):
     )
     regional_client.region = AWS_REGION_US_EAST_1
     return {AWS_REGION_US_EAST_1: regional_client}
+
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeSnapshotAttribute":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 @patch(
@@ -157,3 +171,33 @@ class Test_ec2_ebs_public_snapshot:
                         snap.resource_arn
                         == f"arn:{aws_provider.identity.partition}:ec2:{AWS_REGION_US_EAST_1}:{aws_provider.identity.account}:snapshot/{snapshot.id}"
                     )
+
+    @mock_aws
+    def test_access_denied(self):
+        ec2 = client("ec2", region_name=AWS_REGION_US_EAST_1)
+        volume = ec2.create_volume(Size=8, AvailabilityZone=f"{AWS_REGION_US_EAST_1}a")
+        ec2.create_snapshot(VolumeId=volume["VolumeId"])
+
+        from prowler.providers.aws.services.ec2.ec2_service import EC2
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.ec2.ec2_ebs_public_snapshot.ec2_ebs_public_snapshot.ec2_client",
+                new=EC2(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.ec2.ec2_ebs_public_snapshot.ec2_ebs_public_snapshot import (
+                ec2_ebs_public_snapshot,
+            )
+
+            assert service_client.snapshots
+            assert ec2_ebs_public_snapshot().execute() == []

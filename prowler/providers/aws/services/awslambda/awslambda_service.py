@@ -282,6 +282,16 @@ class Lambda(AWSService):
                     except ClientError as e:
                         if e.response["Error"]["Code"] == "ResourceNotFoundException":
                             self.functions[function.arn].policy = {}
+                        else:
+                            self.functions[function.arn].policy = None
+                            logger.error(
+                                f"{regional_client.region} -- {e.__class__.__name__}[{e.__traceback__.tb_lineno}]: {e}"
+                            )
+                    except Exception as error:
+                        self.functions[function.arn].policy = None
+                        logger.error(
+                            f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                        )
         except Exception as error:
             logger.error(
                 f"{regional_client.region} --"
@@ -407,7 +417,8 @@ class Function(BaseModel):
     sensitive_fields: ClassVar[tuple[str, ...]] = ("environment",)
     environment: Optional[dict] = None
     region: str
-    policy: dict = {}
+    # None when it could not be read
+    policy: Optional[dict] = {}
     code: LambdaCode = None
     url_config: URLConfig = None
     vpc_id: Optional[str] = None

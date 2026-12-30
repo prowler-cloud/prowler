@@ -1,7 +1,27 @@
 from unittest import mock
 
+import botocore
+from boto3 import client
+from botocore.exceptions import ClientError
+from moto import mock_aws
+
 from prowler.providers.aws.services.glacier.glacier_service import Vault
-from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER, AWS_REGION_EU_WEST_1
+from tests.providers.aws.utils import (
+    AWS_ACCOUNT_NUMBER,
+    AWS_REGION_EU_WEST_1,
+    set_mocked_aws_provider,
+)
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "GetVaultAccessPolicy":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_glacier_vaults_policy_public_access:
@@ -357,3 +377,33 @@ class Test_glacier_vaults_policy_public_access:
                 result[0].status_extended
                 == f"Vault {vault_name} has policy which allows access to everyone."
             )
+
+    @mock_aws
+    def test_access_denied(self):
+        client("glacier", region_name=AWS_REGION_EU_WEST_1).create_vault(
+            vaultName="test-vault"
+        )
+
+        from prowler.providers.aws.services.glacier.glacier_service import Glacier
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.glacier.glacier_vaults_policy_public_access.glacier_vaults_policy_public_access.glacier_client",
+                new=Glacier(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.glacier.glacier_vaults_policy_public_access.glacier_vaults_policy_public_access import (
+                glacier_vaults_policy_public_access,
+            )
+
+            assert service_client.vaults
+            assert glacier_vaults_policy_public_access().execute() == []

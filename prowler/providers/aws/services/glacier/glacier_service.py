@@ -58,6 +58,16 @@ class Glacier(AWSService):
                     except ClientError as e:
                         if e.response["Error"]["Code"] == "ResourceNotFoundException":
                             self.vaults[vault.arn].access_policy = {}
+                        else:
+                            self.vaults[vault.arn].access_policy = None
+                            logger.error(
+                                f"{regional_client.region} -- {e.__class__.__name__}[{e.__traceback__.tb_lineno}]: {e}"
+                            )
+                    except Exception as error:
+                        self.vaults[vault.arn].access_policy = None
+                        logger.error(
+                            f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                        )
         except Exception as error:
             logger.error(
                 f"{regional_client.region} --"
@@ -84,5 +94,6 @@ class Vault(BaseModel):
     name: str
     arn: str
     region: str
-    access_policy: dict = {}
+    # None when it could not be read
+    access_policy: Optional[dict] = {}
     tags: Optional[list] = []

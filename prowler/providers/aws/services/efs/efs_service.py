@@ -111,6 +111,7 @@ class EFS(AWSService):
                             )
                         )
         except Exception as error:
+            self.filesystems[filesystem.arn].mount_targets = None
             logger.error(
                 f"{client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -169,6 +170,7 @@ class FileSystem(BaseModel):
     encrypted: bool
     availability_zone_id: Optional[str]
     number_of_mount_targets: int
-    mount_targets: list[MountTarget] = []
+    # None when they could not be read
+    mount_targets: Optional[list[MountTarget]] = []
     access_points: list[AccessPoint] = []
     tags: Optional[list] = []

@@ -1,14 +1,34 @@
 from unittest import mock
 
+import botocore
 import pytest
+from boto3 import client
+from botocore.exceptions import ClientError
+from moto import mock_aws
 
 from prowler.providers.aws.services.eks.eks_service import EKSCluster
-from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER, AWS_REGION_EU_WEST_1
+from tests.providers.aws.utils import (
+    AWS_ACCOUNT_NUMBER,
+    AWS_REGION_EU_WEST_1,
+    set_mocked_aws_provider,
+)
 
 cluster_name = "cluster_test"
 cluster_arn = (
     f"arn:aws:eks:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:cluster/{cluster_name}"
 )
+
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeCluster":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_eks_cluster_not_publicly_accessible:
@@ -143,3 +163,35 @@ class Test_eks_cluster_not_publicly_accessible:
             assert result[0].resource_arn == cluster_arn
             assert result[0].resource_tags == []
             assert result[0].region == AWS_REGION_EU_WEST_1
+
+    @mock_aws
+    def test_access_denied(self):
+        client("eks", region_name=AWS_REGION_EU_WEST_1).create_cluster(
+            name=cluster_name,
+            roleArn=f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/eks",
+            resourcesVpcConfig={},
+        )
+
+        from prowler.providers.aws.services.eks.eks_service import EKS
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.eks.eks_cluster_not_publicly_accessible.eks_cluster_not_publicly_accessible.eks_client",
+                new=EKS(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.eks.eks_cluster_not_publicly_accessible.eks_cluster_not_publicly_accessible import (
+                eks_cluster_not_publicly_accessible,
+            )
+
+            assert service_client.clusters
+            assert eks_cluster_not_publicly_accessible().execute() == []

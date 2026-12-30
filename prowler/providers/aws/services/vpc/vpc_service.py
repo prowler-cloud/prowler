@@ -310,6 +310,7 @@ class VPC(AWSService):
                     ]:
                         service.allowed_principals.append(principal["Principal"])
                 except ClientError as error:
+                    service.allowed_principals = None
                     # AccessDenied/UnauthorizedOperation can occur if a
                     # non-owned service slips through or permissions change
                     # between collection and this call.
@@ -319,6 +320,10 @@ class VPC(AWSService):
                         "UnauthorizedOperation",
                     ):
                         logger.warning(
+                            f"{service.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                        )
+                    else:
+                        logger.error(
                             f"{service.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
         except Exception as error:
@@ -532,7 +537,8 @@ class VpcEndpointService(BaseModel):
     id: str
     service: str
     owner_id: str
-    allowed_principals: list = []
+    # None when the permissions could not be read
+    allowed_principals: Optional[list] = []
     region: str
     tags: Optional[list] = []
 

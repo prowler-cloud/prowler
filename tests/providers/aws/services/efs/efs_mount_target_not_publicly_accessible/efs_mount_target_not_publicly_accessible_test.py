@@ -1,6 +1,8 @@
 from unittest import mock
 
+import botocore
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from tests.providers.aws.utils import (
@@ -10,6 +12,18 @@ from tests.providers.aws.utils import (
 )
 
 CREATION_TOKEN = "fs-123"
+
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeMountTargets":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_efs_mount_target_not_publicly_accessible:
@@ -200,3 +214,36 @@ class Test_efs_mount_target_not_publicly_accessible:
                 result[0].resource_arn
                 == f"arn:aws:elasticfilesystem:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:file-system/{file_system['FileSystemId']}"
             )
+
+    @mock_aws
+    def test_access_denied(self):
+        client("efs", region_name=AWS_REGION_US_EAST_1).create_file_system(
+            CreationToken=CREATION_TOKEN
+        )
+
+        from prowler.providers.aws.services.efs.efs_service import EFS
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.efs.efs_mount_target_not_publicly_accessible.efs_mount_target_not_publicly_accessible.efs_client",
+                new=EFS(aws_provider),
+            ) as service_client,
+            mock.patch(
+                "prowler.providers.aws.services.efs.efs_mount_target_not_publicly_accessible.efs_mount_target_not_publicly_accessible.vpc_client",
+            ),
+        ):
+            from prowler.providers.aws.services.efs.efs_mount_target_not_publicly_accessible.efs_mount_target_not_publicly_accessible import (
+                efs_mount_target_not_publicly_accessible,
+            )
+
+            assert service_client.filesystems
+            assert efs_mount_target_not_publicly_accessible().execute() == []

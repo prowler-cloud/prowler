@@ -1,7 +1,9 @@
 from json import dumps
 from unittest import mock
 
+import botocore
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from tests.providers.aws.utils import (
@@ -88,6 +90,18 @@ policy_data_trusted_ip = {
 }
 
 
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeDomain":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
+
+
 class Test_opensearch_service_domains_not_publicly_accessible:
     @mock_aws
     def test_no_domains(self):
@@ -119,7 +133,7 @@ class Test_opensearch_service_domains_not_publicly_accessible:
     def test_policy_data_restricted(self):
         opensearch_client = client("opensearch", region_name=AWS_REGION_US_WEST_2)
         domain_arn = opensearch_client.create_domain(
-            DomainName=domain_name, AccessPolicies=str(policy_data_restricted)
+            DomainName=domain_name, AccessPolicies=dumps(policy_data_restricted)
         )["DomainStatus"]["ARN"]
 
         aws_provider = set_mocked_aws_provider([AWS_REGION_US_WEST_2])
@@ -401,3 +415,35 @@ class Test_opensearch_service_domains_not_publicly_accessible:
             assert result[0].resource_arn == domain_arn
             assert result[0].region == AWS_REGION_US_WEST_2
             assert result[0].resource_tags == []
+
+    @mock_aws
+    def test_access_denied(self):
+        client("opensearch", region_name=AWS_REGION_US_WEST_2).create_domain(
+            DomainName=domain_name
+        )
+
+        from prowler.providers.aws.services.opensearch.opensearch_service import (
+            OpenSearchService,
+        )
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_WEST_2])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.opensearch.opensearch_service_domains_not_publicly_accessible.opensearch_service_domains_not_publicly_accessible.opensearch_client",
+                new=OpenSearchService(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.opensearch.opensearch_service_domains_not_publicly_accessible.opensearch_service_domains_not_publicly_accessible import (
+                opensearch_service_domains_not_publicly_accessible,
+            )
+
+            assert service_client.opensearch_domains
+            assert opensearch_service_domains_not_publicly_accessible().execute() == []

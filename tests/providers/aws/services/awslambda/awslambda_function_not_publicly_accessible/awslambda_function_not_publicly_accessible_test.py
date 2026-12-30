@@ -1,7 +1,9 @@
 from json import dumps
 from unittest import mock
 
+import botocore
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from prowler.providers.aws.services.awslambda.awslambda_service import Function
@@ -10,6 +12,17 @@ from tests.providers.aws.utils import (
     AWS_REGION_EU_WEST_1,
     set_mocked_aws_provider,
 )
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "GetPolicy":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_awslambda_function_not_publicly_accessible:
@@ -721,3 +734,40 @@ class Test_awslambda_function_not_publicly_accessible:
             assert result[0].resource_id == function_name
             assert result[0].resource_arn == function_arn
             assert result[0].region == AWS_REGION_EU_WEST_1
+
+    @mock_aws
+    def test_access_denied(self):
+        role_arn = client("iam").create_role(
+            RoleName="test-role", AssumeRolePolicyDocument="{}"
+        )["Role"]["Arn"]
+        client("lambda", region_name=AWS_REGION_EU_WEST_1).create_function(
+            FunctionName="test-lambda",
+            Runtime="python3.13",
+            Role=role_arn,
+            Handler="index.handler",
+            Code={"ZipFile": b"code"},
+        )
+
+        from prowler.providers.aws.services.awslambda.awslambda_service import Lambda
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.awslambda.awslambda_function_not_publicly_accessible.awslambda_function_not_publicly_accessible.awslambda_client",
+                new=Lambda(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.awslambda.awslambda_function_not_publicly_accessible.awslambda_function_not_publicly_accessible import (
+                awslambda_function_not_publicly_accessible,
+            )
+
+            assert service_client.functions
+            assert awslambda_function_not_publicly_accessible().execute() == []

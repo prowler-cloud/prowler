@@ -45,8 +45,8 @@ class EKS(AWSService):
 
     def _describe_cluster(self, regional_clients):
         logger.info("EKS listing clusters...")
-        try:
-            for cluster in self.clusters:
+        for cluster in self.clusters:
+            try:
                 regional_client = regional_clients[cluster.region]
                 describe_cluster = regional_client.describe_cluster(name=cluster.name)
                 if "logging" in describe_cluster["cluster"]:
@@ -94,11 +94,10 @@ class EKS(AWSService):
                     ]
                 cluster.tags = [describe_cluster["cluster"].get("tags")]
                 cluster.version = describe_cluster["cluster"].get("version", "")
-
-        except Exception as error:
-            logger.error(
-                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            except Exception as error:
+                logger.error(
+                    f"{cluster.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
     def _describe_cluster_addons(self, cluster):
         """Attach the add-ons named in COLLECTED_ADDONS, with their configuration, to a cluster.
@@ -170,7 +169,8 @@ class EKSCluster(BaseModel):
     version: str = None
     logging: EKSClusterLoggingEntity = None
     security_group_id: str = None
-    endpoint_public_access: bool = None
+    # None when the cluster could not be described
+    endpoint_public_access: Optional[bool] = None
     endpoint_private_access: bool = None
     public_access_cidrs: list[str] = []
     encryptionConfig: bool = None
