@@ -2,21 +2,26 @@ from contextlib import ExitStack
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from api.db_router import READ_REPLICA_ALIAS, MainRouter
-from api.models import Integration
+from api.db_utils import rls_transaction
+from api.models import Finding, Integration
 from api.utils import prowler_integration_connection_test
 from django.db import OperationalError
 from django.test import override_settings
+from django.urls import reverse
 from prowler.lib.outputs.jira.exceptions.exceptions import (
     JiraRefreshTokenError,
     JiraRequiredCustomFieldsError,
 )
 from prowler.lib.outputs.jira.jira import Jira
+from prowler.lib.outputs.jira.models import JiraCreationOutcome, JiraCreationResult
 from prowler.providers.aws.lib.security_hub.security_hub import SecurityHubConnection
 from prowler.providers.common.models import Connection
 from tasks.jobs.integrations import (
+    _send_finding_to_jira,
     build_jira_finding_url,
     build_jira_issue_labels,
     get_s3_client_from_integration,
@@ -33,7 +38,7 @@ def stored_secret_passes_through():
     """These tests build MagicMock providers; the field filter is tested in api."""
     with patch(
         "api.utils.declared_secret_fields",
-        side_effect=lambda provider_type, secret_type, secret: dict(secret),
+        side_effect=lambda _provider_type, _secret_type, secret: dict(secret),
     ):
         yield
 
@@ -178,15 +183,20 @@ class TestS3IntegrationUploads:
         mock_s3_client = MagicMock()
         mock_s3_client.error = "Connection failed"
 
-        mock_integration_model.objects.filter.return_value = [integration]
+        status_update = MagicMock()
+        mock_integration_model.objects.filter.side_effect = [
+            [integration],
+            status_update,
+        ]
         mock_get_s3.return_value = (False, mock_s3_client)
 
         output_directory = "/tmp/prowler_output/scan123"
         result = upload_s3_integration(tenant_id, provider_id, output_directory)
 
         assert result is False
-        integration.save.assert_called_once()
-        assert integration.connected is False
+        integration.save.assert_not_called()
+        status_update.update.assert_called_once()
+        assert status_update.update.call_args.kwargs["connected"] is False
         mock_logger.error.assert_any_call(
             "S3 upload failed, connection failed for integration i-1: Connection failed"
         )
@@ -225,7 +235,10 @@ class TestS3IntegrationUploads:
             "bucket_name": "bucket",
             "output_directory": "prefix",
         }
-        mock_integration_model.objects.filter.return_value = [integration]
+        mock_integration_model.objects.filter.side_effect = [
+            [integration],
+            MagicMock(),
+        ]
 
         output_directory = "/tmp/prowler_output/scan123"
         result = upload_s3_integration(tenant_id, provider_id, output_directory)
@@ -234,6 +247,60 @@ class TestS3IntegrationUploads:
         mock_logger.info.assert_any_call(
             "S3 connection failed for integration i-1: failed"
         )
+
+    @pytest.mark.parametrize(
+        "connection_result",
+        [Exception("failed"), (False, MagicMock(error="Connection failed"))],
+    )
+    @pytest.mark.parametrize("deleted", [False, True])
+    @patch("tasks.jobs.integrations.rls_transaction", wraps=rls_transaction)
+    @patch("tasks.jobs.integrations.get_s3_client_from_integration")
+    def test_upload_s3_integration_failed_connection_only_updates_the_status(
+        self,
+        mock_get_s3,
+        mock_rls,
+        integrations_fixture,
+        aws_provider_pair,
+        connection_result,
+        deleted,
+    ):
+        """Keep the changes made to the integration during the connection test."""
+        broken, working = integrations_fixture
+        tenant_id = str(broken.tenant_id)
+        mock_s3 = MagicMock()
+
+        def connect(integration):
+            if integration.id != broken.id:
+                return True, mock_s3
+            row = Integration.objects.filter(id=broken.id)
+            if deleted:
+                row.delete()
+            else:
+                row.update(enabled=False, configuration={"bucket_name": "new"})
+            if isinstance(connection_result, Exception):
+                raise connection_result
+            return connection_result
+
+        mock_get_s3.side_effect = connect
+
+        result = upload_s3_integration(
+            tenant_id, str(aws_provider_pair[0].id), "/tmp/prowler_output/scan123"
+        )
+
+        assert result is False
+        mock_s3.send_to_bucket.assert_called_once()
+        # Without the tenant context, RLS rejects the update
+        mock_rls.assert_called_with(tenant_id, using=MainRouter.default_db)
+        working.refresh_from_db()
+        assert working.connected is True
+        if deleted:
+            assert not Integration.objects.filter(id=broken.id).exists()
+        else:
+            broken.refresh_from_db()
+            assert broken.connected is False
+            assert broken.connection_last_checked_at is not None
+            assert broken.enabled is False
+            assert broken.configuration == {"bucket_name": "new"}
 
     @patch("tasks.jobs.integrations.rls_transaction")
     @patch("tasks.jobs.integrations.Integration.objects.filter")
@@ -2399,8 +2466,9 @@ class TestJiraIntegration:
             "prowler-finding-prowler-aws-check_001-123456789012-us-east-1-my_bucket",
         ]
         assert first_call.kwargs["finding_url"] == (
-            "https://cloud.example.com/findings?filter[uid]="
-            "prowler-aws-check_001-123456789012-us-east-1-my%20bucket"
+            "https://cloud.example.com/findings?filter%5Bcheck_id%5D=check_001"
+            "&filter%5Bresource_uid%5D=resource-uid-1&filter%5Bmuted%5D=include"
+            "&expandedCheckId=check_001"
         )
         assert first_call.kwargs["tenant_info"] == "Acme"
 
@@ -2417,8 +2485,9 @@ class TestJiraIntegration:
             "prowler-finding-prowler-azure-check_002-sub/resource",
         ]
         assert second_call.kwargs["finding_url"] == (
-            "https://cloud.example.com/findings?filter[uid]="
-            "prowler-azure-check_002-sub%2Fresource"
+            "https://cloud.example.com/findings?filter%5Bcheck_id%5D=check_002"
+            "&filter%5Bresource_uid%5D=resource-uid-2&filter%5Bmuted%5D=include"
+            "&expandedCheckId=check_002"
         )
 
     @patch("tasks.jobs.integrations.rls_transaction")
@@ -2453,9 +2522,13 @@ class TestJiraIntegration:
         mock_jira_integration = MagicMock()
         mock_jira_integration.send_finding.side_effect = [
             True,
+            JiraCreationResult(
+                outcome=JiraCreationOutcome.CONFIRMED_REJECTION,
+                error_message="'labels': 'Field cannot be set.'",
+            ),
             False,
             True,
-        ]  # Second fails
+        ]  # Second fails, also when it is sent again without labels
         mock_initialize_integration.return_value = mock_jira_integration
 
         # Mock findings (simplified for this test)
@@ -2493,6 +2566,13 @@ class TestJiraIntegration:
             "failed_count": 1,
             "error": "Failed to create Jira issue.",
         }
+        sent = [call.kwargs for call in mock_jira_integration.send_finding.mock_calls]
+        assert [(kwargs["check_id"], "issue_labels" in kwargs) for kwargs in sent] == [
+            ("check_001", True),
+            ("check_002", True),
+            ("check_002", False),
+            ("check_003", True),
+        ]
 
         # Verify error was logged for the failed finding
         mock_logger.error.assert_called_with("Failed to create Jira issue.")
@@ -2917,18 +2997,50 @@ class TestJiraFindingReference:
 
     @override_settings(UI_BASE_URL="")
     def test_build_jira_finding_url_without_base_url(self):
-        assert build_jira_finding_url("prowler-aws-check-1") == ""
+        assert build_jira_finding_url("check_001", "resource-1") == ""
 
     @override_settings(UI_BASE_URL="https://cloud.example.com")
     def test_build_jira_finding_url_with_base_url(self):
-        assert build_jira_finding_url("prowler-aws-check-1") == (
-            "https://cloud.example.com/findings?filter[uid]=prowler-aws-check-1"
-        )
         # uid characters that would break the query string are encoded
-        assert build_jira_finding_url("a/b c&d") == (
-            "https://cloud.example.com/findings?filter[uid]=a%2Fb%20c%26d"
+        assert build_jira_finding_url("check_001", "a/b c&d") == (
+            "https://cloud.example.com/findings?filter%5Bcheck_id%5D=check_001"
+            "&filter%5Bresource_uid%5D=a%2Fb+c%26d&filter%5Bmuted%5D=include"
+            "&expandedCheckId=check_001"
         )
-        assert build_jira_finding_url("") == ""
+        # A finding without resources, such as an IaC one, links to its group
+        assert build_jira_finding_url("check_001") == (
+            "https://cloud.example.com/findings?filter%5Bcheck_id%5D=check_001"
+            "&filter%5Bmuted%5D=include&expandedCheckId=check_001"
+        )
+        assert build_jira_finding_url("", "resource-1") == ""
+
+    @pytest.mark.django_db
+    @override_settings(UI_BASE_URL="https://cloud.example.com")
+    @pytest.mark.parametrize("muted", [False, True])
+    def test_jira_finding_url_filters_return_the_resource(
+        self, authenticated_client, finding_groups_fixture, muted
+    ):
+        """The findings page sends the link filters to both endpoints."""
+        finding = finding_groups_fixture[0]
+        resource = finding.resources.get()
+        Finding.all_objects.filter(id=finding.id).update(muted=muted)
+        query = parse_qs(
+            urlsplit(build_jira_finding_url(finding.check_id, resource.uid)).query
+        )
+        filters = {key: value[0] for key, value in query.items() if "filter" in key}
+
+        groups = authenticated_client.get(reverse("finding-group-latest"), filters)
+        resources = authenticated_client.get(
+            reverse(
+                "finding-group-latest_resources", kwargs={"check_id": finding.check_id}
+            ),
+            filters,
+        )
+
+        assert [group["id"] for group in groups.json()["data"]] == [finding.check_id]
+        assert [
+            row["attributes"]["resource"]["uid"] for row in resources.json()["data"]
+        ] == [resource.uid]
 
     @pytest.mark.django_db
     def test_get_tenant_name(self, tenants_fixture):
@@ -2939,3 +3051,75 @@ class TestJiraFindingReference:
     def test_get_tenant_name_unknown_or_invalid(self):
         assert get_tenant_name("00000000-0000-0000-0000-000000000000") == ""
         assert get_tenant_name("not-a-uuid") == ""
+
+
+class TestSendFindingToJira:
+    """Labels must never stop a finding from reaching Jira."""
+
+    PAYLOAD = {"check_id": "check_001", "issue_labels": ["prowler"]}
+    LABELS_ERROR = (
+        "Failed to create Jira issue: 'labels': 'Field 'labels' cannot be set. "
+        "It is not on the appropriate screen, or unknown.'"
+    )
+
+    @staticmethod
+    def _failure(error_message, outcome=JiraCreationOutcome.CONFIRMED_REJECTION):
+        return JiraCreationResult(outcome=outcome, error_message=error_message)
+
+    def _send(self, *results):
+        jira = MagicMock()
+        jira.send_finding.side_effect = results
+        result = _send_finding_to_jira(
+            jira, **self.PAYLOAD, project_key="PROJ", issue_type="Task"
+        )
+        return result, [call.kwargs for call in jira.send_finding.call_args_list]
+
+    def test_retries_once_without_labels(self):
+        result, calls = self._send(self._failure(self.LABELS_ERROR), True)
+
+        destination = {"project_key": "PROJ", "issue_type": "Task"}
+        assert result is True
+        assert calls == [
+            {**self.PAYLOAD, **destination},
+            {"check_id": "check_001", **destination},
+        ]
+
+    def test_returns_the_error_of_the_retry(self):
+        second_failure = self._failure("'summary': 'Field is required.'")
+        result, calls = self._send(self._failure(self.LABELS_ERROR), second_failure)
+
+        assert result is second_failure
+        assert len(calls) == 2
+
+    @pytest.mark.parametrize(
+        "result",
+        [
+            True,
+            False,
+            JiraCreationResult(
+                outcome=JiraCreationOutcome.CONFIRMED_REJECTION,
+                error_message="'summary': 'Field is required.'",
+            ),
+            # The issue may exist, so a retry could duplicate it
+            JiraCreationResult(
+                outcome=JiraCreationOutcome.UNCERTAIN, error_message=LABELS_ERROR
+            ),
+        ],
+    )
+    def test_does_not_retry_other_results(self, result):
+        sent_result, calls = self._send(result)
+
+        assert sent_result is result
+        assert len(calls) == 1
+
+    def test_matches_the_error_built_by_the_sdk(self):
+        response = MagicMock(status_code=400, headers={})
+        response.json.return_value = {
+            "errorMessages": [],
+            "errors": {"labels": "Field 'labels' cannot be set."},
+        }
+        rejection = Jira._classify_creation_response(Jira.__new__(Jira), response)
+        _, calls = self._send(rejection, True)
+
+        assert len(calls) == 2
+        assert "issue_labels" not in calls[1]
