@@ -33,24 +33,28 @@ class VPC(AlibabaCloudService):
 
         try:
             request = vpc_models.DescribeVpcsRequest()
-            response = self._call_with_retries(regional_client.describe_vpcs, request)
-
-            if response and response.body and response.body.vpcs:
-                for vpc_data in response.body.vpcs.vpc:
-                    if not self.audit_resources or is_resource_filtered(
-                        vpc_data.vpc_id, self.audit_resources
-                    ):
-                        vpc_id = vpc_data.vpc_id
-                        self.vpcs[vpc_id] = VPCs(
-                            id=vpc_id,
-                            name=getattr(vpc_data, "vpc_name", vpc_id),
-                            region=region,
-                            cidr_block=getattr(vpc_data, "cidr_block", ""),
-                            description=getattr(vpc_data, "description", ""),
-                            create_time=getattr(vpc_data, "creation_time", None),
-                            is_default=getattr(vpc_data, "is_default", False),
-                            flow_log_enabled=False,  # Will be updated in _describe_flow_logs
-                        )
+            request.region_id = region
+            for vpc_data in self._iterate_pages(
+                regional_client.describe_vpcs,
+                request,
+                page_size=50,
+                get_items=lambda body: body.vpcs and body.vpcs.vpc,
+                get_total=lambda body: body.total_count,
+            ):
+                if not self.audit_resources or is_resource_filtered(
+                    vpc_data.vpc_id, self.audit_resources
+                ):
+                    vpc_id = vpc_data.vpc_id
+                    self.vpcs[vpc_id] = VPCs(
+                        id=vpc_id,
+                        name=getattr(vpc_data, "vpc_name", vpc_id),
+                        region=region,
+                        cidr_block=getattr(vpc_data, "cidr_block", ""),
+                        description=getattr(vpc_data, "description", ""),
+                        create_time=getattr(vpc_data, "creation_time", None),
+                        is_default=getattr(vpc_data, "is_default", False),
+                        flow_log_enabled=False,  # Will be updated in _describe_flow_logs
+                    )
 
         except Exception as error:
             logger.error(
@@ -68,6 +72,7 @@ class VPC(AlibabaCloudService):
                     continue
 
                 request = vpc_models.DescribeFlowLogsRequest()
+                request.region_id = vpc.region
                 request.resource_id = vpc_id
                 request.resource_type = "VPC"
                 response = self._call_with_retries(
