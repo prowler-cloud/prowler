@@ -3,7 +3,7 @@ import {
   getProviderGroups,
 } from "@/actions/manage-groups/manage-groups";
 import { getAllProviders } from "@/actions/providers";
-import { getRoles } from "@/actions/roles";
+import { getAllRoles } from "@/actions/roles";
 import { AddGroupForm, EditGroupForm } from "@/components/manage-groups/forms";
 import { ColumnGroups } from "@/components/manage-groups/table";
 import { DataTable } from "@/components/shadcn/table";
@@ -20,7 +20,7 @@ export const ProviderGroupsContent = async ({
   const [providersResponse, rolesResponse, providerGroupsData, editGroupData] =
     await Promise.all([
       getAllProviders(),
-      getRoles({}),
+      getAllRoles(),
       fetchGroupsTableData(searchParams),
       providerGroupId && !Array.isArray(providerGroupId)
         ? getProviderGroupInfoById(providerGroupId)
