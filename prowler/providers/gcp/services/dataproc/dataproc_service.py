@@ -34,7 +34,10 @@ class Dataproc(GCPService):
                             Cluster(
                                 name=cluster["clusterName"],
                                 id=cluster["clusterUuid"],
-                                encryption_config=cluster["config"]["encryptionConfig"],
+                                encryption_config=cluster.get("config", {}).get(
+                                    "encryptionConfig", {}
+                                ),
+                                virtual="virtualClusterConfig" in cluster,
                                 project_id=project_id,
                             )
                         )
@@ -55,4 +58,6 @@ class Cluster(BaseModel):
     name: str
     id: str
     encryption_config: dict
+    # Dataproc on GKE clusters are virtual: they have no Compute Engine VMs
+    virtual: bool = False
     project_id: str

@@ -1,0 +1,1 @@
+`githubactions_workflow_security_scan` now also reports one `FAIL` per repository with workflow issues under its own check ID, so compliance frameworks that map it no longer show only the passing repositories
