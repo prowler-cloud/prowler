@@ -5,14 +5,25 @@ from prowler.providers.kubernetes.services.rbac.lib.role_permissions import (
 from prowler.providers.kubernetes.services.rbac.rbac_client import rbac_client
 
 verbs = ["get", "list", "watch"]
-resources = ["secret"]
+resources = ["secrets"]
+
+
+def _is_builtin_system_role(metadata) -> bool:
+    return (
+        metadata.name.startswith("system:")
+        and (metadata.labels or {}).get("kubernetes.io/bootstrapping")
+        == "rbac-defaults"
+    )
 
 
 class rbac_minimize_secret_access(Check):
     def execute(self) -> Check_Report_Kubernetes:
         findings = []
-        # Check ClusterRoleBindings for seceret access
+        # Check ClusterRoles for secret access
         for cr in rbac_client.cluster_roles.values():
+            if _is_builtin_system_role(cr.metadata):
+                continue
+
             report = Check_Report_Kubernetes(
                 metadata=self.metadata(), resource=cr.metadata
             )
@@ -27,8 +38,11 @@ class rbac_minimize_secret_access(Check):
                 )
             findings.append(report)
 
-        # Check RoleBindings for secret access
+        # Check Roles for secret access
         for role in rbac_client.roles.values():
+            if _is_builtin_system_role(role.metadata):
+                continue
+
             report = Check_Report_Kubernetes(
                 metadata=self.metadata(), resource=role.metadata
             )
@@ -37,7 +51,7 @@ class rbac_minimize_secret_access(Check):
                 f"Role {role.metadata.name} does not have secret access."
             )
 
-            if is_rule_allowing_permissions(cr.rules, resources, verbs):
+            if is_rule_allowing_permissions(role.rules, resources, verbs):
                 report.status = "FAIL"
                 report.status_extended = f"Role {role.metadata.name} has secret access."
             findings.append(report)
