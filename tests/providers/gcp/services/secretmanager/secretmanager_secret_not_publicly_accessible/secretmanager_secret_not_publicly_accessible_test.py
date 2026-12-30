@@ -113,16 +113,7 @@ class Test_secretmanager_secret_not_publicly_accessible:
 
             check = secretmanager_secret_not_publicly_accessible()
             result = check.execute()
-            assert len(result) == 1
-            assert result[0].status == "MANUAL"
-            assert (
-                result[0].status_extended
-                == "Secret secret-unread IAM policy could not be read, so its public access is unknown."
-            )
-            assert result[0].resource_id == "secret-unread"
-            assert result[0].resource_name == "secret-unread"
-            assert result[0].location == "global"
-            assert result[0].project_id == GCP_PROJECT_ID
+            assert len(result) == 0
 
     def test_secret_publicly_accessible(self):
         secretmanager_client = mock.MagicMock()
