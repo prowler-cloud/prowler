@@ -13,9 +13,14 @@ class Test_sns_topics_kms_encryption_at_rest_enabled:
     def test_no_topics(self):
         sns_client = mock.MagicMock
         sns_client.topics = []
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_kms_encryption_at_rest_enabled.sns_topics_kms_encryption_at_rest_enabled.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_kms_encryption_at_rest_enabled.sns_topics_kms_encryption_at_rest_enabled import (
                 sns_topics_kms_encryption_at_rest_enabled,
@@ -36,9 +41,14 @@ class Test_sns_topics_kms_encryption_at_rest_enabled:
                 region=AWS_REGION_EU_WEST_1,
             )
         )
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_kms_encryption_at_rest_enabled.sns_topics_kms_encryption_at_rest_enabled.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_kms_encryption_at_rest_enabled.sns_topics_kms_encryption_at_rest_enabled import (
                 sns_topics_kms_encryption_at_rest_enabled,
@@ -58,9 +68,14 @@ class Test_sns_topics_kms_encryption_at_rest_enabled:
         sns_client.topics.append(
             Topic(arn=topic_arn, name=topic_name, region=AWS_REGION_EU_WEST_1)
         )
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_kms_encryption_at_rest_enabled.sns_topics_kms_encryption_at_rest_enabled.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_kms_encryption_at_rest_enabled.sns_topics_kms_encryption_at_rest_enabled import (
                 sns_topics_kms_encryption_at_rest_enabled,
