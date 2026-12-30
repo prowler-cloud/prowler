@@ -60,9 +60,7 @@ class events_rule_route_table_changes(Check):
                 compartment_id=events_client.audited_tenancy,
             )
             report.status = "FAIL"
-            report.status_extended = (
-                "No event rules configured to monitor route table changes."
-            )
+            report.status_extended = "No event rule monitors all route table changes."
             findings.append(report)
 
         return findings

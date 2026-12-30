@@ -1,0 +1,1 @@
+`bedrock_agent_role_least_privilege`, `bedrock_full_access_policy_attached` and `sagemaker_full_access_policy_attached` now detect the AWS managed full access policies in AWS GovCloud (US) and China partitions

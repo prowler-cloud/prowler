@@ -4,7 +4,6 @@ from prowler.lib.check.models import Check, CheckReportM365
 from prowler.providers.m365.services.entra.entra_client import entra_client
 from prowler.providers.m365.services.entra.entra_service import (
     AdminRoles,
-    ConditionalAccessGrantControl,
     ConditionalAccessPolicyState,
 )
 
@@ -58,10 +57,7 @@ class entra_admin_users_mfa_enabled(Check):
             ):
                 continue
 
-            if (
-                ConditionalAccessGrantControl.MFA
-                in policy.grant_controls.built_in_controls
-            ):
+            if policy.grant_controls.requires_mfa:
                 report = CheckReportM365(
                     metadata=self.metadata(),
                     resource=entra_client.conditional_access_policies,
