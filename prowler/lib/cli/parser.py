@@ -311,7 +311,7 @@ Detailed documentation at https://docs.prowler.com
         common_logging_parser.add_argument(
             "--library-log-level",
             choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
-            help="Select the minimum Log Level for third-party libraries, like the Azure SDK or httpx. By default they use --log-level.",
+            help="Select the minimum Log Level for third-party libraries, like the Azure SDK or httpx. This only hides logs. By default no extra filter is applied.",
         )
         common_logging_parser.add_argument(
             "--log-file",
