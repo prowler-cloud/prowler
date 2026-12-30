@@ -24,7 +24,7 @@ class JSONFormatter(logging.Formatter):
         Returns:
             The JSON object as a single-line string.
         """
-        return json.dumps(
+        line = json.dumps(
             {
                 "timestamp": self.formatTime(record, self.datefmt),
                 "filename": f"{record.filename}:{record.lineno}",
@@ -34,6 +34,10 @@ class JSONFormatter(logging.Formatter):
             },
             ensure_ascii=False,
         )
+        # json.dumps leaves these as they are, and str.splitlines() breaks on them
+        for separator in ("\x85", "\u2028", "\u2029"):
+            line = line.replace(separator, f"\\u{ord(separator):04x}")
+        return line
 
 
 def set_logging_config(log_level: str, log_file: str = None, only_logs: bool = False):

@@ -35,6 +35,7 @@ class TestJSONLogs:
             'field "name" is not valid',
             "first line\nsecond line\r\n\tthird line",
             r"C:\new\path \d+",
+            "unicode\x85line\u2028separators\u2029",
         ],
     )
     def test_message_is_escaped(self, message, tmp_path, capsys):
