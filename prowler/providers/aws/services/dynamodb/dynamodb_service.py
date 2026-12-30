@@ -65,6 +65,8 @@ class DynamoDB(AWSService):
                         "DeletionProtectionEnabled", False
                     )
                 except ClientError as error:
+                    table.billing_mode = None
+                    table.deletion_protection = None
                     if error.response["Error"]["Code"] == "ResourceNotFoundException":
                         logger.warning(
                             f"{table.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -75,6 +77,8 @@ class DynamoDB(AWSService):
                         )
                     continue
                 except Exception as error:
+                    table.billing_mode = None
+                    table.deletion_protection = None
                     logger.error(
                         f"{table.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -102,6 +106,7 @@ class DynamoDB(AWSService):
                         ):
                             table.pitr = True
                 except ClientError as error:
+                    table.pitr = None
                     if error.response["Error"]["Code"] == "TableNotFoundException":
                         logger.warning(
                             f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -110,6 +115,12 @@ class DynamoDB(AWSService):
                         logger.error(
                             f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
+                    continue
+                except Exception as error:
+                    table.pitr = None
+                    logger.error(
+                        f"{table.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
                     continue
         except Exception as error:
             logger.error(
@@ -242,14 +253,14 @@ class DAX(AWSService):
 class Table(BaseModel):
     arn: str
     name: str
-    billing_mode: str = "PROVISIONED"
+    billing_mode: Optional[str] = "PROVISIONED"
     encryption_type: Optional[str]
     kms_arn: Optional[str]
-    pitr: bool = False
+    pitr: Optional[bool] = False
     policy: Optional[dict] = None
     region: str
     tags: Optional[list] = []
-    deletion_protection: bool = False
+    deletion_protection: Optional[bool] = False
 
 
 class Cluster(BaseModel):
