@@ -1,0 +1,1 @@
+`apiserver_auth_mode_include_node` and `apiserver_auth_mode_include_rbac` no longer report `FAIL` on clusters that use `--authorization-config`, such as Talos Linux; they give no finding, since the referenced file is not inspected

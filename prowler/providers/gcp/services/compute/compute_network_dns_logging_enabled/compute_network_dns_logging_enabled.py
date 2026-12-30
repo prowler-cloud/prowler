@@ -17,7 +17,13 @@ class compute_network_dns_logging_enabled(Check):
                 f"Network {network.name} does not have DNS logging enabled."
             )
             for policy in dns_client.policies:
-                if network.name in policy.networks and policy.logging:
+                # Match on the (project, network name) pair the policy is
+                # attached to. A policy can be attached to networks in
+                # other projects, so the policy owner's project must not
+                # be compared with the network's project.
+                if (network.project_id, network.name) in policy.networks and (
+                    policy.logging
+                ):
                     report.status = "PASS"
                     report.status_extended = (
                         f"Network {network.name} has DNS logging enabled."

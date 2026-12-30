@@ -117,7 +117,13 @@ class VercelService:
 
         return {}
 
-    def _paginate(self, path: str, key: str, params: dict = None) -> list:
+    def _paginate(
+        self,
+        path: str,
+        key: str,
+        params: dict = None,
+        raise_on_denied: bool = False,
+    ) -> list:
         """Paginate through a Vercel API list endpoint.
 
         Vercel uses cursor-based pagination with a `pagination.next` field.
@@ -126,6 +132,8 @@ class VercelService:
             path: API path.
             key: JSON key containing the list of items.
             params: Additional query parameters.
+            raise_on_denied: Raise on 403, with the items read so far in the
+                error's partial_items.
 
         Returns:
             Combined list of all items across pages.
@@ -139,6 +147,12 @@ class VercelService:
         while True:
             data = self._get(path, params)
             if data is None:
+                if raise_on_denied:
+                    denied = VercelAPIError(
+                        file=__file__, message=f"Access denied for {path}"
+                    )
+                    denied.partial_items = all_items
+                    raise denied
                 break
 
             items = data.get(key, [])
@@ -153,6 +167,48 @@ class VercelService:
             params["until"] = next_cursor
 
         return all_items
+
+    def _paginate_scopes(self, path: str, key: str, params: dict = None) -> list:
+        """Paginate through a list endpoint in every scope of the scan.
+
+        A request without `teamId` only targets the default team of the token,
+        so without an explicit team each discovered team is requested by its ID.
+        The default scope goes last: it can repeat items of a team, which
+        callers drop by keeping the first occurrence.
+
+        Args:
+            path: API path.
+            key: JSON key containing the list of items.
+            params: Additional query parameters.
+
+        Returns:
+            List of (team ID, item) tuples; the team ID is None in the default scope.
+        """
+        if self._team_id:
+            items = self._paginate(path, key, dict(params or {}))
+            return [(self._team_id, item) for item in items]
+
+        scoped_items = []
+        for team_id in [*self._all_team_ids, None]:
+            scope_params = dict(params or {})
+            if team_id:
+                scope_params["teamId"] = team_id
+            try:
+                items = self._paginate(path, key, scope_params)
+            except Exception as error:
+                logger.error(
+                    f"{self.service} - Error listing {key} of "
+                    f"{team_id or 'the default scope'}: "
+                    f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
+                continue
+            scoped_items.extend((team_id, item) for item in items)
+
+        return scoped_items
+
+    def _team_params(self, team_id: str = None) -> dict:
+        """Return the query parameters that target a team of the scan."""
+        return {"teamId": team_id} if team_id in self._all_team_ids else {}
 
     def __threading_call__(self, call, iterator):
         """Execute a function across multiple items using threading."""
