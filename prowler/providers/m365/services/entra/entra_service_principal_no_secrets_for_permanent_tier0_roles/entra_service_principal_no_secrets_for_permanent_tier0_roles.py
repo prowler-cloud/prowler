@@ -33,6 +33,12 @@ class entra_service_principal_no_secrets_for_permanent_tier0_roles(Check):
         findings = []
 
         for sp in entra_client.service_principals.values():
+            if (
+                sp.password_credentials is None
+                or sp.directory_role_template_ids is None
+            ):
+                continue
+
             report = CheckReportM365(
                 metadata=self.metadata(),
                 resource=sp,

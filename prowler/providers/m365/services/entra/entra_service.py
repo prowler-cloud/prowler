@@ -95,6 +95,9 @@ class Entra(M365Service):
         # throttling, mid-pagination error), so checks can emit a MANUAL
         # finding instead of silently evaluating an empty group list.
         self.groups_error: Optional[str] = None
+        # Set when the Conditional Access policies could not be read completely,
+        # so an empty dictionary is not taken for a tenant without policies.
+        self.conditional_access_policies_error: Optional[str] = None
         self.exchange_mailbox_permission_service_principals_error: Optional[str] = None
         attributes = loop.run_until_complete(
             gather(
@@ -251,6 +254,7 @@ class Entra(M365Service):
 
     async def _get_conditional_access_policies(self):
         logger.info("Entra - Getting conditional access policies...")
+        self.conditional_access_policies_error = None
         conditional_access_policies = {}
         try:
             conditional_access_policies_list = (
@@ -624,6 +628,9 @@ class Entra(M365Service):
                     ),
                 )
         except Exception as error:
+            self.conditional_access_policies_error = (
+                f"{error.__class__.__name__}: {error}"
+            )
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -1942,6 +1949,8 @@ OAuthAppInfo
         """
         logger.info("Entra - Getting service principals...")
         service_principals = {}
+        credentials_read = False
+        roles_read = False
         tenant_id_normalized = str(self.tenant_id).lower() if self.tenant_id else None
         try:
             sp_response = await self.client.service_principals.get()
@@ -2045,6 +2054,7 @@ OAuthAppInfo
                 if not next_link:
                     break
                 app_response = await self.client.applications.with_url(next_link).get()
+            credentials_read = True
 
             # Identify permanent Tier 0 directory role assignments via the unified
             # role management endpoint. ``directoryRoles/{id}/members`` mixes
@@ -2074,6 +2084,7 @@ OAuthAppInfo
                 role_assignments_response = await self.client.role_management.directory.role_assignments.with_url(
                     next_link
                 ).get()
+            roles_read = True
 
             # Resolve owners only for service principals that hold a permanent
             # Tier 0 directory role. Owner ownership of the SP object or its
@@ -2095,6 +2106,7 @@ OAuthAppInfo
                         if getattr(owner, "id", None)
                     ]
                 except Exception as error:
+                    sp.sp_owner_ids = None
                     logger.error(
                         f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -2114,6 +2126,7 @@ OAuthAppInfo
                         if getattr(owner, "id", None)
                     ]
                 except Exception as error:
+                    sp.app_owner_ids = None
                     logger.error(
                         f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -2122,6 +2135,13 @@ OAuthAppInfo
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
+            # Do not let the checks take unread data for empty data
+            for sp in service_principals.values():
+                if not credentials_read:
+                    sp.password_credentials = None
+                    sp.key_credentials = None
+                if not roles_read:
+                    sp.directory_role_template_ids = None
         return service_principals
 
     async def _get_exchange_mailbox_permission_service_principals(self):
@@ -3098,20 +3118,22 @@ class ServicePrincipal(BaseModel):
         app_owner_ids: Principal IDs that own the parent app registration.
             Populated only for service principals that hold a permanent Tier 0
             directory role assignment.
+
+    Credentials, role assignments and owners are None when they could not be read.
     """
 
     id: str
     name: str
     app_id: str = ""
     app_owner_organization_id: Optional[str] = None
-    password_credentials: List[PasswordCredential] = []
-    key_credentials: List[KeyCredential] = []
-    directory_role_template_ids: List[str] = []
+    password_credentials: Optional[List[PasswordCredential]] = []
+    key_credentials: Optional[List[KeyCredential]] = []
+    directory_role_template_ids: Optional[List[str]] = []
     account_enabled: bool = True
     service_principal_type: str = "Application"
     exchange_mailbox_permissions: List[str] = []
-    sp_owner_ids: List[str] = []
-    app_owner_ids: List[str] = []
+    sp_owner_ids: Optional[List[str]] = []
+    app_owner_ids: Optional[List[str]] = []
 
 
 class AppRegistration(BaseModel):

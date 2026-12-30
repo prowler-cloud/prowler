@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 from uuid import uuid4
 
+import pytest
+
 from prowler.providers.m365.services.entra.entra_service import (
     KeyCredential,
     PasswordCredential,
@@ -422,3 +424,39 @@ class Test_entra_service_principal_no_secrets_for_permanent_tier0_roles:
             assert len(result) == 1
             assert result[0].status == "FAIL"
             assert "uses client secrets" in result[0].status_extended
+
+    @pytest.mark.parametrize(
+        "credentials, roles",
+        [(None, ["62e90394-69f5-4237-9190-012177145e10"]), ([], None)],
+    )
+    def test_unread_data(self, credentials, roles):
+        expected = []
+        entra_client = mock.MagicMock()
+        entra_client.service_principals = {
+            "sp": ServicePrincipal(
+                id="sp",
+                name="App",
+                password_credentials=credentials,
+                directory_role_template_ids=roles,
+            )
+        }
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_m365_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.m365.services.entra.entra_service_principal_no_secrets_for_permanent_tier0_roles.entra_service_principal_no_secrets_for_permanent_tier0_roles.entra_client",
+                new=entra_client,
+            ),
+        ):
+            from prowler.providers.m365.services.entra.entra_service_principal_no_secrets_for_permanent_tier0_roles.entra_service_principal_no_secrets_for_permanent_tier0_roles import (
+                entra_service_principal_no_secrets_for_permanent_tier0_roles,
+            )
+
+            result = (
+                entra_service_principal_no_secrets_for_permanent_tier0_roles().execute()
+            )
+
+        assert [report.status for report in result] == expected

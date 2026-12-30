@@ -1163,3 +1163,27 @@ class Test_entra_emergency_access_exclusion:
                 result[0].status_extended
                 == "No user or group is excluded as emergency access from all 2 enabled Conditional Access policies with a Block grant control."
             )
+
+    def test_unread_conditional_access_policies(self):
+        expected = []
+        entra_client = mock.MagicMock()
+        entra_client.conditional_access_policies = {}
+        entra_client.conditional_access_policies_error = "ODataError: Forbidden"
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_m365_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.m365.services.entra.entra_emergency_access_exclusion.entra_emergency_access_exclusion.entra_client",
+                new=entra_client,
+            ),
+        ):
+            from prowler.providers.m365.services.entra.entra_emergency_access_exclusion.entra_emergency_access_exclusion import (
+                entra_emergency_access_exclusion,
+            )
+
+            result = entra_emergency_access_exclusion().execute()
+
+        assert [report.status for report in result] == expected

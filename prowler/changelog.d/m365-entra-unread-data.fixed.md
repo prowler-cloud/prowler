@@ -1,0 +1,1 @@
+Microsoft 365 `entra_service_principal_no_secrets_for_permanent_tier0_roles`, `entra_service_principal_privileged_role_no_owners` and `entra_emergency_access_exclusion` no longer report PASS when Microsoft Graph did not return the data they evaluate

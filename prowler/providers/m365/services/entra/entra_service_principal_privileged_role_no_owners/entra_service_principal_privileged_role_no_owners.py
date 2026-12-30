@@ -31,6 +31,9 @@ class entra_service_principal_privileged_role_no_owners(Check):
         """
         findings = []
         for sp in entra_client.service_principals.values():
+            if sp.directory_role_template_ids is None:
+                continue
+
             report = CheckReportM365(
                 metadata=self.metadata(),
                 resource=sp,
@@ -47,7 +50,13 @@ class entra_service_principal_privileged_role_no_owners(Check):
                 findings.append(report)
                 continue
 
-            unique_owners = set(sp.sp_owner_ids) | set(sp.app_owner_ids)
+            sp_owner_ids = sp.sp_owner_ids or []
+            app_owner_ids = sp.app_owner_ids or []
+            unique_owners = set(sp_owner_ids) | set(app_owner_ids)
+            # One known owner is enough to FAIL, but not to PASS without reading both
+            if not unique_owners and None in (sp.sp_owner_ids, sp.app_owner_ids):
+                continue
+
             tier0_role_count = len(sp.directory_role_template_ids)
 
             if unique_owners:
@@ -56,8 +65,8 @@ class entra_service_principal_privileged_role_no_owners(Check):
                     f"Service principal '{sp.name}' holds {tier0_role_count} "
                     f"permanent Tier 0 directory role(s) and has "
                     f"{len(unique_owners)} owner(s) "
-                    f"({len(sp.sp_owner_ids)} on the service principal, "
-                    f"{len(sp.app_owner_ids)} on the parent app registration)."
+                    f"({len(sp_owner_ids)} on the service principal, "
+                    f"{len(app_owner_ids)} on the parent app registration)."
                 )
             else:
                 report.status = "PASS"
