@@ -389,6 +389,38 @@ class Test_CloudFront_Service:
             == MINIMUM_PROTOCOL_VERSION
         )
 
+    @mock_aws
+    def test_default_cache_config_without_field_level_encryption_id(self):
+        cloudfront_client = client("cloudfront", region_name=AWS_REGION_US_EAST_1)
+        distribution_id = cloudfront_client.create_distribution(
+            DistributionConfig=example_distribution_config("no-fle-id")
+        )["Distribution"]["Id"]
+
+        def config_without_fle(api_client, operation_name, parameters):
+            response = mock_make_api_call(api_client, operation_name, parameters)
+            if operation_name == "GetDistributionConfig":
+                default_behavior = response["DistributionConfig"][
+                    "DefaultCacheBehavior"
+                ]
+                default_behavior.pop("FieldLevelEncryptionId", None)
+                default_behavior["TargetOriginId"] = "origin1"
+                default_behavior["ViewerProtocolPolicy"] = "allow-all"
+            return response
+
+        with patch("botocore.client.BaseClient._make_api_call", new=config_without_fle):
+            cloudfront = CloudFront(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        default_cache_config = cloudfront.distributions[
+            distribution_id
+        ].default_cache_config
+        assert default_cache_config is not None
+        assert default_cache_config.field_level_encryption_id == ""
+        assert default_cache_config.target_origin_id == "origin1"
+        assert (
+            default_cache_config.viewer_protocol_policy
+            == ViewerProtocolPolicy.allow_all
+        )
+
     def test_get_log_delivery_sources_with_active_delivery(self):
         from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER
 

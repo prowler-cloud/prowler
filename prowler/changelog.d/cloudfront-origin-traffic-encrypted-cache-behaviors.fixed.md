@@ -1,0 +1,1 @@
+`cloudfront_distributions_origin_traffic_encrypted` now checks the viewer protocol policy of the cache behaviors that route to each origin, including origin groups, instead of only the default cache behavior

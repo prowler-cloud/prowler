@@ -185,7 +185,7 @@ class CloudFront(AWSService):
                     ),
                     field_level_encryption_id=distribution_config["DistributionConfig"][
                         "DefaultCacheBehavior"
-                    ].get("FieldLevelEncryptionId"),
+                    ].get("FieldLevelEncryptionId", ""),
                 )
                 distributions[distribution_id].default_cache_config = (
                     default_cache_config
