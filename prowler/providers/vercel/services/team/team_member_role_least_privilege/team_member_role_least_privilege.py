@@ -28,6 +28,10 @@ class team_member_role_least_privilege(Check):
         max_owner_percentage = team_client.audit_config.get("max_owner_percentage", 20)
         max_owners = team_client.audit_config.get("max_owners", 3)
         for team in team_client.teams.values():
+            # The share of owners can only be measured with every member
+            if not team.members_fetched:
+                continue
+
             report = CheckReportVercel(
                 metadata=self.metadata(),
                 resource=team,

@@ -4,6 +4,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from prowler.lib.logger import logger
+from prowler.providers.vercel.exceptions.exceptions import VercelAPIError
 from prowler.providers.vercel.lib.billing import extract_billing_plan
 from prowler.providers.vercel.lib.service.service import VercelService
 
@@ -91,11 +92,21 @@ class Team(VercelService):
     def _fetch_members(self, team: "VercelTeam"):
         """Fetch all members for a team."""
         try:
-            raw_members = self._paginate(
-                f"/v2/teams/{team.id}/members",
-                "members",
-                params={"teamId": team.id},
-            )
+            try:
+                raw_members = self._paginate(
+                    f"/v2/teams/{team.id}/members",
+                    "members",
+                    params={"teamId": team.id},
+                    raise_on_denied=True,
+                )
+            except VercelAPIError as error:
+                # members already read can still prove a stale invitation
+                team.members_fetched = False
+                raw_members = getattr(error, "partial_items", [])
+                logger.error(
+                    f"Team - Could not read all the members of {team.name}, "
+                    f"which needs read access to the team: {error}"
+                )
 
             for member in raw_members:
                 joined_at = None
@@ -128,6 +139,7 @@ class Team(VercelService):
                 )
 
         except Exception as error:
+            team.members_fetched = False
             logger.error(
                 f"Team - Error fetching members for {team.name}: "
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -157,4 +169,5 @@ class VercelTeam(BaseModel):
     saml: Optional[SAMLConfig] = None
     directory_sync_enabled: bool = False
     members: list[VercelTeamMember] = Field(default_factory=list)
+    members_fetched: bool = True
     created_at: Optional[datetime] = None
