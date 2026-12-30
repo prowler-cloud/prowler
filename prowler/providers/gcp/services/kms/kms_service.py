@@ -128,6 +128,7 @@ class KMS(GCPService):
                 for binding in response.get("bindings", []):
                     key.members.extend(binding.get("members", []))
             except Exception as error:
+                key.members = None
                 logger.error(
                     f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
@@ -150,5 +151,6 @@ class CriptoKey(BaseModel):
     rotation_period: Optional[str] = None
     next_rotation_time: Optional[str] = None
     key_ring: str
-    members: list = []
+    # None when the IAM policy could not be read
+    members: Optional[list] = []
     project_id: str

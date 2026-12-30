@@ -706,6 +706,7 @@ class Compute(GCPService):
                                     publicly_shared = True
                                     break
                         except Exception as error:
+                            publicly_shared = None
                             logger.error(
                                 f"{project_id}/{image['name']} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                             )
@@ -894,7 +895,8 @@ class Image(BaseModel):
     name: str
     id: str
     project_id: str
-    publicly_shared: bool = False
+    # None when the IAM policy could not be read
+    publicly_shared: Optional[bool] = False
 
 
 class Snapshot(BaseModel):

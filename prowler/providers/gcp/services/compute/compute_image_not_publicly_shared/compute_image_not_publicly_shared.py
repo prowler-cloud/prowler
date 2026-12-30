@@ -20,6 +20,8 @@ class compute_image_not_publicly_shared(Check):
     def execute(self) -> list[Check_Report_GCP]:
         findings = []
         for image in compute_client.images:
+            if image.publicly_shared is None:
+                continue
             report = Check_Report_GCP(
                 metadata=self.metadata(),
                 resource=image,

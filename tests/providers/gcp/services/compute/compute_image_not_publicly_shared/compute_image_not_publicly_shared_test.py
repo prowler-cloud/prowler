@@ -166,3 +166,36 @@ class Test_compute_image_not_publicly_shared:
                 public_result.status_extended
                 == "Compute Engine disk image public-image is publicly shared with allAuthenticatedUsers."
             )
+
+    def test_image_unreadable_iam_policy(self):
+        """An image whose IAM policy cannot be read gets no finding."""
+        compute_client = mock.MagicMock()
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_gcp_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.gcp.services.compute.compute_image_not_publicly_shared.compute_image_not_publicly_shared.compute_client",
+                new=compute_client,
+            ),
+        ):
+            from prowler.providers.gcp.services.compute.compute_image_not_publicly_shared.compute_image_not_publicly_shared import (
+                compute_image_not_publicly_shared,
+            )
+            from prowler.providers.gcp.services.compute.compute_service import Image
+
+            compute_client.images = [
+                Image(
+                    name="unreadable-image",
+                    id="1234567890",
+                    project_id=GCP_PROJECT_ID,
+                    publicly_shared=None,
+                )
+            ]
+
+            check = compute_image_not_publicly_shared()
+            result = check.execute()
+
+            assert len(result) == 0

@@ -13,6 +13,8 @@ class iam_sa_user_managed_key_unused(Check):
         )
         keys_used = monitoring_client.sa_keys_metrics
         for account in iam_client.service_accounts:
+            if account.keys is None:
+                continue
             for key in account.keys:
                 if key.type == "USER_MANAGED":
                     report = Check_Report_GCP(
