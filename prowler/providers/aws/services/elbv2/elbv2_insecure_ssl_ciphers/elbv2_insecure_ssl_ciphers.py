@@ -4,7 +4,7 @@ from prowler.providers.aws.services.elbv2.elbv2_client import elbv2_client
 
 class elbv2_insecure_ssl_ciphers(Check):
     def execute(self):
-        """Evaluate HTTPS listener policies against the secure-policy allowlist.
+        """Evaluate HTTPS and TLS listener policies against the secure-policy allowlist.
 
         Returns:
             Reports describing each load balancer's TLS policy security status.
@@ -59,7 +59,7 @@ class elbv2_insecure_ssl_ciphers(Check):
             )
             for listener in lb.listeners.values():
                 if (
-                    listener.protocol == "HTTPS"
+                    listener.protocol in ("HTTPS", "TLS")
                     and listener.ssl_policy not in secure_ssl_policies
                 ):
                     report.status = "FAIL"

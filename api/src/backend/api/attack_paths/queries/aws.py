@@ -322,6 +322,46 @@ AWS_ELBV2_INTERNET_EXPOSED = AttackPathsQueryDefinition(
     parameters=[],
 )
 
+AWS_EKS_PUBLIC_CLUSTER_ADMIN = AttackPathsQueryDefinition(
+    id="aws-eks-public-cluster-admin",
+    name="Admins of Public EKS Clusters",
+    short_description="Find IAM users with active access keys.",
+    description=(
+        "Shows the unrestricted public endpoint, the same-account IAM user and the "
+        "STANDARD access entry granting AmazonEKSClusterAdminPolicy at cluster scope. "
+        "The user has an active access key. Review the endpoint CIDRs, access entry "
+        "and key status. This path describes configuration only and does not imply "
+        "that credentials have been compromised or used."
+    ),
+    provider="aws",
+    outcome=AttackPathsQueryOutcome.PUBLIC_EXPOSURE,
+    cypher=f"""
+        // Public endpoints can still restrict clients to trusted networks.
+        MATCH path = (aws:AWSAccount {{id: $provider_uid}})--(cluster:EKSCluster)-[:HAS_ACCESS_ENTRY]->(entry:EKSAccessEntry {{type: 'STANDARD'}})-[:PRINCIPAL]->(user:AWSUser)
+        WHERE cluster.status = 'ACTIVE' AND cluster.endpoint_public_access = true
+          AND entry.authentication_mode IN ['API', 'API_AND_CONFIG_MAP']
+          AND (entry.unrestricted_ipv4_cidr = '0.0.0.0/0' OR entry.unrestricted_ipv6_cidr = '::/0')
+
+        // Scope belongs to the association, not to the shared managed policy.
+        MATCH policy_path = (entry)-[:ASSOCIATED_POLICY {{scope: 'cluster'}}]->(:EKSAccessPolicy {{name: 'AmazonEKSClusterAdminPolicy'}})
+        // Check key ownership without returning key identifiers to the graph viewer.
+        MATCH (user)<-[:OWNED_BY]-(:AccountAccessKey {{status: 'Active'}})
+        // Require the Internet edge for this cluster.
+        MATCH (internet:Internet)-[can_access:CAN_ACCESS]->(cluster)
+
+        WITH collect(DISTINCT path) + collect(DISTINCT policy_path) AS paths,
+             head(collect(internet)) AS internet, collect(DISTINCT can_access) AS can_access
+        UNWIND paths AS p
+        UNWIND nodes(p) AS n
+        WITH paths, internet, can_access, collect(DISTINCT n) AS unique_nodes
+        UNWIND unique_nodes AS n
+        OPTIONAL MATCH (n)-[pfr:HAS_FINDING]-(pf:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
+
+        RETURN paths, collect(DISTINCT pf) as dpf, collect(DISTINCT pfr) as dpfr, internet, can_access
+    """,
+    parameters=[],
+)
+
 AWS_PUBLIC_IP_RESOURCE_LOOKUP = AttackPathsQueryDefinition(
     id="aws-public-ip-resource-lookup",
     name="Resource Lookup by Public IP",
@@ -4862,6 +4902,7 @@ AWS_QUERIES: list[AttackPathsQueryDefinition] = [
     AWS_SECURITY_GROUPS_OPEN_INTERNET_FACING,
     AWS_CLASSIC_ELB_INTERNET_EXPOSED,
     AWS_ELBV2_INTERNET_EXPOSED,
+    AWS_EKS_PUBLIC_CLUSTER_ADMIN,
     AWS_PUBLIC_IP_RESOURCE_LOOKUP,
     AWS_APPRUNNER_PRIVESC_PASSROLE_CREATE_SERVICE,
     AWS_APPRUNNER_PRIVESC_UPDATE_SERVICE,

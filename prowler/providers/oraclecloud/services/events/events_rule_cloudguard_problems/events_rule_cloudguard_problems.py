@@ -32,7 +32,10 @@ class events_rule_cloudguard_problems(Check):
 
         # Filter rules that monitor Cloud Guard problems
         matching_rules = filter_rules_by_event_types(
-            events_client.rules, required_event_types
+            events_client.rules,
+            required_event_types,
+            # The CIS remediation filters by these two risk levels
+            required_risk_levels=["critical", "high"],
         )
 
         # If reporting region is set, filter rules to only those in that region
@@ -84,7 +87,7 @@ class events_rule_cloudguard_problems(Check):
                 if reporting_region
                 else ""
             )
-            report.status_extended = f"No event rules configured{region_note} to monitor Cloud Guard problems (detected, dismissed, remediated)."
+            report.status_extended = f"No event rule{region_note} monitors all Cloud Guard problems (detected, dismissed, remediated)."
             findings.append(report)
 
         return findings

@@ -7,6 +7,11 @@ from prowler.providers.kubernetes.services.apiserver.apiserver_client import (
 class apiserver_audit_log_maxage_set(Check):
     def execute(self) -> Check_Report_Kubernetes:
         findings = []
+        # An explicit null in the config falls back to the CIS default, and
+        # numeric strings (e.g. from config_content) are compared as integers.
+        minimum_maxage = int(
+            apiserver_client.audit_config.get("audit_log_maxage") or 30
+        )
         for pod in apiserver_client.apiserver_pods:
             report = Check_Report_Kubernetes(metadata=self.metadata(), resource=pod)
             report.status = "PASS"
@@ -14,12 +19,10 @@ class apiserver_audit_log_maxage_set(Check):
             audit_log_maxage_set = False
             for container in pod.containers.values():
                 audit_log_maxage_set = False
-                # Check if "--audit-log-maxage" is set to 30 or as appropriate
+                # Check if "--audit-log-maxage" is set to at least 30 or as appropriate
                 for command in container.command:
                     if command.startswith("--audit-log-maxage"):
-                        if int(
-                            command.split("=")[1]
-                        ) == apiserver_client.audit_config.get("audit_log_maxage", 30):
+                        if int(command.split("=")[1]) >= minimum_maxage:
                             audit_log_maxage_set = True
                             break
                 if not audit_log_maxage_set:

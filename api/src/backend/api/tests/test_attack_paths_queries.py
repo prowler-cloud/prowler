@@ -15,7 +15,9 @@ shape preserves the `paths, dpf, dpfr` contract.
 import re
 
 import pytest
+from api.attack_paths.queries import get_query_by_id
 from api.attack_paths.queries.aws import (
+    AWS_EKS_PUBLIC_CLUSTER_ADMIN,
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_QUERIES,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
@@ -28,12 +30,13 @@ from api.attack_paths.queries.types import (
 )
 
 # The pathfinding.cloud privilege-escalation queries added for PROWLER-2278.
-NEW_PATHFINDING_QUERIES = [
+PATHFINDING_CLOUD_QUERIES = [
     AWS_STS_PRIVESC_CROSS_ACCOUNT_TRUST,
     AWS_STS_PRIVESC_WILDCARD_TRUST,
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
 ]
+NEW_PATHFINDING_QUERIES = [*PATHFINDING_CLOUD_QUERIES, AWS_EKS_PUBLIC_CLUSTER_ADMIN]
 
 # Cypher keywords that indicate a mutating query (not allowed; queries are read-only).
 MUTATING_KEYWORDS = re.compile(
@@ -92,7 +95,7 @@ class TestNewPathfindingQueriesSchema:
     def test_has_description(self, query):
         assert query.description and len(query.description) > 20
 
-    @pytest.mark.parametrize("query", NEW_PATHFINDING_QUERIES, ids=lambda q: q.id)
+    @pytest.mark.parametrize("query", PATHFINDING_CLOUD_QUERIES, ids=lambda q: q.id)
     def test_has_attribution(self, query):
         assert query.attribution is not None
         assert "pathfinding.cloud" in query.attribution.text
@@ -230,6 +233,25 @@ class TestNewPathfindingQueriesAccuracy:
             )
             assert resource_match in query.cypher
             assert f"WHERE res{suffix}.value = '*'" in query.cypher
+
+
+def test_eks_public_cluster_admin_path():
+    query = get_query_by_id("aws-eks-public-cluster-admin")
+    assert query is AWS_EKS_PUBLIC_CLUSTER_ADMIN
+    assert query.outcome is AttackPathsQueryOutcome.PUBLIC_EXPOSURE
+    assert "cluster.status = 'ACTIVE'" in query.cypher
+    assert "cluster.endpoint_public_access = true" in query.cypher
+    assert "entry.authentication_mode IN ['API', 'API_AND_CONFIG_MAP']" in query.cypher
+    assert "entry.unrestricted_ipv4_cidr = '0.0.0.0/0'" in query.cypher
+    assert "OR entry.unrestricted_ipv6_cidr = '::/0'" in query.cypher
+    assert "(internet:Internet)-[can_access:CAN_ACCESS]->(cluster)" in query.cypher
+    assert (
+        "[:HAS_ACCESS_ENTRY]->(entry:EKSAccessEntry {type: 'STANDARD'})" in query.cypher
+    )
+    assert "[:PRINCIPAL]->(user:AWSUser)" in query.cypher
+    assert "[:ASSOCIATED_POLICY {scope: 'cluster'}]" in query.cypher
+    assert "AmazonEKSClusterAdminPolicy" in query.cypher
+    assert "(user)<-[:OWNED_BY]-(:AccountAccessKey {status: 'Active'})" in query.cypher
 
 
 class TestAllQueriesUniqueIds:
