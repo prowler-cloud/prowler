@@ -1185,6 +1185,31 @@ class TestCheck:
         )
         assert findings[0].muted is True
 
+    @pytest.mark.parametrize("muted_by_check", [True, False])
+    def test_execute_keeps_the_mute_set_by_the_check(self, muted_by_check):
+        """Test that a mutelist without a matching rule does not unmute a finding."""
+        finding = Mock()
+        finding.status = "FAIL"
+        finding.muted = muted_by_check
+
+        check = Mock()
+        check.CheckID = "guardduty_is_enabled"
+        check.execute = Mock(return_value=[finding])
+
+        provider = mock.MagicMock()
+        provider.type = "aws"
+        provider.mutelist.mutelist = {"Accounts": {"*": {"Checks": {}}}}
+        provider.mutelist.is_finding_muted = Mock(return_value=False)
+
+        findings = execute(
+            check=check,
+            global_provider=provider,
+            custom_checks_metadata=None,
+            output_options=None,
+        )
+
+        assert findings[0].muted is muted_by_check
+
     def test_execute_check_exception_only_logs(self, caplog):
         caplog.set_level(ERROR)
 

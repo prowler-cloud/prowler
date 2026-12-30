@@ -559,6 +559,49 @@ class Test_Policy:
             condition_statement, TRUSTED_AWS_ACCOUNT_NUMBER
         )
 
+    def test_condition_parser_arn_equals_aws_PrincipalArn_trusted_account_in_role_name(
+        self,
+    ):
+        condition_statement = {
+            "ArnEquals": {
+                "aws:PrincipalArn": f"arn:aws:iam::{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:role/job-{TRUSTED_AWS_ACCOUNT_NUMBER}"
+            }
+        }
+
+        assert not is_condition_block_restrictive(
+            condition_statement, TRUSTED_AWS_ACCOUNT_NUMBER
+        )
+        assert not is_condition_block_restrictive(
+            condition_statement, [TRUSTED_AWS_ACCOUNT_NUMBER]
+        )
+
+    def test_condition_parser_arn_equals_aws_PrincipalArn_list_trusted_account_in_role_name(
+        self,
+    ):
+        condition_statement = {
+            "ArnEquals": {
+                "aws:PrincipalArn": [
+                    f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:role/job",
+                    f"arn:aws:iam::{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:role/job-{TRUSTED_AWS_ACCOUNT_NUMBER}",
+                ]
+            }
+        }
+
+        assert not is_condition_block_restrictive(
+            condition_statement, [TRUSTED_AWS_ACCOUNT_NUMBER]
+        )
+
+    def test_condition_parser_arn_like_aws_PrincipalArn_wildcard_account(self):
+        condition_statement = {
+            "ArnLike": {
+                "aws:PrincipalArn": f"arn:aws:iam::*:role/job-{TRUSTED_AWS_ACCOUNT_NUMBER}"
+            }
+        }
+
+        assert not is_condition_block_restrictive(
+            condition_statement, TRUSTED_AWS_ACCOUNT_NUMBER
+        )
+
     def test_condition_parser_arn_equals_aws_SourceArn_list(self):
         condition_statement = {
             "ArnEquals": {
@@ -2257,6 +2300,31 @@ class Test_Policy:
             not_allowed_actions=["elasticfilesystem:ClientMount"],
         )
 
+    def test_is_policy_public_with_single_statement_object(self):
+        # IAM allows "Statement" to be a single object instead of a list
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": {
+                "Effect": "Allow",
+                "Principal": "*",
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::bucket/*",
+            },
+        }
+        assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_with_single_statement_object_not_public(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": {
+                "Effect": "Allow",
+                "Principal": {"AWS": f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:root"},
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::bucket/*",
+            },
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
     def test_is_policy_public_with_principal_dict(self):
         policy = {
             "Statement": [
@@ -2402,6 +2470,106 @@ class Test_Policy:
                         "AWS": f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:root"
                     },
                     "Action": "*",
+                    "Resource": "*",
+                }
+            ]
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_other_account(self):
+        # Allow with NotPrincipal grants access to every principal except
+        # the listed one, so it is public even though there is no Principal.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "s3:GetObject",
+                    "Resource": "*",
+                }
+            ]
+        }
+        assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_own_account(self):
+        # Excluding the audited account still allows every other account.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "sqs:SendMessage",
+                    "Resource": "*",
+                }
+            ]
+        }
+        assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_service(self):
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {"Service": "ec2.amazonaws.com"},
+                    "Action": "sns:Publish",
+                    "Resource": "*",
+                }
+            ]
+        }
+        assert is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_with_private_ip_condition(self):
+        # A private-IP condition restricts the NotPrincipal grant, so the
+        # policy is not public.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "s3:GetObject",
+                    "Resource": "*",
+                    "Condition": {"IpAddress": {"aws:SourceIp": "10.0.0.0/8"}},
+                }
+            ]
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_allow_not_principal_with_org_condition(self):
+        # A restrictive organization condition still limits the grant, so
+        # the NotPrincipal statement is not public.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "s3:GetObject",
+                    "Resource": "*",
+                    "Condition": {
+                        "StringEquals": {"aws:PrincipalOrgID": TRUSTED_ORGANIZATION_ID}
+                    },
+                }
+            ]
+        }
+        assert not is_policy_public(policy, TRUSTED_AWS_ACCOUNT_NUMBER)
+
+    def test_is_policy_public_deny_not_principal(self):
+        # Deny statements never make a policy public.
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Deny",
+                    "NotPrincipal": {
+                        "AWS": f"arn:aws:iam::{TRUSTED_AWS_ACCOUNT_NUMBER}:root"
+                    },
+                    "Action": "s3:*",
                     "Resource": "*",
                 }
             ]
@@ -2681,6 +2849,40 @@ class Test_Policy:
             ],
         }
         assert check_admin_access(policy)
+
+    def test_check_admin_access_wildcard_among_other_resources(self):
+        for resources in (
+            ["*", "arn:aws:s3:::bucket/*"],
+            ["arn:aws:s3:::bucket/*", "*"],
+        ):
+            policy = {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {"Effect": "Allow", "Action": "*", "Resource": resources}
+                ],
+            }
+            assert check_admin_access(policy)
+
+    def test_check_admin_access_specific_resources(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "*",
+                    "Resource": ["arn:aws:s3:::bucket", "arn:aws:s3:::bucket/*"],
+                }
+            ],
+        }
+        assert not check_admin_access(policy)
+
+    def test_check_admin_access_service_and_action_wildcard(self):
+        for actions in ("*:*", ["*:*"], ["s3:GetObject", "*:*"]):
+            policy = {
+                "Version": "2012-10-17",
+                "Statement": [{"Effect": "Allow", "Action": actions, "Resource": "*"}],
+            }
+            assert check_admin_access(policy)
 
 
 def test_is_codebuild_using_allowed_github_org_allows():
@@ -2985,6 +3187,21 @@ class Test_has_restrictive_source_arn_condition:
         }
         assert has_restrictive_source_arn_condition(statement) is True
 
+    def test_source_arn_account_only_in_resource_name(self):
+        """Test that the account is matched on the ARN account field, not anywhere in the ARN"""
+        statement = {
+            "Effect": "Allow",
+            "Principal": "*",
+            "Action": "sns:Publish",
+            "Condition": {
+                "ArnEquals": {
+                    "aws:SourceArn": "arn:aws:cloudtrail:us-east-1:999999999999:trail/222222222222"
+                }
+            },
+        }
+        assert has_restrictive_source_arn_condition(statement, "222222222222") is False
+        assert has_restrictive_source_arn_condition(statement, "999999999999") is True
+
     def test_non_restrictive_global_wildcard(self):
         """Test non-restrictive SourceArn with global wildcard"""
         statement = {
@@ -3224,6 +3441,83 @@ class Test_iam_pattern_matches:
         start = time.perf_counter()
         assert iam_pattern_matches(pattern, "bedrock-agentcore.amazonaws.com") is False
         assert time.perf_counter() - start < 0.5
+
+
+class Test_is_condition_block_restrictive_account_list:
+    def test_list_value_with_all_accounts_trusted(self):
+        condition = {
+            "StringEquals": {
+                "aws:PrincipalAccount": TRUSTED_AWS_ACCOUNT_NUMBER_LIST[:2]
+            }
+        }
+        assert is_condition_block_restrictive(
+            condition, TRUSTED_AWS_ACCOUNT_NUMBER_LIST
+        )
+
+    def test_list_value_with_untrusted_account(self):
+        condition = {
+            "StringEquals": {
+                "aws:PrincipalAccount": [
+                    TRUSTED_AWS_ACCOUNT_NUMBER,
+                    NON_TRUSTED_AWS_ACCOUNT_NUMBER,
+                ]
+            }
+        }
+        assert not is_condition_block_restrictive(
+            condition, TRUSTED_AWS_ACCOUNT_NUMBER_LIST
+        )
+
+    def test_string_value_matching_one_trusted_account(self):
+        condition = {
+            "StringEquals": {"aws:PrincipalAccount": TRUSTED_AWS_ACCOUNT_NUMBER_LIST[1]}
+        }
+        assert is_condition_block_restrictive(
+            condition, TRUSTED_AWS_ACCOUNT_NUMBER_LIST
+        )
+
+    def test_string_value_not_trusted(self):
+        condition = {
+            "StringEquals": {"aws:PrincipalAccount": NON_TRUSTED_AWS_ACCOUNT_NUMBER}
+        }
+        assert not is_condition_block_restrictive(
+            condition, TRUSTED_AWS_ACCOUNT_NUMBER_LIST
+        )
+
+    def test_single_account_with_list_value_is_unchanged(self):
+        condition = {
+            "StringEquals": {
+                "aws:PrincipalAccount": TRUSTED_AWS_ACCOUNT_NUMBER_LIST[:2]
+            }
+        }
+        assert not is_condition_block_restrictive(
+            condition, TRUSTED_AWS_ACCOUNT_NUMBER_LIST[0]
+        )
+
+    def test_source_arn_list_with_arns_of_several_trusted_accounts(self):
+        condition = {
+            "ArnLike": {
+                "aws:SourceArn": [
+                    f"arn:aws:cloudtrail:*:{TRUSTED_AWS_ACCOUNT_NUMBER_LIST[0]}:trail/*",
+                    f"arn:aws:cloudtrail:*:{TRUSTED_AWS_ACCOUNT_NUMBER_LIST[1]}:trail/*",
+                ]
+            }
+        }
+        assert is_condition_block_restrictive(
+            condition, TRUSTED_AWS_ACCOUNT_NUMBER_LIST
+        )
+
+    def test_source_arn_list_with_untrusted_account(self):
+        condition = {
+            "ArnLike": {
+                "aws:SourceArn": [
+                    f"arn:aws:cloudtrail:*:{TRUSTED_AWS_ACCOUNT_NUMBER_LIST[0]}:trail/*",
+                    f"arn:aws:cloudtrail:*:{NON_TRUSTED_AWS_ACCOUNT_NUMBER}:trail/*",
+                ]
+            }
+        }
+        assert not is_condition_block_restrictive(
+            condition, TRUSTED_AWS_ACCOUNT_NUMBER_LIST
+        )
 
 
 class Test_condition_value_matches_any_account:
