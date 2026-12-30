@@ -59,7 +59,7 @@ class events_rule_vcn_changes(Check):
                 compartment_id=events_client.audited_tenancy,
             )
             report.status = "FAIL"
-            report.status_extended = "No event rules configured to monitor VCN changes."
+            report.status_extended = "No event rule monitors all VCN changes."
             findings.append(report)
 
         return findings
