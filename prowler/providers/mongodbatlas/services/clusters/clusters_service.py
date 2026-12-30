@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic.v1 import BaseModel
 
@@ -39,6 +39,25 @@ class Clusters(MongoDBAtlasService):
             pass
         return ""
 
+    def _list_cluster_details(self) -> Dict[str, dict]:
+        """List cluster authentication and TLS details across authorized projects.
+
+        Returns:
+            Dict[str, dict]: Cluster summary entries keyed by `<groupId>:<name>`.
+        """
+        cluster_details: Dict[str, dict] = {}
+        try:
+            org_groups = self._paginate_request("/clusters")
+            for org_group in org_groups:
+                group_id = org_group.get("groupId", "")
+                for cluster_info in org_group.get("clusters") or []:
+                    cluster_name = cluster_info.get("name", "")
+                    if group_id and cluster_name:
+                        cluster_details[f"{group_id}:{cluster_name}"] = cluster_info
+        except Exception as error:
+            logger.error(f"Error getting cluster details from /clusters: {error}")
+        return cluster_details
+
     def _list_clusters(self):
         """
         List all MongoDB Atlas clusters across all projects
@@ -50,6 +69,9 @@ class Clusters(MongoDBAtlasService):
         clusters = {}
 
         try:
+            cluster_details_by_key = (
+                self._list_cluster_details() if projects_client.projects else {}
+            )
             for project in projects_client.projects.values():
                 logger.info(f"Getting clusters for project {project.name}...")
                 try:
@@ -60,6 +82,16 @@ class Clusters(MongoDBAtlasService):
                     for cluster_data in clusters_data:
                         # Process cluster data
                         cluster_name = cluster_data.get("name", "")
+                        cluster_key = f"{project.id}:{cluster_name}"
+                        cluster_details = cluster_details_by_key.get(cluster_key, {})
+
+                        auth_enabled = cluster_details.get("authEnabled")
+                        if auth_enabled is None:
+                            auth_enabled = cluster_data.get("authEnabled")
+
+                        ssl_enabled = cluster_details.get("sslEnabled")
+                        if ssl_enabled is None:
+                            ssl_enabled = cluster_data.get("sslEnabled")
 
                         # Get encryption provider
                         encryption_provider = None
@@ -94,8 +126,12 @@ class Clusters(MongoDBAtlasService):
                             state_name=cluster_data.get("stateName", ""),
                             encryption_at_rest_provider=encryption_provider,
                             backup_enabled=backup_enabled,
-                            auth_enabled=cluster_data.get("authEnabled", False),
-                            ssl_enabled=cluster_data.get("sslEnabled", False),
+                            auth_enabled=(
+                                bool(auth_enabled) if auth_enabled is not None else None
+                            ),
+                            ssl_enabled=(
+                                bool(ssl_enabled) if ssl_enabled is not None else None
+                            ),
                             provider_settings=cluster_data.get("providerSettings", {}),
                             replication_specs=cluster_data.get("replicationSpecs", []),
                             disk_size_gb=cluster_data.get("diskSizeGB"),
@@ -114,8 +150,6 @@ class Clusters(MongoDBAtlasService):
                             location=self._extract_location(cluster_data),
                         )
 
-                        # Use a unique key combining project_id and cluster_name
-                        cluster_key = f"{project.id}:{cluster.name}"
                         project_clusters[cluster_key] = cluster
                     clusters.update(project_clusters)
                 except Exception as error:
@@ -144,8 +178,8 @@ class Cluster(BaseModel):
     state_name: str
     encryption_at_rest_provider: Optional[str] = None
     backup_enabled: bool = False
-    auth_enabled: bool = False
-    ssl_enabled: bool = False
+    auth_enabled: Optional[bool] = None
+    ssl_enabled: Optional[bool] = None
     provider_settings: Optional[dict] = {}
     replication_specs: Optional[List[dict]] = []
     disk_size_gb: Optional[float] = None

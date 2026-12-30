@@ -41,6 +41,10 @@ def load_checks_to_execute(
         check_categories = {}
         check_resource_groups = {}
         check_severities = {severity.value: [] for severity in Severity}
+        # True only when the compliance branch below selected the checks.
+        # A merely passed --compliance does not count: the elif chain may
+        # have let severity, services or checks win instead.
+        compliance_selected_checks = False
 
         if not bulk_checks_metadata:
             bulk_checks_metadata = CheckMetadata.get_bulk(provider=provider)
@@ -158,6 +162,7 @@ def load_checks_to_execute(
 
         # Handle if there are compliance frameworks passed using --compliance
         elif compliance_frameworks:
+            compliance_selected_checks = True
             if not bulk_compliance_frameworks:
                 bulk_compliance_frameworks = Compliance.get_bulk(provider=provider)
             for compliance_framework in compliance_frameworks:
@@ -225,12 +230,14 @@ def load_checks_to_execute(
                 bulk_checks_metadata=bulk_checks_metadata
             ):
                 checks_to_execute.add(check_name)
-        # Only execute threat detection checks if threat-detection category is set
-        # Skip this exclusion when listing checks (--list-checks or --list-checks-json)
+        # Threat-detection checks are dropped unless explicitly selected
+        # (category, --checks, listing, or the compliance branch itself,
+        # not merely a passed --compliance), preserving the #7742 gate.
         if (
             (not categories or "threat-detection" not in categories)
             and not check_list
             and not list_checks
+            and not compliance_selected_checks
         ):
             for threat_detection_check in check_categories.get("threat-detection", []):
                 checks_to_execute.discard(threat_detection_check)

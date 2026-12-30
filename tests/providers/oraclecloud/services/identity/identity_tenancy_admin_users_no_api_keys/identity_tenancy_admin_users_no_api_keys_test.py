@@ -227,3 +227,43 @@ class Test_identity_tenancy_admin_users_no_api_keys:
                         == "identity_tenancy_admin_users_no_api_keys"
                     )
                     assert fail_results[0].check_metadata.ServiceName == "identity"
+
+    def test_only_the_administrators_group_is_tenancy_admin(self):
+        """Groups whose name contains "Administrators" are not tenancy admins."""
+        identity_client = mock.MagicMock()
+        identity_client.audited_tenancy = OCI_TENANCY_ID
+        identity_client.groups = []
+        identity_client.users = []
+        for name in ("Administrators", "NetworkAdministrators"):
+            group = mock.MagicMock(id=f"group-{name}")
+            group.name = name
+            identity_client.groups.append(group)
+            user = mock.MagicMock(
+                id=f"user-{name}",
+                groups=[group.id],
+                api_keys=["key"],
+                region=OCI_REGION,
+                compartment_id=OCI_TENANCY_ID,
+            )
+            user.name = f"user-{name}"
+            identity_client.users.append(user)
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.identity.identity_tenancy_admin_users_no_api_keys.identity_tenancy_admin_users_no_api_keys.identity_client",
+                new=identity_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_tenancy_admin_users_no_api_keys.identity_tenancy_admin_users_no_api_keys import (
+                identity_tenancy_admin_users_no_api_keys,
+            )
+
+            result = identity_tenancy_admin_users_no_api_keys().execute()
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].resource_id == "user-Administrators"

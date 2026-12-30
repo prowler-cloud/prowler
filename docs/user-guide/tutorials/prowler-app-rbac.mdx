@@ -62,6 +62,8 @@ Follow these steps to remove a user of your account:
 
 Deleting a user removes the **entire user account** from Prowler, not just its membership in your organization. Because a single account can belong to more than one tenant, allowing one administrator to delete it outright could affect organizations they don't manage and irreversibly remove another person's identity. To keep this destructive action under the control of the account owner, the API only permits a user to delete themselves (it rejects any other target with a `400` response), and the UI mirrors this by showing the delete button exclusively on your own row.
 
+Prowler also keeps at least one user with the **Manage Account** permission in every organization. If you are the last user with **Manage Account** in an organization that still has other members, the API rejects the deletion with a `400` response. To delete the account, first assign a role with **Manage Account** to another member of that organization.
+
 To remove **another** user from your organization, use the [_Expel from organization_](/user-guide/tutorials/prowler-app-multi-tenant#expelling-a-user-from-an-organization) action instead. Expelling removes the user's membership, role grants, and active sessions for your tenant only, and deletes the underlying account just for that user if your organization was their last remaining membership. This action is reserved for tenant **owners**.
 
 <img src="/images/prowler-app/rbac/user_remove.png" alt="Remove User" width="700" />
@@ -239,6 +241,11 @@ Follow these steps to edit a role on your account:
 3. Update the role name, administrative permissions, Unlimited Visibility setting, or Provider Groups.
 
 4. Save the changes.
+
+<Note>
+Every organization must keep at least one user with the **Manage Account** permission. Prowler rejects a role change that disables **Manage Account** on the only role that grants it to users, or that removes every user from that role. Assign **Manage Account** to another user first.
+
+</Note>
 
 #### Removing a Role
 
