@@ -78,6 +78,7 @@ from api.filters import (
     ResourceGroupOverviewFilter,
     RoleFilter,
     ScanFilter,
+    ScanProviderFilter,
     ScanSummaryFilter,
     ScanSummarySeverityFilter,
     TaskFilter,
@@ -136,10 +137,12 @@ from api.rbac.permissions import (
     TASK_REVOKE_PERMISSIONS,
     Permissions,
     get_integrations,
+    get_manage_account_assignments,
     get_providers,
     get_role,
     get_tasks,
     get_user_roles,
+    lock_tenant,
     roles_have_permissions,
 )
 from api.renderers import APIJSONRenderer, PlainTextRenderer
@@ -371,6 +374,31 @@ def _scans_visible_to(role, tenant_id):
     if role.unlimited_visibility:
         return scans
     return scans.filter(provider__in=get_providers(role))
+
+
+class MetadataScansMixin(JsonApiFilterMixin):
+    """Narrow the scans that metadata endpoints read their summaries from."""
+
+    def _get_metadata_scans(self):
+        """Get the scans of the request, given its role and provider filters.
+
+        Returns:
+            tuple: The visible scans that match the provider filters, and
+                whether they are a subset of the scans of the tenant.
+        """
+        user_roles = self.user_role
+        scans = self._apply_filterset(
+            _scans_visible_to(user_roles, self.request.tenant_id),
+            ScanProviderFilter,
+            replace_dots=True,
+        )
+        params = self._normalize_jsonapi_params(
+            self.request.query_params, replace_dots=True
+        )
+        has_provider_filters = any(
+            params.get(name) for name in ScanProviderFilter.base_filters
+        )
+        return scans, has_provider_filters or not user_roles.unlimited_visibility
 
 
 CACHE_DECORATOR = cache_control(
@@ -975,6 +1003,7 @@ class TenantFinishACSView(FinishACSView):
                         )
         if role_name:
             with transaction.atomic(using=MainRouter.admin_db):
+                lock_tenant(tenant.id, MainRouter.admin_db)
                 role = (
                     Role.objects.using(MainRouter.admin_db)
                     .filter(name=role_name, tenant=tenant)
@@ -983,8 +1012,7 @@ class TenantFinishACSView(FinishACSView):
 
                 # Only skip mapping if it would remove the last MANAGE_ACCOUNT user
                 remaining_manage_account_users = (
-                    UserRoleRelationship.objects.using(MainRouter.admin_db)
-                    .filter(role__manage_account=True, tenant_id=tenant.id)
+                    get_manage_account_assignments(tenant.id, MainRouter.admin_db)
                     .exclude(user_id=user_id)
                     .values("user")
                     .distinct()
@@ -1095,6 +1123,15 @@ class TenantFinishACSView(FinishACSView):
         tags=["User"],
         summary="Delete the user account",
         description="Remove the current user account from the system.",
+        responses={
+            204: OpenApiResponse(
+                response=None, description="Account deleted successfully"
+            ),
+            400: OpenApiResponse(
+                description="Bad request (e.g., the last user with MANAGE_ACCOUNT in a "
+                "tenant with other members)"
+            ),
+        },
     ),
     me=extend_schema(
         tags=["User"],
@@ -1240,7 +1277,23 @@ class UserViewSet(BaseUserViewset):
             )
 
         user = self.get_object()
-        user.delete(using=MainRouter.admin_db)
+        with transaction.atomic(using=MainRouter.admin_db):
+            # Lock the tenants, always in the same order, so that nobody else can
+            # leave them between the check and the deletion
+            tenants = list(
+                Tenant.objects.using(MainRouter.admin_db)
+                .select_for_update(no_key=True, of=("self",))
+                .filter(membership__user_id=user.id)
+                .order_by("id")
+            )
+            if any(
+                _is_last_manage_account_user(user.id, tenant.id) for tenant in tenants
+            ):
+                raise ValidationError(
+                    "You cannot delete your account as the last user with "
+                    "MANAGE_ACCOUNT in a tenant with other members."
+                )
+            user.delete(using=MainRouter.admin_db)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
@@ -1317,6 +1370,31 @@ class UserViewSet(BaseUserViewset):
         return Response(data=UserSerializer(user).data, status=status.HTTP_201_CREATED)
 
 
+def _relationship_ids_to_remove(request) -> list[uuid.UUID] | None:
+    """Return the IDs named in a relationship DELETE, or None to remove them all.
+
+    The JSON:API parser hands relationship views the content of `data` itself, and
+    an empty mapping when the request has no body.
+
+    Args:
+        request: The relationship DELETE request.
+
+    Returns:
+        The IDs to remove, or None when the request has no body.
+
+    Raises:
+        ValidationError: If any of the IDs is missing or is not a valid UUID.
+    """
+    if not request.data and not isinstance(request.data, list):
+        return None
+
+    identifiers = request.data if isinstance(request.data, list) else [request.data]
+    try:
+        return [uuid.UUID(str(item["id"])) for item in identifiers]
+    except (KeyError, TypeError, ValueError):
+        raise ValidationError(detail="Every ID must be a valid UUID.")
+
+
 @extend_schema_view(
     create=extend_schema(
         tags=["User"],
@@ -1340,14 +1418,18 @@ class UserViewSet(BaseUserViewset):
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship updated successfully"
-            )
+            ),
+            400: OpenApiResponse(
+                description="Bad request (e.g., a role does not exist)"
+            ),
         },
     ),
     destroy=extend_schema(
         tags=["User"],
         summary="Delete a user-roles relationship",
         description=(
-            "Remove the user-roles relationship from the system by their ID. If removing "
+            "Remove the roles given in the request body from the user. Without a request "
+            "body, all the roles of the user in the tenant are removed. If removing "
             "MANAGE_ACCOUNT would take it away from the last remaining user in the tenant, "
             "the API rejects the request with a 400 response. Users also cannot delete their "
             "own role assignments; attempting to do so returns a 400 response."
@@ -1355,7 +1437,13 @@ class UserViewSet(BaseUserViewset):
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship deleted successfully"
-            )
+            ),
+            400: OpenApiResponse(
+                description="Bad request (e.g., users deleting their own roles)"
+            ),
+            403: OpenApiResponse(
+                description="The requester does not have MANAGE_ACCOUNT"
+            ),
         },
     ),
 )
@@ -1377,6 +1465,7 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
         users having MANAGE_ACCOUNT. Supports deleting specific roles via JSON:API
         relationship payload or clearing all roles for the user when no payload.
         """
+        lock_tenant(request.tenant_id)
         user = self.get_object()
         # Disallow deleting own roles
         if str(user.id) == str(request.user.id):
@@ -1386,29 +1475,28 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Users keep their own roles, so the tenant keeps one with MANAGE_ACCOUNT if the
+        # requester still has it. Another request may have removed it before the lock
+        if (
+            not get_manage_account_assignments(request.tenant_id)
+            .filter(user=request.user)
+            .exists()
+        ):
+            raise PermissionDenied("You no longer have MANAGE_ACCOUNT in the tenant.")
+
         tenant_id = self.request.tenant_id
-        payload = request.data if isinstance(request.data, dict) else None
-
-        # If a user has more than one role, we will delete the relationship with the roles in the payload
-        data = payload.get("data") if payload else None
-        if data:
-            try:
-                role_ids = [item["id"] for item in data]
-            except KeyError:
-                role_ids = []
-            roles_to_remove = Role.objects.filter(id__in=role_ids, tenant_id=tenant_id)
-        else:
-            roles_to_remove = user.roles.filter(tenant_id=tenant_id)
-
-        UserRoleRelationship.objects.filter(
-            user=user,
-            tenant_id=tenant_id,
-            role_id__in=roles_to_remove.values_list("id", flat=True),
-        ).delete()
+        relationships = UserRoleRelationship.objects.filter(
+            user=user, tenant_id=tenant_id
+        )
+        role_ids = _relationship_ids_to_remove(request)
+        if role_ids is not None:
+            relationships = relationships.filter(role_id__in=role_ids)
+        relationships.delete()
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def create(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         user = self.get_object()
 
         role_ids = [item["id"] for item in request.data]
@@ -1436,6 +1524,7 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def partial_update(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         user = self.get_object()
         serializer = self.get_serializer(
             instance=user,
@@ -1445,6 +1534,19 @@ class UserRoleRelationshipView(RelationshipView, BaseRLSViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _is_last_manage_account_user(user_id, tenant_id):
+    """Whether the other members of the tenant depend on this user for MANAGE_ACCOUNT."""
+    assignments = get_manage_account_assignments(tenant_id, MainRouter.admin_db)
+    return (
+        assignments.filter(user_id=user_id).exists()
+        and not assignments.exclude(user_id=user_id).exists()
+        and Membership.objects.using(MainRouter.admin_db)
+        .filter(tenant_id=tenant_id)
+        .exclude(user_id=user_id)
+        .exists()
+    )
 
 
 def _tenants_reachable_from(request):
@@ -1613,8 +1715,18 @@ class MembershipViewSet(BaseTenantViewset):
         "(2) revokes all refresh tokens for the expelled user, (3) removes their role grants for this tenant, "
         "(4) cleans up orphaned roles, and (5) deletes the user account if this was their last membership. "
         "You must be a tenant owner to delete another user's membership. The last owner of a tenant cannot "
-        "delete their own membership.",
+        "delete their own membership, and neither can the last user with MANAGE_ACCOUNT while other members "
+        "remain.",
         tags=["Tenant"],
+        responses={
+            204: OpenApiResponse(
+                response=None, description="Membership deleted successfully"
+            ),
+            403: OpenApiResponse(
+                description="The requester is not an owner, or the tenant would be left "
+                "without an owner or a user with MANAGE_ACCOUNT"
+            ),
+        },
     ),
 )
 @method_decorator(CACHE_DECORATOR, name="list")
@@ -1653,6 +1765,27 @@ class TenantMembersViewSet(BaseTenantViewset):
             raise NotFound("Membership does not exist.")
         return membership
 
+    @staticmethod
+    def _check_can_leave(membership):
+        """Raise PermissionDenied if the tenant depends on the user of the membership."""
+        other_owners = (
+            Membership.objects.using(MainRouter.admin_db)
+            .filter(tenant_id=membership.tenant_id, role=Membership.RoleChoices.OWNER)
+            .exclude(user_id=membership.user_id)
+        )
+        if (
+            membership.role == Membership.RoleChoices.OWNER
+            and not other_owners.exists()
+        ):
+            raise PermissionDenied(
+                "You cannot delete your own membership as the last owner."
+            )
+        if _is_last_manage_account_user(membership.user_id, membership.tenant_id):
+            raise PermissionDenied(
+                "You cannot delete your own membership as the last user with "
+                "MANAGE_ACCOUNT."
+            )
+
     @extend_schema(exclude=True)
     def retrieve(self, request, *args, **kwargs):
         raise MethodNotAllowed(method="GET")
@@ -1664,21 +1797,14 @@ class TenantMembersViewSet(BaseTenantViewset):
         )
         requesting_membership = self.get_requesting_membership(tenant)
 
-        if requesting_membership.role == Membership.RoleChoices.OWNER:
-            if membership_to_delete.user == request.user:
-                # Check if the user is the last owner
-                other_owners = Membership.objects.filter(
-                    tenant=tenant, role=Membership.RoleChoices.OWNER
-                ).exclude(user=request.user)
-                if not other_owners.exists():
-                    raise PermissionDenied(
-                        "You cannot delete your own membership as the last owner."
-                    )
-        else:
-            if membership_to_delete.user != request.user:
-                raise PermissionDenied(
-                    "You do not have permission to delete this membership."
-                )
+        is_own_membership = membership_to_delete.user == request.user
+        if (
+            requesting_membership.role != Membership.RoleChoices.OWNER
+            and not is_own_membership
+        ):
+            raise PermissionDenied(
+                "You do not have permission to delete this membership."
+            )
 
         user_to_check_id = membership_to_delete.user_id
         tenant_id = membership_to_delete.tenant_id
@@ -1688,6 +1814,19 @@ class TenantMembersViewSet(BaseTenantViewset):
         # (prowler_user, RLS) and admin connections caused the admin side to
         # miss the just-deleted row and leave the User row orphaned.
         with transaction.atomic(using=MainRouter.admin_db):
+            # Lock the tenant so that the last two owners, or the last two users with
+            # MANAGE_ACCOUNT, cannot leave at the same time
+            lock_tenant(tenant_id, MainRouter.admin_db)
+            if is_own_membership:
+                self._check_can_leave(requesting_membership)
+            # Another owner may have expelled the requester before the lock
+            elif (
+                not Membership.objects.using(MainRouter.admin_db)
+                .filter(id=requesting_membership.id, role=Membership.RoleChoices.OWNER)
+                .exists()
+            ):
+                raise PermissionDenied("You are no longer an owner of the tenant.")
+
             Membership.objects.using(MainRouter.admin_db).filter(
                 id=membership_to_delete.id
             ).delete()
@@ -1847,7 +1986,10 @@ class ProviderGroupViewSet(ProviderVisibilityMixin, BaseRLSViewSet):
     ),
     destroy=extend_schema(
         summary="Delete a provider_group-providers relationship",
-        description="Remove the provider_group-providers relationship from the system by their ID.",
+        description=(
+            "Remove the providers given in the request body from the provider group. "
+            "Without a request body, all the providers of the group are removed."
+        ),
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship deleted successfully"
@@ -1918,7 +2060,13 @@ class ProviderGroupProvidersRelationshipView(
 
     def destroy(self, request, *args, **kwargs):
         provider_group = self.get_object()
-        provider_group.providers.clear()
+        memberships = ProviderGroupMembership.objects.filter(
+            provider_group=provider_group, tenant_id=self.request.tenant_id
+        )
+        provider_ids = _relationship_ids_to_remove(request)
+        if provider_ids is not None:
+            memberships = memberships.filter(provider_id__in=provider_ids)
+        memberships.delete()
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -3486,7 +3634,7 @@ class AttackPathsScanViewSet(BaseRLSViewSet):
 )
 @method_decorator(CACHE_DECORATOR, name="list")
 @method_decorator(CACHE_DECORATOR, name="retrieve")
-class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
+class ResourceViewSet(MetadataScansMixin, PaginateByPkMixin, BaseRLSViewSet):
     queryset = Resource.all_objects.all()
     serializer_class = ResourceSerializer
     http_method_names = ["get"]
@@ -3680,14 +3828,12 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
 
         tenant_id = request.tenant_id
         query_params = request.query_params
-        user_roles = self.user_role
+        metadata_scans, is_narrowed = self._get_metadata_scans()
 
         queryset = ResourceScanSummary.objects.filter(tenant_id=tenant_id)
-        if not user_roles.unlimited_visibility:
+        if is_narrowed:
             queryset = queryset.filter(
-                scan_id__in=_scans_visible_to(user_roles, tenant_id).values_list(
-                    "id", flat=True
-                )
+                scan_id__in=metadata_scans.values_list("id", flat=True)
             )
 
         if scans := query_params.get("filter[scan__in]") or query_params.get(
@@ -3767,8 +3913,10 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
             tenant_id=tenant_id,
             groups__isnull=False,
         )
-        if not user_roles.unlimited_visibility:
-            all_groups = all_groups.filter(provider__in=get_providers(user_roles))
+        if is_narrowed:
+            all_groups = all_groups.filter(
+                provider_id__in=metadata_scans.values_list("provider_id", flat=True)
+            )
         all_groups = all_groups.values_list("groups", flat=True)
         groups = sorted(
             {g for groups_list in all_groups if groups_list for g in groups_list}
@@ -3794,11 +3942,9 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
     def metadata_latest(self, request):
         tenant_id = request.tenant_id
         query_params = request.query_params
-        user_roles = self.user_role
+        metadata_scans, is_narrowed = self._get_metadata_scans()
 
-        latest_scans_queryset = _scans_visible_to(
-            user_roles, tenant_id
-        ).latest_per_provider()
+        latest_scans_queryset = metadata_scans.latest_per_provider()
 
         queryset = ResourceScanSummary.objects.filter(
             tenant_id=tenant_id,
@@ -3839,8 +3985,10 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
             tenant_id=tenant_id,
             groups__isnull=False,
         )
-        if not user_roles.unlimited_visibility:
-            all_groups = all_groups.filter(provider__in=get_providers(user_roles))
+        if is_narrowed:
+            all_groups = all_groups.filter(
+                provider_id__in=metadata_scans.values_list("provider_id", flat=True)
+            )
         all_groups = all_groups.values_list("groups", flat=True)
         groups = sorted(
             {g for groups_list in all_groups if groups_list for g in groups_list}
@@ -4132,7 +4280,7 @@ class ResourceViewSet(PaginateByPkMixin, BaseRLSViewSet):
 )
 @method_decorator(CACHE_DECORATOR, name="list")
 @method_decorator(CACHE_DECORATOR, name="retrieve")
-class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
+class FindingViewSet(MetadataScansMixin, PaginateByPkMixin, BaseRLSViewSet):
     queryset = Finding.all_objects.all()
     serializer_class = FindingSerializer
     filterset_class = FindingFilter
@@ -4252,16 +4400,12 @@ class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
 
         tenant_id = request.tenant_id
         query_params = request.query_params
-        user_roles = self.user_role
-        visible_scan_ids = (
-            None
-            if user_roles.unlimited_visibility
-            else _scans_visible_to(user_roles, tenant_id).values_list("id", flat=True)
-        )
+        metadata_scans, is_narrowed = self._get_metadata_scans()
+        metadata_scan_ids = metadata_scans.values_list("id", flat=True)
 
         queryset = ResourceScanSummary.objects.filter(tenant_id=tenant_id)
-        if not user_roles.unlimited_visibility:
-            queryset = queryset.filter(scan_id__in=visible_scan_ids)
+        if is_narrowed:
+            queryset = queryset.filter(scan_id__in=metadata_scan_ids)
         scan_based_filters = {}
         category_scan_filters = {}  # Filters for ScanCategorySummary
 
@@ -4320,8 +4464,8 @@ class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
             raw_scans_ids = Scan.objects.filter(
                 tenant_id=tenant_id, **scan_based_filters
             )
-            if not user_roles.unlimited_visibility:
-                raw_scans_ids = raw_scans_ids.filter(id__in=visible_scan_ids)
+            if is_narrowed:
+                raw_scans_ids = raw_scans_ids.filter(id__in=metadata_scan_ids)
             raw_scans_ids = raw_scans_ids.values_list("id", "unique_resource_count")
             scan_ids = [
                 scan_id for scan_id, count in raw_scans_ids if count and count > 0
@@ -4365,8 +4509,10 @@ class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
         category_summaries = ScanCategorySummary.objects.filter(
             tenant_id=tenant_id, **category_scan_filters
         )
-        if not user_roles.unlimited_visibility:
-            category_summaries = category_summaries.filter(scan_id__in=visible_scan_ids)
+        if is_narrowed:
+            category_summaries = category_summaries.filter(
+                scan_id__in=metadata_scan_ids
+            )
         categories = list(
             category_summaries.values_list("category", flat=True)
             .distinct()
@@ -4417,11 +4563,9 @@ class FindingViewSet(PaginateByPkMixin, BaseRLSViewSet):
     def metadata_latest(self, request):
         tenant_id = request.tenant_id
         query_params = request.query_params
-        user_roles = self.user_role
+        metadata_scans, _ = self._get_metadata_scans()
 
-        latest_scans_queryset = _scans_visible_to(
-            user_roles, tenant_id
-        ).latest_per_provider()
+        latest_scans_queryset = metadata_scans.latest_per_provider()
         raw_latest_scans_ids = list(
             latest_scans_queryset.values_list("id", "unique_resource_count")
         )
@@ -4739,7 +4883,12 @@ class InvitationAcceptViewSet(BaseRLSViewSet):
     partial_update=extend_schema(
         tags=["Role"],
         summary="Partially update a role",
-        responses={200: RoleSerializer},
+        responses={
+            200: RoleSerializer,
+            400: OpenApiResponse(
+                description="Bad request (e.g., no user would keep MANAGE_ACCOUNT)"
+            ),
+        },
     ),
     destroy=extend_schema(
         tags=["Role"],
@@ -4770,10 +4919,12 @@ class RoleViewSet(BaseRLSViewSet):
             "Update selected fields on an existing role. When changing the `users` "
             "relationship of a role that grants MANAGE_ACCOUNT, the API blocks attempts "
             "that would leave the tenant without any MANAGE_ACCOUNT assignees and prevents "
-            "callers from removing their own assignment to that role."
+            "callers from removing their own assignment to that role. It also blocks removing "
+            "MANAGE_ACCOUNT from the only role that gives it to a user."
         )
     )
     def partial_update(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         user_role = get_role(request.user, request.tenant_id)
         # If the user is the owner of the role, the manage_account field is not editable
         if kwargs["pk"] == str(user_role.id):
@@ -4783,29 +4934,37 @@ class RoleViewSet(BaseRLSViewSet):
     @extend_schema(
         description=(
             "Delete the specified role. The API rejects deletion of the last role "
-            "in the tenant that grants MANAGE_ACCOUNT."
+            "in the tenant that grants MANAGE_ACCOUNT, and of the last one assigned "
+            "to a user."
         )
     )
     def destroy(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         instance = self.get_object()
         if (
             instance.name == "admin"
         ):  # TODO: Move to a constant/enum (in case other roles are created by default)
             raise ValidationError(detail="The admin role cannot be deleted.")
 
-        # Prevent deleting the last MANAGE_ACCOUNT role in the tenant
+        # Prevent leaving the tenant without a MANAGE_ACCOUNT role, or without any user
+        # holding one: nobody could then assign the remaining roles
         if instance.manage_account:
-            has_other_ma = (
-                Role.objects.filter(tenant_id=instance.tenant_id, manage_account=True)
-                .exclude(id=instance.id)
-                .exists()
-            )
-            if not has_other_ma:
-                return Response(
-                    data={
-                        "detail": "Cannot delete the only role with MANAGE_ACCOUNT in the tenant."
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
+            other_ma_roles = Role.objects.filter(
+                tenant_id=instance.tenant_id, manage_account=True
+            ).exclude(id=instance.id)
+            if not other_ma_roles.exists():
+                raise ValidationError(
+                    detail="Cannot delete the only role with MANAGE_ACCOUNT in the tenant."
+                )
+
+            assignments = get_manage_account_assignments(instance.tenant_id)
+            if (
+                assignments.filter(role=instance).exists()
+                and not assignments.exclude(role=instance).exists()
+            ):
+                raise ValidationError(
+                    detail="Cannot delete the only role with MANAGE_ACCOUNT assigned to "
+                    "a user in the tenant."
                 )
 
         return super().destroy(request, *args, **kwargs)
@@ -4831,13 +4990,19 @@ class RoleViewSet(BaseRLSViewSet):
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship updated successfully"
-            )
+            ),
+            400: OpenApiResponse(
+                description="Bad request (e.g., a provider group does not exist)"
+            ),
         },
     ),
     destroy=extend_schema(
         tags=["Role"],
         summary="Delete a role-provider_groups relationship",
-        description="Remove the role-provider_groups relationship from the system by their ID.",
+        description=(
+            "Remove the provider groups given in the request body from the role. "
+            "Without a request body, all the provider groups of the role are removed."
+        ),
         responses={
             204: OpenApiResponse(
                 response=None, description="Relationship deleted successfully"
@@ -4887,6 +5052,7 @@ class RoleProviderGroupRelationshipView(RelationshipView, BaseRLSViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def partial_update(self, request, *args, **kwargs):
+        lock_tenant(request.tenant_id)
         role = self.get_object()
         serializer = self.get_serializer(
             instance=role,
@@ -4899,7 +5065,15 @@ class RoleProviderGroupRelationshipView(RelationshipView, BaseRLSViewSet):
 
     def destroy(self, request, *args, **kwargs):
         role = self.get_object()
-        role.provider_groups.clear()
+        relationships = RoleProviderGroupRelationship.objects.filter(
+            role=role, tenant_id=self.request.tenant_id
+        )
+        provider_group_ids = _relationship_ids_to_remove(request)
+        if provider_group_ids is not None:
+            relationships = relationships.filter(
+                provider_group_id__in=provider_group_ids
+            )
+        relationships.delete()
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 

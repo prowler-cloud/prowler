@@ -139,3 +139,39 @@ class Test_dynamodb_tables_kms_cmk_encryption_enabled:
             assert result[0].resource_arn == table["TableArn"]
             assert result[0].region == AWS_REGION_US_EAST_1
             assert result[0].resource_tags == []
+
+    def test_dynamodb_table_undescribed_skipped(self):
+        from prowler.providers.aws.services.dynamodb.dynamodb_service import Table
+
+        dynamodb_client = mock.MagicMock()
+        table_arn = f"arn:aws:dynamodb:{AWS_REGION_US_EAST_1}:123456789012:table/test1"
+        dynamodb_client.tables = {
+            table_arn: Table(
+                arn=table_arn,
+                name="test1",
+                billing_mode=None,
+                encryption_type=None,
+                kms_arn=None,
+                deletion_protection=None,
+                region=AWS_REGION_US_EAST_1,
+            )
+        }
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_aws_provider([AWS_REGION_US_EAST_1]),
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.dynamodb.dynamodb_tables_kms_cmk_encryption_enabled.dynamodb_tables_kms_cmk_encryption_enabled.dynamodb_client",
+                new=dynamodb_client,
+            ),
+        ):
+            from prowler.providers.aws.services.dynamodb.dynamodb_tables_kms_cmk_encryption_enabled.dynamodb_tables_kms_cmk_encryption_enabled import (
+                dynamodb_tables_kms_cmk_encryption_enabled,
+            )
+
+            check = dynamodb_tables_kms_cmk_encryption_enabled()
+            result = check.execute()
+
+            assert len(result) == 0
