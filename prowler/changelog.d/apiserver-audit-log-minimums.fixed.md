@@ -1,0 +1,1 @@
+`apiserver_audit_log_maxage_set`, `apiserver_audit_log_maxbackup_set` and `apiserver_audit_log_maxsize_set` checks now treat the configured value as a minimum, so API servers that retain more audit logs than required no longer FAIL
