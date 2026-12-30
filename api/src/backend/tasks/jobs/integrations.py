@@ -2,7 +2,7 @@ import os
 import time
 from datetime import UTC, datetime
 from glob import glob
-from urllib.parse import quote
+from urllib.parse import urlencode
 
 from api.db_router import READ_REPLICA_ALIAS, MainRouter
 from api.db_utils import REPLICA_MAX_ATTEMPTS, REPLICA_RETRY_BASE_DELAY, rls_transaction
@@ -24,6 +24,7 @@ from prowler.lib.outputs.finding import Finding as FindingOutput
 from prowler.lib.outputs.html.html import HTML
 from prowler.lib.outputs.jira.exceptions.exceptions import JiraBaseException
 from prowler.lib.outputs.jira.jira import Jira
+from prowler.lib.outputs.jira.models import JiraCreationOutcome
 from prowler.lib.outputs.ocsf.ocsf import OCSF
 from prowler.providers.aws.aws_provider import AwsProvider
 from prowler.providers.aws.lib.s3.s3 import S3
@@ -68,6 +69,16 @@ def get_s3_client_from_integration(
     return False, connection
 
 
+def _mark_integration_as_disconnected(tenant_id: str, integration: Integration) -> None:
+    """Persist that the integration connection failed, within the tenant RLS context."""
+    now = datetime.now(tz=UTC)
+    with rls_transaction(tenant_id, using=MainRouter.default_db):
+        # Only the status: the integration may have been edited or deleted meanwhile
+        Integration.objects.filter(pk=integration.pk).update(
+            connected=False, connection_last_checked_at=now, updated_at=now
+        )
+
+
 def upload_s3_integration(
     tenant_id: str, provider_id: str, output_directory: str
 ) -> bool:
@@ -110,8 +121,7 @@ def upload_s3_integration(
                 logger.info(
                     f"S3 connection failed for integration {integration.id}: {e}"
                 )
-                integration.connected = False
-                integration.save()
+                _mark_integration_as_disconnected(tenant_id, integration)
                 continue
 
             if connected:
@@ -160,8 +170,7 @@ def upload_s3_integration(
                     continue
                 integration_executions += 1
             else:
-                integration.connected = False
-                integration.save()
+                _mark_integration_as_disconnected(tenant_id, integration)
                 logger.error(
                     f"S3 upload failed, connection failed for integration {integration.id}: {s3.error}"
                 )
@@ -511,16 +520,24 @@ def upload_security_hub_integration(
 JIRA_LABEL_PREFIX = "prowler"
 
 
-def build_jira_finding_url(finding_uid: str) -> str:
+def build_jira_finding_url(check_id: str, resource_uid: str = "") -> str:
     """Build the Prowler UI link for a finding, or "" when no UI base URL is set.
 
-    The link filters by the finding ``uid`` rather than the per-scan record id so
-    it keeps resolving after the finding is seen again in later scans.
+    The link filters by check and resource rather than the per-scan record id so
+    it keeps resolving after the finding is seen again in later scans. It does not
+    use ``filter[uid]``: the resources of an expanded group read it as the resource
+    uid, so the group would open empty.
     """
     base_url = getattr(settings, "UI_BASE_URL", "")
-    if not base_url or not finding_uid:
+    if not base_url or not check_id:
         return ""
-    return f"{base_url}/findings?filter[uid]={quote(finding_uid, safe='')}"
+    query = {"filter[check_id]": check_id}
+    if resource_uid:
+        query["filter[resource_uid]"] = resource_uid
+    # The findings page hides muted findings unless the link asks for them.
+    query["filter[muted]"] = "include"
+    query["expandedCheckId"] = check_id
+    return f"{base_url}/findings?{urlencode(query)}"
 
 
 def build_jira_issue_labels(
@@ -555,6 +572,31 @@ def get_tenant_name(tenant_id: str) -> str:
     except Exception:
         logger.warning("Could not resolve tenant name for %s", tenant_id)
         return ""
+
+
+def _is_jira_labels_rejection(result) -> bool:
+    """Return whether Jira refused to create the issue because of its labels."""
+    if getattr(result, "outcome", None) != JiraCreationOutcome.CONFIRMED_REJECTION:
+        return False
+    return "'labels': " in (result.error_message or "")
+
+
+def _send_finding_to_jira(jira_integration, **finding):
+    """Send a finding to Jira, without labels if the project does not accept them.
+
+    Jira rejects the whole issue when the Labels field is not on the create screen
+    of the project. Only a confirmed rejection is retried, so no issue is duplicated.
+    """
+    result = jira_integration.send_finding(**finding)
+    if finding.get("issue_labels") and _is_jira_labels_rejection(result):
+        logger.warning(
+            "Jira project %s rejected the issue labels, retrying without them: %s",
+            finding.get("project_key"),
+            result.error_message,
+        )
+        del finding["issue_labels"]
+        result = jira_integration.send_finding(**finding)
+    return result
 
 
 def send_findings_to_jira(
@@ -607,11 +649,14 @@ def send_findings_to_jira(
                 severity=finding_instance.severity,
                 check_id=finding_instance.check_id,
             )
-            finding_url = build_jira_finding_url(finding_instance.uid)
+            finding_url = build_jira_finding_url(
+                finding_instance.check_id, resource_uid
+            )
 
             try:
                 # Send the individual finding to Jira
-                result = jira_integration.send_finding(
+                result = _send_finding_to_jira(
+                    jira_integration,
                     check_id=finding_instance.check_id,
                     check_title=check_metadata.get("checktitle", ""),
                     severity=finding_instance.severity,

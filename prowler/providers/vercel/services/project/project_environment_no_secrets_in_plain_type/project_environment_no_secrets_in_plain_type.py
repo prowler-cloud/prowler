@@ -56,6 +56,8 @@ class project_environment_no_secrets_in_plain_type(Check):
                     f"environment variable(s) stored as plain text: "
                     f"{', '.join(plain_secret_keys)}."
                 )
+            elif not project.environment_variables_fetched:
+                continue
             else:
                 report.status = "PASS"
                 report.status_extended = (

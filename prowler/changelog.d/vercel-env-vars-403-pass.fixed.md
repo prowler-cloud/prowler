@@ -1,0 +1,1 @@
+Vercel `project_environment_*` checks now emit no finding instead of `PASS` or `MANUAL` when environment variables cannot be retrieved, including when the API returns `403`, unless the variables read before a `403` already show a violation

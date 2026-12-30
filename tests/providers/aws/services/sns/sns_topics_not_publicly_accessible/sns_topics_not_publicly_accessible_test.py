@@ -1,11 +1,18 @@
+from json import dumps
 from typing import Any, Dict
 from unittest import mock
 from uuid import uuid4
 
 import pytest
+from boto3 import client
+from moto import mock_aws
 
 from prowler.providers.aws.services.sns.sns_service import Topic
-from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER, AWS_REGION_EU_WEST_1
+from tests.providers.aws.utils import (
+    AWS_ACCOUNT_NUMBER,
+    AWS_REGION_EU_WEST_1,
+    set_mocked_aws_provider,
+)
 
 kms_key_id = str(uuid4())
 topic_name = "test-topic"
@@ -53,6 +60,53 @@ test_policy_not_restricted = {
             "Principal": {"AWS": "*"},
             "Action": ["sns:Publish"],
             "Resource": f"arn:aws:sns:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:{topic_name}",
+        }
+    ]
+}
+
+test_policy_not_principal = {
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "NotPrincipal": {"AWS": f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:root"},
+            "Action": ["sns:Publish"],
+            "Resource": f"arn:aws:sns:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:{topic_name}",
+        }
+    ]
+}
+
+test_policy_not_principal_private_ip = {
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "NotPrincipal": {"AWS": f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:root"},
+            "Action": ["sns:Publish"],
+            "Resource": f"arn:aws:sns:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:{topic_name}",
+            "Condition": {"IpAddress": {"aws:SourceIp": "10.0.0.0/8"}},
+        }
+    ]
+}
+
+test_policy_not_principal_public_ip = {
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "NotPrincipal": {"AWS": f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:root"},
+            "Action": ["sns:Publish"],
+            "Resource": f"arn:aws:sns:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:{topic_name}",
+            "Condition": {"IpAddress": {"aws:SourceIp": "0.0.0.0/0"}},
+        }
+    ]
+}
+
+test_policy_public_principal_private_ip = {
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Principal": {"AWS": "*"},
+            "Action": ["sns:Publish"],
+            "Resource": f"arn:aws:sns:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:{topic_name}",
+            "Condition": {"IpAddress": {"aws:SourceIp": "10.0.0.0/8"}},
         }
     ]
 }
@@ -181,6 +235,39 @@ def generate_policy_restricted_on_sns_endpoint(
             }
         ]
     }
+
+
+def execute_check_with_topic_policy(policy: dict[str, Any]):
+    # Create the topic and its policy through the mocked SNS API so the
+    # check runs against the real SNS service model and policy retrieval.
+    with mock_aws():
+        sns = client("sns", region_name=AWS_REGION_EU_WEST_1)
+        created_topic_arn = sns.create_topic(Name=topic_name)["TopicArn"]
+        sns.set_topic_attributes(
+            TopicArn=created_topic_arn,
+            AttributeName="Policy",
+            AttributeValue=dumps(policy),
+        )
+
+        from prowler.providers.aws.services.sns.sns_service import SNS
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                new=SNS(aws_provider),
+            ),
+        ):
+            from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
+                sns_topics_not_publicly_accessible,
+            )
+
+            return sns_topics_not_publicly_accessible().execute()
 
 
 class Test_sns_topics_not_publicly_accessible:
@@ -357,6 +444,68 @@ class Test_sns_topics_not_publicly_accessible:
             assert result[0].resource_arn == topic_arn
             assert result[0].region == AWS_REGION_EU_WEST_1
             assert result[0].resource_tags == []
+
+    def test_topic_public_with_not_principal(self):
+        # Allow with NotPrincipal grants access to every principal except
+        # the listed one, so the topic is public.
+        result = execute_check_with_topic_policy(test_policy_not_principal)
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            result[0].status_extended
+            == f"SNS topic {topic_name} is public because its policy allows public access."
+        )
+        assert result[0].resource_id == topic_name
+        assert result[0].resource_arn == topic_arn
+        assert result[0].region == AWS_REGION_EU_WEST_1
+        assert result[0].resource_tags == []
+
+    def test_topic_not_principal_with_private_ip_condition(self):
+        # A private-IP condition restricts the NotPrincipal grant, so the
+        # topic is not public (same verdict as is_policy_public).
+        result = execute_check_with_topic_policy(test_policy_not_principal_private_ip)
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert (
+            result[0].status_extended
+            == f"SNS topic {topic_name} is not public because its policy only allows access from private IP addresses."
+        )
+        assert result[0].resource_id == topic_name
+        assert result[0].resource_arn == topic_arn
+        assert result[0].region == AWS_REGION_EU_WEST_1
+        assert result[0].resource_tags == []
+
+    def test_topic_not_principal_with_public_ip_condition(self):
+        # 0.0.0.0/0 is not a private range, so the NotPrincipal grant is
+        # still public.
+        result = execute_check_with_topic_policy(test_policy_not_principal_public_ip)
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            result[0].status_extended
+            == f"SNS topic {topic_name} is public because its policy allows public access."
+        )
+        assert result[0].resource_id == topic_name
+        assert result[0].resource_arn == topic_arn
+        assert result[0].region == AWS_REGION_EU_WEST_1
+        assert result[0].resource_tags == []
+
+    def test_topic_public_principal_with_private_ip_condition(self):
+        # The private-IP restriction applies to wildcard principals too,
+        # matching is_policy_public.
+        result = execute_check_with_topic_policy(
+            test_policy_public_principal_private_ip
+        )
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert (
+            result[0].status_extended
+            == f"SNS topic {topic_name} is not public because its policy only allows access from private IP addresses."
+        )
+        assert result[0].resource_id == topic_name
+        assert result[0].resource_arn == topic_arn
+        assert result[0].region == AWS_REGION_EU_WEST_1
+        assert result[0].resource_tags == []
 
     def test_topic_public_with_principal_organization(self):
         sns_client = mock.MagicMock

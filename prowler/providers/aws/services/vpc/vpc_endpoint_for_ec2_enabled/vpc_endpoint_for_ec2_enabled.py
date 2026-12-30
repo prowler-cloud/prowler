@@ -11,7 +11,10 @@ class vpc_endpoint_for_ec2_enabled(Check):
                 report.status = "FAIL"
                 report.status_extended = f"VPC {vpc.id} has no EC2 endpoint."
                 for endpoint in vpc_client.vpc_endpoints:
-                    if endpoint.vpc_id == vpc_id and "ec2" in endpoint.service_name:
+                    # Match the EC2 API only, not services such as ec2messages
+                    if endpoint.vpc_id == vpc_id and endpoint.service_name.split(".")[
+                        -1
+                    ] in ("ec2", "ec2-fips"):
                         report.status = "PASS"
                         report.status_extended = (
                             f"VPC {vpc.id} has an EC2 {endpoint.type} endpoint."
