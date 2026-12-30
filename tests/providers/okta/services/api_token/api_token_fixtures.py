@@ -31,6 +31,8 @@ def api_token(
     network_includes: list[str] = None,
     network_excludes: list[str] = None,
     owner_roles: list[str] = None,
+    owner_direct_roles_unread: bool = False,
+    owner_group_roles_unread: bool = False,
 ):
     return OktaApiToken(
         id=token_id,
@@ -43,4 +45,6 @@ def api_token(
         ),
         network_excludes=network_excludes or [],
         owner_roles=owner_roles or ["READ_ONLY_ADMIN"],
+        owner_direct_roles_unread=owner_direct_roles_unread,
+        owner_group_roles_unread=owner_group_roles_unread,
     )
