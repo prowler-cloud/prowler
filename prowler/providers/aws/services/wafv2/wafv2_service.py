@@ -153,6 +153,19 @@ class WAFv2(AWSService):
 
     @staticmethod
     def _build_rule(rule: dict, statement: dict) -> "Rule":
+        """Build a Rule from a WAFv2 rule or Firewall Manager rule group dict.
+
+        Args:
+            rule: Raw WAFv2 rule or Firewall Manager rule group dictionary with
+                optional `Name` and `VisibilityConfig` fields.
+            statement: Raw `Statement` or `FirewallManagerStatement` dictionary
+                that may contain a `ManagedRuleGroupStatement`.
+
+        Returns:
+            A `Rule` populated from the input dictionaries, defaulting missing
+            string fields to `""`, `cloudwatch_metrics_enabled` to `False`, and
+            `managed_rule_group` to `None` when absent.
+        """
         managed_statement = statement.get("ManagedRuleGroupStatement")
         return Rule(
             name=rule.get("Name", ""),

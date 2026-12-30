@@ -527,13 +527,22 @@ class Test_WAFv2_Service:
             wafv2._get_web_acl(acl)
 
         assert len(acl.rule_groups) == 3
+        assert acl.rule_groups[0].name == "PREFMManaged-custom"
+        assert acl.rule_groups[0].cloudwatch_metrics_enabled is True
         assert acl.rule_groups[0].managed_rule_group is None
+        assert acl.rule_groups[1].name == "PREFMManaged-AWSManagedRulesCommonRuleSet"
+        assert acl.rule_groups[1].cloudwatch_metrics_enabled is False
         assert acl.rule_groups[1].managed_rule_group is not None
         assert acl.rule_groups[1].managed_rule_group.vendor_name == "AWS"
         assert (
             acl.rule_groups[1].managed_rule_group.name == "AWSManagedRulesCommonRuleSet"
         )
         assert acl.rule_groups[1].managed_rule_group.version == ""
+        assert (
+            acl.rule_groups[2].name
+            == "POSTFMManaged-AWSManagedRulesKnownBadInputsRuleSet"
+        )
+        assert acl.rule_groups[2].cloudwatch_metrics_enabled is True
         assert acl.rule_groups[2].managed_rule_group is not None
         assert acl.rule_groups[2].managed_rule_group.vendor_name == "AWS"
         assert (

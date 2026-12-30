@@ -40,5 +40,5 @@
     "wafv2_webacl_with_rules",
     "wafv2_webacl_logging_enabled"
   ],
-  "Notes": "Rule groups attached through Firewall Manager are not inspected for managed statements, so a Web ACL protected only by Firewall Manager policies may be reported as failing. UpdateWebACL replaces the whole rule list and default action, so any CLI or IaC remediation must resend the existing configuration together with the new managed rule group."
+  "Notes": "UpdateWebACL replaces the whole rule list and default action, so any CLI or IaC remediation must resend the existing configuration together with the new managed rule group."
 }
