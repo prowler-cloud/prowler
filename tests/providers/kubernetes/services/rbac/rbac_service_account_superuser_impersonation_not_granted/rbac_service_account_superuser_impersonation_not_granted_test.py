@@ -241,3 +241,21 @@ def test_group_binding_without_explicit_service_accounts_produces_no_findings():
         )
         == []
     )
+
+
+@pytest.mark.parametrize("namespace, name", [(None, "scanner"), ("audit", "")])
+def test_skips_incomplete_service_account_and_checks_next_subject(namespace, name):
+    findings = run_check(
+        [role("inventory")],
+        [
+            binding(
+                "inventory",
+                service_account(namespace, name),
+                service_account("audit"),
+            )
+        ],
+    )
+
+    assert len(findings) == 1
+    assert findings[0].resource_id == "ServiceAccount/audit/scanner"
+    assert findings[0].status == "PASS"
