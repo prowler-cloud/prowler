@@ -138,10 +138,27 @@ class APIM(AzureService):
         for subscription, client in self.clients.items():
             try:
                 instances.update({subscription: []})
+
+                def list_by_resource_group(
+                    resource_group_name: str,
+                    subscription=subscription,
+                    client=client,
+                ) -> list:
+                    # list_with_rg_scope only logs the error to keep the other groups
+                    try:
+                        return list(
+                            client.api_management_service.list_by_resource_group(
+                                resource_group_name=resource_group_name
+                            )
+                        )
+                    except Exception:
+                        self.unread_subscriptions.add(subscription)
+                        raise
+
                 apim_instances = self.list_with_rg_scope(
                     subscription,
                     client.api_management_service.list,
-                    client.api_management_service.list_by_resource_group,
+                    list_by_resource_group,
                 )
 
                 for instance in apim_instances:

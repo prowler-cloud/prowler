@@ -539,6 +539,43 @@ class Test_APIM_get_instances:
         assert mock_client.api_management_service.list_by_resource_group.call_count == 2
         assert AZURE_SUBSCRIPTION_ID in result
 
+    def test_get_instances_with_unread_resource_group(self):
+        """A resource group that cannot be listed makes the subscription unread."""
+        mock_instance = MagicMock(id=APIM_INSTANCE_ID, location=LOCATION)
+        mock_instance.name = APIM_INSTANCE_NAME
+        mock_client = MagicMock()
+        mock_client.api_management_service.list_by_resource_group.side_effect = [
+            Exception("403 Forbidden"),
+            [mock_instance],
+        ]
+
+        with (
+            patch(
+                "prowler.providers.azure.azure_provider.Provider.get_global_provider",
+                return_value=mock.MagicMock(),
+            ),
+            patch(
+                "prowler.providers.azure.services.apim.apim_service.APIM._get_instances",
+                return_value={},
+            ),
+        ):
+            from prowler.providers.azure.services.apim.apim_service import APIM
+
+            apim = APIM(set_mocked_azure_provider())
+
+        apim.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        apim.resource_groups = {AZURE_SUBSCRIPTION_ID: RESOURCE_GROUP_LIST}
+
+        with patch.object(apim, "_get_log_analytics_workspace_id", return_value=None):
+            result = apim._get_instances()
+
+        assert mock_client.api_management_service.list_by_resource_group.call_count == 2
+        # The instances of the readable resource group are kept
+        assert [instance.id for instance in result[AZURE_SUBSCRIPTION_ID]] == [
+            APIM_INSTANCE_ID
+        ]
+        assert apim.unread_subscriptions == {AZURE_SUBSCRIPTION_ID}
+
     def test_get_instances_with_mixed_case_resource_group(self):
         mock_client = MagicMock()
 
