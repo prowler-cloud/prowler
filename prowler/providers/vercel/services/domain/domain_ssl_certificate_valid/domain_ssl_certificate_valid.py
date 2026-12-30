@@ -30,6 +30,8 @@ class domain_ssl_certificate_valid(Check):
         )
 
         for domain in domain_client.domains.values():
+            if not domain.ssl_certificate_fetched:
+                continue
             report = CheckReportVercel(
                 metadata=self.metadata(),
                 resource=domain,
@@ -37,33 +39,10 @@ class domain_ssl_certificate_valid(Check):
                 resource_id=domain.id or domain.name,
             )
 
-            if (
-                domain.ssl_certificate is None
-                and domain.ssl_certificate_lookup_incomplete
-            ):
-                report.status = "MANUAL"
-                report.status_extended = (
-                    f"Domain {domain.name} SSL certificate could not be "
-                    "determined because the certificate listing was incomplete."
-                )
-            elif domain.ssl_certificate is None:
+            if domain.ssl_certificate is None:
                 report.status = "FAIL"
                 report.check_metadata.Severity = Severity.high
                 report.status_extended = f"Domain {domain.name} does not have an SSL certificate provisioned."
-            elif (
-                domain.ssl_certificate.expires_at is not None
-                and domain.ssl_certificate.expires_at <= now
-                and domain.ssl_certificate_lookup_incomplete
-            ):
-                # The retained certificate is expired, but an unread page
-                # could hold its renewal: unresolved, not a confirmed FAIL.
-                report.status = "MANUAL"
-                report.status_extended = (
-                    f"Domain {domain.name} SSL certificate could not be "
-                    "determined because the certificate listing was "
-                    "incomplete; the retrieved certificate expired on "
-                    f"{domain.ssl_certificate.expires_at.strftime('%Y-%m-%d %H:%M UTC')}."
-                )
             elif (
                 domain.ssl_certificate.expires_at is not None
                 and domain.ssl_certificate.expires_at <= now

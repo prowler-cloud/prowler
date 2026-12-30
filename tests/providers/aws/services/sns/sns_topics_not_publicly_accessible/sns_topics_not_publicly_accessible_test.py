@@ -274,9 +274,14 @@ class Test_sns_topics_not_publicly_accessible:
     def test_no_topics(self):
         sns_client = mock.MagicMock
         sns_client.topics = []
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -298,9 +303,14 @@ class Test_sns_topics_not_publicly_accessible:
             )
         )
 
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -326,9 +336,14 @@ class Test_sns_topics_not_publicly_accessible:
             Topic(arn=topic_arn, name=topic_name, region=AWS_REGION_EU_WEST_1)
         )
 
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -359,9 +374,14 @@ class Test_sns_topics_not_publicly_accessible:
                 region=AWS_REGION_EU_WEST_1,
             )
         )
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -392,9 +412,14 @@ class Test_sns_topics_not_publicly_accessible:
                 region=AWS_REGION_EU_WEST_1,
             )
         )
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -424,9 +449,14 @@ class Test_sns_topics_not_publicly_accessible:
                 policy=test_policy_not_restricted,
             )
         )
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -522,9 +552,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -558,9 +593,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -594,9 +634,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -630,9 +675,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -743,9 +793,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -790,9 +845,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -826,9 +886,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -862,9 +927,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -898,9 +968,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,
@@ -942,9 +1017,14 @@ class Test_sns_topics_not_publicly_accessible:
         sns_client.provider = mock.MagicMock()
         sns_client.provider.organizations_metadata = mock.MagicMock()
         sns_client.provider.organizations_metadata.organization_id = org_id
-        with mock.patch(
-            "prowler.providers.aws.services.sns.sns_service.SNS",
-            sns_client,
+        with (
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_service.SNS", sns_client
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                sns_client,
+            ),
         ):
             from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
                 sns_topics_not_publicly_accessible,

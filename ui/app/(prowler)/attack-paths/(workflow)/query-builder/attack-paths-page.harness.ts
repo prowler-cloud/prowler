@@ -657,6 +657,22 @@ export class AttackPathPageHarness extends BrowserHarness<PageFixture> {
     await this.user.click(btn);
   }
 
+  /**
+   * Fit, and render the graph again before the fit is applied. Same-tick native
+   * events, because awaited pointer actions let the fit finish first.
+   */
+  async fitWhilePointerLeavesNode(nodeId: string): Promise<void> {
+    const node = this.getNodeById(nodeId);
+    const btn = this.toolbar.fitButton;
+    if (!node || !btn) {
+      throw new Error("fitWhilePointerLeavesNode: node or toolbar missing");
+    }
+    node.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    await this.waitForTransition(50);
+    btn.click();
+    node.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+  }
+
   async exitFilteredView(): Promise<void> {
     await this.closeFindingDrawerIfOpen();
 

@@ -512,3 +512,45 @@ class Test_dynamodb_table_autoscaling_enabled:
             assert by_region[AWS_REGION_US_EAST_1].status_extended == (
                 "DynamoDB table orders is in provisioned mode without auto scaling enabled for read."
             )
+
+    def test_dynamodb_table_undescribed_skipped(self):
+        from prowler.providers.aws.services.dynamodb.dynamodb_service import Table
+
+        dynamodb_client = mock.MagicMock()
+        table_arn = f"arn:aws:dynamodb:{AWS_REGION_US_EAST_1}:123456789012:table/test1"
+        dynamodb_client.tables = {
+            table_arn: Table(
+                arn=table_arn,
+                name="test1",
+                billing_mode=None,
+                encryption_type=None,
+                kms_arn=None,
+                deletion_protection=None,
+                region=AWS_REGION_US_EAST_1,
+            )
+        }
+        applicationautoscaling_client = mock.MagicMock()
+        applicationautoscaling_client.scalable_targets = []
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_aws_provider([AWS_REGION_US_EAST_1]),
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.dynamodb.dynamodb_table_autoscaling_enabled.dynamodb_table_autoscaling_enabled.dynamodb_client",
+                new=dynamodb_client,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.dynamodb.dynamodb_table_autoscaling_enabled.dynamodb_table_autoscaling_enabled.applicationautoscaling_client",
+                new=applicationautoscaling_client,
+            ),
+        ):
+            from prowler.providers.aws.services.dynamodb.dynamodb_table_autoscaling_enabled.dynamodb_table_autoscaling_enabled import (
+                dynamodb_table_autoscaling_enabled,
+            )
+
+            check = dynamodb_table_autoscaling_enabled()
+            result = check.execute()
+
+            assert len(result) == 0

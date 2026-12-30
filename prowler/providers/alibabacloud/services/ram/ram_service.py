@@ -302,16 +302,41 @@ class RAM(AlibabaCloudService):
                 if response and response.body and response.body.login_profile:
                     profile = response.body.login_profile
                     user.has_console_access = True
-                    user.password_last_used = getattr(
-                        profile, "password_last_used", None
-                    )
+                    self._get_user_last_login(user)
                     user.mfa_bind_required = getattr(profile, "mfabind_required", False)
 
-            except Exception:
-                # User doesn't have console access
-                user.has_console_access = False
-                user.password_last_used = None
-                user.mfa_bind_required = False
+            except Exception as error:
+                if getattr(error, "code", None) == "EntityNotExist.User.LoginProfile":
+                    user.has_console_access = False
+                else:
+                    user.has_console_access = None
+                    logger.error(
+                        f"Could not read the login profile of RAM user {user.name}, "
+                        "which needs ram:GetLoginProfile - "
+                        f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                    )
+
+    def _get_user_last_login(self, user: "User") -> None:
+        """Set the last console login of a user, or that it could not be read.
+
+        GetLoginProfile does not return it: only GetUser does, as LastLoginDate.
+        """
+        user.password_last_used = None
+        try:
+            response = self.client.get_user(
+                ram_models.GetUserRequest(user_name=user.name)
+            )
+            if response and response.body and response.body.user:
+                last_login_date = response.body.user.last_login_date
+                if last_login_date:
+                    user.password_last_used = datetime.fromisoformat(
+                        last_login_date.replace("Z", "+00:00")
+                    )
+        except Exception as error:
+            logger.error(
+                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+            user.last_login_retrieved = False
 
     def _list_policies_for_user(self):
         """List policies attached to each user."""
@@ -412,8 +437,10 @@ class User(BaseModel):
     display_name: str = ""
     create_date: Optional[datetime] = None
     update_date: Optional[datetime] = None
-    has_console_access: bool = False
+    # None when the login profile could not be read
+    has_console_access: Optional[bool] = False
     password_last_used: Optional[datetime] = None
+    last_login_retrieved: bool = True
     mfa_bind_required: bool = False
     mfa_devices: list = []
     access_keys: list = []

@@ -24,6 +24,8 @@ class dynamodb_table_autoscaling_enabled(Check):
             autoscaling_mapping[key][target.scalable_dimension] = target
 
         for table in dynamodb_client.tables.values():
+            if table.billing_mode is None:
+                continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=table)
             report.status = "PASS"
             report.status_extended = (

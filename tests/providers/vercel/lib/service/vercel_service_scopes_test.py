@@ -87,53 +87,6 @@ class TestVercelScopes:
 
         assert set(service.projects) == {"prj_team_a", "prj_team_b"}
 
-    def test_certs_page_two_failure_preserves_page_one(self):
-        """A later certs page failing must not discard certificates already
-        retrieved; unresolved domains are marked lookup-incomplete."""
-
-        class PagingCertsAPI(FakeVercelAPI):
-            def get(self, service, path, params=None):
-                if path == "/v4/certs":
-                    if (params or {}).get("until"):
-                        raise Exception("page two unavailable")
-                    return {
-                        "certs": [
-                            {
-                                "uid": "cert_a",
-                                "cns": [f"{TEAM_A}.com"],
-                                "created": "2025-06-15T00:00:00.000Z",
-                                "expiration": "2027-06-15T00:00:00.000Z",
-                                "autoRenew": True,
-                            }
-                        ],
-                        "pagination": {"next": "cursor_2"},
-                    }
-                return super().get(service, path, params)
-
-        service = scan(Domain, PagingCertsAPI())
-
-        covered = service.domains[f"{TEAM_A}.com"]
-        assert covered.ssl_certificate is not None
-        assert covered.ssl_certificate.id == "cert_a"
-        unresolved = service.domains[f"{TEAM_B}.com"]
-        assert unresolved.ssl_certificate is None
-        assert unresolved.ssl_certificate_lookup_incomplete is True
-
-    def test_explicit_team_certs_failure_marks_lookup_incomplete(self):
-        class FailingCertsAPI(FakeVercelAPI):
-            def get(self, service, path, params=None):
-                if path == "/v4/certs":
-                    raise Exception("certs unavailable")
-                if path == "/v5/domains":
-                    return {"domains": [{"name": "explicit.com"}]}
-                return super().get(service, path, params)
-
-        service = scan(Domain, FailingCertsAPI(), team_id=TEAM_ID)
-
-        domain = service.domains["explicit.com"]
-        assert domain.ssl_certificate is None
-        assert domain.ssl_certificate_lookup_incomplete is True
-
     def test_an_explicit_team_is_the_only_scope(self):
         api = FakeVercelAPI()
         service = scan(Project, api, team_id=TEAM_ID)
@@ -142,45 +95,3 @@ class TestVercelScopes:
         assert [r for r in api.requests if r[0] == "/v9/projects"] == [
             ("/v9/projects", TEAM_ID)
         ]
-
-    def test_partial_pagination_failure_raises_by_default(self):
-        """Existing callers (e.g. env vars) must keep the failure signal:
-        a later page failing raises instead of returning a partial list
-        that would be evaluated as complete."""
-        service = scan(Project, FakeVercelAPI())
-        pages = [
-            {"envs": [{"id": "env_1"}], "pagination": {"next": "cursor_2"}},
-            Exception("page two unavailable"),
-        ]
-        with mock.patch.object(service, "_get", side_effect=pages):
-            with pytest.raises(Exception, match="page two unavailable"):
-                service._paginate("/v9/projects/prj_team_a/env", "envs")
-
-    def test_certs_access_denied_marks_lookup_incomplete(self):
-        """A 403 on /v4/certs (_get returns None) is unresolved, not a
-        confirmed-empty listing."""
-
-        class DeniedCertsAPI(FakeVercelAPI):
-            def get(self, service, path, params=None):
-                if path == "/v4/certs":
-                    return None
-                return super().get(service, path, params)
-
-        service = scan(Domain, DeniedCertsAPI())
-
-        for domain in service.domains.values():
-            assert domain.ssl_certificate is None
-            assert domain.ssl_certificate_lookup_incomplete is True
-
-    def test_empty_certs_list_is_complete(self):
-        class EmptyCertsAPI(FakeVercelAPI):
-            def get(self, service, path, params=None):
-                if path == "/v4/certs":
-                    return {"certs": []}
-                return super().get(service, path, params)
-
-        service = scan(Domain, EmptyCertsAPI())
-
-        for domain in service.domains.values():
-            assert domain.ssl_certificate is None
-            assert domain.ssl_certificate_lookup_incomplete is False

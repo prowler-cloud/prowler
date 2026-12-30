@@ -60,7 +60,7 @@ class events_rule_identity_provider_changes(Check):
             )
             report.status = "FAIL"
             report.status_extended = (
-                "No event rules configured to monitor identity provider changes."
+                "No event rule monitors all identity provider changes."
             )
             findings.append(report)
 

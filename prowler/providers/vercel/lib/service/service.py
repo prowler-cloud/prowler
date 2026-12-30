@@ -31,10 +31,6 @@ class VercelService:
         )
         self._base_url = provider.session.base_url
         self._team_id = provider.session.team_id
-        # Set when the most recent _paginate_scopes() call could not read
-        # every page of every scope, so callers can tell an incomplete
-        # listing apart from a confirmed-empty one.
-        self._incomplete_pagination = False
 
         # Thread pool for parallel API calls
         self.thread_pool = ThreadPoolExecutor(max_workers=MAX_WORKERS)
@@ -122,7 +118,11 @@ class VercelService:
         return {}
 
     def _paginate(
-        self, path: str, key: str, params: dict = None, preserve_partial: bool = False
+        self,
+        path: str,
+        key: str,
+        params: dict = None,
+        raise_on_denied: bool = False,
     ) -> list:
         """Paginate through a Vercel API list endpoint.
 
@@ -132,12 +132,8 @@ class VercelService:
             path: API path.
             key: JSON key containing the list of items.
             params: Additional query parameters.
-            preserve_partial: Keep items from pages already retrieved when a
-                later page fails, flagging ``_incomplete_pagination`` instead
-                of raising. Opt-in: by default a partial failure raises so
-                existing callers never evaluate an incomplete list as
-                complete. Access-denied (403) responses also flag the
-                listing incomplete only in this mode.
+            raise_on_denied: Raise on 403, with the items read so far in the
+                error's partial_items.
 
         Returns:
             Combined list of all items across pages.
@@ -149,26 +145,14 @@ class VercelService:
         all_items = []
 
         while True:
-            try:
-                data = self._get(path, params)
-            except Exception as error:
-                if not all_items or not preserve_partial:
-                    raise
-                # Preserve the pages already retrieved instead of discarding
-                # them because a later page failed.
-                self._incomplete_pagination = True
-                logger.error(
-                    f"{self.service} - Error paginating {path} after "
-                    f"{len(all_items)} item(s), keeping partial results: "
-                    f"{error.__class__.__name__}"
-                    f"[{error.__traceback__.tb_lineno}]: {error}"
-                )
-                break
+            data = self._get(path, params)
             if data is None:
-                # _get returns None on 403 (access denied): the listing is
-                # unresolved, not confirmed empty.
-                if preserve_partial:
-                    self._incomplete_pagination = True
+                if raise_on_denied:
+                    denied = VercelAPIError(
+                        file=__file__, message=f"Access denied for {path}"
+                    )
+                    denied.partial_items = all_items
+                    raise denied
                 break
 
             items = data.get(key, [])
@@ -184,9 +168,7 @@ class VercelService:
 
         return all_items
 
-    def _paginate_scopes(
-        self, path: str, key: str, params: dict = None, preserve_partial: bool = False
-    ) -> list:
+    def _paginate_scopes(self, path: str, key: str, params: dict = None) -> list:
         """Paginate through a list endpoint in every scope of the scan.
 
         A request without `teamId` only targets the default team of the token,
@@ -202,21 +184,8 @@ class VercelService:
         Returns:
             List of (team ID, item) tuples; the team ID is None in the default scope.
         """
-        self._incomplete_pagination = False
         if self._team_id:
-            try:
-                items = self._paginate(
-                    path, key, dict(params or {}), preserve_partial=preserve_partial
-                )
-            except Exception as error:
-                self._incomplete_pagination = True
-                logger.error(
-                    f"{self.service} - Error listing {key} of "
-                    f"{self._team_id}: "
-                    f"{error.__class__.__name__}"
-                    f"[{error.__traceback__.tb_lineno}]: {error}"
-                )
-                return []
+            items = self._paginate(path, key, dict(params or {}))
             return [(self._team_id, item) for item in items]
 
         scoped_items = []
@@ -225,11 +194,8 @@ class VercelService:
             if team_id:
                 scope_params["teamId"] = team_id
             try:
-                items = self._paginate(
-                    path, key, scope_params, preserve_partial=preserve_partial
-                )
+                items = self._paginate(path, key, scope_params)
             except Exception as error:
-                self._incomplete_pagination = True
                 logger.error(
                     f"{self.service} - Error listing {key} of "
                     f"{team_id or 'the default scope'}: "
