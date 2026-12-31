@@ -170,7 +170,8 @@ End with evidence, not claims: quote each check's summary line (for example `Tes
 ## HYGIENE
 
 - Comments: one line, two at most, describing behavior. Never narrate the change or the review.
-- No ticket keys, Slack ids, emails or other personal identifiers in code, commits, changelog fragments or PR text. This repository is public.
+- No Slack ids, emails or other personal identifiers in code, commits, changelog fragments or PR text.
+- No ticket keys, except the Jira key at the end of the PR title and the commit (see Hygiene in `REVIEW.md`).
 - No secrets in code; local config goes in `.env.local`. Error messages shown to users are sanitized.
 - New npm dependencies need the package-health evidence the PR template asks for and a reason existing or native options do not work.
 - User-facing changes need a changelog fragment in `ui/changelog.d/` (see `prowler-changelog`).

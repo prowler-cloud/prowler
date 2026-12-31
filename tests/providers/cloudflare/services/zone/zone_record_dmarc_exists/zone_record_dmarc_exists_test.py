@@ -415,3 +415,207 @@ class Test_zone_record_dmarc_exists:
                 result[0].status_extended
                 == f"No DMARC record found for zone {ZONE_NAME}."
             )
+
+    def test_zone_with_dmarc_record_sp_reject_and_p_none(self):
+        zone_client = mock.MagicMock
+        zone_client.zones = {
+            ZONE_ID: CloudflareZone(
+                id=ZONE_ID,
+                name=ZONE_NAME,
+                status="active",
+                paused=False,
+                settings=CloudflareZoneSettings(),
+            )
+        }
+
+        dns_client = mock.MagicMock
+        dns_client.records = [
+            CloudflareDNSRecord(
+                id="record-1",
+                zone_id=ZONE_ID,
+                zone_name=ZONE_NAME,
+                name=f"_dmarc.{ZONE_NAME}",
+                type="TXT",
+                content="v=DMARC1; sp=reject; p=none;",
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_cloudflare_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists.zone_client",
+                new=zone_client,
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists.dns_client",
+                new=dns_client,
+            ),
+        ):
+            from prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists import (
+                zone_record_dmarc_exists,
+            )
+
+            check = zone_record_dmarc_exists()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert (
+                result[0].status_extended
+                == f"DMARC record exists for zone {ZONE_NAME} but uses monitoring-only policy p=none: _dmarc.{ZONE_NAME}."
+            )
+
+    def test_zone_with_dmarc_record_sp_none_and_p_reject(self):
+        zone_client = mock.MagicMock
+        zone_client.zones = {
+            ZONE_ID: CloudflareZone(
+                id=ZONE_ID,
+                name=ZONE_NAME,
+                status="active",
+                paused=False,
+                settings=CloudflareZoneSettings(),
+            )
+        }
+
+        dns_client = mock.MagicMock
+        dns_client.records = [
+            CloudflareDNSRecord(
+                id="record-1",
+                zone_id=ZONE_ID,
+                zone_name=ZONE_NAME,
+                name=f"_dmarc.{ZONE_NAME}",
+                type="TXT",
+                content="v=DMARC1; sp=none; p=reject;",
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_cloudflare_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists.zone_client",
+                new=zone_client,
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists.dns_client",
+                new=dns_client,
+            ),
+        ):
+            from prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists import (
+                zone_record_dmarc_exists,
+            )
+
+            check = zone_record_dmarc_exists()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].status == "PASS"
+            assert (
+                result[0].status_extended
+                == f"DMARC record with enforcement policy p=reject exists for zone {ZONE_NAME}: _dmarc.{ZONE_NAME}."
+            )
+
+    def test_zone_with_dmarc_record_np_reject_and_p_none(self):
+        zone_client = mock.MagicMock
+        zone_client.zones = {
+            ZONE_ID: CloudflareZone(
+                id=ZONE_ID,
+                name=ZONE_NAME,
+                status="active",
+                paused=False,
+                settings=CloudflareZoneSettings(),
+            )
+        }
+
+        dns_client = mock.MagicMock
+        dns_client.records = [
+            CloudflareDNSRecord(
+                id="record-1",
+                zone_id=ZONE_ID,
+                zone_name=ZONE_NAME,
+                name=f"_dmarc.{ZONE_NAME}",
+                type="TXT",
+                content="v=DMARC1; np=reject; p=none;",
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_cloudflare_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists.zone_client",
+                new=zone_client,
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists.dns_client",
+                new=dns_client,
+            ),
+        ):
+            from prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists import (
+                zone_record_dmarc_exists,
+            )
+
+            check = zone_record_dmarc_exists()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert (
+                result[0].status_extended
+                == f"DMARC record exists for zone {ZONE_NAME} but uses monitoring-only policy p=none: _dmarc.{ZONE_NAME}."
+            )
+
+    def test_zone_with_dmarc_record_split_in_strings(self):
+        zone_client = mock.MagicMock
+        zone_client.zones = {
+            ZONE_ID: CloudflareZone(
+                id=ZONE_ID,
+                name=ZONE_NAME,
+                status="active",
+                paused=False,
+                settings=CloudflareZoneSettings(),
+            )
+        }
+
+        dns_client = mock.MagicMock
+        dns_client.records = [
+            CloudflareDNSRecord(
+                id="record-1",
+                zone_id=ZONE_ID,
+                zone_name=ZONE_NAME,
+                name=f"_dmarc.{ZONE_NAME}",
+                type="TXT",
+                content='"v=DMARC1; " "p=reject;"',
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_cloudflare_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists.zone_client",
+                new=zone_client,
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists.dns_client",
+                new=dns_client,
+            ),
+        ):
+            from prowler.providers.cloudflare.services.zone.zone_record_dmarc_exists.zone_record_dmarc_exists import (
+                zone_record_dmarc_exists,
+            )
+
+            check = zone_record_dmarc_exists()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].status == "PASS"
+            assert (
+                result[0].status_extended
+                == f"DMARC record with enforcement policy p=reject exists for zone {ZONE_NAME}: _dmarc.{ZONE_NAME}."
+            )
