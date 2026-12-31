@@ -1332,51 +1332,67 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].default_branch.enforce_admins is enforced
 
     @pytest.mark.parametrize(
-        "approvals, checks, enforced",
+        "removed_rule, approvals, checks, enforced",
         [
-            (1, ["build", "test"], True),
-            (2, ["build", "test", "lint"], True),
-            (0, ["build", "test"], False),
-            (1, ["build"], False),
+            (None, 1, {"build": 15368, "test": 15368}, True),
+            (None, 2, {"build": 15368, "test": None, "lint": None}, True),
+            (None, 0, {"build": 15368, "test": 15368}, False),
+            (None, 1, {"build": 15368}, False),
+            # The classic protection only accepts "build" from one app
+            (None, 1, {"build": None, "test": 15368}, False),
+            (None, 1, {"build": 57789, "test": 15368}, False),
+            ("deletion", 1, {"build": 15368, "test": 15368}, False),
+            ("required_signatures", 1, {"build": 15368, "test": 15368}, False),
+            ("required_status_checks", 1, {}, False),
         ],
     )
     def test_ruleset_has_to_cover_classic_protection_without_enforce_admins(
-        self, approvals, checks, enforced
+        self, removed_rule, approvals, checks, enforced
     ):
+        rules = [
+            {"type": "deletion"},
+            {"type": "non_fast_forward"},
+            {"type": "required_signatures"},
+            {
+                "type": "pull_request",
+                "parameters": {
+                    "required_approving_review_count": approvals,
+                    "required_review_thread_resolution": True,
+                },
+            },
+            {
+                "type": "required_status_checks",
+                "parameters": {
+                    "required_status_checks": [
+                        {"context": context, "integration_id": app_id}
+                        for context, app_id in checks.items()
+                    ],
+                    "strict_required_status_checks_policy": True,
+                },
+            },
+        ]
         repo = self._build_repo(
             branch_protected=True,
             ruleset_details=[
                 self._build_ruleset(
                     enforcement="active",
                     include=["~DEFAULT_BRANCH"],
-                    rules=[
-                        {"type": "deletion"},
-                        {"type": "non_fast_forward"},
-                        {
-                            "type": "pull_request",
-                            "parameters": {
-                                "required_approving_review_count": approvals
-                            },
-                        },
-                        {
-                            "type": "required_status_checks",
-                            "parameters": {
-                                "required_status_checks": [
-                                    {"context": check, "integration_id": 15368}
-                                    for check in checks
-                                ],
-                                "strict_required_status_checks_policy": True,
-                            },
-                        },
-                    ],
+                    rules=[rule for rule in rules if rule["type"] != removed_rule],
                     bypass_actors=[],
                 )
             ],
         )
-        protection = repo.get_branch.return_value.get_protection.return_value
+        branch = repo.get_branch.return_value
+        branch.get_required_signatures.return_value = True
+        protection = branch.get_protection.return_value
         protection.required_pull_request_reviews.require_last_push_approval = False
+        protection.required_conversation_resolution = True
         protection.required_status_checks = MagicMock(
-            contexts=["build", "test"], strict=True
+            checks=[
+                MagicMock(context="build", app_id=15368),
+                MagicMock(context="test", app_id=-1),
+            ],
+            strict=True,
         )
         repos = {}
 

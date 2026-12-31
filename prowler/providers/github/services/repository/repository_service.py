@@ -354,14 +354,22 @@ class Repository(GithubService):
         if protection.required_conversation_resolution:
             rules.append(("pull_request", {"required_review_thread_resolution": True}))
         if protection.required_status_checks is not None:
+            # An app ID of -1 allows any app to set the status, and contexts have no app
+            checks = [
+                {
+                    "context": check.context,
+                    "integration_id": None if check.app_id == -1 else check.app_id,
+                }
+                for check in protection.required_status_checks.checks or []
+            ] or [
+                {"context": context}
+                for context in protection.required_status_checks.contexts or []
+            ]
             rules.append(
                 (
                     "required_status_checks",
                     {
-                        "required_status_checks": [
-                            {"context": context}
-                            for context in protection.required_status_checks.contexts
-                        ],
+                        "required_status_checks": checks,
                         "strict_required_status_checks_policy": protection.required_status_checks.strict
                         is True,
                     },
