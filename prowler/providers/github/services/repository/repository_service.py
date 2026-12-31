@@ -1,4 +1,3 @@
-import json
 from datetime import datetime
 from fnmatch import fnmatch
 from typing import Optional
@@ -269,6 +268,38 @@ class Repository(GithubService):
 
         return None
 
+    @staticmethod
+    def _rule_covers(rule: tuple[str, dict], other: tuple[str, dict]) -> bool:
+        """Return whether a ruleset rule is at least as strict as another one."""
+        rule_type, params = rule
+        other_type, other_params = other
+        if rule_type != other_type:
+            return False
+        if rule_type != "pull_request":
+            return params == other_params
+        for name in params.keys() | other_params.keys():
+            value, other_value = params.get(name), other_params.get(name)
+            if value == other_value:
+                continue
+            # Higher counts and enabled options are stricter. Other parameters, such as
+            # lists, have to be the same.
+            if not all(isinstance(v, (int, type(None))) for v in (value, other_value)):
+                return False
+            if (value or 0) < (other_value or 0):
+                return False
+        return True
+
+    def _admins_follow_rules(
+        self,
+        admin_rules: list[tuple[str, dict]],
+        bypassed_rules: list[tuple[str, dict]],
+    ) -> bool:
+        """Return whether every rule that admins can bypass is also set by one they can't."""
+        return bool(admin_rules) and all(
+            any(self._rule_covers(rule, bypassed) for rule in admin_rules)
+            for bypassed in bypassed_rules
+        )
+
     def _evaluate_default_branch_rulesets(
         self, repo, default_branch: str
     ) -> dict[str, tuple[Optional[int], str]]:
@@ -300,12 +331,14 @@ class Repository(GithubService):
         # Rulesets apply to admins unless an admin can bypass them (the rulesets
         # equivalent of "enforce admins"). Rules can come from several rulesets, so a
         # rule that admins can bypass still applies to them when a ruleset they can't
-        # bypass sets the same rule with the same parameters. GitHub Apps (such as
+        # bypass sets the same rule at least as strictly. GitHub Apps (such as
         # Dependabot) and deploy keys can't be admins; a role bypass also covers higher
         # roles, and organization admins and teams can include admins.
         non_admin_actor_types = {"Integration", "DeployKey"}
-        admin_rules: dict[bool, set[tuple[str, str]]] = {True: set(), False: set()}
-        bypassed_rules: dict[bool, set[tuple[str, str]]] = {True: set(), False: set()}
+        # A bypass for pull requests only doesn't allow deleting or force pushing.
+        rules_without_pull_request_bypass = {"deletion", "non_fast_forward"}
+        admin_rules: dict[bool, list[tuple[str, dict]]] = {True: [], False: []}
+        bypassed_rules: dict[bool, list[tuple[str, dict]]] = {True: [], False: []}
 
         for ruleset in rulesets:
             if ruleset.get("target") != "branch":
@@ -320,10 +353,11 @@ class Repository(GithubService):
             if not (is_active or is_inactive):
                 continue
 
-            admins_can_bypass = any(
-                actor.get("actor_type") not in non_admin_actor_types
+            admin_bypass_modes = {
+                actor.get("bypass_mode")
                 for actor in ruleset.get("bypass_actors") or []
-            )
+                if actor.get("actor_type") not in non_admin_actor_types
+            }
             if is_active:
                 any_active_ruleset = True
             else:
@@ -335,11 +369,13 @@ class Repository(GithubService):
                 rule_type = rule.get("type")
                 params = rule.get("parameters") or {}
 
-                rule_key = (rule_type, json.dumps(params, sort_keys=True))
-                if admins_can_bypass:
-                    bypassed_rules[is_active].add(rule_key)
+                if admin_bypass_modes and not (
+                    admin_bypass_modes == {"pull_request"}
+                    and rule_type in rules_without_pull_request_bypass
+                ):
+                    bypassed_rules[is_active].append((rule_type, params))
                 else:
-                    admin_rules[is_active].add(rule_key)
+                    admin_rules[is_active].append((rule_type, params))
 
                 if rule_type == "required_linear_history":
                     bucket.add("required_linear_history")
@@ -401,9 +437,9 @@ class Repository(GithubService):
         elif any_inactive_ruleset:
             result["protected"] = (None, "ruleset_not_active")
 
-        if admin_rules[True] and bypassed_rules[True] <= admin_rules[True]:
+        if self._admins_follow_rules(admin_rules[True], bypassed_rules[True]):
             result["enforce_admins"] = (None, "ruleset")
-        elif admin_rules[False] and bypassed_rules[False] <= admin_rules[False]:
+        elif self._admins_follow_rules(admin_rules[False], bypassed_rules[False]):
             result["enforce_admins"] = (None, "ruleset_not_active")
 
         return result
