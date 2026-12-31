@@ -55,6 +55,7 @@ jobs:
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
           files: |
+            .github/scripts/bump_mcp_version.py
             .github/scripts/changelog_attribution.py
             .github/workflows/pr-check-changelog.yml
             .github/workflows/compile-changelogs.yml
