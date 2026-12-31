@@ -22,7 +22,7 @@ class rds_instance_protected_by_backup_plan(Check):
 
                 if (
                     db_instance.arn in backup_client.protected_resources
-                    or f"arn:{rds_client.audited_partition}:rds:*:*:instance:*"
+                    or f"arn:{rds_client.audited_partition}:rds:*:*:db:*"
                     in backup_client.protected_resources
                     or "*" in backup_client.protected_resources
                 ):

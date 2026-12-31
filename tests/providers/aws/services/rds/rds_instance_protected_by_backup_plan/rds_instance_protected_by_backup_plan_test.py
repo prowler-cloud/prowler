@@ -267,7 +267,7 @@ class Test_rds_instance_protected_by_backup_plan:
 
         from prowler.providers.aws.services.rds.rds_service import DBInstance
 
-        arn = "arn:aws:rds:*:*:instance:*"
+        arn = "arn:aws:rds:*:*:db:*"
         instance.db_instances = {
             f"arn:aws:rds:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:db:db-master-1": DBInstance(
                 id="db-master-1",
