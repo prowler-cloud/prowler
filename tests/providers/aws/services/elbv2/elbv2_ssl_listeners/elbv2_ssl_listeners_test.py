@@ -3,7 +3,7 @@ from unittest import mock
 import botocore
 import pytest
 from boto3 import client, resource
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, ReadTimeoutError
 from moto import mock_aws
 
 from tests.providers.aws.utils import (
@@ -17,7 +17,11 @@ from tests.providers.aws.utils import (
 make_api_call = botocore.client.BaseClient._make_api_call
 
 
-def mock_describe_rules_error(error_code, port):
+def client_error(code):
+    return ClientError({"Error": {"Code": code, "Message": code}}, "DescribeRules")
+
+
+def mock_describe_rules_error(error, port):
     """Make DescribeRules fail for the listener that uses the given port."""
 
     def mock_make_api_call(self, operation_name, kwarg):
@@ -26,10 +30,7 @@ def mock_describe_rules_error(error_code, port):
                 self, "DescribeListeners", {"ListenerArns": [kwarg["ListenerArn"]]}
             )["Listeners"][0]
             if listener["Port"] == port:
-                raise ClientError(
-                    {"Error": {"Code": error_code, "Message": error_code}},
-                    operation_name,
-                )
+                raise error
         return make_api_call(self, operation_name, kwarg)
 
     return mock.patch(
@@ -522,14 +523,22 @@ class Test_elbv2_ssl_listeners:
         assert result[0].resource_id == "my-lb"
         assert result[0].resource_arn == lb["LoadBalancerArn"]
 
-    @pytest.mark.parametrize("error_code", ["AccessDenied", "ListenerNotFound"])
+    @pytest.mark.parametrize(
+        "error",
+        [
+            client_error("AccessDenied"),
+            client_error("ListenerNotFound"),
+            ReadTimeoutError(endpoint_url="https://elasticloadbalancing"),
+        ],
+        ids=["AccessDenied", "ListenerNotFound", "ReadTimeoutError"],
+    )
     @mock_aws
-    def test_elbv2_with_unreadable_rules(self, error_code):
+    def test_elbv2_with_unreadable_rules(self, error):
         conn, lb, _ = self._create_load_balancer()
         self._create_redirect_listener(conn, lb, port=80)
         self._create_redirect_listener(conn, lb, port=8080)
 
-        with mock_describe_rules_error(error_code, port=8080):
+        with mock_describe_rules_error(error, port=8080):
             result = self._execute_check()
 
         assert len(result) == 0
@@ -540,7 +549,7 @@ class Test_elbv2_ssl_listeners:
         self._create_redirect_listener(conn, lb, port=80)
         self._create_forward_listener(conn, lb, target_group_arn, port=8080)
 
-        with mock_describe_rules_error("AccessDenied", port=80):
+        with mock_describe_rules_error(client_error("AccessDenied"), port=80):
             result = self._execute_check()
 
         assert len(result) == 1
