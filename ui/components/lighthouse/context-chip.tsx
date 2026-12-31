@@ -133,10 +133,13 @@ function getContextItemDescription(
   item: LighthouseContextItem,
 ): ContextItemDescription | null {
   if (item.kind === LIGHTHOUSE_CONTEXT_KIND.PAGE) return null;
-  // Automatic items are the page's own ambient snapshot (a bit of everything
-  // on Overview); they travel to the agent but only user-chosen focused and
-  // selection items are worth enumerating in the tooltip.
-  if (item.source === LIGHTHOUSE_CONTEXT_SOURCE.AUTOMATIC) return null;
+  // Automatic items are the page's ambient snapshot and stay out of the
+  // tooltip, except an Attack Paths query that the user ran.
+  const isExecutedQuery =
+    item.kind === LIGHTHOUSE_CONTEXT_KIND.ATTACK_PATH && Boolean(item.queryId);
+  if (item.source === LIGHTHOUSE_CONTEXT_SOURCE.AUTOMATIC && !isExecutedQuery) {
+    return null;
+  }
 
   switch (item.kind) {
     case LIGHTHOUSE_CONTEXT_KIND.FINDING:

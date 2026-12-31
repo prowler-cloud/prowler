@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { buildAttackPathContext } from "@/lib/lighthouse/context/contributions";
 import type { LighthouseContextEnvelope } from "@/types/lighthouse-context";
 
 import {
@@ -152,6 +153,7 @@ describe("LighthouseCurrentContextBadge", () => {
   it.each([
     ["resource", resourceContext(), "Resource: resource-1 (bucket-1)"],
     ["scan", scanContext(), "Scan: scan-1"],
+    ["attack path", attackPathContext(), "Attack Path: query-1 (scan scan-1)"],
   ])("should identify included %s context", async (_, context, expected) => {
     // Given
     const user = userEvent.setup();
@@ -164,6 +166,34 @@ describe("LighthouseCurrentContextBadge", () => {
 
     // Then
     expect(await screen.findByRole("tooltip")).toHaveTextContent(expected);
+  });
+
+  it("should not list an attack path when only a scan is chosen", async () => {
+    // Given
+    const user = userEvent.setup();
+    const context = attackPathContext();
+    render(
+      <LighthouseCurrentContextBadge
+        context={{
+          ...context,
+          items: [
+            context.items[0],
+            buildAttackPathContext({
+              pathname: "/attack-paths",
+              scanId: "scan-1",
+            }),
+          ],
+        }}
+      />,
+    );
+
+    // When
+    await user.hover(screen.getByLabelText("Attack Paths context"));
+
+    // Then the colon tells the item apart from the "Attack Paths" page name
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Attack Paths");
+    expect(tooltip).not.toHaveTextContent("Attack Path:");
   });
 });
 
@@ -353,15 +383,12 @@ function attackPathContext(): LighthouseContextEnvelope {
         path: "/attack-paths",
         filters: { scanId: ["scan-1"] },
       },
-      {
-        kind: "attack_path",
-        id: "current-query",
-        source: "automatic",
-        scopeKey: "attack-paths:/attack-paths",
-        label: "Internet-exposed resources",
+      buildAttackPathContext({
+        pathname: "/attack-paths",
         scanId: "scan-1",
         queryId: "query-1",
-      },
+        queryLabel: "Internet-exposed resources",
+      }),
     ],
   };
 }
