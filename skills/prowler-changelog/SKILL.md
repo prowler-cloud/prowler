@@ -150,7 +150,7 @@ The `no-changelog` label skips the whole job. Use it for PRs that genuinely need
 ## Release Flow (compile)
 
 - `compile-changelogs.yml` (manual dispatch: `prowler_version` + `target_branch`) renames each fragment to its PR number with `.github/scripts/changelog_attribution.py`, runs `towncrier build` per component, and opens a `chore(changelog): vX.Y.Z` PR labeled `no-changelog` and `skip-sync`. A human reviews and squash-merges it; `prepare-release.yml` then extracts the stamped sections.
-- Component versions are auto-derived: SDK mirrors the Prowler version, UI is `1.<minor>.<patch>`, API is `1.<minor + 1>.<patch>`, MCP Server bumps from its pending fragment types. Per-component inputs override a version or `skip` a component.
+- Component versions are auto-derived: SDK mirrors the Prowler version, UI is `1.<minor>.<patch>`, API is `1.<minor + 1>.<patch>`, MCP Server bumps from its pending fragment types, and the same PR writes its version in the files of `mcp_server/` that have it. Per-component inputs override a version or `skip` a component.
 - The compile fails if: a component has pending `removed` fragments without an explicit major version input, `CHANGELOG.md` lost the `<!-- changelog: release notes start -->` marker, or it contains a hand-written `(Prowler UNRELEASED)` block.
 - Fragments whose PR cannot be resolved are renamed `+<slug>.<type>.md` and render without a link.
 - **Minor release (X.Y.0):** compile on `master` before cutting `v5.X`.
