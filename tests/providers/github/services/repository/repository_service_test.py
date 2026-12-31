@@ -1242,6 +1242,149 @@ class Test_Repository_BranchProtectionRulesets:
         assert repos[1].default_branch.enforce_admins_source == "ruleset"
 
     @pytest.mark.parametrize(
+        "admin_params, bypassed_params, enforced",
+        [
+            # Only the code owner option is different
+            (
+                [{"require_code_owner_review": True}],
+                {"require_code_owner_review": False},
+                True,
+            ),
+            (
+                [{"require_code_owner_review": False}],
+                {"require_code_owner_review": True},
+                False,
+            ),
+            # Two rulesets together are as strict as the one admins can bypass
+            (
+                [
+                    {
+                        "required_approving_review_count": 2,
+                        "require_code_owner_review": False,
+                    },
+                    {
+                        "required_approving_review_count": 1,
+                        "require_code_owner_review": True,
+                    },
+                ],
+                {
+                    "required_approving_review_count": 2,
+                    "require_code_owner_review": True,
+                },
+                True,
+            ),
+            (
+                [
+                    {"required_approving_review_count": 1},
+                    {"require_code_owner_review": True},
+                ],
+                {
+                    "required_approving_review_count": 2,
+                    "require_code_owner_review": True,
+                },
+                False,
+            ),
+            # Lists have to be the same
+            (
+                [{"allowed_merge_methods": ["squash"]}],
+                {"allowed_merge_methods": ["squash"]},
+                True,
+            ),
+            (
+                [{"allowed_merge_methods": ["merge", "squash"]}],
+                {"allowed_merge_methods": ["squash"]},
+                False,
+            ),
+        ],
+    )
+    def test_pull_request_rules_without_bypass_are_combined(
+        self, admin_params, bypassed_params, enforced
+    ):
+        rulesets = [
+            self._build_ruleset(
+                enforcement="active",
+                include=["~DEFAULT_BRANCH"],
+                rules=[{"type": "pull_request", "parameters": params}],
+                bypass_actors=[],
+                ruleset_id=300 + number,
+            )
+            for number, params in enumerate(admin_params)
+        ]
+        rulesets.append(
+            self._build_ruleset(
+                enforcement="active",
+                include=["~DEFAULT_BRANCH"],
+                rules=[{"type": "pull_request", "parameters": bypassed_params}],
+                bypass_actors=[
+                    {
+                        "actor_id": 5,
+                        "actor_type": "RepositoryRole",
+                        "bypass_mode": "always",
+                    }
+                ],
+            )
+        )
+        repo = self._build_repo(branch_protected=False, ruleset_details=rulesets)
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.enforce_admins is enforced
+
+    @pytest.mark.parametrize(
+        "approvals, checks, enforced",
+        [
+            (1, ["build", "test"], True),
+            (2, ["build", "test", "lint"], True),
+            (0, ["build", "test"], False),
+            (1, ["build"], False),
+        ],
+    )
+    def test_ruleset_has_to_cover_classic_protection_without_enforce_admins(
+        self, approvals, checks, enforced
+    ):
+        repo = self._build_repo(
+            branch_protected=True,
+            ruleset_details=[
+                self._build_ruleset(
+                    enforcement="active",
+                    include=["~DEFAULT_BRANCH"],
+                    rules=[
+                        {"type": "deletion"},
+                        {"type": "non_fast_forward"},
+                        {
+                            "type": "pull_request",
+                            "parameters": {
+                                "required_approving_review_count": approvals
+                            },
+                        },
+                        {
+                            "type": "required_status_checks",
+                            "parameters": {
+                                "required_status_checks": [
+                                    {"context": check, "integration_id": 15368}
+                                    for check in checks
+                                ],
+                                "strict_required_status_checks_policy": True,
+                            },
+                        },
+                    ],
+                    bypass_actors=[],
+                )
+            ],
+        )
+        protection = repo.get_branch.return_value.get_protection.return_value
+        protection.required_pull_request_reviews.require_last_push_approval = False
+        protection.required_status_checks = MagicMock(
+            contexts=["build", "test"], strict=True
+        )
+        repos = {}
+
+        self.repository_service._process_repository(repo, repos)
+
+        assert repos[1].default_branch.enforce_admins is enforced
+
+    @pytest.mark.parametrize(
         "rule_types, bypass_mode, enforced",
         [
             (["deletion", "non_fast_forward"], "pull_request", True),

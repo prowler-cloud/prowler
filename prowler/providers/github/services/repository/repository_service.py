@@ -269,45 +269,132 @@ class Repository(GithubService):
         return None
 
     @staticmethod
-    def _rule_covers(rule: tuple[str, dict], other: tuple[str, dict]) -> bool:
-        """Return whether a ruleset rule is at least as strict as another one."""
+    def _rule_covered(rule: tuple[str, dict], admin_rules: list[tuple[str, dict]]):
+        """Return whether rules that apply to admins are together as strict as a rule.
+
+        When several rules of a type target the branch, GitHub applies the strictest
+        value of each parameter, so every parameter can be covered by a different rule.
+        """
         rule_type, params = rule
-        other_type, other_params = other
-        if rule_type != other_type:
-            return False
-        if rule_type != "pull_request":
-            return params == other_params
-        for name in params.keys() | other_params.keys():
-            value, other_value = params.get(name), other_params.get(name)
-            if value == other_value:
-                continue
-            # Higher counts and enabled options are stricter. Other parameters, such as
-            # lists, have to be the same.
-            if not all(isinstance(v, (int, type(None))) for v in (value, other_value)):
+        admin_params = [
+            other for other_type, other in admin_rules if other_type == rule_type
+        ]
+        if rule_type == "required_status_checks":
+            checks = [
+                check
+                for other in admin_params
+                for check in other.get("required_status_checks") or []
+            ]
+            # Without an integration, the check can come from any source.
+            if not all(
+                any(
+                    check.get("context") == other.get("context")
+                    and check.get("integration_id")
+                    in (None, other.get("integration_id"))
+                    for other in checks
+                )
+                for check in params.get("required_status_checks") or []
+            ):
                 return False
-            if (value or 0) < (other_value or 0):
-                return False
-        return True
+            params = {
+                name: value
+                for name, value in params.items()
+                if name == "strict_required_status_checks_policy"
+            }
+        elif rule_type != "pull_request":
+            return params in admin_params
+
+        # Higher counts and enabled options are stricter. Other values, such as lists,
+        # have to be the same.
+        return bool(admin_params) and all(
+            not value
+            or any(
+                (
+                    (other.get(name) or 0) >= value
+                    if isinstance(value, int)
+                    else other.get(name) == value
+                )
+                for other in admin_params
+            )
+            for name, value in params.items()
+        )
 
     def _admins_follow_rules(
         self,
         admin_rules: list[tuple[str, dict]],
         bypassed_rules: list[tuple[str, dict]],
     ) -> bool:
-        """Return whether every rule that admins can bypass is also set by one they can't."""
+        """Return whether every rule that admins can bypass is also set by ones they can't."""
         return bool(admin_rules) and all(
-            any(self._rule_covers(rule, bypassed) for rule in admin_rules)
-            for bypassed in bypassed_rules
+            self._rule_covered(rule, admin_rules) for rule in bypassed_rules
         )
 
+    @staticmethod
+    def _classic_protection_rules(
+        protection, require_signed_commits: Optional[bool]
+    ) -> list[tuple[str, dict]]:
+        """Return the requirements of a classic branch protection as ruleset rules."""
+        rules: list[tuple[str, dict]] = []
+        reviews = protection.required_pull_request_reviews
+        if reviews is not None:
+            rules.append(
+                (
+                    "pull_request",
+                    {
+                        "required_approving_review_count": reviews.required_approving_review_count,
+                        "require_code_owner_review": reviews.require_code_owner_reviews
+                        is True,
+                        "dismiss_stale_reviews_on_push": reviews.dismiss_stale_reviews
+                        is True,
+                        "require_last_push_approval": reviews.require_last_push_approval
+                        is True,
+                    },
+                )
+            )
+        if protection.required_conversation_resolution:
+            rules.append(("pull_request", {"required_review_thread_resolution": True}))
+        if protection.required_status_checks is not None:
+            rules.append(
+                (
+                    "required_status_checks",
+                    {
+                        "required_status_checks": [
+                            {"context": context}
+                            for context in protection.required_status_checks.contexts
+                        ],
+                        "strict_required_status_checks_policy": protection.required_status_checks.strict
+                        is True,
+                    },
+                )
+            )
+        for rule_type, is_set in (
+            ("required_linear_history", protection.required_linear_history),
+            ("required_signatures", require_signed_commits),
+            ("non_fast_forward", not protection.allow_force_pushes),
+            ("deletion", not protection.allow_deletions),
+        ):
+            if is_set:
+                rules.append((rule_type, {}))
+        return rules
+
     def _evaluate_default_branch_rulesets(
-        self, repo, default_branch: str
+        self,
+        repo,
+        default_branch: str,
+        classic_rules_bypassed_by_admins: list[tuple[str, dict]],
     ) -> dict[str, tuple[Optional[int], str]]:
         """Evaluate default-branch protection coverage provided by rulesets.
 
         Fetches the repository (and parent) rulesets once and walks every rule that
         targets the default branch, mapping each ruleset rule to its equivalent classic
         branch-protection attribute.
+
+        Args:
+            repo: The repository to evaluate.
+            default_branch: The name of its default branch.
+            classic_rules_bypassed_by_admins: Requirements of the classic protection
+                when it doesn't include admins. A ruleset has to cover them too to make
+                the protection apply to admins.
 
         Returns:
             dict mapping a ``Branch`` attribute name to a ``(value, source)`` tuple where
@@ -338,7 +425,10 @@ class Repository(GithubService):
         # A bypass for pull requests only doesn't allow deleting or force pushing.
         rules_without_pull_request_bypass = {"deletion", "non_fast_forward"}
         admin_rules: dict[bool, list[tuple[str, dict]]] = {True: [], False: []}
-        bypassed_rules: dict[bool, list[tuple[str, dict]]] = {True: [], False: []}
+        bypassed_rules: dict[bool, list[tuple[str, dict]]] = {
+            True: list(classic_rules_bypassed_by_admins),
+            False: list(classic_rules_bypassed_by_admins),
+        }
 
         for ruleset in rulesets:
             if ruleset.get("target") != "branch":
@@ -654,6 +744,7 @@ class Repository(GithubService):
             status_checks_source = None
             enforce_admins_source = None
             conversation_resolution_source = None
+            classic_rules_bypassed_by_admins = []
             try:
                 branch = repo.get_branch(default_branch)
                 if branch.protected:
@@ -689,6 +780,12 @@ class Repository(GithubService):
                         if dismiss_stale_reviews:
                             dismiss_stale_reviews_source = "classic"
                         require_signed_commits = branch.get_required_signatures()
+                        if not enforce_admins:
+                            classic_rules_bypassed_by_admins = (
+                                self._classic_protection_rules(
+                                    protection, require_signed_commits
+                                )
+                            )
             except Exception as error:
                 # If the branch is not found, it is not protected
                 if "404" in str(error):
@@ -718,9 +815,8 @@ class Repository(GithubService):
             # protection, so merge any ruleset coverage before reporting findings to avoid
             # false positives for repositories that have migrated to rulesets.
             if branch_protection is not None:
-                classic_protected = branch_protection
                 ruleset_eval = self._evaluate_default_branch_rulesets(
-                    repo, default_branch
+                    repo, default_branch, classic_rules_bypassed_by_admins
                 )
 
                 branch_protection, protected_source = self._merge_ruleset_bool(
@@ -761,15 +857,9 @@ class Repository(GithubService):
                     conversation_resolution,
                     ruleset_eval.get("conversation_resolution", (None, None))[1],
                 )
-                # Classic rules that don't include admins stay bypassable, so a ruleset
-                # can't make the branch apply to admins on its own.
-                admins_ruleset_source = ruleset_eval.get(
-                    "enforce_admins", (None, None)
-                )[1]
-                if classic_protected and enforce_admins is False:
-                    admins_ruleset_source = None
                 enforce_admins, enforce_admins_source = self._merge_ruleset_bool(
-                    enforce_admins, admins_ruleset_source
+                    enforce_admins,
+                    ruleset_eval.get("enforce_admins", (None, None))[1],
                 )
                 allow_force_pushes, allow_force_pushes_source = (
                     self._merge_ruleset_bool(
