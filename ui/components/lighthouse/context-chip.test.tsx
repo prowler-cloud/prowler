@@ -2,7 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import type { LighthouseContextEnvelope } from "@/types/lighthouse-context";
+import { buildAttackPathContext } from "@/lib/lighthouse/context/contributions";
+import type {
+  LighthouseAttackPathContextItem,
+  LighthouseContextEnvelope,
+} from "@/types/lighthouse-context";
 
 import {
   LighthouseContextBadge,
@@ -65,6 +69,44 @@ describe("LighthouseCurrentContextBadge", () => {
     expect(tooltip).not.toHaveTextContent("Failing findings by severity");
     expect(tooltip).not.toHaveTextContent("Service: cloudwatch");
     expect(tooltip).not.toHaveTextContent("status-summary");
+  });
+
+  it("should show the executed Attack Paths query and its scan", async () => {
+    // Given
+    const user = userEvent.setup();
+    const context = attackPathContextWith(
+      buildAttackPathContext({
+        pathname: "/attack-paths",
+        scanId: "scan-1",
+        queryId: "query-1",
+      }),
+    );
+    render(<LighthouseCurrentContextBadge context={context} />);
+
+    // When
+    await user.hover(screen.getByLabelText("Attack Paths context"));
+
+    // Then
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Attack Path: query-1 (scan scan-1)",
+    );
+  });
+
+  it("should not show an Attack Path line when only a scan is chosen", async () => {
+    // Given
+    const user = userEvent.setup();
+    const context = attackPathContextWith(
+      buildAttackPathContext({ pathname: "/attack-paths", scanId: "scan-1" }),
+    );
+    render(<LighthouseCurrentContextBadge context={context} />);
+
+    // When
+    await user.hover(screen.getByLabelText("Attack Paths context"));
+
+    // Then
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Attack Paths");
+    expect(tooltip).not.toHaveTextContent("Attack Path:");
   });
 
   it("should say when only the page name is shared", async () => {
@@ -364,4 +406,11 @@ function attackPathContext(): LighthouseContextEnvelope {
       },
     ],
   };
+}
+
+function attackPathContextWith(
+  item: LighthouseAttackPathContextItem,
+): LighthouseContextEnvelope {
+  const context = attackPathContext();
+  return { ...context, items: [context.items[0], item] };
 }
