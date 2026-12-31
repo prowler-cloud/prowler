@@ -418,11 +418,14 @@ class Test_elbv2_ssl_listeners:
         assert result[0].resource_id == "my-lb"
         assert result[0].resource_arn == lb["LoadBalancerArn"]
 
+    @pytest.mark.parametrize("path", ["/*", "*"])
     @mock_aws
-    def test_elbv2_with_HTTPS_redirection_of_every_path_before_the_default_rule(self):
+    def test_elbv2_with_HTTPS_redirection_of_every_path_before_the_default_rule(
+        self, path
+    ):
         conn, lb, _ = self._create_load_balancer()
         listener_arn = self._create_fixed_response_listener(conn, lb, port=80)
-        self._create_redirect_rule(conn, listener_arn, path="/*", priority=1)
+        self._create_redirect_rule(conn, listener_arn, path=path, priority=1)
 
         result = self._execute_check()
 

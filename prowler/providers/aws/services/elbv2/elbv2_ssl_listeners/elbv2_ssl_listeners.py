@@ -83,13 +83,13 @@ class elbv2_ssl_listeners(Check):
 
         Returns:
             True if the rule has no conditions, or only path patterns that
-            include /*, False otherwise.
+            include /* or *, False otherwise.
         """
         return all(
             condition.get("Field") == "path-pattern"
-            and "/*"
-            in (
-                condition.get("Values", [])
+            and any(
+                pattern in ("/*", "*")
+                for pattern in condition.get("Values", [])
                 + condition.get("PathPatternConfig", {}).get("Values", [])
             )
             for condition in rule.conditions
