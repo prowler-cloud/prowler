@@ -6,7 +6,7 @@ description: >
 license: Apache-2.0
 metadata:
   author: prowler-cloud
-  version: "2.1"
+  version: "2.2"
   scope: [root, ui, api, sdk, mcp_server]
   auto_invoke:
     - "Add changelog entry for a PR or feature"

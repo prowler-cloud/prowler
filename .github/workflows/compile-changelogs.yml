@@ -193,6 +193,19 @@ jobs:
               errors=1
               continue
             fi
+            # A patch of an older line can carry a newer MCP Server version to
+            # master without being its first heading. Never use that one again.
+            if [ "$component" = "mcp_server" ]; then
+              packaged=$(sed -nE 's/^version = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' "$component/pyproject.toml")
+              if [ -z "$packaged" ]; then
+                echo "::error::${component}: could not read the version from ${component}/pyproject.toml"
+                errors=1
+                continue
+              fi
+              if [[ "$(version_key "$packaged")" > "$(version_key "$current")" ]]; then
+                current="$packaged"
+              fi
+            fi
 
             if [ -n "$input" ]; then
               effective="$input"
