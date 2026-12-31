@@ -5,6 +5,7 @@ Reference for later branches: open the client inline with
 a fixture because it causes hard-to-diagnose event-loop problems.
 """
 
+import ast
 import re
 from pathlib import Path
 
@@ -69,6 +70,15 @@ def unregistered_tools(text: str, registered: set[str]) -> set[str]:
     return set(tool_name.findall(text)) - registered
 
 
+def strings_in(path: Path) -> str:
+    """Return the strings of a module, leaving out the names of its variables."""
+    return "\n".join(
+        node.value
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    )
+
+
 async def test_every_tool_mentioned_in_the_code_exists(mcp_root_server):
     """Descriptions and errors send the model to other tools by name.
 
@@ -81,7 +91,7 @@ async def test_every_tool_mentioned_in_the_code_exists(mcp_root_server):
     unknown = {
         f"{path.relative_to(package)}: {name}"
         for path in package.rglob("*.py")
-        for name in unregistered_tools(path.read_text(encoding="utf-8"), registered)
+        for name in unregistered_tools(strings_in(path), registered)
     }
 
     assert not unknown
