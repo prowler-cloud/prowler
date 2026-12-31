@@ -60,9 +60,7 @@ class events_rule_security_list_changes(Check):
                 compartment_id=events_client.audited_tenancy,
             )
             report.status = "FAIL"
-            report.status_extended = (
-                "No event rules configured to monitor security list changes."
-            )
+            report.status_extended = "No event rule monitors all security list changes."
             findings.append(report)
 
         return findings

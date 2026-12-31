@@ -43,6 +43,8 @@ class project_environment_production_vars_not_in_preview(Check):
                     f"production environment variable(s) also targeting preview: "
                     f"{', '.join(leaking_keys)}."
                 )
+            elif not project.environment_variables_fetched:
+                continue
             else:
                 report.status = "PASS"
                 report.status_extended = (
