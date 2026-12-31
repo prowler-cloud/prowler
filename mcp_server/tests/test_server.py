@@ -8,6 +8,7 @@ a fixture because it causes hard-to-diagnose event-loop problems.
 import re
 from pathlib import Path
 
+import pytest
 from fastmcp import Client
 
 import prowler_mcp_server
@@ -55,6 +56,19 @@ async def test_every_tool_and_parameter_is_described(mcp_root_server):
         assert_tool_contract(tool)
 
 
+def unregistered_tools(text: str, registered: set[str]) -> set[str]:
+    """Return the tool names in ``text`` that are not registered.
+
+    The verbs come from the registered tools, so a new one is covered too.
+    """
+    namespace = r"prowler_(?:hub_|docs_)?"
+    verbs = {re.sub(f"^{namespace}", "", name).split("_")[0] for name in registered}
+    tool_name = re.compile(
+        rf"\b{namespace}(?:{'|'.join(sorted(verbs))})(?:_[a-z0-9_]+)?\b"
+    )
+    return set(tool_name.findall(text)) - registered
+
+
 async def test_every_tool_mentioned_in_the_code_exists(mcp_root_server):
     """Descriptions and errors send the model to other tools by name.
 
@@ -64,17 +78,32 @@ async def test_every_tool_mentioned_in_the_code_exists(mcp_root_server):
         registered = {tool.name for tool in await client.list_tools()}
 
     package = Path(prowler_mcp_server.__file__).parent
-    tool_name = re.compile(
-        r"\bprowler_(?:hub_)?(?:list|search|semantic_search|get)_[a-z_]+\b"
-    )
     unknown = {
         f"{path.relative_to(package)}: {name}"
         for path in package.rglob("*.py")
-        for name in tool_name.findall(path.read_text(encoding="utf-8"))
-        if name not in registered
+        for name in unregistered_tools(path.read_text(encoding="utf-8"), registered)
     }
 
     assert not unknown
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "prowler_search_scans",
+        "prowler_trigger_missing_scan",
+        "prowler_create_missing_rule",
+        "prowler_delete_missing_rule",
+        "prowler_hub_search_checks",
+        "prowler_docs_get_missing_document",
+    ],
+)
+async def test_a_tool_that_does_not_exist_is_detected(mcp_root_server, name):
+    """Every namespace and action verb must be covered by the check above."""
+    async with Client(mcp_root_server) as client:
+        registered = {tool.name for tool in await client.list_tools()}
+
+    assert unregistered_tools(f"Use `{name}` first", registered) == {name}
 
 
 async def test_every_tool_says_whether_it_is_read_only_or_destructive(mcp_root_server):
