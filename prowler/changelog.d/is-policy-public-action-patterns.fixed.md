@@ -1,1 +1,1 @@
-`s3_bucket_policy_public_write_access` now detects `s3:PutObject` and `s3:DeleteObject` granted through `NotAction`, partial wildcards such as `s3:PutObjec*` and any letter case, its fixer leaves `NotAction` statements for manual review, and `iam_role_cross_service_confused_deputy_prevention` detects wildcard actions such as `sts:Assume*`
+`s3_bucket_policy_public_write_access` now detects `s3:PutObject` and `s3:DeleteObject` granted through `NotAction`, partial wildcards such as `s3:PutObjec*` and any letter case
