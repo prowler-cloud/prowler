@@ -446,3 +446,80 @@ class Test_Organizations_Service:
             organizations = Organizations(aws_provider)
 
         assert organizations.organization.delegated_administrators is None
+
+
+class Test_List_Targets_For_Policy:
+    """Collector tests for `_list_targets_for_policy` pagination.
+
+    The check tests build Policy objects directly, so the paginator
+    handling itself needs coverage here: a ROOT on a later page must be
+    retained, and a failure on a later page must keep the targets
+    already confirmed while reporting the collection as incomplete.
+    """
+
+    ROOT_TARGET = {
+        "TargetId": "r-1234",
+        "Arn": "arn:aws:organizations::111111111111:root/o-abcde12345/r-1234",
+        "Type": "ROOT",
+        "Name": "Root",
+    }
+    OU_TARGET = {
+        "TargetId": "ou-1234-56789012",
+        "Arn": "arn:aws:organizations::111111111111:ou/o-abcde12345/ou-1234-56789012",
+        "Type": "ORGANIZATIONAL_UNIT",
+        "Name": "Workloads",
+    }
+
+    def _collector_with_stubber(self):
+        from botocore.stub import Stubber
+
+        organizations = Organizations.__new__(Organizations)
+        organizations.client = client(
+            "organizations",
+            region_name=AWS_REGION_EU_WEST_1,
+            aws_access_key_id="testing",
+            aws_secret_access_key="testing",
+        )
+        organizations.region = AWS_REGION_EU_WEST_1
+        return organizations, Stubber(organizations.client)
+
+    def test_root_on_second_page_is_retained_and_complete(self):
+        organizations, stubber = self._collector_with_stubber()
+        stubber.add_response(
+            "list_targets_for_policy",
+            {"Targets": [self.OU_TARGET], "NextToken": "page-2"},
+            {"PolicyId": "p-1234567890"},
+        )
+        stubber.add_response(
+            "list_targets_for_policy",
+            {"Targets": [self.ROOT_TARGET]},
+            {"PolicyId": "p-1234567890", "NextToken": "page-2"},
+        )
+
+        with stubber:
+            targets, complete = organizations._list_targets_for_policy("p-1234567890")
+
+        assert targets == [self.OU_TARGET, self.ROOT_TARGET]
+        assert complete is True
+
+    def test_error_on_second_page_keeps_first_page_and_is_incomplete(self):
+        organizations, stubber = self._collector_with_stubber()
+        stubber.add_response(
+            "list_targets_for_policy",
+            {"Targets": [self.ROOT_TARGET], "NextToken": "page-2"},
+            {"PolicyId": "p-1234567890"},
+        )
+        stubber.add_client_error(
+            "list_targets_for_policy",
+            http_status_code=403,
+            service_error_code="AccessDeniedException",
+            service_message="denied",
+            expected_params={"PolicyId": "p-1234567890", "NextToken": "page-2"},
+        )
+
+        with stubber:
+            targets, complete = organizations._list_targets_for_policy("p-1234567890")
+            stubber.assert_no_pending_responses()
+
+        assert targets == [self.ROOT_TARGET]
+        assert complete is False

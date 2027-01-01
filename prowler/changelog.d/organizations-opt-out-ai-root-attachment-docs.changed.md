@@ -1,0 +1,1 @@
+`organizations_opt_out_ai_services_policy` metadata now states the policy must be attached to the organization root, with tests covering the search across multiple policies and target collection pagination
