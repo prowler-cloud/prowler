@@ -98,7 +98,9 @@ class ObjectStorageService:
             if isinstance(response, dict):
                 days = response.get("days")
                 mode = response.get("mode")
-            return days, str(mode) if mode else None
+            # ``RetentionMode`` is a ``str`` Enum, whose ``str()`` renders as
+            # "RetentionMode.COMPLIANCE" rather than the "COMPLIANCE" wire value.
+            return days, str(getattr(mode, "value", mode)) if mode else None
         except Exception as e:
             if getattr(e, "status", None) == 404:
                 return None, None

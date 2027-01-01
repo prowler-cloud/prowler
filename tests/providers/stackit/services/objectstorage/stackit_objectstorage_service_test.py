@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+from stackit.objectstorage import DefaultRetentionResponse, RetentionMode
 
 from prowler.providers.stackit.services.objectstorage.objectstorage_service import (
     AccessKey,
@@ -176,6 +177,25 @@ class TestObjectStorageService:
 
         assert days == 14
         assert mode == "GOVERNANCE"
+
+    @pytest.mark.parametrize("retention_mode", list(RetentionMode))
+    def test_get_default_retention_with_sdk_response(self, retention_mode):
+        service = object.__new__(ObjectStorageService)
+        service.project_id = STACKIT_PROJECT_ID
+        service.provider = mock.MagicMock()
+
+        client = mock.MagicMock()
+        client.get_default_retention.return_value = DefaultRetentionResponse(
+            bucket="my-bucket",
+            days=30,
+            mode=retention_mode,
+            project=STACKIT_PROJECT_ID,
+        )
+
+        days, mode = service._get_default_retention(client, "eu01", "my-bucket")
+
+        assert days == 30
+        assert mode == retention_mode.value
 
     def test_list_access_keys_with_object_data(self):
         service = ObjectStorageService.__new__(ObjectStorageService)
