@@ -225,20 +225,46 @@ class Cloudtrail(AWSService):
             )
 
     def _lookup_events(self, trail, event_name, minutes):
+        """Return the latest events with a name, newest first.
+
+        LookupEvents returns up to 50 events per call and allows two calls per
+        second, so `threat_detection_max_events_per_action` limits how many are read.
+
+        Args:
+            trail: The trail whose region is queried.
+            event_name: The name of the events to read.
+            minutes: How far back to search.
+
+        Returns:
+            The events, or None when not even the first page could be read.
+        """
         logger.info("CloudTrail - Lookup Events...")
+        events = []
         try:
             regional_client = self.regional_clients[trail.region]
-            response = regional_client.lookup_events(
+            # An empty value in the configuration file is loaded as None
+            max_events = (
+                self.audit_config.get("threat_detection_max_events_per_action") or 500
+            )
+            pages = regional_client.get_paginator("lookup_events").paginate(
                 LookupAttributes=[
                     {"AttributeKey": "EventName", "AttributeValue": event_name}
                 ],
                 StartTime=datetime.now() - timedelta(minutes=minutes),
+                PaginationConfig={"MaxItems": max_events},
             )
-            return response.get("Events")
+            for page in pages:
+                events.extend(page.get("Events", []))
+            if pages.resume_token:
+                logger.warning(
+                    f"{trail.region} -- CloudTrail has more than {max_events} {event_name} events in the last {minutes} minutes, only the latest {max_events} are analyzed. Raise threat_detection_max_events_per_action to read more."
+                )
+            return events
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
+            return events or None
 
     def _lookup_events_page(self, region, event_name, minutes):
         """Return ``(events, truncated, error)`` for a single lookup_events page.

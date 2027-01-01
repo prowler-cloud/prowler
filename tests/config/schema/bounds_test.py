@@ -33,6 +33,7 @@ INT_BOUND_CASES = [
     ("aws", "max_disconnect_timeout_in_seconds", 60, 3600),
     ("aws", "max_session_duration_seconds", 600, 86400),
     ("aws", "lambda_min_azs", 1, 6),
+    ("aws", "threat_detection_max_events_per_action", 50, 10000),
     ("aws", "threat_detection_privilege_escalation_minutes", 5, 43200),
     ("aws", "threat_detection_enumeration_minutes", 5, 43200),
     ("aws", "threat_detection_llm_jacking_minutes", 5, 43200),

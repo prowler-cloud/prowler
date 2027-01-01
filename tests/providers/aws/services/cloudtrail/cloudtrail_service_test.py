@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import botocore
+import pytest
 from boto3 import client
 from moto import mock_aws
 
@@ -483,3 +484,50 @@ class Test_Cloudtrail_Service:
             if trail.name:
                 if trail.name == trail_name_us:
                     assert trail.tags == [{"Key": "test", "Value": tag}]
+
+    @pytest.mark.parametrize(
+        "audit_config, failing_page, expected_events",
+        [
+            ({}, None, 500),
+            ({"threat_detection_max_events_per_action": None}, None, 500),
+            ({"threat_detection_max_events_per_action": 100}, None, 100),
+            ({"threat_detection_max_events_per_action": 1000}, None, 630),
+            # The pages read before an error are kept
+            ({}, 2, 100),
+            ({}, 0, None),
+        ],
+    )
+    @mock_aws
+    def test_lookup_events_pages(self, audit_config, failing_page, expected_events):
+        def mock_make_api_call(self, operation_name, kwarg):
+            if operation_name != "LookupEvents":
+                return make_api_call(self, operation_name, kwarg)
+            page = int(kwarg.get("NextToken", 0))
+            if page == failing_page:
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "ThrottlingException"}}, operation_name
+                )
+            events = [{"EventId": str(id)} for id in range(630)]
+            response = {"Events": events[page * 50 : (page + 1) * 50]}
+            if page < 12:
+                response["NextToken"] = str(page + 1)
+            return response
+
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call):
+            cloudtrail = Cloudtrail(
+                set_mocked_aws_provider(
+                    [AWS_REGION_US_EAST_1], audit_config=audit_config
+                )
+            )
+            events = cloudtrail._lookup_events(
+                trail=next(iter(cloudtrail.trails.values())),
+                event_name="ListUsers",
+                minutes=1440,
+            )
+
+        if expected_events is None:
+            assert events is None
+        else:
+            assert [event["EventId"] for event in events] == [
+                str(id) for id in range(expected_events)
+            ]

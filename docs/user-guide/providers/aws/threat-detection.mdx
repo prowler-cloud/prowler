@@ -26,6 +26,7 @@ With `--fixer`, their fixers attach a deny-all policy to the IAM user or role th
 
 To manage the behavior of threat detection checks, edit the configuration file located in `config.yaml` file from `/prowler/config`. The following attributes can be modified, all related to threat detection:
 
+* `threat_detection_max_events_per_action`: Limits how many of the latest events of each action the three checks read. Default: 500. CloudTrail returns 50 events per call and allows two calls per second, so a higher value makes the checks slower.
 * `threat_detection_privilege_escalation_threshold`: Defines the percentage of actions required to classify an event as a privilege escalation attack. Default: 0.2 (20%)
 * `threat_detection_privilege_escalation_minutes`: Specifies the time window (in minutes) to search for privilege escalation attack patterns. Default: 1440 minutes (24 hours).
 * `threat_detection_privilege_escalation_actions`: Lists the default actions associated with privilege escalation attacks.
