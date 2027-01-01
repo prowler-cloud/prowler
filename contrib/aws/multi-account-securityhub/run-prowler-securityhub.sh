@@ -3,7 +3,7 @@
 
 # Activate uv-managed virtualenv
 # shellcheck disable=SC1091
-source .venv/bin/activate
+source /home/prowler/.venv/bin/activate
 
 # Show Prowler Version
 prowler -v

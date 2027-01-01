@@ -43,12 +43,11 @@ Creates the cross account IAM Role required for Prowler to run. Deploy it as Sta
 
 ### Dockerfile
 The Dockerfile does the following:
- 1. Uses amazonlinux:2022 as a base.
+ 1. Uses the Prowler image as a base.
  2. Downloads required dependencies.
  3. Copies the .awsvariables and run-prowler-securityhub.sh files into the root.
- 4. Downloads the specified version of Prowler as recommended in the release notes.
- 5. Assigns permissions to a lower privileged user and then drops to it.
- 6. Runs the script.
+ 4. Runs as a lower privileged user.
+ 5. Runs the script.
 
 ### .awsvariables
 The .awsvariables file is used to pass required configuration to the script:
@@ -94,5 +93,5 @@ If you permission find errors in the CloudWatch logs, the culprit might be a [Se
 ---
 ## Upgrading Prowler
 
-Prowler version is controlled by the PROWLERVER argument in the Dockerfile, change it to the desired version and follow the ECR Push Commands to update the container image.
+Prowler version is controlled by the PROWLER_VERSION argument in the Dockerfile, change it to the desired version and follow the ECR Push Commands to update the container image.
 Old images can be deleted from the ECR Repository after the new image is confirmed to work. They will show as "untagged" as only one image can hold the "latest" tag.
