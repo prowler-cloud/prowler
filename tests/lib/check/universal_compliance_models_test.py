@@ -24,6 +24,7 @@ from prowler.lib.check.compliance_models import (
     TableConfig,
     TableLabels,
     UniversalComplianceRequirement,
+    _load_jsons_from_dir,
     adapt_legacy_to_universal,
     get_bulk_compliance_frameworks_universal,
     get_universal_compliance_entry_point_dirs,
@@ -1485,3 +1486,64 @@ class TestGdprAzureFramework:
     def test_appears_in_bulk_azure_frameworks(self):
         bulk = get_bulk_compliance_frameworks_universal("azure")
         assert "gdpr_azure" in bulk
+
+
+class TestLoadOnlyTheFrameworksOfTheProvider:
+    """A bulk load skips the legacy JSON files of the other providers."""
+
+    @staticmethod
+    def _write_legacy_json(directory, provider):
+        path = os.path.join(directory, f"custom_{provider.lower()}.json")
+        with open(path, "w") as f:
+            json.dump(
+                {
+                    "Framework": "Custom",
+                    "Name": "Custom framework",
+                    "Provider": provider,
+                    "Version": "1.0",
+                    "Description": "desc",
+                    "Requirements": [
+                        {
+                            "Id": "1",
+                            "Name": "Requirement 1",
+                            "Description": "desc",
+                            "Attributes": [{"Section": "Section 1"}],
+                            "Checks": ["check_a"],
+                        }
+                    ],
+                },
+                f,
+            )
+        return path
+
+    def test_provider_match_ignores_case(self, tmp_path):
+        self._write_legacy_json(str(tmp_path), "AWS")
+        bulk = {}
+        _load_jsons_from_dir(str(tmp_path), "aws", bulk)
+        assert bulk["custom_aws"].get_providers() == ["aws"]
+
+    def test_other_provider_is_not_validated(self, tmp_path):
+        self._write_legacy_json(str(tmp_path), "Azure")
+        bulk = {}
+        with patch("prowler.lib.check.compliance_models.Compliance") as mock_compliance:
+            _load_jsons_from_dir(str(tmp_path), "aws", bulk)
+        assert bulk == {}
+        mock_compliance.assert_not_called()
+
+    def test_invalid_json_is_skipped(self, tmp_path):
+        (tmp_path / "broken.json").write_text("{")
+        self._write_legacy_json(str(tmp_path), "AWS")
+        bulk = {}
+        _load_jsons_from_dir(str(tmp_path), "aws", bulk)
+        assert list(bulk) == ["custom_aws"]
+
+    @pytest.mark.parametrize("provider", ["aws", "gcp", "okta"])
+    def test_bulk_matches_a_full_load(self, provider):
+        bulk = get_bulk_compliance_frameworks_universal(provider)
+        with patch(
+            "prowler.lib.check.compliance_models._is_legacy_of_another_provider",
+            return_value=False,
+        ):
+            full = get_bulk_compliance_frameworks_universal(provider)
+        assert bulk
+        assert bulk == full

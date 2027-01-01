@@ -1089,6 +1089,28 @@ def get_universal_compliance_entry_point_dirs() -> list[str]:
     return dirs
 
 
+def _is_legacy_of_another_provider(path: str, provider: str) -> bool:
+    """Return whether the JSON at *path* is a legacy framework of another provider.
+
+    A legacy framework only maps the checks of its own ``Provider``, so a bulk
+    load can skip it. Reading the file is cheap: validating it takes most of
+    the time.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if "requirements" in data:
+            return False
+        legacy_provider = data.get("Provider")
+        return (
+            isinstance(legacy_provider, str)
+            and legacy_provider.lower() != provider.lower()
+        )
+    except Exception:
+        # Let the loader report the error
+        return False
+
+
 def _load_jsons_from_dir(dir_path: str, provider: str, bulk: dict) -> None:
     """Scan *dir_path* for JSON files and add matching frameworks to *bulk*."""
     for filename in os.listdir(dir_path):
@@ -1101,6 +1123,8 @@ def _load_jsons_from_dir(dir_path: str, provider: str, bulk: dict) -> None:
             continue
         framework_name = filename.split(".json")[0]
         if framework_name in bulk:
+            continue
+        if _is_legacy_of_another_provider(file_path, provider):
             continue
         fw = load_compliance_framework_universal(file_path)
         if fw is None:
