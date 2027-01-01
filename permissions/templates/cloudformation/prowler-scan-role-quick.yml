@@ -130,6 +130,8 @@ Resources:
                   - "states:ListTagsForResource"
                   - "support:Describe*"
                   - "tag:GetTagKeys"
+                  - "wafv2:GetRuleGroup"
+                  - "wafv2:ListAvailableManagedRuleGroupVersions"
                   - "wellarchitected:List*"
                 Resource: "*"
               - Sid: AllowSecurityHubImportFindings
