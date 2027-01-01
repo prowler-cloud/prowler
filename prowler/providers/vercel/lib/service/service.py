@@ -137,6 +137,11 @@ class VercelService:
 
         Returns:
             Combined list of all items across pages.
+
+        Raises:
+            VercelAPIError, VercelRateLimitError: If a page request fails,
+                with the items read so far in the error's partial_items, so
+                callers can still use the pages that succeeded.
         """
         if params is None:
             params = {}
@@ -146,7 +151,11 @@ class VercelService:
         seen_cursors = set()
 
         while True:
-            data = self._get(path, params)
+            try:
+                data = self._get(path, params)
+            except (VercelAPIError, VercelRateLimitError) as error:
+                error.partial_items = all_items
+                raise
             if data is None:
                 if raise_on_denied:
                     denied = VercelAPIError(
@@ -204,7 +213,8 @@ class VercelService:
                     f"{team_id or 'the default scope'}: "
                     f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
-                continue
+                # Keep the pages read before the failure, like other callers.
+                items = getattr(error, "partial_items", []) or []
             scoped_items.extend((team_id, item) for item in items)
 
         return scoped_items

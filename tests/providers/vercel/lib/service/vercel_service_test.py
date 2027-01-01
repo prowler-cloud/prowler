@@ -1,5 +1,11 @@
 from unittest import mock
 
+import pytest
+
+from prowler.providers.vercel.exceptions.exceptions import (
+    VercelAPIError,
+    VercelRateLimitError,
+)
 from prowler.providers.vercel.lib.service.service import VercelService
 
 
@@ -27,3 +33,20 @@ class TestVercelService:
             "security - Access denied for /v1/security/firewall/config/active (403). "
             "This may be caused by plan or permission restrictions."
         )
+
+    @pytest.mark.parametrize(
+        "error", [VercelAPIError(message="boom"), VercelRateLimitError(message="slow")]
+    )
+    def test_paginate_attaches_partial_items_when_later_page_fails(self, error):
+        service = VercelService.__new__(VercelService)
+        service._get = mock.MagicMock(
+            side_effect=[
+                {"items": [{"id": "one"}], "pagination": {"next": 111}},
+                error,
+            ]
+        )
+
+        with pytest.raises(type(error)) as raised:
+            service._paginate("/v1/items", "items")
+
+        assert raised.value.partial_items == [{"id": "one"}]

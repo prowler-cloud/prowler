@@ -41,7 +41,17 @@ class Authentication(VercelService):
             tokens = self._paginate(
                 "/v5/user/tokens", "tokens", params={"teamId": team_id}
             )
+        except Exception as error:
+            # Keep the tokens from the pages read before the failure: they
+            # can still prove a finding even if a later page errored.
+            tokens = getattr(error, "partial_items", []) or []
+            scope = f"team {team_id}" if team_id else "personal"
+            logger.error(
+                f"Authentication - Error listing tokens for {scope}: "
+                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
 
+        try:
             for token in tokens:
                 token_id = token.get("id", "")
                 if not token_id or token_id in self.tokens:

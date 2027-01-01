@@ -4,7 +4,10 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from prowler.lib.logger import logger
-from prowler.providers.vercel.exceptions.exceptions import VercelAPIError
+from prowler.providers.vercel.exceptions.exceptions import (
+    VercelAPIError,
+    VercelRateLimitError,
+)
 from prowler.providers.vercel.lib.service.service import VercelService
 
 _PREVIEW_PROTECTION_LEVELS = (
@@ -143,7 +146,7 @@ class Project(VercelService):
                     self._team_params(project.team_id),
                     raise_on_denied=True,
                 )
-            except VercelAPIError as error:
+            except (VercelAPIError, VercelRateLimitError) as error:
                 # variables already read can still prove a violation
                 project.environment_variables_fetched = False
                 env_data = getattr(error, "partial_items", [])

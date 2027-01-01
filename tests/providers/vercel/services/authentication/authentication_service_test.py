@@ -1,5 +1,6 @@
 from unittest import mock
 
+from prowler.providers.vercel.exceptions.exceptions import VercelAPIError
 from prowler.providers.vercel.services.authentication.authentication_service import (
     Authentication,
 )
@@ -50,3 +51,20 @@ class TestAuthenticationService:
 
         assert set(authentication.tokens) == {"tok_page1"}
         assert get.call_count == 2
+
+    def test_list_tokens_keeps_first_page_when_later_page_fails(self):
+        provider = set_mocked_vercel_provider(team_id=None)
+        provider.identity.teams = []
+
+        def fake_get(path, params=None):
+            if (params or {}).get("until") == 111:
+                raise VercelAPIError(message="page two failed")
+            return {
+                "tokens": [{"id": "tok_page1", "name": "fresh-token"}],
+                "pagination": {"count": 1, "next": 111},
+            }
+
+        with mock.patch.object(Authentication, "_get", side_effect=fake_get):
+            authentication = Authentication(provider)
+
+        assert set(authentication.tokens) == {"tok_page1"}
