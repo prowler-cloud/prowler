@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock, patch
 
+from googleapiclient.errors import HttpError
+
 from prowler.providers.gcp.services.secretmanager.secretmanager_service import (
     SecretManager,
 )
@@ -229,3 +231,33 @@ class TestSecretManagerService:
 
             assert len(sm_client.secrets) == 1
             assert sm_client.secrets[0].publicly_accessible is False
+
+    def test_get_secrets_iam_policy_not_readable(self):
+        """Public access stays unknown when the read quota is exceeded."""
+        client = _make_secretmanager_client(
+            secrets_list=[
+                {"name": f"projects/{GCP_PROJECT_ID}/secrets/unread-secret"},
+            ]
+        )
+        client.projects().secrets().getIamPolicy = MagicMock()
+        client.projects().secrets().getIamPolicy().execute.side_effect = HttpError(
+            resp=MagicMock(status=429, reason="Too Many Requests"),
+            content=b'{"error": {"message": "Quota exceeded"}}',
+        )
+
+        with (
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__is_api_active__",
+                new=mock_is_api_active,
+            ),
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__generate_client__",
+                return_value=client,
+            ),
+        ):
+            sm_client = SecretManager(
+                set_mocked_gcp_provider(project_ids=[GCP_PROJECT_ID])
+            )
+
+            assert len(sm_client.secrets) == 1
+            assert sm_client.secrets[0].publicly_accessible is None

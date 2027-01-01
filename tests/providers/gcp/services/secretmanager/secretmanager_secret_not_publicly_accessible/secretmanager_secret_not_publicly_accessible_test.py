@@ -83,6 +83,38 @@ class Test_secretmanager_secret_not_publicly_accessible:
             assert result[0].location == "global"
             assert result[0].project_id == GCP_PROJECT_ID
 
+    def test_secret_iam_policy_not_readable(self):
+        secretmanager_client = mock.MagicMock()
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_gcp_provider(),
+            ),
+            mock.patch(
+                _CLIENT_PATH,
+                new=secretmanager_client,
+            ),
+        ):
+            from prowler.providers.gcp.services.secretmanager.secretmanager_secret_not_publicly_accessible.secretmanager_secret_not_publicly_accessible import (
+                secretmanager_secret_not_publicly_accessible,
+            )
+            from prowler.providers.gcp.services.secretmanager.secretmanager_service import (
+                Secret,
+            )
+
+            secretmanager_client.secrets = [
+                Secret(
+                    id=_secret_id("secret-unread"),
+                    name="secret-unread",
+                    project_id=GCP_PROJECT_ID,
+                )
+            ]
+
+            check = secretmanager_secret_not_publicly_accessible()
+            result = check.execute()
+            assert len(result) == 0
+
     def test_secret_publicly_accessible(self):
         secretmanager_client = mock.MagicMock()
 

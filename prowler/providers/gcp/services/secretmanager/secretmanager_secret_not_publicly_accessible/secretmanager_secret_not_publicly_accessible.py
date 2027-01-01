@@ -15,12 +15,16 @@ class secretmanager_secret_not_publicly_accessible(Check):
         """Execute the public-access check across all Secret Manager secrets.
 
         Returns:
-            A list of `Check_Report_GCP` findings, one per secret. Status is
-            `FAIL` when the secret is accessible to `allUsers` or
-            `allAuthenticatedUsers` and `PASS` otherwise.
+            A list of `Check_Report_GCP` findings, one per secret whose IAM
+            policy could be read. Status is `FAIL` when the secret is
+            accessible to `allUsers` or `allAuthenticatedUsers` and `PASS`
+            otherwise.
         """
         findings = []
         for secret in secretmanager_client.secrets:
+            # The IAM policy could not be read: no finding
+            if secret.publicly_accessible is None:
+                continue
             report = Check_Report_GCP(
                 metadata=self.metadata(),
                 resource=secret,
