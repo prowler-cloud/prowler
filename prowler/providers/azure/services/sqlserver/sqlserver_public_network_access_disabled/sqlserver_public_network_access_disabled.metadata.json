@@ -1,0 +1,38 @@
+{
+  "Provider": "azure",
+  "CheckID": "sqlserver_public_network_access_disabled",
+  "CheckTitle": "SQL server has public network access disabled",
+  "CheckType": [],
+  "ServiceName": "sqlserver",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "microsoft.sql/servers",
+  "ResourceGroup": "database",
+  "Description": "**Azure SQL logical servers** are evaluated for **public network access**. When it is disabled, the server's public endpoint rejects every connection regardless of firewall rules, so its databases are reachable only through **private endpoints**.",
+  "Risk": "With **public network access** enabled, the server's public endpoint is reachable from the internet and protected only by firewall rules and credentials. A permissive firewall rule, the **Allow Azure services** exception or leaked credentials can then lead to **unauthorized access**, **brute force** attempts and **data exfiltration**.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/azure/azure-sql/database/connectivity-settings?view=azuresql#change-public-network-access",
+    "https://learn.microsoft.com/en-us/azure/azure-sql/database/private-endpoint-overview?view=azuresql",
+    "https://learn.microsoft.com/en-us/azure/templates/microsoft.sql/servers"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "az sql server update --name <SQL_SERVER_NAME> --resource-group <RESOURCE_GROUP> --enable-public-network false",
+      "NativeIaC": "```bicep\n// Disable public network access on an Azure SQL logical server\nresource sqlServer 'Microsoft.Sql/servers@2021-11-01' = {\n  name: '<example_resource_name>'\n  location: resourceGroup().location\n  properties: {\n    publicNetworkAccess: 'Disabled' // Critical: Rejects all connections to the public endpoint\n  }\n}\n```",
+      "Other": "1. In the Azure portal, go to SQL servers and select your server\n2. Under Security, open Networking\n3. On the Public access tab, set Public network access to Disable\n4. Create a private endpoint on the Private access tab before saving so clients keep connectivity\n5. Click Save",
+      "Terraform": "```hcl\n# Disable public network access on an Azure SQL logical server\nresource \"azurerm_mssql_server\" \"<example_resource_name>\" {\n  name                         = \"<example_resource_name>\"\n  resource_group_name          = \"<example_resource_name>\"\n  location                     = \"<example_location>\"\n  version                      = \"12.0\"\n  administrator_login          = \"<example_admin>\"\n  administrator_login_password = \"<example_password>\"\n\n  public_network_access_enabled = false # Critical: Rejects all connections to the public endpoint\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Disable **public network access** on Azure SQL logical servers and connect through **private endpoints**. Confirm that every client has private connectivity before enforcing it, since existing firewall rules stop applying once the public endpoint is closed. Pair this control with **Microsoft Entra authentication** and a modern minimum TLS version for **defense in depth**.",
+      "Url": "https://hub.prowler.com/check/sqlserver_public_network_access_disabled"
+    }
+  },
+  "Categories": [
+    "internet-exposed"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Disabling public network access requires at least one private endpoint on the server for clients to keep connectivity."
+}

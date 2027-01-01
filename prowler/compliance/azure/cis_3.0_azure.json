@@ -2042,7 +2042,9 @@
     {
       "Id": "5.1.7",
       "Description": "Ensure Public Network Access is Disabled",
-      "Checks": [],
+      "Checks": [
+        "sqlserver_public_network_access_disabled"
+      ],
       "Attributes": [
         {
           "Section": "5 Database Services",
