@@ -1,0 +1,38 @@
+{
+  "Provider": "azure",
+  "CheckID": "machinelearning_workspace_public_network_access_disabled",
+  "CheckTitle": "Machine Learning workspace has public network access disabled",
+  "CheckType": [],
+  "ServiceName": "machinelearning",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "microsoft.machinelearningservices/workspaces",
+  "ResourceGroup": "ai_ml",
+  "Description": "**Azure Machine Learning workspaces**, including **AI Foundry hubs and hub-based projects**, can block access from the public internet by setting **public network access** to `Disabled`, so clients reach the workspace only through **private endpoints**.",
+  "Risk": "A workspace reachable from the internet exposes:\n- **Confidentiality**: training data, models, prompts and notebooks to anyone holding leaked credentials or tokens\n- **Integrity**: unauthorized jobs, deployments and model changes\n- **Exposure**: the workspace API and studio stay open to credential attacks from any network",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/azure/machine-learning/how-to-configure-private-link?view=azureml-api-2",
+    "https://learn.microsoft.com/en-us/security/benchmark/azure/baselines/machine-learning-service-security-baseline"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "az ml workspace update --name <workspace_name> --resource-group <resource_group> --public-network-access Disabled",
+      "NativeIaC": "```bicep\n// Disable public network access for an Azure Machine Learning workspace\n// For an AI Foundry hub, also set kind: 'Hub'\nresource workspace 'Microsoft.MachineLearningServices/workspaces@2024-04-01' = {\n  name: '<example_resource_name>'\n  location: '<location>'\n  identity: { type: 'SystemAssigned' }\n  properties: {\n    storageAccount: '<storage_account_id>'\n    keyVault: '<key_vault_id>'\n    applicationInsights: '<application_insights_id>'\n    publicNetworkAccess: 'Disabled' // CRITICAL: blocks access from the public internet\n  }\n}\n```",
+      "Other": "1. In the Azure portal, open the Azure Machine Learning workspace or AI Foundry hub\n2. Go to Settings > Networking and select the Public access tab\n3. Select Disabled\n4. Click Save",
+      "Terraform": "```hcl\nresource \"azurerm_machine_learning_workspace\" \"<example_resource_name>\" {\n  name                    = \"<example_resource_name>\"\n  location                = \"<location>\"\n  resource_group_name     = \"<resource_group>\"\n  application_insights_id = azurerm_application_insights.<example_resource_name>.id\n  key_vault_id            = azurerm_key_vault.<example_resource_name>.id\n  storage_account_id      = azurerm_storage_account.<example_resource_name>.id\n\n  identity {\n    type = \"SystemAssigned\"\n  }\n\n  public_network_access_enabled = false # CRITICAL: blocks access from the public internet\n}\n\n# AI Foundry hubs are managed with azurerm_ai_foundry\nresource \"azurerm_ai_foundry\" \"<example_resource_name>\" {\n  name                = \"<example_resource_name>\"\n  location            = \"<location>\"\n  resource_group_name = \"<resource_group>\"\n  storage_account_id  = azurerm_storage_account.<example_resource_name>.id\n  key_vault_id        = azurerm_key_vault.<example_resource_name>.id\n\n  identity {\n    type = \"SystemAssigned\"\n  }\n\n  public_network_access = \"Disabled\" # CRITICAL: blocks access from the public internet\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Set **public network access** to `Disabled` and reach the workspace through **Private Link**. If public access is needed for a while, limit it to specific IP ranges.",
+      "Url": "https://hub.prowler.com/check/machinelearning_workspace_public_network_access_disabled"
+    }
+  },
+  "Categories": [
+    "internet-exposed",
+    "gen-ai"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}
