@@ -21,6 +21,7 @@ from api.attack_paths.queries.aws import (
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_QUERIES,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
+    AWS_STS_PRIVESC_ASSUME_ROLE,
     AWS_STS_PRIVESC_CROSS_ACCOUNT_TRUST,
     AWS_STS_PRIVESC_WILDCARD_TRUST,
 )
@@ -205,6 +206,11 @@ class TestNewPathfindingQueriesCypher:
 
 class TestNewPathfindingQueriesAccuracy:
     """Query-specific contracts that prevent known false positives."""
+
+    def test_assume_role_uses_computed_relationship(self):
+        cypher = AWS_STS_PRIVESC_ASSUME_ROLE.cypher
+        assert "(target_role:AWSRole)<-[:STS_ASSUMEROLE_ALLOW]-(principal)" in cypher
+        assert "AWSPolicyStatement" not in cypher
 
     def test_wildcard_trust_is_presented_as_a_manual_review_candidate(self):
         query = AWS_STS_PRIVESC_WILDCARD_TRUST
