@@ -13,7 +13,7 @@
   "Risk": "Enabling **HostProcess** grants containers direct access to the Windows node, eroding isolation. Attackers can read node data, tamper with services, capture credentials, and pivot across the cluster, impacting **confidentiality**, **integrity**, and **availability**.",
   "RelatedUrl": "",
   "AdditionalURLs": [
-    "https://kyverno.io/policies/pod-security/baseline/disallow-host-process/disallow-host-process/",
+    "https://kyverno.io/policies/pod-security-vpol/baseline/disallow-host-process/disallow-host-process/",
     "https://kubernetes.io/docs/tasks/configure-pod-container/create-hostprocess-pod/"
   ],
   "Remediation": {

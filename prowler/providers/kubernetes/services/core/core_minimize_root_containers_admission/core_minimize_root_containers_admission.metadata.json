@@ -15,7 +15,7 @@
   "AdditionalURLs": [
     "https://kubernetes.io/docs/tutorials/security/cluster-level-pss/",
     "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
-    "https://kyverno.io/policies/pod-security/restricted/require-run-as-nonroot/require-run-as-nonroot/",
+    "https://kyverno.io/policies/pod-security-vpol/restricted/require-run-as-nonroot/require-run-as-nonroot/",
     "https://support.icompaas.com/support/solutions/articles/62000234712-minimize-the-admission-of-root-containers"
   ],
   "Remediation": {
