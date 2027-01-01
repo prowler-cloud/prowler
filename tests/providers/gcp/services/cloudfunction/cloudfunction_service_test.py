@@ -403,3 +403,80 @@ class TestCloudFunctionService:
             assert len(cf_client.functions) == 1
             assert cf_client.functions[0].environment == "GEN_1"
             assert cf_client.functions[0].publicly_accessible is True
+
+    def test_get_functions_iam_policy_gen2_error_sets_publicly_accessible_none(self):
+        """When gen2 getIamPolicy raises an error, publicly_accessible stays None."""
+
+        def mock_api_client(*args, **kwargs):
+            return _make_cloudfunction_client(
+                functions_list=[
+                    {
+                        "name": _FUNCTION_ID,
+                        "state": "ACTIVE",
+                        "environment": "GEN_2",
+                        "serviceConfig": {"service": _RUN_SERVICE},
+                    }
+                ]
+            )
+
+        run_client = MagicMock()
+        run_client.projects().locations().services().getIamPolicy.side_effect = (
+            Exception("403 Permission denied")
+        )
+
+        with (
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__is_api_active__",
+                new=mock_is_api_active,
+            ),
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__generate_client__",
+                new=mock_api_client,
+            ),
+            patch(
+                "prowler.providers.gcp.services.cloudfunction.cloudfunction_service.discovery.build",
+                return_value=run_client,
+            ),
+        ):
+            cf_client = CloudFunction(
+                set_mocked_gcp_provider(project_ids=[GCP_PROJECT_ID])
+            )
+
+            assert len(cf_client.functions) == 1
+            assert cf_client.functions[0].publicly_accessible is None
+
+    def test_get_functions_iam_policy_gen1_error_sets_publicly_accessible_none(self):
+        """When gen1 getIamPolicy raises an error, publicly_accessible stays None."""
+
+        def mock_api_client(*args, **kwargs):
+            client = _make_cloudfunction_client(
+                functions_list=[
+                    {
+                        "name": _FUNCTION_ID,
+                        "state": "ACTIVE",
+                        "environment": "GEN_1",
+                        "serviceConfig": {},
+                    }
+                ]
+            )
+            client.projects().locations().functions().getIamPolicy = MagicMock(
+                side_effect=Exception("403 Permission denied")
+            )
+            return client
+
+        with (
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__is_api_active__",
+                new=mock_is_api_active,
+            ),
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__generate_client__",
+                new=mock_api_client,
+            ),
+        ):
+            cf_client = CloudFunction(
+                set_mocked_gcp_provider(project_ids=[GCP_PROJECT_ID])
+            )
+
+            assert len(cf_client.functions) == 1
+            assert cf_client.functions[0].publicly_accessible is None
