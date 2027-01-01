@@ -6,9 +6,13 @@
  */
 
 const REGION_FLAG_RULES: [RegExp, string][] = [
-  // United States
+  // Canada — GCP northamerica-northeast1/2 (must come BEFORE United States rule)
+  [/\bnorthamerica[-_]northeast[-_]?[12]\b/i, "🇨🇦"],
+  // Mexico — GCP northamerica-south1 (must come BEFORE United States rule)
+  [/\bnorthamerica[-_]south[-_]?1\b|\bmx[-_]|mexico/i, "🇲🇽"],
+  // United States — Azure names end in "us" plus an optional number (eastus2)
   [
-    /\bus[-_]?|useast|uswest|usgov|uscentral|northamerica|virginia|ohio|oregon|california/i,
+    /\bus[-_]?|(east|west|central)us\d?\b|useast|uswest|usgov|uscentral|northamerica|virginia|ohio|oregon|california/i,
     "🇺🇸",
   ],
   // European Union / general Europe
@@ -41,9 +45,9 @@ const REGION_FLAG_RULES: [RegExp, string][] = [
   // Brazil
   [/\bsa[-_]?|brazil|southamerica|saeast|brazilsouth/i, "🇧🇷"],
   // Japan
-  [/\bap[-_]?northeast[-_]?1|japan|japaneast|japanwest|tokyo|osaka/i, "🇯🇵"],
+  [/\bap[-_]?northeast[-_]?[13]|japan|japaneast|japanwest|tokyo|osaka/i, "🇯🇵"],
   // South Korea
-  [/\bap[-_]?northeast[-_]?[23]|korea|koreacentral|koreasouth|seoul/i, "🇰🇷"],
+  [/\bap[-_]?northeast[-_]?2|korea|koreacentral|koreasouth|seoul/i, "🇰🇷"],
   // Australia
   [
     /\bap[-_]?southeast[-_]?2|australia|australiaeast|australiacentral|sydney|melbourne/i,
