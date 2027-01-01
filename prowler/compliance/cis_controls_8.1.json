@@ -4100,7 +4100,8 @@
       },
       "checks": {
         "aws": [
-          "codeartifact_packages_external_public_publishing_disabled"
+          "codeartifact_packages_external_public_publishing_disabled",
+          "awslambda_function_using_cross_account_layers"
         ],
         "github": [
           "repository_dependency_scanning_enabled"

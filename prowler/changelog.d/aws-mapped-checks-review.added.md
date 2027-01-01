@@ -1,0 +1,1 @@
+`glue_etl_jobs_no_secrets_in_arguments`, `ec2_instance_with_outdated_ami` and `awslambda_function_using_cross_account_layers` check mappings for MITRE ATT&CK, SecNumCloud 3.2, AWS Well-Architected Security Pillar, KISA ISMS-P 2023 and CIS Controls 8.1

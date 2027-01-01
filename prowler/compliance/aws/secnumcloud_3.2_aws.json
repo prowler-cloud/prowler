@@ -564,7 +564,8 @@
         "codebuild_project_no_secrets_in_variables",
         "ssm_document_secrets",
         "cloudwatch_log_group_no_secrets_in_logs",
-        "kms_key_enclave_attestation_not_enforced"
+        "kms_key_enclave_attestation_not_enforced",
+        "glue_etl_jobs_no_secrets_in_arguments"
       ]
     },
     {

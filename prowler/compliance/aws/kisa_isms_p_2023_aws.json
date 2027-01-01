@@ -2109,7 +2109,8 @@
         "sqs_queues_server_side_encryption_enabled",
         "ssm_document_secrets",
         "transfer_server_in_transit_encryption_enabled",
-        "workspaces_volume_encryption_enabled"
+        "workspaces_volume_encryption_enabled",
+        "glue_etl_jobs_no_secrets_in_arguments"
       ],
       "ConfigRequirements": [
         {
@@ -3374,7 +3375,8 @@
         "workspaces_vpc_2private_1public_subnets_nat",
         "ec2_confidential_workload_host_imdsv2_not_enforced",
         "ec2_confidential_workload_host_public_ip",
-        "ec2_confidential_workload_host_unrestricted_ingress"
+        "ec2_confidential_workload_host_unrestricted_ingress",
+        "glue_etl_jobs_no_secrets_in_arguments"
       ],
       "ConfigRequirements": [
         {
@@ -3621,7 +3623,8 @@
         "rds_instance_minor_version_upgrade_enabled",
         "redshift_cluster_automatic_upgrades",
         "ssm_managed_compliant_patching",
-        "elasticbeanstalk_environment_php_platform_updated"
+        "elasticbeanstalk_environment_php_platform_updated",
+        "ec2_instance_with_outdated_ami"
       ],
       "Attributes": [
         {

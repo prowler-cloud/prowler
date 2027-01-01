@@ -1200,7 +1200,8 @@
         "ssm_document_secrets",
         "secretsmanager_automatic_rotation_enabled",
         "ec2_confidential_workload_host_imdsv2_not_enforced",
-        "kms_key_enclave_attestation_not_enforced"
+        "kms_key_enclave_attestation_not_enforced",
+        "glue_etl_jobs_no_secrets_in_arguments"
       ],
       "ConfigRequirements": [
         {

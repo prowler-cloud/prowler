@@ -5539,7 +5539,8 @@
       ],
       "Checks": [
         "codebuild_project_uses_allowed_github_organizations",
-        "codebuild_project_source_repo_url_no_sensitive_credentials"
+        "codebuild_project_source_repo_url_no_sensitive_credentials",
+        "codebuild_project_webhook_filters_use_anchored_patterns"
       ]
     },
     {
