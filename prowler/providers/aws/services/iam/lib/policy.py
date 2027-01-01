@@ -466,11 +466,16 @@ def is_condition_restricting_to_trusted_ips(
                         condition_statement[CONDITION_OPERATOR][CONDITION_KEY]
                     ]
 
-                trusted_ips_set = {ip.lower() for ip in trusted_ips}
+                trusted_networks = [ip_network(ip, strict=False) for ip in trusted_ips]
                 for ip in condition_statement[CONDITION_OPERATOR][CONDITION_KEY]:
                     if ip == "*" or ip == "0.0.0.0/0":
                         return False
-                    if ip not in trusted_ips_set:
+                    source_network = ip_network(ip, strict=False)
+                    if not any(
+                        source_network.version == trusted_network.version
+                        and source_network.subnet_of(trusted_network)
+                        for trusted_network in trusted_networks
+                    ):
                         return False
                 return True
 

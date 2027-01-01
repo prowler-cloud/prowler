@@ -2280,6 +2280,26 @@ class Test_Policy:
         condition = {"IpAddress": {"aws:SourceIp": "10.0.0.0/8"}}
         assert is_condition_restricting_to_trusted_ips(condition, ["10.0.0.0/8"])
 
+    @pytest.mark.parametrize(
+        "source_ip, trusted_ip, expected",
+        [
+            ("8.8.8.10", "8.8.8.0/24", True),
+            ("8.8.8.128/25", "8.8.8.0/24", True),
+            ("8.8.8.8/32", "8.8.8.8", True),
+            ("2600::1", "2600::/32", True),
+            ("9.9.9.9", "8.8.8.0/24", False),
+            ("8.8.0.0/16", "8.8.8.0/24", False),
+            ("2600::1", "8.8.8.0/24", False),
+        ],
+    )
+    def test_is_condition_restricting_to_trusted_ips_inside_trusted_range(
+        self, source_ip, trusted_ip, expected
+    ):
+        condition = {"IpAddress": {"aws:SourceIp": source_ip}}
+        assert (
+            is_condition_restricting_to_trusted_ips(condition, [trusted_ip]) is expected
+        )
+
     def test_is_condition_restricting_to_trusted_ips_no_condition(self):
         assert not is_condition_restricting_to_trusted_ips({}, ["1.2.3.4"])
 
