@@ -6,6 +6,9 @@ class mq_broker_not_publicly_accessible(Check):
     def execute(self):
         findings = []
         for broker in mq_client.brokers.values():
+            if broker.publicly_accessible is None:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=broker)
             report.status = "FAIL"
             report.status_extended = f"MQ Broker {broker.name} is publicly accessible."

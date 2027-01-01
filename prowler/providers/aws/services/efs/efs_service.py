@@ -111,6 +111,7 @@ class EFS(AWSService):
                             )
                         )
         except Exception as error:
+            self.filesystems[filesystem.arn].mount_targets_retrieved = False
             logger.error(
                 f"{client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -170,5 +171,7 @@ class FileSystem(BaseModel):
     availability_zone_id: Optional[str]
     number_of_mount_targets: int
     mount_targets: list[MountTarget] = []
+    # False when the mount targets could not be read or the list is incomplete
+    mount_targets_retrieved: bool = True
     access_points: list[AccessPoint] = []
     tags: Optional[list] = []

@@ -3,8 +3,10 @@ from typing import Any, Dict
 from unittest import mock
 from uuid import uuid4
 
+import botocore
 import pytest
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from prowler.providers.aws.services.sns.sns_service import Topic
@@ -268,6 +270,18 @@ def execute_check_with_topic_policy(policy: dict[str, Any]):
             )
 
             return sns_topics_not_publicly_accessible().execute()
+
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "GetTopicAttributes":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_sns_topics_not_publicly_accessible:
@@ -1042,3 +1056,31 @@ class Test_sns_topics_not_publicly_accessible:
             assert result[0].resource_arn == topic_arn
             assert result[0].region == AWS_REGION_EU_WEST_1
             assert result[0].resource_tags == []
+
+    @mock_aws
+    def test_access_denied(self):
+        client("sns", region_name=AWS_REGION_EU_WEST_1).create_topic(Name=topic_name)
+
+        from prowler.providers.aws.services.sns.sns_service import SNS
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible.sns_client",
+                new=SNS(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.sns.sns_topics_not_publicly_accessible.sns_topics_not_publicly_accessible import (
+                sns_topics_not_publicly_accessible,
+            )
+
+            assert service_client.topics
+            assert sns_topics_not_publicly_accessible().execute() == []

@@ -7,6 +7,8 @@ class glacier_vaults_policy_public_access(Check):
     def execute(self):
         findings = []
         for vault in glacier_client.vaults.values():
+            if vault.access_policy is None:
+                continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=vault)
             report.status = "PASS"
             report.status_extended = f"Vault {vault.name} has policy which does not allow access to everyone."

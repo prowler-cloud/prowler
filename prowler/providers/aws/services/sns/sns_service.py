@@ -44,10 +44,9 @@ class SNS(AWSService):
 
     def _get_topic_attributes(self, regional_clients):
         logger.info("SNS - getting topic attributes...")
-        try:
-            for topic in self.topics:
-                regional_client = regional_clients[topic.region]
-                topic_attributes = regional_client.get_topic_attributes(
+        for topic in self.topics:
+            try:
+                topic_attributes = regional_clients[topic.region].get_topic_attributes(
                     TopicArn=topic.arn
                 )
                 if "Policy" in topic_attributes["Attributes"]:
@@ -56,10 +55,11 @@ class SNS(AWSService):
                     topic.kms_master_key_id = topic_attributes["Attributes"][
                         "KmsMasterKeyId"
                     ]
-        except Exception as error:
-            logger.error(
-                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            except Exception as error:
+                topic.policy = None
+                logger.error(
+                    f"{topic.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
     def _list_tags_for_resource(self, resource):
         logger.info("SNS - Listing Tags...")
@@ -128,7 +128,8 @@ class Topic(BaseModel):
     name: str
     arn: str
     region: str
-    policy: dict = None
+    # None when it could not be read
+    policy: Optional[dict] = {}
     kms_master_key_id: str = None
     tags: Optional[list] = []
     subscriptions: Optional[list[Subscription]] = []

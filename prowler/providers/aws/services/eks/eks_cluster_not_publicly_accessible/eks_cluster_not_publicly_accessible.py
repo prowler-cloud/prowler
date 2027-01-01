@@ -6,6 +6,8 @@ class eks_cluster_not_publicly_accessible(Check):
     def execute(self):
         findings = []
         for cluster in eks_client.clusters:
+            if cluster.endpoint_public_access is None:
+                continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=cluster)
             report.status = "PASS"
             report.status_extended = (

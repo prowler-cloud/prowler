@@ -21,6 +21,8 @@ class oam_sink_not_publicly_accessible(Check):
         """
         findings = []
         for sink in oam_client.sinks.values():
+            if sink.policy is None:
+                continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=sink)
             report.status = "PASS"
             report.status_extended = (

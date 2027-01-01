@@ -96,10 +96,12 @@ class OAM(AWSService):
                         f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
                 else:
+                    sink.policy = None
                     logger.error(
                         f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
             except Exception as error:
+                sink.policy = None
                 logger.error(
                     f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
@@ -136,7 +138,8 @@ class Sink(BaseModel):
         id: The random ID string that AWS generated as part of the sink ARN.
         name: The name of the sink.
         region: The AWS region where the sink exists.
-        policy: The decoded sink resource policy, or None when it has none.
+        policy: The decoded sink resource policy, empty when it has none and None
+            when it could not be read.
         tags: Optional list of sink tags.
     """
 
@@ -144,5 +147,5 @@ class Sink(BaseModel):
     id: str
     name: str
     region: str
-    policy: Optional[dict] = None
+    policy: Optional[dict] = {}
     tags: Optional[list] = []

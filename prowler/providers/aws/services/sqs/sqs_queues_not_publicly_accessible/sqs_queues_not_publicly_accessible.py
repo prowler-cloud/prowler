@@ -10,6 +10,8 @@ class sqs_queues_not_publicly_accessible(Check):
     def execute(self):
         findings = []
         for queue in sqs_client.queues:
+            if queue.policy is None:
+                continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=queue)
             report.status = "PASS"
             report.status_extended = f"SQS queue {queue.id} is not public."

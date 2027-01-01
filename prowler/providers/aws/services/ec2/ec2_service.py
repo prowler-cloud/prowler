@@ -320,13 +320,19 @@ class EC2(AWSService):
                         snapshot.public = True
 
         except ClientError as error:
+            snapshot.public = None
             if error.response["Error"]["Code"] == "InvalidSnapshot.NotFound":
                 logger.warning(
                     f"{snapshot.region} --"
                     f" {error.__class__.__name__}[{error.__traceback__.tb_lineno}]:"
                     f" {error}"
                 )
+            else:
+                logger.error(
+                    f"{snapshot.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
         except Exception as error:
+            snapshot.public = None
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -899,7 +905,8 @@ class Snapshot(BaseModel):
     arn: str
     region: str
     encrypted: bool
-    public: bool = False
+    # None when the snapshot permissions could not be read
+    public: Optional[bool] = False
     start_time: Optional[datetime] = None
     tags: Optional[list] = []
     volume: Optional[str]

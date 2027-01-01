@@ -186,9 +186,9 @@ class Test_OAM_Service:
 
     @patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call)
     def test_get_sink_policy_absent(self):
-        """A sink without a policy keeps policy None."""
+        """A sink without a policy keeps policy empty."""
         oam = OAM(set_mocked_aws_provider([AWS_REGION_EU_WEST_1]))
-        assert oam.sinks[SINK_PAGE_TWO_ARN].policy is None
+        assert oam.sinks[SINK_PAGE_TWO_ARN].policy == {}
 
     @patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call)
     def test_list_tags_for_resource(self):
@@ -218,9 +218,9 @@ class Test_OAM_Service:
         "botocore.client.BaseClient._make_api_call", new=mock_make_api_call_empty_policy
     )
     def test_get_sink_policy_empty(self):
-        """An empty Policy member leaves policy None."""
+        """An empty Policy member leaves policy empty."""
         oam = OAM(set_mocked_aws_provider([AWS_REGION_EU_WEST_1]))
-        assert oam.sinks[SINK_PAGE_ONE_ARN].policy is None
+        assert oam.sinks[SINK_PAGE_ONE_ARN].policy == {}
 
     @patch(
         "botocore.client.BaseClient._make_api_call",

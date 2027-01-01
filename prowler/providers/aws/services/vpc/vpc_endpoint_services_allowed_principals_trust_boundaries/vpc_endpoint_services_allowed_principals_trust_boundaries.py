@@ -12,6 +12,9 @@ class vpc_endpoint_services_allowed_principals_trust_boundaries(Check):
         # Account ID can be an ARN or just a 12-digit string
         pattern = compile(r"^[0-9]{12}$")
         for service in vpc_client.vpc_endpoint_services:
+            if service.allowed_principals is None:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=service)
 
             if not service.allowed_principals:

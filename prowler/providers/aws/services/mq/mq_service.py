@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from pydantic.v1 import BaseModel, Field
 
@@ -62,6 +62,7 @@ class MQ(AWSService):
             broker.tags = [describe_broker.get("Tags", {})]
 
         except Exception as error:
+            broker.publicly_accessible = None
             logger.error(
                 f"{broker.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -90,7 +91,8 @@ class Broker(BaseModel):
     id: str
     region: str
     auto_minor_version_upgrade: bool = Field(default=False)
-    publicly_accessible: bool = Field(default=False)
+    # None when the broker could not be described
+    publicly_accessible: Optional[bool] = Field(default=False)
     general_logging_enabled: bool = Field(default=False)
     audit_logging_enabled: bool = Field(default=False)
     engine_type: EngineType = EngineType.ACTIVEMQ

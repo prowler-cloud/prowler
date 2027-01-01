@@ -1,8 +1,17 @@
 from unittest import mock
 from uuid import uuid4
 
+import botocore
+from boto3 import client
+from botocore.exceptions import ClientError
+from moto import mock_aws
+
 from prowler.providers.aws.services.sqs.sqs_service import Queue
-from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER, AWS_REGION_EU_WEST_1
+from tests.providers.aws.utils import (
+    AWS_ACCOUNT_NUMBER,
+    AWS_REGION_EU_WEST_1,
+    set_mocked_aws_provider,
+)
 
 test_queue_name = str(uuid4())
 test_queue_url = f"https://sqs.{AWS_REGION_EU_WEST_1}.amazonaws.com/{AWS_ACCOUNT_NUMBER}/{test_queue_name}"
@@ -148,6 +157,18 @@ test_public_policy_with_invalid_condition_block = {
         }
     ],
 }
+
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "GetQueueAttributes":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_sqs_queues_not_publicly_accessible:
@@ -527,3 +548,33 @@ class Test_sqs_queues_not_publicly_accessible:
             assert result[0].resource_arn == test_queue_arn
             assert result[0].resource_tags == []
             assert result[0].region == AWS_REGION_EU_WEST_1
+
+    @mock_aws
+    def test_access_denied(self):
+        client("sqs", region_name=AWS_REGION_EU_WEST_1).create_queue(
+            QueueName=test_queue_name
+        )
+
+        from prowler.providers.aws.services.sqs.sqs_service import SQS
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sqs.sqs_queues_not_publicly_accessible.sqs_queues_not_publicly_accessible.sqs_client",
+                new=SQS(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.sqs.sqs_queues_not_publicly_accessible.sqs_queues_not_publicly_accessible import (
+                sqs_queues_not_publicly_accessible,
+            )
+
+            assert service_client.queues
+            assert sqs_queues_not_publicly_accessible().execute() == []
