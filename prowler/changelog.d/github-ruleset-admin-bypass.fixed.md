@@ -1,0 +1,1 @@
+`repository_default_branch_protection_applies_to_admins` check correctly evaluates administrator bypass actors and overlapping rulesets
