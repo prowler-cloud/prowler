@@ -851,13 +851,314 @@ class Test_Entra_Service:
         entra_client.client.identity.conditional_access.policies.get = AsyncMock(
             return_value=SimpleNamespace(value=[sdk_policy])
         )
-        entra_client._get_raw_authentication_flows = AsyncMock(return_value={})
+        entra_client._get_raw_authentication_flows = AsyncMock(
+            return_value=({}, {"id-1"})
+        )
 
         policies = asyncio.run(entra_client._get_conditional_access_policies())
 
         grant_controls = policies["id-1"].grant_controls
         assert grant_controls.authentication_strength_requirements == requirements
         assert grant_controls.requires_mfa is requires_mfa
+
+    def test__get_conditional_access_policies_paginates_through_next_links(self):
+        def sdk_policy(policy_id):
+            payload = {
+                "id": policy_id,
+                "displayName": f"Policy {policy_id}",
+                "state": "enabled",
+                "conditions": {
+                    "clientAppTypes": ["all"],
+                    "userRiskLevels": [],
+                    "signInRiskLevels": [],
+                    "applications": {
+                        "includeApplications": ["All"],
+                        "excludeApplications": [],
+                        "includeUserActions": [],
+                    },
+                    "users": {
+                        "includeUsers": ["All"],
+                        "excludeUsers": [],
+                        "includeGroups": [],
+                        "excludeGroups": [],
+                        "includeRoles": [],
+                        "excludeRoles": [],
+                    },
+                },
+                "grantControls": {"operator": "OR", "builtInControls": ["mfa"]},
+            }
+            return (
+                JsonParseNodeFactory()
+                .get_root_parse_node("application/json", json.dumps(payload).encode())
+                .get_object_value(GraphConditionalAccessPolicy)
+            )
+
+        entra_client = Entra.__new__(Entra)
+        page_one = SimpleNamespace(
+            value=[sdk_policy("id-1")], odata_next_link="next-link-1"
+        )
+        empty_page = SimpleNamespace(value=[], odata_next_link="next-link-2")
+        page_three = SimpleNamespace(value=[sdk_policy("id-2")], odata_next_link=None)
+        policies_builder = MagicMock()
+        policies_builder.get = AsyncMock(return_value=page_one)
+        policies_builder.with_url = MagicMock(
+            side_effect=[
+                SimpleNamespace(get=AsyncMock(return_value=empty_page)),
+                SimpleNamespace(get=AsyncMock(return_value=page_three)),
+            ]
+        )
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(policies=policies_builder)
+            )
+        )
+        entra_client._get_raw_authentication_flows = AsyncMock(
+            return_value=({}, {"id-1", "id-2"})
+        )
+
+        policies = asyncio.run(entra_client._get_conditional_access_policies())
+
+        assert sorted(policies) == ["id-1", "id-2"]
+        assert policies_builder.with_url.call_args_list == [
+            call("next-link-1"),
+            call("next-link-2"),
+        ]
+
+    def test__get_conditional_access_policies_keeps_page_one_when_later_page_fails(
+        self,
+    ):
+        payload = {
+            "id": "id-1",
+            "displayName": "Policy id-1",
+            "state": "enabled",
+            "conditions": {
+                "clientAppTypes": ["all"],
+                "userRiskLevels": [],
+                "signInRiskLevels": [],
+                "applications": {
+                    "includeApplications": ["All"],
+                    "excludeApplications": [],
+                    "includeUserActions": [],
+                },
+                "users": {
+                    "includeUsers": ["All"],
+                    "excludeUsers": [],
+                    "includeGroups": [],
+                    "excludeGroups": [],
+                    "includeRoles": [],
+                    "excludeRoles": [],
+                },
+            },
+            "grantControls": {"operator": "OR", "builtInControls": ["mfa"]},
+        }
+        policy = (
+            JsonParseNodeFactory()
+            .get_root_parse_node("application/json", json.dumps(payload).encode())
+            .get_object_value(GraphConditionalAccessPolicy)
+        )
+        entra_client = Entra.__new__(Entra)
+        page_one = SimpleNamespace(value=[policy], odata_next_link="next-link-1")
+        policies_builder = MagicMock()
+        policies_builder.get = AsyncMock(return_value=page_one)
+        policies_builder.with_url = MagicMock(
+            return_value=SimpleNamespace(
+                get=AsyncMock(side_effect=RuntimeError("page two failed"))
+            )
+        )
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(policies=policies_builder)
+            )
+        )
+        entra_client._get_raw_authentication_flows = AsyncMock(
+            return_value=({}, {"id-1"})
+        )
+
+        policies = asyncio.run(entra_client._get_conditional_access_policies())
+
+        assert sorted(policies) == ["id-1"]
+        policies_builder.with_url.assert_called_once_with("next-link-1")
+
+    def test__get_raw_authentication_flows_paginates_through_next_links(self):
+        entra_client = Entra.__new__(Entra)
+        page_one = json.dumps(
+            {
+                "value": [
+                    {
+                        "id": "id-1",
+                        "conditions": {
+                            "authenticationFlows": {"transferMethods": "deviceCodeFlow"}
+                        },
+                    }
+                ],
+                "@odata.nextLink": "next-link",
+            }
+        )
+        page_two = json.dumps(
+            {
+                "value": [
+                    {
+                        "id": "id-2",
+                        "conditions": {
+                            "authenticationFlows": {
+                                "transferMethods": "authenticationTransfer"
+                            }
+                        },
+                    }
+                ]
+            }
+        )
+        request_infos = [MagicMock(), MagicMock()]
+        policies_builder = SimpleNamespace(
+            to_get_request_information=MagicMock(return_value=request_infos[0]),
+            with_url=MagicMock(
+                return_value=SimpleNamespace(
+                    to_get_request_information=MagicMock(return_value=request_infos[1])
+                )
+            ),
+        )
+        send_mock = AsyncMock(side_effect=[page_one, page_two])
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(policies=policies_builder)
+            ),
+            request_adapter=SimpleNamespace(send_primitive_async=send_mock),
+        )
+
+        auth_flows, covered_policy_ids = asyncio.run(
+            entra_client._get_raw_authentication_flows()
+        )
+
+        assert sorted(auth_flows) == ["id-1", "id-2"]
+        assert covered_policy_ids == {"id-1", "id-2"}
+        policies_builder.with_url.assert_called_once_with("next-link")
+        assert send_mock.await_count == 2
+        for request_info in request_infos:
+            request_info.headers.try_add.assert_called_once_with(
+                "Prefer", "include-unknown-enum-members"
+            )
+
+    def test__get_raw_authentication_flows_keeps_page_one_when_later_page_fails(self):
+        entra_client = Entra.__new__(Entra)
+        page_one = json.dumps(
+            {
+                "value": [
+                    {
+                        "id": "id-1",
+                        "conditions": {
+                            "authenticationFlows": {"transferMethods": "deviceCodeFlow"}
+                        },
+                    }
+                ],
+                "@odata.nextLink": "next-link",
+            }
+        )
+        policies_builder = SimpleNamespace(
+            to_get_request_information=MagicMock(return_value=MagicMock()),
+            with_url=MagicMock(
+                return_value=SimpleNamespace(
+                    to_get_request_information=MagicMock(return_value=MagicMock())
+                )
+            ),
+        )
+        send_mock = AsyncMock(side_effect=[page_one, RuntimeError("page two failed")])
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(policies=policies_builder)
+            ),
+            request_adapter=SimpleNamespace(send_primitive_async=send_mock),
+        )
+
+        auth_flows, covered_policy_ids = asyncio.run(
+            entra_client._get_raw_authentication_flows()
+        )
+
+        assert sorted(auth_flows) == ["id-1"]
+        assert covered_policy_ids == {"id-1"}
+        assert send_mock.await_count == 2
+
+    def test__get_conditional_access_policies_marks_unfetched_raw_flows_unknown(self):
+        # SDK page two succeeds but the raw request fails on page two: the
+        # page-two policy is retained, yet its authentication-flow scope is
+        # unknown rather than unrestricted. The page-one policy was covered
+        # by the raw fetch and legitimately has no authenticationFlows.
+        def sdk_policy(policy_id):
+            payload = {
+                "id": policy_id,
+                "displayName": f"Policy {policy_id}",
+                "state": "enabled",
+                "conditions": {
+                    "clientAppTypes": ["all"],
+                    "userRiskLevels": [],
+                    "signInRiskLevels": [],
+                    "applications": {
+                        "includeApplications": ["All"],
+                        "excludeApplications": [],
+                        "includeUserActions": [],
+                    },
+                    "users": {
+                        "includeUsers": ["All"],
+                        "excludeUsers": [],
+                        "includeGroups": [],
+                        "excludeGroups": [],
+                        "includeRoles": [],
+                        "excludeRoles": [],
+                    },
+                },
+                "grantControls": {"operator": "OR", "builtInControls": ["mfa"]},
+                "sessionControls": {
+                    "signInFrequency": {
+                        "isEnabled": True,
+                        "value": 1,
+                        "type": "days",
+                        "frequencyInterval": "timeBased",
+                    }
+                },
+            }
+            return (
+                JsonParseNodeFactory()
+                .get_root_parse_node("application/json", json.dumps(payload).encode())
+                .get_object_value(GraphConditionalAccessPolicy)
+            )
+
+        entra_client = Entra.__new__(Entra)
+        page_one = SimpleNamespace(
+            value=[sdk_policy("id-1")], odata_next_link="sdk-next-link"
+        )
+        page_two = SimpleNamespace(value=[sdk_policy("id-2")], odata_next_link=None)
+        raw_page_one = json.dumps(
+            {
+                "value": [{"id": "id-1", "conditions": {}}],
+                "@odata.nextLink": "raw-next-link",
+            }
+        )
+        # One builder serves both the SDK pagination and the raw request.
+        next_page_builder = SimpleNamespace(
+            get=AsyncMock(return_value=page_two),
+            to_get_request_information=MagicMock(return_value=MagicMock()),
+        )
+        policies_builder = SimpleNamespace(
+            get=AsyncMock(return_value=page_one),
+            with_url=MagicMock(return_value=next_page_builder),
+            to_get_request_information=MagicMock(return_value=MagicMock()),
+        )
+        send_mock = AsyncMock(
+            side_effect=[raw_page_one, RuntimeError("raw page two failed")]
+        )
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(policies=policies_builder)
+            ),
+            request_adapter=SimpleNamespace(send_primitive_async=send_mock),
+        )
+
+        policies = asyncio.run(entra_client._get_conditional_access_policies())
+
+        assert sorted(policies) == ["id-1", "id-2"]
+        assert policies["id-1"].conditions.authentication_flows is None
+        assert policies["id-1"].conditions.authentication_flows_unknown is False
+        assert policies["id-2"].conditions.authentication_flows is None
+        assert policies["id-2"].conditions.authentication_flows_unknown is True
 
     @patch(
         "prowler.providers.m365.services.entra.entra_service.Entra._get_groups",

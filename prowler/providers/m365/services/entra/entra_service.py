@@ -253,9 +253,28 @@ class Entra(M365Service):
         logger.info("Entra - Getting conditional access policies...")
         conditional_access_policies = {}
         try:
-            conditional_access_policies_list = (
-                await self.client.identity.conditional_access.policies.get()
-            )
+            # Graph pages collection responses and returns an
+            # @odata.nextLink when more policies exist. A tenant can hold
+            # more policies than one page, so follow every page or the
+            # policies past page one never reach any check.
+            policies_builder = self.client.identity.conditional_access.policies
+            sdk_policies = []
+            seen_next_links = set()
+            try:
+                response = await policies_builder.get()
+                while response:
+                    sdk_policies.extend(getattr(response, "value", []) or [])
+                    next_link = getattr(response, "odata_next_link", None)
+                    if not next_link or next_link in seen_next_links:
+                        break
+                    seen_next_links.add(next_link)
+                    response = await policies_builder.with_url(next_link).get()
+            except Exception as error:
+                # Keep the policies from pages already fetched. A failure
+                # on a later page must not drop them from the inventory.
+                logger.error(
+                    f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
             # TODO: Remove this workaround once microsoft/kiota-python#515 is
             # fixed and a new version of microsoft-kiota-serialization-json is
@@ -266,9 +285,12 @@ class Entra(M365Service):
             # transferMethods, but the Graph API returns it as a single string
             # (e.g., "deviceCodeFlow"), causing the SDK to return an empty list.
             # We fetch the raw JSON to correctly parse transferMethods.
-            raw_auth_flows_map = await self._get_raw_authentication_flows()
+            (
+                raw_auth_flows_map,
+                raw_covered_policy_ids,
+            ) = await self._get_raw_authentication_flows()
 
-            for policy in conditional_access_policies_list.value:
+            for policy in sdk_policies:
                 conditional_access_policies[policy.id] = ConditionalAccessPolicy(
                     id=policy.id,
                     display_name=policy.display_name,
@@ -428,6 +450,13 @@ class Entra(M365Service):
                         ),
                         authentication_flows=self._parse_authentication_flows(
                             raw_auth_flows_map.get(policy.id)
+                        ),
+                        # A policy the raw fetch never reached (for example a
+                        # later raw page failed) has unknown authentication
+                        # flows, not unrestricted ones. A covered policy with
+                        # no authenticationFlows is legitimately unrestricted.
+                        authentication_flows_unknown=(
+                            policy.id not in raw_covered_policy_ids
                         ),
                         locations=LocationsCondition(
                             include_locations=list(
@@ -684,7 +713,7 @@ class Entra(M365Service):
             )
         return default_app_management_policy
 
-    async def _get_raw_authentication_flows(self) -> dict:
+    async def _get_raw_authentication_flows(self) -> Tuple[dict, Set[str]]:
         """Fetch authentication flows from the Graph API using a raw JSON request.
 
         TODO: Remove this method once microsoft/kiota-python#515 is fixed and
@@ -697,29 +726,48 @@ class Entra(M365Service):
         so we fetch the raw JSON to correctly parse it.
 
         Returns:
-            A dict mapping policy ID to the raw authenticationFlows dict.
+            A tuple of a dict mapping policy ID to the raw
+            authenticationFlows dict, and the set of policy IDs whose raw
+            conditions were actually fetched. Coverage is tracked separately
+            from the presence of authenticationFlows: a covered policy with
+            no authenticationFlows is unrestricted, while a policy missing
+            from the covered set (for example because a later page failed)
+            has unknown flows and must not be treated as unrestricted.
         """
         auth_flows_map = {}
+        covered_policy_ids = set()
         try:
-            request_info = (
-                self.client.identity.conditional_access.policies.to_get_request_information()
-            )
-            request_info.headers.try_add("Prefer", "include-unknown-enum-members")
-            response = await self.client.request_adapter.send_primitive_async(
-                request_info, "bytes", {}
-            )
-            if response:
+            policies_builder = self.client.identity.conditional_access.policies
+            request_info = policies_builder.to_get_request_information()
+            seen_next_links = set()
+            while True:
+                request_info.headers.try_add("Prefer", "include-unknown-enum-members")
+                response = await self.client.request_adapter.send_primitive_async(
+                    request_info, "bytes", {}
+                )
+                if not response:
+                    break
                 data = json.loads(response)
-                for policy in data.get("value", []):
+                for policy in data.get("value", []) or []:
                     policy_id = policy.get("id")
-                    auth_flows = policy.get("conditions", {}).get("authenticationFlows")
+                    conditions = policy.get("conditions")
+                    if policy_id and isinstance(conditions, dict):
+                        covered_policy_ids.add(policy_id)
+                    auth_flows = (conditions or {}).get("authenticationFlows")
                     if policy_id and auth_flows:
                         auth_flows_map[policy_id] = auth_flows
+                next_link = data.get("@odata.nextLink") or data.get("nextLink")
+                if not next_link or next_link in seen_next_links:
+                    break
+                seen_next_links.add(next_link)
+                request_info = policies_builder.with_url(
+                    next_link
+                ).to_get_request_information()
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-        return auth_flows_map
+        return auth_flows_map, covered_policy_ids
 
     @staticmethod
     def _parse_authentication_flows(auth_flows) -> "AuthenticationFlows | None":
@@ -2596,6 +2644,9 @@ class Conditions(BaseModel):
     authentication_flows: Optional[AuthenticationFlows] = None
     device_conditions: Optional[DeviceConditions] = None
     locations: Optional[LocationsCondition] = None
+    # True when the raw conditions for this policy could not be fetched, so
+    # a missing authentication_flows must not be read as unrestricted.
+    authentication_flows_unknown: bool = False
 
 
 class PersistentBrowser(BaseModel):

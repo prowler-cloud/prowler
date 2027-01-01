@@ -221,6 +221,18 @@ class Test_entra_conditional_access_policy_sign_in_frequency_all_users:
 
         assert result[0].status == "FAIL"
 
+    def test_policy_unknown_authentication_flows_does_not_pass(self):
+        # The raw conditions for this policy could not be fetched, so its
+        # authentication-flow scope is unknown and must not establish PASS.
+        policy = _make_policy()
+        policy.conditions.authentication_flows_unknown = True
+
+        result = self._run({policy.id: policy})
+
+        assert len(result) == 1
+        assert result[0].status == "MANUAL"
+        assert "could not be verified" in result[0].status_extended
+
     def test_policy_insider_risk_restricted_ignored(self):
         policy = _make_policy()
         policy.conditions.insider_risk_levels = InsiderRiskLevel.ELEVATED
