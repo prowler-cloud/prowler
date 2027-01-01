@@ -55,6 +55,13 @@ class Test_Loader_With_Schema_Integration:
             + "\n".join(offending)
         )
 
+    def test_eks_supported_version_default_is_automatic(self):
+        """The shipped configuration does not pin an obsolete EKS version."""
+        repo_root = pathlib.Path(os.path.dirname(os.path.realpath(__file__))).parents[2]
+        shipped = repo_root / "prowler" / "config" / "config.yaml"
+        cfg = load_and_validate_config_file("aws", str(shipped))
+        assert cfg.get("eks_cluster_oldest_version_supported") is None
+
     def test_user_config_with_bad_threshold_falls_back(self, write_config, caplog):
         path = write_config(
             "aws:\n"

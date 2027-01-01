@@ -477,7 +477,7 @@ class AWSProviderConfig(ProviderConfigBase):
         Optional[str], AfterValidator(_validate_eks_minor)
     ] = Field(
         default=None,
-        description='Minimum supported EKS minor version, expected as "X.Y".',
+        description='Optional minimum EKS minor version ("X.Y"), overriding AWS version support status.',
     )
 
     # --- CodeBuild --------------------------------------------------------
