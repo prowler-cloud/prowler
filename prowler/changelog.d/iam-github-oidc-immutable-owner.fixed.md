@@ -1,0 +1,1 @@
+`iam_role_github_oidc_trust_subject_restricted` check for AWS provider no longer fails roles that trust an owner listed in `iam_github_oidc_allowed_owners` through an immutable GitHub subject (`repo:<owner>@<id>/<repo>@<id>:...`)
