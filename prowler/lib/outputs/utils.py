@@ -1,4 +1,5 @@
 from math import isfinite
+from typing import Optional
 
 
 def unroll_list(listed_items: list, separator: str = "|") -> str:
@@ -237,3 +238,12 @@ def is_plain_json(value) -> bool:
         return False
     except RecursionError:
         return False
+
+
+def timestamp_to_milliseconds(value) -> Optional[int]:
+    """Convert a datetime, datetime proxy, or UNIX epoch seconds value to OCSF milliseconds."""
+    if value is None:
+        return None
+    if callable(getattr(value, "timestamp", None)):
+        return int(value.timestamp() * 1000)
+    return int(value * 1000)

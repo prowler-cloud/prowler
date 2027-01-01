@@ -25,7 +25,11 @@ from prowler.lib.check.compliance_config_eval import (
 )
 from prowler.lib.check.compliance_models import ComplianceFramework
 from prowler.lib.logger import logger
-from prowler.lib.outputs.utils import is_plain_json, unroll_dict_to_list
+from prowler.lib.outputs.utils import (
+    is_plain_json,
+    timestamp_to_milliseconds,
+    unroll_dict_to_list,
+)
 from prowler.lib.utils.utils import open_file
 
 if TYPE_CHECKING:
@@ -297,11 +301,7 @@ class OCSFComplianceOutput:
                 EventStatusID.Suppressed if finding.muted else EventStatusID.New
             )
 
-            time_value = (
-                int(finding.timestamp.timestamp())
-                if isinstance(finding.timestamp, datetime)
-                else finding.timestamp
-            )
+            time_value = timestamp_to_milliseconds(finding.timestamp)
 
             cf = ComplianceFinding(
                 activity_id=ActivityID.Create.value,
@@ -405,7 +405,7 @@ class OCSFComplianceOutput:
         try:
             from prowler.config.config import timestamp as config_timestamp
 
-            time_value = int(config_timestamp.timestamp())
+            time_value = timestamp_to_milliseconds(config_timestamp)
 
             return ComplianceFinding(
                 activity_id=ActivityID.Create.value,

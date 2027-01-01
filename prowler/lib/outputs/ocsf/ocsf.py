@@ -27,7 +27,11 @@ from uuid6 import UUID
 from prowler.lib.logger import logger
 from prowler.lib.outputs.finding import Finding
 from prowler.lib.outputs.output import Output
-from prowler.lib.outputs.utils import is_plain_json, unroll_dict_to_list
+from prowler.lib.outputs.utils import (
+    is_plain_json,
+    timestamp_to_milliseconds,
+    unroll_dict_to_list,
+)
 
 
 class OCSF(Output):
@@ -81,6 +85,7 @@ class OCSF(Output):
                     SeverityID.Unknown,
                 )
                 finding_status = self.get_finding_status_id(finding.muted)
+                time_ms = timestamp_to_milliseconds(finding.timestamp)
 
                 detection_finding = DetectionFinding(
                     message=finding.status_extended,
@@ -90,11 +95,7 @@ class OCSF(Output):
                         analytic=_build_analytic(finding),
                         attacks=_build_mitre_attacks(finding),
                         created_time_dt=finding.timestamp,
-                        created_time=(
-                            int(finding.timestamp.timestamp())
-                            if isinstance(finding.timestamp, datetime)
-                            else finding.timestamp
-                        ),
+                        created_time=time_ms,
                         desc=finding.metadata.Description,
                         title=finding.metadata.CheckTitle,
                         uid=finding.uid,
@@ -102,11 +103,7 @@ class OCSF(Output):
                         types=finding.metadata.CheckType,
                     ),
                     time_dt=finding.timestamp,
-                    time=(
-                        int(finding.timestamp.timestamp())
-                        if isinstance(finding.timestamp, datetime)
-                        else finding.timestamp
-                    ),
+                    time=time_ms,
                     remediation=Remediation(
                         desc=finding.metadata.Remediation.Recommendation.Text,
                         references=list(
