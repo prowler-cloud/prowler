@@ -105,6 +105,7 @@ class Test_app_function_identity_without_admin_privileges:
         app_client = mock.MagicMock
         app_client.subscriptions = {AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME}
         iam_client = mock.MagicMock
+        iam_client.role_assignments_lookup_failed = set()
         iam_client.subscriptions = {AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME}
 
         with (
@@ -193,6 +194,7 @@ class Test_app_function_identity_without_admin_privileges:
         app_client = mock.MagicMock
         app_client.subscriptions = {AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME}
         iam_client = mock.MagicMock
+        iam_client.role_assignments_lookup_failed = set()
         iam_client.subscriptions = {AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME}
 
         with (
@@ -278,3 +280,83 @@ class Test_app_function_identity_without_admin_privileges:
             assert result[0].resource_name == "function1"
             assert result[0].subscription == AZURE_SUBSCRIPTION_ID
             assert result[0].location == "West Europe"
+
+    def test_app_function_unread_role_assignments(self):
+        app_client = mock.MagicMock
+        app_client.subscriptions = {AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME}
+        iam_client = mock.MagicMock
+        iam_client.role_assignments_lookup_failed = {AZURE_SUBSCRIPTION_ID}
+        iam_client.subscriptions = {AZURE_SUBSCRIPTION_ID: AZURE_SUBSCRIPTION_NAME}
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_azure_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.azure.services.app.app_function_identity_without_admin_privileges.app_function_identity_without_admin_privileges.app_client",
+                new=app_client,
+            ),
+            mock.patch(
+                "prowler.providers.azure.services.app.app_function_identity_without_admin_privileges.app_function_identity_without_admin_privileges.iam_client",
+                new=iam_client,
+            ),
+        ):
+            from prowler.providers.azure.services.app.app_function_identity_without_admin_privileges.app_function_identity_without_admin_privileges import (
+                app_function_identity_without_admin_privileges,
+            )
+            from prowler.providers.azure.services.app.app_service import FunctionApp
+            from prowler.providers.azure.services.iam.iam_service import (
+                Role,
+                RoleAssignment,
+            )
+
+            function_id = str(uuid4())
+
+            app_client.functions = {
+                AZURE_SUBSCRIPTION_ID: {
+                    function_id: FunctionApp(
+                        id=function_id,
+                        name="function1",
+                        location="West Europe",
+                        kind="functionapp,linux",
+                        function_keys={},
+                        environment_variables={},
+                        identity=mock.MagicMock(principal_id="123"),
+                        public_access=False,
+                        vnet_subnet_id=None,
+                        ftps_state="AllAllowed",
+                    )
+                }
+            }
+
+            iam_client.role_assignments = {
+                AZURE_SUBSCRIPTION_ID: {
+                    "role-assignment-id-1": RoleAssignment(
+                        id="role-assignment-id-1",
+                        name="role-assignment-name-1",
+                        scope="/subscriptions/{}/resourceGroups/rg/providers/Microsoft.Web/sites/function1".format(
+                            AZURE_SUBSCRIPTION_ID
+                        ),
+                        agent_id="123",
+                        agent_type="User",
+                        role_id="role-id-1",
+                    )
+                }
+            }
+
+            iam_client.roles = {
+                AZURE_SUBSCRIPTION_ID: {
+                    "role-id-1": Role(
+                        id="role-id-1",
+                        name="role1",
+                        type="BuiltInRole",
+                        assignable_scopes=[],
+                        permissions=[],
+                    )
+                }
+            }
+
+            check = app_function_identity_without_admin_privileges()
+            result = check.execute()
+            assert result == []

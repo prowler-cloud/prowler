@@ -326,6 +326,83 @@ class Test_APIM_Service(TestCase):
                 result = apim.get_llm_operations_logs(AZURE_SUBSCRIPTION_ID, instance)
                 self.assertEqual(result, [{"log": "data"}])
 
+    def test_get_llm_operations_logs_unread(self):
+        """Logs that cannot be read are None, not an empty list."""
+        with patch(
+            "prowler.providers.azure.azure_provider.Provider.get_global_provider",
+            return_value=mock.MagicMock(),
+        ):
+            from prowler.providers.azure.services.apim.apim_service import APIM
+
+            with (
+                patch(
+                    "prowler.providers.azure.services.apim.apim_service.APIM._get_instances",
+                    new=mock_apim_get_instances,
+                ),
+                patch(
+                    "prowler.providers.azure.services.apim.apim_service.logsquery_client"
+                ) as logsquery_client,
+                patch(
+                    "prowler.providers.azure.services.apim.apim_service.APIM._get_workspace_customer_id",
+                    side_effect=[None, WORKSPACE_CUSTOMER_ID],
+                ),
+            ):
+                client = mock.MagicMock()
+                client.query_workspace.side_effect = Exception("403 Forbidden")
+                logsquery_client.clients = {AZURE_SUBSCRIPTION_ID: client}
+                apim = APIM(set_mocked_azure_provider())
+                instance = apim.instances[AZURE_SUBSCRIPTION_ID][0]
+
+                # The workspace first, and then the query, cannot be read
+                for _ in range(2):
+                    self.assertIsNone(
+                        apim.get_llm_operations_logs(AZURE_SUBSCRIPTION_ID, instance)
+                    )
+                client.query_workspace.assert_called_once()
+
+    def test_get_instances_unread(self):
+        """Subscriptions whose instances or diagnostic settings cannot be read are kept."""
+        with patch(
+            "prowler.providers.azure.azure_provider.Provider.get_global_provider",
+            return_value=mock.MagicMock(),
+        ):
+            from prowler.providers.azure.services.apim.apim_service import APIM
+
+            instance = mock.MagicMock(id=APIM_INSTANCE_ID, location=LOCATION)
+            instance.name = APIM_INSTANCE_NAME
+            error = Exception("403 Forbidden")
+
+            for instances, settings, unread, number_of_instances in (
+                ([[instance]], [[]], set(), 1),
+                ([[instance]], error, {AZURE_SUBSCRIPTION_ID}, 1),
+                (error, [[]], {AZURE_SUBSCRIPTION_ID}, 0),
+            ):
+                with (
+                    self.subTest(
+                        number_of_instances=number_of_instances, unread=len(unread)
+                    ),
+                    patch(
+                        "prowler.providers.azure.services.apim.apim_service.APIM.list_with_rg_scope",
+                        side_effect=instances,
+                    ),
+                    patch(
+                        "prowler.providers.azure.services.apim.apim_service.monitor_client"
+                    ) as monitor_client,
+                ):
+                    monitor_client.diagnostic_settings_with_uri.side_effect = settings
+                    apim = APIM(set_mocked_azure_provider())
+
+                    self.assertEqual(apim.unread_subscriptions, unread)
+                    self.assertEqual(
+                        len(apim.instances[AZURE_SUBSCRIPTION_ID]), number_of_instances
+                    )
+                    if instances is not error:
+                        self.assertTrue(
+                            monitor_client.diagnostic_settings_with_uri.call_args.kwargs[
+                                "raise_errors"
+                            ]
+                        )
+
 
 class Test_APIM_get_instances:
     def test_get_instances_no_resource_groups(self):
@@ -461,6 +538,43 @@ class Test_APIM_get_instances:
 
         assert mock_client.api_management_service.list_by_resource_group.call_count == 2
         assert AZURE_SUBSCRIPTION_ID in result
+
+    def test_get_instances_with_unread_resource_group(self):
+        """A resource group that cannot be listed makes the subscription unread."""
+        mock_instance = MagicMock(id=APIM_INSTANCE_ID, location=LOCATION)
+        mock_instance.name = APIM_INSTANCE_NAME
+        mock_client = MagicMock()
+        mock_client.api_management_service.list_by_resource_group.side_effect = [
+            Exception("403 Forbidden"),
+            [mock_instance],
+        ]
+
+        with (
+            patch(
+                "prowler.providers.azure.azure_provider.Provider.get_global_provider",
+                return_value=mock.MagicMock(),
+            ),
+            patch(
+                "prowler.providers.azure.services.apim.apim_service.APIM._get_instances",
+                return_value={},
+            ),
+        ):
+            from prowler.providers.azure.services.apim.apim_service import APIM
+
+            apim = APIM(set_mocked_azure_provider())
+
+        apim.clients = {AZURE_SUBSCRIPTION_ID: mock_client}
+        apim.resource_groups = {AZURE_SUBSCRIPTION_ID: RESOURCE_GROUP_LIST}
+
+        with patch.object(apim, "_get_log_analytics_workspace_id", return_value=None):
+            result = apim._get_instances()
+
+        assert mock_client.api_management_service.list_by_resource_group.call_count == 2
+        # The instances of the readable resource group are kept
+        assert [instance.id for instance in result[AZURE_SUBSCRIPTION_ID]] == [
+            APIM_INSTANCE_ID
+        ]
+        assert apim.unread_subscriptions == {AZURE_SUBSCRIPTION_ID}
 
     def test_get_instances_with_mixed_case_resource_group(self):
         mock_client = MagicMock()

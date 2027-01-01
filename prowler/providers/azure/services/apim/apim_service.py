@@ -40,6 +40,8 @@ class APIM(AzureService):
             provider: The Azure provider instance containing authentication and client configuration
         """
         super().__init__(ApiManagementClient, provider)
+        # Subscriptions with instances or diagnostic settings that could not be read
+        self.unread_subscriptions = set()
         self.instances = self._get_instances()
 
     def _get_workspace_customer_id(
@@ -88,11 +90,15 @@ class APIM(AzureService):
 
         Returns:
             The ARM ID of the Log Analytics workspace if diagnostic settings are found
-            and GatewayLogs are enabled, None otherwise
+            and GatewayLogs are enabled, None otherwise. If they cannot be read, the
+            subscription is added to `unread_subscriptions`
         """
         try:
             diagnostic_settings = monitor_client.diagnostic_settings_with_uri(
-                subscription, instance_id, monitor_client.clients[subscription]
+                subscription,
+                instance_id,
+                monitor_client.clients[subscription],
+                raise_errors=True,
             )
             for setting in diagnostic_settings:
                 if setting.workspace_id and setting.logs:
@@ -106,6 +112,7 @@ class APIM(AzureService):
                             )
                             return setting.workspace_id
         except Exception as error:
+            self.unread_subscriptions.add(subscription)
             logger.error(
                 f"Failed to get diagnostic settings for {instance_id}: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -131,10 +138,27 @@ class APIM(AzureService):
         for subscription, client in self.clients.items():
             try:
                 instances.update({subscription: []})
+
+                def list_by_resource_group(
+                    resource_group_name: str,
+                    subscription=subscription,
+                    client=client,
+                ) -> list:
+                    # list_with_rg_scope only logs the error to keep the other groups
+                    try:
+                        return list(
+                            client.api_management_service.list_by_resource_group(
+                                resource_group_name=resource_group_name
+                            )
+                        )
+                    except Exception:
+                        self.unread_subscriptions.add(subscription)
+                        raise
+
                 apim_instances = self.list_with_rg_scope(
                     subscription,
                     client.api_management_service.list,
-                    client.api_management_service.list_by_resource_group,
+                    list_by_resource_group,
                 )
 
                 for instance in apim_instances:
@@ -150,6 +174,7 @@ class APIM(AzureService):
                         )
                     )
             except Exception as error:
+                self.unread_subscriptions.add(subscription)
                 logger.error(
                     f"Subscription ID: {subscription} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
@@ -162,7 +187,7 @@ class APIM(AzureService):
         query: str,
         timespan: timedelta,
         workspace_customer_id: str,
-    ) -> List[LogsQueryLogEntry]:
+    ) -> Optional[List[LogsQueryLogEntry]]:
         """Query a specific Log Analytics workspace using its Customer ID (GUID).
 
         This method executes Kusto Query Language (KQL) queries against a specific
@@ -179,7 +204,7 @@ class APIM(AzureService):
         Returns:
             A list of dictionaries where each dictionary represents a row from the
             query results. The keys are the column names from the query response.
-            Returns an empty list if the query fails or returns no results.
+            Returns an empty list if there are no results and None if the query fails.
         """
         try:
             response = logsquery_client.clients[subscription].query_workspace(
@@ -206,15 +231,17 @@ class APIM(AzureService):
 
                 return result
 
+            return []
+
         except Exception as error:
             logger.error(
                 f"Failed to query Log Analytics workspace with customer ID {workspace_customer_id}: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-            return []
+            return None
 
     def get_llm_operations_logs(
         self, subscription: str, instance: APIMInstance, minutes: int = 1440
-    ) -> List[LogsQueryLogEntry]:
+    ) -> Optional[List[LogsQueryLogEntry]]:
         """Get LLM-related operations from the APIM instance's specific Log Analytics workspace.
 
         This method retrieves logs related to Large Language Model (LLM) operations
@@ -231,7 +258,8 @@ class APIM(AzureService):
         Returns:
             A list of dictionaries containing log entries with fields like
             time_generated, operation_id, caller_ip_address, and correlation_id.
-            Returns an empty list if no workspace is configured or if the query fails.
+            Returns an empty list if no workspace is configured and None if the logs
+            could not be read.
         """
         if not instance.log_analytics_workspace_id:
             logger.warning(
@@ -244,7 +272,7 @@ class APIM(AzureService):
             subscription, instance.log_analytics_workspace_id
         )
         if not workspace_customer_id:
-            return []
+            return None
 
         query = f"""
         ApiManagementGatewayLogs
