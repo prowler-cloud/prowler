@@ -81,6 +81,8 @@ module.exports = {
           "linear-gradient(127.43deg, #F1F5F8 -177.68%, #4ADE80 87.35%)",
         "gradient-failed":
           "linear-gradient(127.43deg, #F1F5F8 -177.68%, #EF4444 87.35%)",
+        "gradient-muted":
+          "linear-gradient(127.43deg, #F1F5F8 -177.68%, #94A3B8 87.35%)",
       },
     },
   },

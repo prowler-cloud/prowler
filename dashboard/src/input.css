@@ -16,6 +16,17 @@
   .custom-grid-large {
     grid-template-columns: minmax(0, 10fr) repeat(11, minmax(0, 11fr));
   }
+
+  /* One column per provider with findings; the cards of the rest stay empty. */
+  .provider-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+  }
+
+  .provider-cards > :empty {
+    display: none;
+  }
 }
 
 @layer utilities {

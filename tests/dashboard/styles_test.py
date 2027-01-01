@@ -34,3 +34,16 @@ def test_expanded_accordion_panels_stay_visible():
         r"\s*visibility:\s*visible;?\s*\}",
         _rules(COMPILED_STYLESHEET),
     )
+
+
+def test_provider_cards_only_use_styles_that_are_compiled():
+    # The stylesheet is compiled ahead of time, so a class that is missing from it
+    # renders the card without its color or its column.
+    layout = (DASHBOARD_DIR / "lib" / "layouts.py").read_text(encoding="utf-8")
+    cards = (DASHBOARD_DIR / "lib" / "cards.py").read_text(encoding="utf-8")
+    classes = {*re.findall(r"bg-gradient-\w+", cards), "provider-cards"}
+
+    assert "provider-cards" in layout
+    assert {"bg-gradient-muted", "bg-gradient-failed"} <= classes
+    for name in classes:
+        assert f".{name} {{" in _rules(COMPILED_STYLESHEET)
