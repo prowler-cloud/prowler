@@ -859,6 +859,110 @@ class Test_Entra_Service:
         assert grant_controls.authentication_strength_requirements == requirements
         assert grant_controls.requires_mfa is requires_mfa
 
+    def test__get_conditional_access_policies_paginates_through_next_links(self):
+        def sdk_policy(policy_id):
+            payload = {
+                "id": policy_id,
+                "displayName": f"Policy {policy_id}",
+                "state": "enabled",
+                "conditions": {
+                    "clientAppTypes": ["all"],
+                    "applications": {"includeApplications": ["All"]},
+                    "users": {"includeUsers": ["All"]},
+                },
+                "grantControls": {"operator": "OR", "builtInControls": ["mfa"]},
+            }
+            return (
+                JsonParseNodeFactory()
+                .get_root_parse_node("application/json", json.dumps(payload).encode())
+                .get_object_value(GraphConditionalAccessPolicy)
+            )
+
+        entra_client = Entra.__new__(Entra)
+        page_one = SimpleNamespace(
+            value=[sdk_policy("id-1")], odata_next_link="next-link-1"
+        )
+        empty_page = SimpleNamespace(value=[], odata_next_link="next-link-2")
+        page_three = SimpleNamespace(value=[sdk_policy("id-2")], odata_next_link=None)
+        policies_builder = MagicMock()
+        policies_builder.get = AsyncMock(return_value=page_one)
+        policies_builder.with_url = MagicMock(
+            side_effect=[
+                SimpleNamespace(get=AsyncMock(return_value=empty_page)),
+                SimpleNamespace(get=AsyncMock(return_value=page_three)),
+            ]
+        )
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(policies=policies_builder)
+            )
+        )
+        entra_client._get_raw_authentication_flows = AsyncMock(return_value={})
+
+        policies = asyncio.run(entra_client._get_conditional_access_policies())
+
+        assert sorted(policies) == ["id-1", "id-2"]
+        assert policies_builder.with_url.call_args_list == [
+            call("next-link-1"),
+            call("next-link-2"),
+        ]
+
+    def test__get_raw_authentication_flows_paginates_through_next_links(self):
+        entra_client = Entra.__new__(Entra)
+        page_one = json.dumps(
+            {
+                "value": [
+                    {
+                        "id": "id-1",
+                        "conditions": {
+                            "authenticationFlows": {"transferMethods": "deviceCodeFlow"}
+                        },
+                    }
+                ],
+                "@odata.nextLink": "next-link",
+            }
+        )
+        page_two = json.dumps(
+            {
+                "value": [
+                    {
+                        "id": "id-2",
+                        "conditions": {
+                            "authenticationFlows": {
+                                "transferMethods": "authenticationTransfer"
+                            }
+                        },
+                    }
+                ]
+            }
+        )
+        request_infos = [MagicMock(), MagicMock()]
+        policies_builder = SimpleNamespace(
+            to_get_request_information=MagicMock(return_value=request_infos[0]),
+            with_url=MagicMock(
+                return_value=SimpleNamespace(
+                    to_get_request_information=MagicMock(return_value=request_infos[1])
+                )
+            ),
+        )
+        send_mock = AsyncMock(side_effect=[page_one, page_two])
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(policies=policies_builder)
+            ),
+            request_adapter=SimpleNamespace(send_primitive_async=send_mock),
+        )
+
+        auth_flows = asyncio.run(entra_client._get_raw_authentication_flows())
+
+        assert sorted(auth_flows) == ["id-1", "id-2"]
+        policies_builder.with_url.assert_called_once_with("next-link")
+        assert send_mock.await_count == 2
+        for request_info in request_infos:
+            request_info.headers.try_add.assert_called_once_with(
+                "Prefer", "include-unknown-enum-members"
+            )
+
     @patch(
         "prowler.providers.m365.services.entra.entra_service.Entra._get_groups",
         new=mock_entra_get_groups,

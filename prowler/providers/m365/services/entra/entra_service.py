@@ -253,9 +253,21 @@ class Entra(M365Service):
         logger.info("Entra - Getting conditional access policies...")
         conditional_access_policies = {}
         try:
-            conditional_access_policies_list = (
-                await self.client.identity.conditional_access.policies.get()
-            )
+            # Graph pages collection responses and returns an
+            # @odata.nextLink when more policies exist. A tenant can hold
+            # more policies than one page, so follow every page or the
+            # policies past page one never reach any check.
+            policies_builder = self.client.identity.conditional_access.policies
+            response = await policies_builder.get()
+            sdk_policies = []
+            seen_next_links = set()
+            while response:
+                sdk_policies.extend(getattr(response, "value", []) or [])
+                next_link = getattr(response, "odata_next_link", None)
+                if not next_link or next_link in seen_next_links:
+                    break
+                seen_next_links.add(next_link)
+                response = await policies_builder.with_url(next_link).get()
 
             # TODO: Remove this workaround once microsoft/kiota-python#515 is
             # fixed and a new version of microsoft-kiota-serialization-json is
@@ -268,7 +280,7 @@ class Entra(M365Service):
             # We fetch the raw JSON to correctly parse transferMethods.
             raw_auth_flows_map = await self._get_raw_authentication_flows()
 
-            for policy in conditional_access_policies_list.value:
+            for policy in sdk_policies:
                 conditional_access_policies[policy.id] = ConditionalAccessPolicy(
                     id=policy.id,
                     display_name=policy.display_name,
@@ -701,20 +713,31 @@ class Entra(M365Service):
         """
         auth_flows_map = {}
         try:
-            request_info = (
-                self.client.identity.conditional_access.policies.to_get_request_information()
-            )
-            request_info.headers.try_add("Prefer", "include-unknown-enum-members")
-            response = await self.client.request_adapter.send_primitive_async(
-                request_info, "bytes", {}
-            )
-            if response:
+            policies_builder = self.client.identity.conditional_access.policies
+            request_info = policies_builder.to_get_request_information()
+            seen_next_links = set()
+            while True:
+                request_info.headers.try_add("Prefer", "include-unknown-enum-members")
+                response = await self.client.request_adapter.send_primitive_async(
+                    request_info, "bytes", {}
+                )
+                if not response:
+                    break
                 data = json.loads(response)
-                for policy in data.get("value", []):
+                for policy in data.get("value", []) or []:
                     policy_id = policy.get("id")
-                    auth_flows = policy.get("conditions", {}).get("authenticationFlows")
+                    auth_flows = (policy.get("conditions") or {}).get(
+                        "authenticationFlows"
+                    )
                     if policy_id and auth_flows:
                         auth_flows_map[policy_id] = auth_flows
+                next_link = data.get("@odata.nextLink") or data.get("nextLink")
+                if not next_link or next_link in seen_next_links:
+                    break
+                seen_next_links.add(next_link)
+                request_info = policies_builder.with_url(
+                    next_link
+                ).to_get_request_information()
         except Exception as error:
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
