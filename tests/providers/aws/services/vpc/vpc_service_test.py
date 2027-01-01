@@ -404,7 +404,9 @@ class Test_VPC_Service:
         ec2_client = client("ec2", region_name=AWS_REGION_US_EAST_1)
         vpc_id = ec2_client.create_vpc(CidrBlock="10.0.0.0/16")["Vpc"]["VpcId"]
         peer_vpc_id = ec2_client.create_vpc(CidrBlock="11.0.0.0/16")["Vpc"]["VpcId"]
-        ec2_client.create_vpc_peering_connection(VpcId=vpc_id, PeerVpcId=peer_vpc_id)
+        pcx_id = ec2_client.create_vpc_peering_connection(
+            VpcId=vpc_id, PeerVpcId=peer_vpc_id
+        )["VpcPeeringConnection"]["VpcPeeringConnectionId"]
 
         def mock_make_api_call(self, operation_name, kwarg):
             response = make_api_call(self, operation_name, kwarg)
@@ -424,12 +426,23 @@ class Test_VPC_Service:
                             {
                                 "DestinationCidrBlock": "11.0.1.0/24",
                                 "Origin": "CreateRoute",
-                                "VpcPeeringConnectionId": "pcx-1",
+                                "VpcPeeringConnectionId": pcx_id,
                             },
                             {
                                 "DestinationIpv6CidrBlock": "::/0",
                                 "Origin": "CreateRoute",
-                                "VpcPeeringConnectionId": "pcx-1",
+                                "VpcPeeringConnectionId": pcx_id,
+                            },
+                            # Routes of another peering connection in the same table
+                            {
+                                "DestinationCidrBlock": "0.0.0.0/0",
+                                "Origin": "CreateRoute",
+                                "VpcPeeringConnectionId": "pcx-other",
+                            },
+                            {
+                                "DestinationIpv6CidrBlock": "2600:1f18:dddd::/56",
+                                "Origin": "CreateRoute",
+                                "VpcPeeringConnectionId": "pcx-other",
                             },
                             {
                                 "DestinationIpv6CidrBlock": "2600:1f18:cccc::/64",

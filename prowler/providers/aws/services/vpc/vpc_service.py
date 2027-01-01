@@ -143,7 +143,7 @@ class VPC(AWSService):
                                 ) or route.get("DestinationIpv6CidrBlock")
                                 if (
                                     destination_cidr
-                                    and "VpcPeeringConnectionId" in route
+                                    and route.get("VpcPeeringConnectionId") == conn.id
                                 ):
                                     destination_cidrs.append(destination_cidr)
                         conn.route_tables.append(
