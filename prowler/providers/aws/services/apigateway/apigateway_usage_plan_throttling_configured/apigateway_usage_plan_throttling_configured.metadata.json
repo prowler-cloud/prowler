@@ -1,0 +1,42 @@
+{
+  "Provider": "aws",
+  "CheckID": "apigateway_usage_plan_throttling_configured",
+  "CheckTitle": "API Gateway usage plan sets throttle rate and burst limits",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "apigateway",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "Other",
+  "ResourceGroup": "api_gateway",
+  "Description": "**Amazon API Gateway usage plans** that cover at least one REST API stage are assessed for plan-level throttling. The finding reflects whether the plan's `throttle` sets a positive `rateLimit` and `burstLimit`, which bound how many requests each API key can send to the covered stages.",
+  "Risk": "Without throttle limits, any API key on the plan can send requests up to the account-level limit. A leaked or abused key can then **exhaust backend capacity**, run up **per-request costs** such as model inference, and starve other clients of the same stages, causing a **denial of service**.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html",
+    "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html",
+    "https://docs.aws.amazon.com/apigateway/latest/api/API_ThrottleSettings.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws apigateway update-usage-plan --usage-plan-id <usage-plan-id> --patch-operations op=replace,path=/throttle/rateLimit,value=<requests-per-second> op=replace,path=/throttle/burstLimit,value=<burst>",
+      "NativeIaC": "```yaml\n# CloudFormation: API Gateway usage plan with throttling\nResources:\n  <example_resource_name>:\n    Type: AWS::ApiGateway::UsagePlan\n    Properties:\n      UsagePlanName: <example_resource_name>\n      ApiStages:\n        - ApiId: <example_resource_id>\n          Stage: <stage_name>\n      Throttle:  # Critical: bounds requests per API key on the covered stages\n        RateLimit: 100\n        BurstLimit: 200\n```",
+      "Other": "1. Open the Amazon API Gateway console and choose Usage plans\n2. Select the usage plan and choose Edit\n3. Turn on Throttling and enter a Rate and a Burst that fit the expected traffic\n4. Save the changes",
+      "Terraform": "```hcl\n# API Gateway usage plan with throttling\nresource \"aws_api_gateway_usage_plan\" \"<example_resource_name>\" {\n  name = \"<example_resource_name>\"\n\n  api_stages {\n    api_id = \"<example_resource_id>\"\n    stage  = \"<stage_name>\"\n  }\n\n  throttle_settings { # Critical: bounds requests per API key on the covered stages\n    rate_limit  = 100\n    burst_limit = 200\n  }\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Set a `rateLimit` and `burstLimit` on every usage plan, sized to the expected traffic of its clients. Combine throttling with **quotas**, per-method limits for costly operations and monitoring of `429` responses as part of **defense in depth**.",
+      "Url": "https://hub.prowler.com/check/apigateway_usage_plan_throttling_configured"
+    }
+  },
+  "Categories": [
+    "resilience"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "apigateway_restapi_waf_acl_attached"
+  ],
+  "Notes": "Stage-level and per-method throttle overrides outside the usage plan are not evaluated by this check."
+}
