@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from huaweicloudsdkobs.v1 import (
     GetBucketPolicyPublicStatusRequest,
@@ -64,7 +64,7 @@ class OBS(HuaweiCloudService):
                     bucket_client = self._client_for_region(bucket_region)
 
                     is_public = False
-                    acl = ""
+                    status_unread = False
 
                     try:
                         public_status = self._call_with_retries(
@@ -74,6 +74,7 @@ class OBS(HuaweiCloudService):
                         if public_status and public_status.is_public:
                             is_public = True
                     except Exception as public_error:
+                        status_unread = True
                         logger.error(
                             f"OBS - Public status check failed for bucket {bucket_name}: {public_error}"
                         )
@@ -86,11 +87,18 @@ class OBS(HuaweiCloudService):
                         if policy_status and policy_status.is_public:
                             is_public = True
                     except Exception as policy_error:
-                        logger.error(
-                            f"OBS - Policy public status check failed for bucket {bucket_name}: {policy_error}"
-                        )
+                        # Buckets without a policy answer 404 NoSuchBucketPolicy
+                        if not self._is_missing_bucket_policy(policy_error):
+                            status_unread = True
+                            logger.error(
+                                f"OBS - Policy public status check failed for bucket {bucket_name}: {policy_error}"
+                            )
 
-                    acl = "public" if is_public else "private"
+                    if status_unread and not is_public:
+                        is_public = None
+                        acl = ""
+                    else:
+                        acl = "public" if is_public else "private"
 
                     self.buckets.append(
                         Bucket(
@@ -106,11 +114,19 @@ class OBS(HuaweiCloudService):
                 f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    @staticmethod
+    def _is_missing_bucket_policy(error: Exception) -> bool:
+        """Return whether the error only says that the bucket has no policy."""
+        return getattr(error, "status_code", None) == 404 and "NoSuchBucketPolicy" in (
+            f"{getattr(error, 'error_code', '')} {getattr(error, 'error_msg', '')}"
+        )
+
 
 class Bucket(HuaweiCloudBaseModel):
     """OBS Bucket model."""
 
     name: str
     region: str = ""
-    is_public: bool = False
+    # None when the public status could not be read
+    is_public: Optional[bool] = False
     acl: str = ""

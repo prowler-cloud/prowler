@@ -96,3 +96,34 @@ class TestObsBucketPublicAccess:
             result = check.execute()
 
             assert len(result) == 0
+
+    def test_unread_public_status_is_skipped(self):
+        obs_client = mock.MagicMock()
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_huaweicloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.huaweicloud.services.obs.obs_bucket_public_access.obs_bucket_public_access.obs_client",
+                new=obs_client,
+            ),
+        ):
+            from prowler.providers.huaweicloud.services.obs.obs_bucket_public_access.obs_bucket_public_access import (
+                obs_bucket_public_access,
+            )
+            from prowler.providers.huaweicloud.services.obs.obs_service import Bucket
+
+            bucket = Bucket(
+                name="unread-bucket",
+                is_public=None,
+                region="la-south-2",
+            )
+            obs_client.buckets = [bucket]
+            obs_client.audited_account = "123456789012"
+
+            check = obs_bucket_public_access()
+            result = check.execute()
+
+            assert result == []

@@ -9,6 +9,9 @@ class obs_bucket_public_access(Check):
         findings = []
 
         for bucket in obs_client.buckets:
+            if bucket.is_public is None:
+                continue
+
             report = CheckReportHuaweiCloud(metadata=self.metadata(), resource=bucket)
             report.region = bucket.region
             report.resource_id = bucket.name

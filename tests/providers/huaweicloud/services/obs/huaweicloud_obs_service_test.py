@@ -1,6 +1,9 @@
 from types import SimpleNamespace
 from unittest import mock
 
+import pytest
+from huaweicloudsdkcore.exceptions.exceptions import ClientRequestException, SdkError
+
 from prowler.providers.huaweicloud.services.obs.obs_service import OBS, Bucket
 from tests.providers.huaweicloud.huaweicloud_fixtures import (
     set_mocked_huaweicloud_provider,
@@ -19,6 +22,17 @@ def _provider_with_client(service_client):
 def _buckets_response(*bucket_items):
     """Wrap bucket items in the nested OBS SDK response shape (.buckets.bucket)."""
     return SimpleNamespace(buckets=SimpleNamespace(bucket=list(bucket_items)))
+
+
+def _obs_error(status_code, code):
+    """Build an OBS error the way the SDK does: the XML body in error_msg."""
+    return ClientRequestException(
+        status_code,
+        SdkError(
+            error_code=str(status_code),
+            error_msg=f"<Error><Code>{code}</Code></Error>",
+        ),
+    )
 
 
 class TestOBSService:
@@ -83,3 +97,46 @@ class TestOBSService:
 
         # Errors are logged and swallowed; no partial/garbage resources.
         assert obs.buckets == []
+
+    @pytest.mark.parametrize(
+        "acl_status, policy_status, expected",
+        [
+            (_obs_error(403, "AccessDenied"), False, None),
+            (False, _obs_error(403, "AccessDenied"), None),
+            # One readable status is enough to know that the bucket is public.
+            (_obs_error(403, "AccessDenied"), True, True),
+            (True, _obs_error(403, "AccessDenied"), True),
+            # Buckets without a policy are not public because of their policy.
+            (False, _obs_error(404, "NoSuchBucketPolicy"), False),
+            (False, _obs_error(404, "NoSuchBucket"), None),
+        ],
+    )
+    def test_list_buckets_public_status_errors(
+        self, acl_status, policy_status, expected
+    ):
+        service_client = mock.MagicMock(region=REGION)
+        service_client.list_buckets.return_value = _buckets_response(
+            SimpleNamespace(name="bucket", location=REGION)
+        )
+        for method, status in (
+            (service_client.get_bucket_public_status, acl_status),
+            (service_client.get_bucket_policy_public_status, policy_status),
+        ):
+            method.side_effect = [
+                (
+                    status
+                    if isinstance(status, Exception)
+                    else SimpleNamespace(is_public=status)
+                )
+            ] * 2
+
+        obs = OBS(_provider_with_client(service_client))
+
+        assert [bucket.is_public for bucket in obs.buckets] == [expected]
+        for method in (
+            service_client.get_bucket_public_status,
+            service_client.get_bucket_policy_public_status,
+        ):
+            assert {call.args[0].bucket_name for call in method.call_args_list} == {
+                "bucket"
+            }
