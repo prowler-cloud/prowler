@@ -98,3 +98,18 @@ class TestNHNComputeService:
         assert inst2.login_user is False
 
         mock_logger.error.assert_not_called()
+
+    def test_server_detail_unread(self):
+        provider = set_mocked_nhn_provider(tenant_id="tenant123")
+        servers = MagicMock()
+        servers.json.return_value = {"servers": [{"id": "server1", "name": "vm1"}]}
+        detail = MagicMock()
+        detail.raise_for_status.side_effect = Exception("403 Forbidden")
+        provider.session.get.side_effect = [servers, detail]
+
+        (instance,) = NHNComputeService(provider).instances
+
+        assert instance.id == "server1"
+        assert instance.public_ip is None
+        assert instance.security_groups is None
+        assert instance.login_user is None

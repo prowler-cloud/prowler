@@ -108,3 +108,33 @@ class Test_compute_instance_login_user:
             )
             assert result[0].resource_name == instance_name
             assert result[0].resource_id == instance_id
+
+    def test_instance_detail_unread(self):
+        compute_client = mock.MagicMock()
+
+        instance_id = str(uuid4())
+        instance_name = "testVM"
+        mock_instance = mock.MagicMock(spec=Instance)
+        mock_instance.id = instance_id
+        mock_instance.name = instance_name
+        mock_instance.login_user = None
+        compute_client.instances = [mock_instance]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_nhn_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.nhn.services.compute.compute_instance_login_user.compute_instance_login_user.compute_client",
+                new=compute_client,
+            ),
+        ):
+            from prowler.providers.nhn.services.compute.compute_instance_login_user.compute_instance_login_user import (
+                compute_instance_login_user,
+            )
+
+            check = compute_instance_login_user()
+            result = check.execute()
+
+            assert result == []
