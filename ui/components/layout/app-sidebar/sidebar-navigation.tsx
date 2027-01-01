@@ -286,7 +286,7 @@ function CollapsibleNavigationItem({
         </NavigationButton>
       </CollapsibleTrigger>
       <CollapsibleContent className="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden">
-        <ul className="border-sidebar-guide mt-1 ml-[21px] space-y-0.5 border-l pl-3">
+        <ul className="border-border-sidebar-guide mt-1 ml-[21px] space-y-0.5 border-l pl-3">
           {item.children.map((child) => (
             <li key={child.label}>
               <NavigationChildItem item={child} onSelect={onSelect} />

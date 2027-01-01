@@ -468,7 +468,10 @@ export function MultiSelectSeparator({
   return (
     <CommandSeparator
       data-slot="multiselect-separator"
-      className={cn("bg-border pointer-events-none -mx-1 my-1 h-px", className)}
+      className={cn(
+        "bg-border-neutral-secondary pointer-events-none -mx-1 my-1 h-px",
+        className,
+      )}
       {...props}
     />
   );
