@@ -23,6 +23,9 @@ class image_not_shared_with_multiple_projects(Check):
         threshold = image_client.audit_config.get("image_sharing_threshold", 5)
 
         for image in image_client.images:
+            if image.members is None:
+                continue
+
             report = CheckReportOpenStack(metadata=self.metadata(), resource=image)
 
             if image.visibility != "shared":

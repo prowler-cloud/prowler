@@ -302,3 +302,44 @@ class Test_objectstorage_container_metadata_sensitive_data:
             assert result[0].check_metadata.Severity == Severity.critical
             assert "confirmed to be live" in result[0].status_extended
             assert mock_scan.call_args.kwargs.get("validate") is True
+
+    def test_container_details_unread(self):
+        objectstorage_client = mock.MagicMock()
+        objectstorage_client.audit_config = {}
+        objectstorage_client.containers = [
+            ObjectStorageContainer(
+                id="container-1",
+                name="no-metadata",
+                region=OPENSTACK_REGION,
+                project_id=OPENSTACK_PROJECT_ID,
+                object_count=10,
+                bytes_used=1024,
+                read_ACL=None,
+                write_ACL=None,
+                versioning_enabled=None,
+                versions_location=None,
+                history_location=None,
+                sync_to=None,
+                sync_key=None,
+                metadata=None,
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_openstack_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.openstack.services.objectstorage.objectstorage_container_metadata_sensitive_data.objectstorage_container_metadata_sensitive_data.objectstorage_client",
+                new=objectstorage_client,
+            ),
+        ):
+            from prowler.providers.openstack.services.objectstorage.objectstorage_container_metadata_sensitive_data.objectstorage_container_metadata_sensitive_data import (
+                objectstorage_container_metadata_sensitive_data,
+            )
+
+            check = objectstorage_container_metadata_sensitive_data()
+            result = check.execute()
+
+            assert result == []

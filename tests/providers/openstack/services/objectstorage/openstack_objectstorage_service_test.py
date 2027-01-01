@@ -156,7 +156,7 @@ class TestObjectStorageService:
         assert service.containers[0].metadata == {}
 
     def test_objectstorage_list_containers_head_failure_falls_back(self):
-        """Test that HEAD failure falls back to list data gracefully."""
+        """Test that HEAD failure keeps the list data and marks the rest as unread."""
         provider = set_mocked_openstack_provider()
 
         mock_container = MagicMock()
@@ -183,6 +183,17 @@ class TestObjectStorageService:
         assert service.containers[0].name == "container-1"
         assert service.containers[0].object_count == 5
         assert service.containers[0].bytes_used == 256
+        for field in (
+            "read_ACL",
+            "write_ACL",
+            "versioning_enabled",
+            "versions_location",
+            "history_location",
+            "sync_to",
+            "sync_key",
+            "metadata",
+        ):
+            assert getattr(service.containers[0], field) is None
 
     def test_objectstorage_list_containers_sdk_exception(self):
         """Test handling SDKException when listing containers."""

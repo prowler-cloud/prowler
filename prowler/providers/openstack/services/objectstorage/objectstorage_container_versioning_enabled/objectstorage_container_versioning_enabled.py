@@ -13,6 +13,9 @@ class objectstorage_container_versioning_enabled(Check):
         findings: List[CheckReportOpenStack] = []
 
         for container in objectstorage_client.containers:
+            if container.versioning_enabled is None:
+                continue
+
             report = CheckReportOpenStack(metadata=self.metadata(), resource=container)
             if container.versioning_enabled:
                 report.status = "PASS"

@@ -13,6 +13,9 @@ class objectstorage_container_write_acl_restricted(Check):
         findings: List[CheckReportOpenStack] = []
 
         for container in objectstorage_client.containers:
+            if container.write_ACL is None:
+                continue
+
             report = CheckReportOpenStack(metadata=self.metadata(), resource=container)
             acl_entries = [entry.strip() for entry in container.write_ACL.split(",")]
             if "*:*" in acl_entries or "*" in acl_entries:
