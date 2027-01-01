@@ -208,6 +208,9 @@ class BedrockAgentCore(AWSService):
             gateway.custom_jwt_allowed_audience = jwt_authorizer.get(
                 "allowedAudience", []
             )
+            policy_engine = gateway_info.get("policyEngineConfiguration") or {}
+            gateway.policy_engine_arn = policy_engine.get("arn")
+            gateway.policy_engine_mode = policy_engine.get("mode")
             gateway.detail_retrieved = True
         except Exception as error:
             logger.error(
@@ -600,6 +603,8 @@ class AgentCoreGateway(BaseModel):
     authorizer_type: Optional[str] = None
     custom_jwt_allowed_clients: list = []
     custom_jwt_allowed_audience: list = []
+    policy_engine_arn: Optional[str] = None
+    policy_engine_mode: Optional[str] = None
     # False when GetGateway failed (AccessDenied, throttle), so an absent field
     # means "unknown" rather than "not configured".
     detail_retrieved: bool = False
