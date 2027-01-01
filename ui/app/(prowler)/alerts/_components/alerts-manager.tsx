@@ -199,7 +199,7 @@ export const AlertsManager = ({
       </div>
 
       {loadError && (
-        <div className="border-destructive/40 bg-destructive/10 text-destructive rounded-md border p-4 text-sm">
+        <div className="border-border-error/40 bg-bg-fail/10 text-text-error-primary rounded-md border p-4 text-sm">
           Failed to load alerts: {loadError}
         </div>
       )}

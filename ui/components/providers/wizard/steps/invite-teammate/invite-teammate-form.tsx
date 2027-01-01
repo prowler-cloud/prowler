@@ -111,7 +111,7 @@ export function InviteTeammateForm({
                 Pick a role that can manage providers, such as admin.
               </p>
               {fieldState.error && (
-                <p className="text-text-error text-sm">
+                <p className="text-text-error-primary text-sm">
                   {fieldState.error.message}
                 </p>
               )}

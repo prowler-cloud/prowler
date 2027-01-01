@@ -12,12 +12,13 @@ interface FeedbackBannerProps {
 
 const typeStyles: Record<
   FeedbackType,
-  { border: string; bg: string; text: string }
+  { border: string; bg: string; text: string; icon?: string }
 > = {
   error: {
     border: "border-border-error",
     bg: "bg-bg-fail-secondary",
-    text: "text-text-error",
+    text: "text-text-neutral-primary",
+    icon: "text-text-error-primary",
   },
   warning: {
     border: "border-amber-500",
@@ -54,7 +55,7 @@ export const FeedbackBanner: React.FC<FeedbackBannerProps> = ({
       )}
     >
       <div className="flex items-center gap-3">
-        <span className={cn("mt-1", styles.text)}>
+        <span className={cn("mt-1", styles.icon ?? styles.text)}>
           <AlertIcon size={20} />
         </span>
         <p className={cn("text-sm", styles.text)}>

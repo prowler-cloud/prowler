@@ -1276,7 +1276,7 @@ export const QueryCodeEditor = ({
       className={cn(
         "border-border-neutral-secondary bg-bg-neutral-primary overflow-hidden rounded-xl border",
         fill && "flex min-h-0 flex-1 flex-col",
-        invalid && "border-border-error-primary",
+        invalid && "border-border-error",
         className,
       )}
       {...props}

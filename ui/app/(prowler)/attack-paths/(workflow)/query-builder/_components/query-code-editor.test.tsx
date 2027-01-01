@@ -76,7 +76,7 @@ describe("QueryCodeEditor", () => {
     // Then
     expect(onChange).toHaveBeenCalled();
     expect(screen.getByTestId("query-code-editor")).toHaveClass(
-      "border-border-error-primary",
+      "border-border-error",
     );
   });
 });
