@@ -4,6 +4,33 @@ from prowler.lib.outputs.summary_table import display_summary_table
 
 
 class TestDisplaySummaryTable:
+    def test_informational_failure_is_counted_for_its_service(self, capsys):
+        provider = SimpleNamespace(
+            type="aws", identity=SimpleNamespace(account="123456789012")
+        )
+        output_options = SimpleNamespace(
+            output_directory="out", output_filename="report", output_modes=[]
+        )
+        findings = [
+            SimpleNamespace(
+                status=status,
+                muted=False,
+                check_metadata=SimpleNamespace(
+                    ServiceName=service, Provider="aws", Severity=severity
+                ),
+            )
+            for service, status, severity in [
+                ("kms", "FAIL", "informational"),
+                ("s3", "PASS", "low"),
+            ]
+        ]
+
+        display_summary_table(findings, provider, output_options)
+
+        rows = capsys.readouterr().out.splitlines()
+        assert any("kms" in row and "FAIL (1)" in row for row in rows)
+        assert any("s3" in row and "PASS (1)" in row for row in rows)
+
     def test_azure_summary_shows_display_name_and_subscription_id(self, capsys):
         provider = SimpleNamespace(
             type="azure",
