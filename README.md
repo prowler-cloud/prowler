@@ -349,7 +349,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: prowler-cloud/prowler@5.25
+      - uses: prowler-cloud/prowler@5.55.0
         with:
           provider: iac
           output-formats: sarif json-ocsf
