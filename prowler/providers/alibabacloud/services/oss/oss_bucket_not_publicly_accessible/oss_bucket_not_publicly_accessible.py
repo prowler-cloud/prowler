@@ -1,5 +1,62 @@
+import ipaddress
+
 from prowler.lib.check.models import Check, CheckReportAlibabaCloud
 from prowler.providers.alibabacloud.services.oss.oss_client import oss_client
+
+# Conditions that OSS Block Public Access accepts as limiting who can use a statement:
+# https://www.alibabacloud.com/help/en/oss/user-guide/block-public-access
+RESTRICTIVE_STRING_KEYS = {"acs:sourcevpc", "acs:sourcevpcid", "acs:accessid"}
+RESTRICTIVE_STRING_OPERATORS = {
+    "stringequals",
+    "stringequalsignorecase",
+    "stringlike",
+}
+SOURCE_IP_OPERATORS = {"ipaddress", "ipaddressincludeborder"}
+MIN_SOURCE_IP_PREFIX = {4: 8, 6: 32}
+
+
+def _is_restricted_source_ip(value: str) -> bool:
+    """Check if a source IP or CIDR is narrow enough to not be public."""
+    try:
+        network = ipaddress.ip_network(value, strict=False)
+    except ValueError:
+        return False
+    return network.prefixlen >= MIN_SOURCE_IP_PREFIX[network.version]
+
+
+def _is_condition_restrictive(condition: dict) -> bool:
+    """
+    Check if a statement condition limits access to specific sources or identities.
+
+    Every condition of a statement must be met, so a single restrictive key is
+    enough. The values of a key are alternatives, so all of them must be restrictive.
+
+    Args:
+        condition: The Condition element of a policy statement.
+
+    Returns:
+        bool: True if the condition makes the statement non-public, False otherwise.
+    """
+    for operator, keys in condition.items():
+        for key, values in keys.items():
+            if not isinstance(values, list):
+                values = [values]
+            if not values:
+                continue
+            if (
+                operator.lower() in RESTRICTIVE_STRING_OPERATORS
+                and key.lower() in RESTRICTIVE_STRING_KEYS
+            ):
+                if all("*" not in value for value in values):
+                    return True
+            elif (
+                operator.lower() in SOURCE_IP_OPERATORS
+                and key.lower() == "acs:sourceip"
+            ):
+                if all(_is_restricted_source_ip(value) for value in values):
+                    return True
+
+    return False
 
 
 def _is_policy_public(policy_document: dict) -> bool:
@@ -9,7 +66,7 @@ def _is_policy_public(policy_document: dict) -> bool:
     A policy is considered public if it has a statement with:
     - Effect: "Allow"
     - Principal: ["*"] (or contains "*")
-    - No Condition elements
+    - No Condition that limits access to specific VPCs, access keys or source IPs
 
     Args:
         policy_document: The parsed policy document as a dictionary.
@@ -29,8 +86,7 @@ def _is_policy_public(policy_document: dict) -> bool:
         principal = statement.get("Principal", [])
         condition = statement.get("Condition")
 
-        # If there's a condition, it's not truly public
-        if condition:
+        if condition and _is_condition_restrictive(condition):
             continue
 
         if effect == "Allow":
