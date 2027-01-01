@@ -23,4 +23,20 @@ describe("ThreatScore", () => {
       skeletonClassName?.split(" ").sort(),
     );
   });
+
+  it.each([
+    { scoreDelta: 3.1, trend: "improved", icon: "lucide-thumbs-up" },
+    { scoreDelta: -3.1, trend: "decreased", icon: "lucide-thumbs-down" },
+  ])("shows $icon when the score has $trend", ({ scoreDelta, trend, icon }) => {
+    // Given / When
+    const { container } = render(
+      <ThreatScore score={75} scoreDelta={scoreDelta} />,
+    );
+
+    // Then
+    expect(
+      screen.getByText(`Prowler ThreatScore has ${trend} by 3.1%`),
+    ).toBeInTheDocument();
+    expect(container.querySelector(`.${icon}`)).toBeInTheDocument();
+  });
 });
