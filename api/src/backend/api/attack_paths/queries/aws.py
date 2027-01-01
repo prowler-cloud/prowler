@@ -322,6 +322,84 @@ AWS_ELBV2_INTERNET_EXPOSED = AttackPathsQueryDefinition(
     parameters=[],
 )
 
+AWS_INTERNET_EXPOSED_ECS_OVERPRIVILEGED_TASK_ROLE = AttackPathsQueryDefinition(
+    id="aws-internet-exposed-ecs-overprivileged-task-role",
+    name="Internet-Exposed ECS with Broad Task Role Permissions",
+    short_description="Find running ECS service workloads behind internet-exposed load balancers with broadly permissive task role policies.",
+    description=(
+        "Identifies running ECS service tasks in awsvpc network mode registered as "
+        "IP targets of an internet-exposed application or network load balancer. "
+        "The task definition's configured task role has an unconditional identity "
+        "policy statement allowing all actions on all resources. Review the role's "
+        "permissions and reduce its access to the application's needs. This query "
+        "reports configuration-level risk, not effective administrative access or "
+        "confirmed exploitability. Runtime role overrides, explicit denies, SCPs, "
+        "permissions boundaries, session policies and complete network reachability "
+        "are not evaluated."
+    ),
+    provider="aws",
+    outcome=AttackPathsQueryOutcome.PUBLIC_EXPOSURE,
+    cypher=f"""
+        // Follow actual IP target registrations to a running task and its task role.
+        MATCH path_workload = (aws:AWSAccount {{id: $provider_uid}})-[:RESOURCE]->(lb:AWSLoadBalancerV2 {{scheme: 'internet-facing', exposed_internet: true}})
+            -[exposure:EXPOSE]->(ip:EC2PrivateIp)<-[:PRIVATE_IP_ADDRESS]-(eni:NetworkInterface)
+            <-[:NETWORK_INTERFACE]-(task:ECSTask {{last_status: 'RUNNING'}})
+            -[:HAS_TASK_DEFINITION]->(definition:ECSTaskDefinition {{network_mode: 'awsvpc'}})
+            -[:HAS_TASK_ROLE]->(role:AWSRole)
+        WHERE lb.type IN ['application', 'network']
+          AND task.region = lb.region AND eni.region = lb.region AND definition.region = lb.region
+          AND task.task_definition_arn = definition.arn AND definition.task_role_arn = role.arn
+
+        // Confirm the target group's service registration rather than relying on a shared IP.
+        MATCH path_service = (lb)-[:ELBV2_TARGET_GROUP]->(tg:ELBV2TargetGroup {{target_type: 'ip'}})-[registration:TARGETS]->(service:ECSService)
+        WHERE exposure.target_group_arn = tg.arn AND tg.region = lb.region AND service.region = lb.region
+          AND task.service_name = service.name AND task.cluster_arn = service.cluster_arn
+
+        // Scope the IP to its VPC, avoiding identical private IPs in different VPCs.
+        MATCH path_subnet = (eni)-[:PART_OF_SUBNET]->(subnet:EC2Subnet)
+        WHERE subnet.vpc_id = tg.vpc_id AND subnet.region = lb.region
+
+        // Only report the named, running container registered by the ECS service.
+        MATCH path_container = (task)<-[:WORKLOAD_PARENT]-(container:ECSContainer {{last_status: 'RUNNING'}})
+        WHERE container.name = registration.container_name AND container.region = lb.region
+
+        // All account-owned evidence must belong to the selected AWS account.
+        MATCH (aws)-[:RESOURCE]->(eni), (aws)-[:RESOURCE]->(subnet),
+              (aws)-[:RESOURCE]->(task), (aws)-[:RESOURCE]->(definition),
+              (aws)-[:RESOURCE]->(role), (aws)-[:RESOURCE]->(tg),
+              (aws)-[:RESOURCE]->(service), (aws)-[:RESOURCE]->(container)
+        WITH DISTINCT path_workload, path_service, path_subnet, path_container, lb, role
+
+        // Require both wildcards on the same unconditional Allow statement.
+        MATCH path_policy = (role)-[:POLICY]->(:AWSPolicy)-[:STATEMENT]->(stmt:AWSPolicyStatement {{effect: 'Allow'}})
+        WHERE stmt.condition IS NULL
+        // Action and resource arrays are normalized into child nodes.
+        MATCH (stmt)-[:HAS_ACTION]->(act:AWSPolicyStatementActionItem)
+        WHERE act.value = '*'
+        // A wildcard action alone is insufficient.
+        MATCH (stmt)-[:HAS_RESOURCE]->(res:AWSPolicyStatementResourceItem)
+        WHERE res.value = '*'
+
+        // Require Prowler's Internet exposure relationship for this load balancer.
+        MATCH (internet:Internet)-[can_access:CAN_ACCESS]->(lb)
+
+        WITH collect(DISTINCT path_workload) AS workloads, collect(DISTINCT path_service) AS services,
+             collect(DISTINCT path_subnet) AS subnets, collect(DISTINCT path_container) AS containers,
+             collect(DISTINCT path_policy) AS policies, head(collect(internet)) AS internet,
+             collect(DISTINCT can_access) AS can_access
+        WITH workloads + services + subnets + containers + policies AS paths, internet, can_access
+        UNWIND paths AS p
+        UNWIND nodes(p) AS n
+        WITH paths, internet, can_access, collect(DISTINCT n) AS unique_nodes
+        UNWIND unique_nodes AS n
+        // Overlay existing failed Prowler findings on matching graph resources.
+        OPTIONAL MATCH (n)-[pfr:HAS_FINDING]-(pf:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
+
+        RETURN paths, collect(DISTINCT pf) as dpf, collect(DISTINCT pfr) as dpfr, internet, can_access
+    """,
+    parameters=[],
+)
+
 AWS_EKS_PUBLIC_CLUSTER_ADMIN = AttackPathsQueryDefinition(
     id="aws-eks-public-cluster-admin",
     name="Admins of Public EKS Clusters",
@@ -4903,6 +4981,7 @@ AWS_QUERIES: list[AttackPathsQueryDefinition] = [
     AWS_CLASSIC_ELB_INTERNET_EXPOSED,
     AWS_ELBV2_INTERNET_EXPOSED,
     AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_INTERNET_EXPOSED_ECS_OVERPRIVILEGED_TASK_ROLE,
     AWS_PUBLIC_IP_RESOURCE_LOOKUP,
     AWS_APPRUNNER_PRIVESC_PASSROLE_CREATE_SERVICE,
     AWS_APPRUNNER_PRIVESC_UPDATE_SERVICE,

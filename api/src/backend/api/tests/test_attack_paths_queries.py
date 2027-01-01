@@ -19,6 +19,7 @@ from api.attack_paths.queries import get_query_by_id
 from api.attack_paths.queries.aws import (
     AWS_EKS_PUBLIC_CLUSTER_ADMIN,
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
+    AWS_INTERNET_EXPOSED_ECS_OVERPRIVILEGED_TASK_ROLE,
     AWS_QUERIES,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
     AWS_STS_PRIVESC_CROSS_ACCOUNT_TRUST,
@@ -36,7 +37,11 @@ PATHFINDING_CLOUD_QUERIES = [
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
 ]
-NEW_PATHFINDING_QUERIES = [*PATHFINDING_CLOUD_QUERIES, AWS_EKS_PUBLIC_CLUSTER_ADMIN]
+NEW_PATHFINDING_QUERIES = [
+    *PATHFINDING_CLOUD_QUERIES,
+    AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_INTERNET_EXPOSED_ECS_OVERPRIVILEGED_TASK_ROLE,
+]
 
 # Cypher keywords that indicate a mutating query (not allowed; queries are read-only).
 MUTATING_KEYWORDS = re.compile(
@@ -233,6 +238,70 @@ class TestNewPathfindingQueriesAccuracy:
             )
             assert resource_match in query.cypher
             assert f"WHERE res{suffix}.value = '*'" in query.cypher
+
+
+def test_internet_exposed_ecs_task_role_query_registered():
+    query = get_query_by_id("aws-internet-exposed-ecs-overprivileged-task-role")
+    assert query is AWS_INTERNET_EXPOSED_ECS_OVERPRIVILEGED_TASK_ROLE
+    assert query.outcome is AttackPathsQueryOutcome.PUBLIC_EXPOSURE
+    assert get_query_by_id(query.id, is_migrated=False) is None
+
+
+class TestEcsTaskRolePath:
+    """Check the ECS query contract even when a Neo4j server is unavailable."""
+
+    @pytest.fixture
+    def cypher(self):
+        query = AWS_INTERNET_EXPOSED_ECS_OVERPRIVILEGED_TASK_ROLE.cypher
+        return " ".join(re.sub(r"//[^\n]*", "", query).split())
+
+    def test_requires_exposed_ip_target_and_running_workload(self, cypher):
+        assert "scheme: 'internet-facing', exposed_internet: true" in cypher
+        assert "MATCH (internet:Internet)-[can_access:CAN_ACCESS]->(lb)" in cypher
+        assert "lb.type IN ['application', 'network']" in cypher
+        assert "ELBV2TargetGroup {target_type: 'ip'}" in cypher
+        assert "exposure.target_group_arn = tg.arn" in cypher
+        assert "ECSTask {last_status: 'RUNNING'}" in cypher
+        assert "ECSContainer {last_status: 'RUNNING'}" in cypher
+        assert "ECSTaskDefinition {network_mode: 'awsvpc'}" in cypher
+        assert "container.name = registration.container_name" in cypher
+
+    def test_scopes_service_and_network_to_the_same_workload(self, cypher):
+        assert "AWSAccount {id: $provider_uid}" in cypher
+        assert "task.service_name = service.name" in cypher
+        assert "task.cluster_arn = service.cluster_arn" in cypher
+        assert "subnet.vpc_id = tg.vpc_id" in cypher
+        for resource in (
+            "eni",
+            "subnet",
+            "task",
+            "definition",
+            "tg",
+            "service",
+            "container",
+        ):
+            assert f"(aws)-[:RESOURCE]->({resource})" in cypher
+            assert f"{resource}.region = lb.region" in cypher
+        assert "(aws)-[:RESOURCE]->(role)" in cypher
+
+    def test_uses_task_role_and_same_unconditional_allow_statement(self, cypher):
+        assert "task.task_definition_arn = definition.arn" in cypher
+        assert "definition.task_role_arn = role.arn" in cypher
+        assert "-[:HAS_TASK_ROLE]->(role:AWSRole)" in cypher
+        assert "HAS_EXECUTION_ROLE" not in cypher
+        assert (
+            "(role)-[:POLICY]->(:AWSPolicy)-[:STATEMENT]->(stmt:AWSPolicyStatement {effect: 'Allow'})"
+            in cypher
+        )
+        assert "WHERE stmt.condition IS NULL" in cypher
+        assert (
+            "(stmt)-[:HAS_ACTION]->(act:AWSPolicyStatementActionItem) WHERE act.value = '*'"
+            in cypher
+        )
+        assert (
+            "(stmt)-[:HAS_RESOURCE]->(res:AWSPolicyStatementResourceItem) WHERE res.value = '*'"
+            in cypher
+        )
 
 
 def test_eks_public_cluster_admin_path():
