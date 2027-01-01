@@ -241,8 +241,24 @@ def _ensure_scope_columns(data):
     return data
 
 
+def _filter_by_scope(data, column, selected_values):
+    """Keep the rows of the selected accounts or regions.
+
+    Manual requirements belong to the whole scan, so their account and region
+    are empty. They are kept when the selection has findings of the same scan.
+    """
+    selected = data[column].isin(selected_values)
+    unscoped_manual = (data["STATUS"] == "MANUAL") & data[column].isin(["", "nan"])
+    same_scan = data["ASSESSMENTDATE"].isin(data.loc[selected, "ASSESSMENTDATE"])
+    return data[selected | (unscoped_manual & same_scan)]
+
+
 def _dispatch_compliance_renderer(data, analytics_input):
     """Resolve the compliance renderer module and return (table, deduped_data).
+
+    The table keeps one row per requirement and finding, because a finding can
+    belong to several requirements. The returned data, used by the charts, counts
+    each finding once.
 
     Tries to import the framework-specific builtin module.  On
     ModuleNotFoundError (dynamic/external provider with no dedicated module),
@@ -261,10 +277,14 @@ def _dispatch_compliance_renderer(data, analytics_input):
     dedup_columns = ["CHECKID", "STATUS", "RESOURCEID", "STATUSEXTENDED"]
     if "MUTED" in data.columns:
         dedup_columns.insert(2, "MUTED")
-    data = data.drop_duplicates(subset=dedup_columns)
     if "threatscore" in analytics_input:
+        data = data.drop_duplicates(subset=dedup_columns)
         data = get_threatscore_mean_by_pillar(data)
-    return module.get_table(data), data
+        return module.get_table(data), data
+    table_columns = [*dedup_columns, "REQUIREMENTS_ID"]
+    data = data.drop_duplicates(subset=table_columns)
+    table = module.get_table(data)
+    return table, data.drop_duplicates(subset=dedup_columns)
 
 
 @callback(
@@ -383,7 +403,7 @@ def display_data(
     else:
         updated_cloud_account_values = account_filter
 
-    data = data[data["ACCOUNTID"].isin(updated_cloud_account_values)]
+    data = _filter_by_scope(data, "ACCOUNTID", updated_cloud_account_values)
 
     account_filter_options = list(data["ACCOUNTID"].unique())
     account_filter_options = account_filter_options + ["All"]
@@ -406,7 +426,7 @@ def display_data(
     else:
         updated_region_account_values = region_filter_analytics
 
-    data = data[data["REGION"].isin(updated_region_account_values)]
+    data = _filter_by_scope(data, "REGION", updated_region_account_values)
 
     region_filter_options = list(data["REGION"].unique())
     region_filter_options = region_filter_options + ["All"]
