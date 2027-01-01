@@ -2,6 +2,7 @@ import re
 import sys
 from io import StringIO
 
+import markdown
 import pytest
 from mock import MagicMock, patch
 
@@ -1406,6 +1407,18 @@ class TestHTML:
 
         assert payload not in summary
         assert "&lt;script&gt;alert(1)&lt;/script&gt;" in summary
+
+    def test_process_markdown_converts_repeated_text_once(self):
+        """Findings of the same check repeat their texts, so each one is converted once"""
+        HTML.process_markdown.cache_clear()
+        with patch(
+            "prowler.lib.outputs.html.html.markdown.Markdown",
+            wraps=markdown.Markdown,
+        ) as converter:
+            results = {HTML.process_markdown("Some **risk**") for _ in range(3)}
+
+        assert results == {"Some <strong>risk</strong>"}
+        assert converter.call_count == 1
 
     def test_process_markdown_bold_text(self):
         """Test that **text** is converted to <strong>text</strong>"""
