@@ -37,6 +37,12 @@ class AWSCISModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class AzureCISModel(BaseModel):
@@ -71,6 +77,12 @@ class AzureCISModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class M365CISModel(BaseModel):
@@ -105,6 +117,12 @@ class M365CISModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class GCPCISModel(BaseModel):
@@ -138,6 +156,12 @@ class GCPCISModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class KubernetesCISModel(BaseModel):
@@ -173,6 +197,12 @@ class KubernetesCISModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class GithubCISModel(BaseModel):
@@ -206,6 +236,12 @@ class GithubCISModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class OracleCloudCISModel(BaseModel):
@@ -240,6 +276,12 @@ class OracleCloudCISModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class GoogleWorkspaceCISModel(BaseModel):
@@ -273,6 +315,12 @@ class GoogleWorkspaceCISModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class AlibabaCloudCISModel(BaseModel):
@@ -307,6 +355,12 @@ class AlibabaCloudCISModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 # Compliance models alias for backwards compatibility

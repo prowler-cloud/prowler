@@ -29,3 +29,9 @@ class GenericComplianceModel(BaseModel):
     Framework: str
     Name: str
     Requirements_Attributes_Comment: Optional[str] = None
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""

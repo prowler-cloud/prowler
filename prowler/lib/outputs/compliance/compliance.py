@@ -66,7 +66,8 @@ def process_universal_compliance_frameworks(
     )
 
     existing_writers = {
-        getattr(out, "file_path", None): out
+        getattr(out, "_registry_file_path", None)
+        or getattr(out, "file_path", None): out
         for out in generated_outputs.get("compliance", [])
         if isinstance(out, (UniversalComplianceOutput, OCSFComplianceOutput))
     }

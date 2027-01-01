@@ -1,4 +1,3 @@
-from csv import DictWriter
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
@@ -11,7 +10,11 @@ from prowler.lib.check.compliance_config_eval import (
 )
 from prowler.lib.check.compliance_models import ComplianceFramework
 from prowler.lib.logger import logger
-from prowler.lib.outputs.utils import sanitize_csv_value
+from prowler.lib.outputs.compliance.compliance_output import (
+    REMEDIATION_FIELD_PATHS,
+    extract_remediation_fields,
+    write_compliance_csv_rows,
+)
 from prowler.lib.utils.utils import open_file
 
 if TYPE_CHECKING:
@@ -53,7 +56,9 @@ class UniversalComplianceOutput:
     ) -> None:
         self._data = []
         self._file_descriptor = None
+        self._verified_file_descriptor = None
         self.file_path = file_path
+        self._registry_file_path = file_path
         self._from_cli = from_cli
         self._provider = provider
         self.close_file = False
@@ -141,6 +146,8 @@ class UniversalComplianceOutput:
         fields["Muted"] = (bool, ...)
         fields["Framework"] = (str, ...)
         fields["Name"] = (str, ...)
+        for field_name, _ in REMEDIATION_FIELD_PATHS:
+            fields[field_name] = (str, "")
 
         return create_model("UniversalComplianceRow", **fields)
 
@@ -218,6 +225,7 @@ class UniversalComplianceOutput:
         row["Muted"] = finding.muted if not is_manual else False
         row["Framework"] = framework.framework
         row["Name"] = framework.name
+        row.update(extract_remediation_fields(None if is_manual else finding))
 
         return row
 
@@ -305,34 +313,7 @@ class UniversalComplianceOutput:
 
     def batch_write_data_to_file(self) -> None:
         """Write findings data to CSV."""
-        try:
-            if (
-                getattr(self, "_file_descriptor", None)
-                and not self._file_descriptor.closed
-            ):
-                if self._data:
-                    csv_writer = DictWriter(
-                        self._file_descriptor,
-                        fieldnames=[
-                            field.upper() for field in self._data[0].dict().keys()
-                        ],
-                        delimiter=";",
-                    )
-                    if self._file_descriptor.tell() == 0:
-                        csv_writer.writeheader()
-                    for row in self._data:
-                        csv_writer.writerow(
-                            {
-                                k.upper(): sanitize_csv_value(v)
-                                for k, v in row.dict().items()
-                            }
-                        )
-                if self.close_file or self._from_cli:
-                    self._file_descriptor.close()
-        except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+        write_compliance_csv_rows(self, self._data)
 
 
 class _ManualFindingStub:

@@ -30,6 +30,12 @@ class CCC_AWSModel(BaseModel):
     ResourceName: str
     CheckId: str
     Muted: bool
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class CCC_AzureModel(BaseModel):
@@ -59,6 +65,12 @@ class CCC_AzureModel(BaseModel):
     ResourceName: str
     CheckId: str
     Muted: bool
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class CCC_GCPModel(BaseModel):
@@ -88,3 +100,9 @@ class CCC_GCPModel(BaseModel):
     ResourceName: str
     CheckId: str
     Muted: bool
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""

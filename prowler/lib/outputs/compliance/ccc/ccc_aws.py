@@ -5,7 +5,10 @@ from prowler.lib.check.compliance_config_eval import (
 )
 from prowler.lib.check.compliance_models import Compliance
 from prowler.lib.outputs.compliance.ccc.models import CCC_AWSModel
-from prowler.lib.outputs.compliance.compliance_output import ComplianceOutput
+from prowler.lib.outputs.compliance.compliance_output import (
+    ComplianceOutput,
+    extract_remediation_fields,
+)
 from prowler.lib.outputs.finding import Finding
 
 
@@ -75,6 +78,7 @@ class CCC_AWS(ComplianceOutput):
                             ResourceName=finding.resource_name,
                             CheckId=finding.check_id,
                             Muted=finding.muted,
+                            **extract_remediation_fields(finding),
                         )
                         self._data.append(compliance_row)
         # Add manual requirements to the compliance output

@@ -30,6 +30,12 @@ class ProwlerThreatScoreAWSModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class ProwlerThreatScoreAzureModel(BaseModel):
@@ -59,6 +65,12 @@ class ProwlerThreatScoreAzureModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class ProwlerThreatScoreGCPModel(BaseModel):
@@ -88,6 +100,12 @@ class ProwlerThreatScoreGCPModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class ProwlerThreatScoreM365Model(BaseModel):
@@ -117,6 +135,12 @@ class ProwlerThreatScoreM365Model(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class ProwlerThreatScoreKubernetesModel(BaseModel):
@@ -147,6 +171,12 @@ class ProwlerThreatScoreKubernetesModel(BaseModel):
     Muted: bool
     Framework: str
     Name: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""
 
 
 class ProwlerThreatScoreAlibabaModel(BaseModel):
@@ -173,3 +203,9 @@ class ProwlerThreatScoreAlibabaModel(BaseModel):
     ResourceId: str
     ResourceName: str
     CheckId: str
+    Remediation_Recommendation_Text: str = ""
+    Remediation_Recommendation_Url: str = ""
+    Remediation_Code_NativeIaC: str = ""
+    Remediation_Code_Terraform: str = ""
+    Remediation_Code_CLI: str = ""
+    Remediation_Code_Other: str = ""

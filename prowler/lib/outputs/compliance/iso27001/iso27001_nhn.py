@@ -4,7 +4,10 @@ from prowler.lib.check.compliance_config_eval import (
     build_requirement_config_status,
 )
 from prowler.lib.check.compliance_models import Compliance
-from prowler.lib.outputs.compliance.compliance_output import ComplianceOutput
+from prowler.lib.outputs.compliance.compliance_output import (
+    ComplianceOutput,
+    extract_remediation_fields,
+)
 from prowler.lib.outputs.compliance.iso27001.models import NHNISO27001Model
 from prowler.lib.outputs.finding import Finding
 
@@ -72,6 +75,7 @@ class NHNISO27001(ComplianceOutput):
                             ResourceName=finding.resource_name,
                             Framework=compliance.Framework,
                             Name=compliance.Name,
+                            **extract_remediation_fields(finding),
                         )
                         self._data.append(compliance_row)
 
