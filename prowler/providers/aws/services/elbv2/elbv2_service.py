@@ -146,11 +146,13 @@ class ELBv2(AWSService):
                 listener[1].rules.append(
                     ListenerRule(
                         arn=rule["RuleArn"],
+                        priority=rule["Priority"],
                         actions=rule["Actions"],
                         conditions=rule["Conditions"],
                     )
                 )
         except ClientError as error:
+            listener[1].rule_discovery_failed = True
             if error.response["Error"]["Code"] == "ListenerNotFound":
                 logger.warning(
                     f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -160,6 +162,7 @@ class ELBv2(AWSService):
                     f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
         except Exception as error:
+            listener[1].rule_discovery_failed = True
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -189,6 +192,8 @@ class ELBv2(AWSService):
 
 class ListenerRule(BaseModel):
     arn: str
+    # A number from 1 to 50000, or "default" for the rule evaluated last
+    priority: str
     actions: list[dict]
     conditions: list[dict]
 
@@ -199,6 +204,7 @@ class Listenerv2(BaseModel):
     protocol: str
     ssl_policy: str
     rules: list[ListenerRule] = []
+    rule_discovery_failed: bool = False
 
 
 class LoadBalancerv2(BaseModel):

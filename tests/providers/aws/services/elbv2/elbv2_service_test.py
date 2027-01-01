@@ -292,13 +292,10 @@ class Test_ELBv2_Service:
         )
         elbv2 = ELBv2(aws_provider)
         assert len(elbv2.loadbalancersv2) == 1
-        assert (
-            elbv2.loadbalancersv2[lb["LoadBalancerArn"]]
-            .listeners[listener_arn]
-            .rules[0]
-            .actions
-            == actions
-        )
+        listener = elbv2.loadbalancersv2[lb["LoadBalancerArn"]].listeners[listener_arn]
+        assert not listener.rule_discovery_failed
+        assert listener.rules[0].actions == actions
+        assert listener.rules[0].priority == "default"
 
     # Test ELBv2 Describe Tags
     @mock_aws
