@@ -90,9 +90,9 @@ class Test_Constraint_Wellformed:
         required = {"Check", "ConfigKey", "Operator", "Value"}
         # ``Provider`` is optional (universal frameworks set it, single-provider
         # ones omit it); no other key is allowed.
-        assert required <= set(constraint) <= required | {
-            "Provider"
-        }, f"{fname}:{req_id} malformed constraint {constraint}"
+        assert (
+            required <= set(constraint) <= required | {"Provider"}
+        ), f"{fname}:{req_id} malformed constraint {constraint}"
 
     def test_operator_valid(self, fname, req_id, checks, constraint):
         assert constraint["Operator"] in _VALID_OPERATORS

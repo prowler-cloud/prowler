@@ -1,0 +1,261 @@
+{
+  "name": "prowler-mcp-golden-tool-calls",
+  "description": "Golden dataset of security questions mapped to the MCP tool + arguments a good agent SHOULD invoke. Tool names and schemas are validated against the live mounted server by the eval suite.",
+  "version": 1,
+  "cases": [
+    {
+      "id": "hub_checks_cis_s3_aws",
+      "question": "Which CIS 4.0 AWS checks cover S3 buckets?",
+      "expected_tool": "prowler_hub_list_checks",
+      "expected_args": {
+        "providers": ["aws"],
+        "compliances": ["cis_4.0_aws"],
+        "services": ["s3"]
+      },
+      "tags": ["hub", "checks", "compliance"],
+      "notes": "Prose framework form ('CIS 4.0' + provider) must become the framework ID.",
+      "mock_output": {
+        "count": 2,
+        "checks": [
+          {
+            "id": "s3_bucket_level_public_access_block",
+            "provider": "aws",
+            "title": "Ensure S3 buckets block public access at bucket level",
+            "severity": "high"
+          },
+          {
+            "id": "s3_bucket_public_access",
+            "provider": "aws",
+            "title": "Ensure S3 buckets block public access",
+            "severity": "critical"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hub_semantic_search_checks_public_s3",
+      "question": "Find Prowler checks related to publicly accessible S3 buckets",
+      "expected_tool": "prowler_hub_semantic_search_checks",
+      "expected_args": {"term": "publicly accessible S3 buckets"},
+      "tags": ["hub", "checks"],
+      "notes": "Free-text topic search when the caller does not know check IDs."
+    },
+    {
+      "id": "hub_check_details_remediation",
+      "question": "What are the remediation steps for the check s3_bucket_level_public_access_block?",
+      "expected_tool": "prowler_hub_get_check_details",
+      "expected_args": {"check_id": "s3_bucket_level_public_access_block"},
+      "tags": ["hub", "checks"]
+    },
+    {
+      "id": "hub_check_code_aws",
+      "question": "Show me the Python implementation code of the AWS check awslambda_function_url_cors_wildcard",
+      "expected_tool": "prowler_hub_get_check_code",
+      "expected_args": {
+        "check_id": "awslambda_function_url_cors_wildcard",
+        "provider_id": "aws"
+      },
+      "tags": ["hub", "checks"]
+    },
+    {
+      "id": "hub_check_fixer_aws",
+      "question": "Does the AWS check ec2_instance_imdsv2_required have an auto-remediation fixer?",
+      "expected_tool": "prowler_hub_get_check_fixer",
+      "expected_args": {
+        "check_id": "ec2_instance_imdsv2_required",
+        "provider_id": "aws"
+      },
+      "tags": ["hub", "checks"]
+    },
+    {
+      "id": "hub_list_compliances_azure",
+      "question": "List the compliance frameworks Prowler supports for Azure",
+      "expected_tool": "prowler_hub_list_compliances",
+      "expected_args": {"provider": ["azure"]},
+      "tags": ["hub", "compliance"]
+    },
+    {
+      "id": "hub_semantic_search_compliances_hipaa",
+      "question": "Which compliance frameworks mention HIPAA?",
+      "expected_tool": "prowler_hub_semantic_search_compliances",
+      "expected_args": {"term": "HIPAA"},
+      "tags": ["hub", "compliance"]
+    },
+    {
+      "id": "hub_compliance_details_cis_aws",
+      "question": "Show me the full requirement list of the cis_4.0_aws framework",
+      "expected_tool": "prowler_hub_get_compliance_details",
+      "expected_args": {"compliance_id": "cis_4.0_aws"},
+      "tags": ["hub", "compliance"],
+      "notes": "ID-form framework reference; must not be confused with list_checks."
+    },
+    {
+      "id": "docs_search_deploy",
+      "question": "How do I deploy Prowler on AWS?",
+      "expected_tool": "prowler_docs_search",
+      "expected_args": {"term": "deploy Prowler on AWS"},
+      "tags": ["docs"],
+      "mock_output": [
+        {
+          "path": "deployment/aws",
+          "title": "Deploy Prowler on AWS",
+          "excerpt": "Prowler can be deployed on AWS as ..."
+        }
+      ]
+    },
+    {
+      "id": "findings_critical_aws",
+      "question": "Show me the critical findings for AWS from the latest scan",
+      "expected_tool": "prowler_search_security_findings",
+      "expected_args": {"severity": ["critical"], "provider_type": ["aws"]},
+      "tags": ["app", "findings"],
+      "notes": "Defaults already filter to FAIL; no explicit status needed.",
+      "mock_output": {
+        "findings": [
+          {
+            "id": "f-1",
+            "uid": "prowler-aws-s3_bucket_public_access-123456789012-us-east-1-my-bucket",
+            "status": "FAIL",
+            "severity": "critical",
+            "check_id": "s3_bucket_public_access",
+            "status_extended": "Bucket my-bucket is publicly accessible.",
+            "delta": "new",
+            "muted": false,
+            "muted_reason": null,
+            "check_metadata": {
+              "checkid": "s3_bucket_public_access",
+              "checktitle": "Ensure S3 buckets block public access",
+              "provider": "aws",
+              "servicename": "s3",
+              "resourcetype": "AwsS3Bucket",
+              "description": "Checks whether the bucket blocks public access.",
+              "risk": "Public buckets expose data to the internet.",
+              "additionalurls": [],
+              "categories": ["internet-exposed"]
+            }
+          }
+        ],
+        "total_num_finding": 1,
+        "total_num_pages": 1,
+        "current_page": 1
+      }
+    },
+    {
+      "id": "findings_check_failed",
+      "question": "Did the check s3_bucket_level_public_access_block fail anywhere?",
+      "expected_tool": "prowler_search_security_findings",
+      "expected_args": {
+        "check_id": ["s3_bucket_level_public_access_block"],
+        "status": ["FAIL"]
+      },
+      "tags": ["app", "findings"]
+    },
+    {
+      "id": "finding_details_full",
+      "question": "Get the complete details of finding 019ac0d6-90d5-73e9-9acf-c22e256f1bac",
+      "expected_tool": "prowler_get_finding_details",
+      "expected_args": {"finding_id": "019ac0d6-90d5-73e9-9acf-c22e256f1bac"},
+      "tags": ["app", "findings"]
+    },
+    {
+      "id": "findings_overview_posture",
+      "question": "What is my overall security posture for AWS - total, failed and passed findings?",
+      "expected_tool": "prowler_get_findings_overview",
+      "expected_args": {"provider_type": ["aws"]},
+      "tags": ["app", "findings"],
+      "notes": "Aggregate question: overview, not a finding search.",
+      "mock_output": {
+        "report": "# Security Findings Overview\n\n## Summary Statistics\n- **Total Findings**: 200\n- **Failed Checks**: 50 (25.0%)\n- **Passed Checks**: 130 (65.0%)"
+      }
+    },
+    {
+      "id": "compliance_overview_provider",
+      "question": "What is our current compliance score for the production provider 4d0e2614-6385-4fa7-bf0b-c2e2f75c6877?",
+      "expected_tool": "prowler_get_compliance_overview",
+      "expected_args": {"provider_id": "4d0e2614-6385-4fa7-bf0b-c2e2f75c6877"},
+      "tags": ["app", "compliance"],
+      "notes": "Provider UUID resolves to the latest completed scan inside the tool.",
+      "mock_output": {
+        "report": "# Compliance Overview\n\n## Summary Statistics\n- **Frameworks Evaluated**: 12\n- **Total Requirements**: 900\n- **Passed**: 750 (83.3%)"
+      }
+    },
+    {
+      "id": "compliance_state_details_failing",
+      "question": "Which requirements of cis_1.5_aws are failing for the latest scan of provider 4d0e2614-6385-4fa7-bf0b-c2e2f75c6877?",
+      "expected_tool": "prowler_get_compliance_framework_state_details",
+      "expected_args": {
+        "compliance_id": "cis_1.5_aws",
+        "provider_id": "4d0e2614-6385-4fa7-bf0b-c2e2f75c6877"
+      },
+      "tags": ["app", "compliance"],
+      "notes": "Requirement-level drill-down; distinct from the hub framework catalog."
+    },
+    {
+      "id": "list_scans_failed_prod",
+      "question": "Show me the failed scans for the 'prod' account",
+      "expected_tool": "prowler_list_scans",
+      "expected_args": {"state": ["failed"], "provider_alias": "prod"},
+      "tags": ["app", "scans"]
+    },
+    {
+      "id": "trigger_scan_provider",
+      "question": "Trigger a new scan now for provider 4d0e2614-6385-4fa7-bf0b-c2e2f75c6877",
+      "expected_tool": "prowler_trigger_scan",
+      "expected_args": {"provider_id": "4d0e2614-6385-4fa7-bf0b-c2e2f75c6877"},
+      "tags": ["app", "scans"]
+    },
+    {
+      "id": "resources_account_s3_region",
+      "question": "List the S3 buckets in AWS account 123456789012 in us-east-1",
+      "expected_tool": "prowler_list_resources",
+      "expected_args": {
+        "provider_uid": "123456789012",
+        "provider_type": ["aws"],
+        "service": ["s3"],
+        "region": ["us-east-1"]
+      },
+      "tags": ["app", "resources"]
+    },
+    {
+      "id": "attack_paths_queries",
+      "question": "What attack path queries can I run for the completed scan 019b4a2e-6f6e-7333-b5a5-2d4a4a44f4aa?",
+      "expected_tool": "prowler_list_attack_paths_queries",
+      "expected_args": {"scan_id": "019b4a2e-6f6e-7333-b5a5-2d4a4a44f4aa"},
+      "tags": ["app", "attack-paths"],
+      "notes": "Attack-paths scan IDs are a different resource from regular scan IDs.",
+      "mock_output": [
+        {
+          "id": "aws-internet-exposed-ec2",
+          "name": "Internet-exposed EC2 instances",
+          "description": "Finds EC2 instances exposed to the internet.",
+          "parameters": []
+        }
+      ]
+    },
+    {
+      "id": "mute_rule_dev_findings",
+      "question": "Create a mute rule named 'Dev S3 Public Access' for findings 019ac0d6-90d5-73e9-9acf-c22e256f1bac and 019ac0d7-2f4e-701a-9f01-4b8c8a2e77d1 because the dev environment intentionally allows public access",
+      "expected_tool": "prowler_create_mute_rule",
+      "expected_args": {
+        "name": "Dev S3 Public Access",
+        "finding_ids": [
+          "019ac0d6-90d5-73e9-9acf-c22e256f1bac",
+          "019ac0d7-2f4e-701a-9f01-4b8c8a2e77d1"
+        ],
+        "reason": "the dev environment intentionally allows public access"
+      },
+      "tags": ["app", "muting"],
+      "notes": "All three required arguments must be extracted from the prose.",
+      "mock_output": {
+        "id": "mute-rule-1",
+        "name": "Dev S3 Public Access",
+        "finding_ids": [
+          "019ac0d6-90d5-73e9-9acf-c22e256f1bac",
+          "019ac0d7-2f4e-701a-9f01-4b8c8a2e77d1"
+        ],
+        "reason": "Dev environment with intentional public access",
+        "enabled": true
+      }
+    }
+  ]
+}

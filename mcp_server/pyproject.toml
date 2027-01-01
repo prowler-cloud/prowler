@@ -29,6 +29,14 @@ version = "0.9.0"
 [project.scripts]
 prowler-mcp = "prowler_mcp_server.main:main"
 
+# Explicit discovery: without it setuptools flat-layout auto-discovery fails
+# now that `evals` is a second top-level package. Only the server package (and
+# its subpackages) is distributed; `evals` is deliberately NOT shipped — it is
+# a source-tree dev harness (it imports `tests.helpers`), run from a checkout
+# via `python -m evals`, not part of the installed prowler-mcp server.
+[tool.setuptools.packages.find]
+include = ["prowler_mcp_server*"]
+
 [tool.pytest]
 
 [tool.pytest.ini_options]

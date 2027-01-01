@@ -96,7 +96,7 @@ class HuaweiCloudBaseModel(BaseModel):
     """
 
     @validator("*", pre=True)
-    def _coerce_none_for_non_optional_str(cls, value, field):  # noqa: vulture
+    def _coerce_none_for_non_optional_str(cls, value, field):  # noqa
         if value is None and not field.allow_none and field.type_ is str:
             return field.default if field.default is not None else ""
         return value

@@ -238,28 +238,28 @@ class Test_Parser:
         command = [prowler_command, "-v"]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 0
 
     def test_root_parser_version_long(self):
         command = [prowler_command, "--version"]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 0
 
     def test_root_parser_help_short(self):
         command = [prowler_command, "-h"]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 0
 
     def test_root_parser_help_long(self):
         command = [prowler_command, "--help"]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 0
 
     def test_root_parser_default_aws_provider(self):
@@ -687,7 +687,7 @@ class Test_Parser:
         command = [prowler_command, argument, severity]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
 
     def test_checks_parser_wrong_compliance(self):
@@ -696,7 +696,7 @@ class Test_Parser:
         command = [prowler_command, argument, framework]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
 
     def test_checks_parser_compliance(self):
@@ -820,7 +820,7 @@ class Test_Parser:
         command = [prowler_command, argument]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
 
     def test_list_checks_parser_list_compliance_requirements_bad(self):
@@ -829,7 +829,7 @@ class Test_Parser:
         command = [prowler_command, argument, bad_framework]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
 
     def test_list_checks_parser_list_compliance_requirements_one(self):
@@ -894,7 +894,7 @@ class Test_Parser:
         command = [prowler_command, argument, duration]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
         assert (
             capsys.readouterr().err
@@ -907,7 +907,7 @@ class Test_Parser:
         command = [prowler_command, argument, duration]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
         assert (
             capsys.readouterr().err
@@ -928,7 +928,7 @@ class Test_Parser:
         command = [prowler_command, argument, external_id]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
         assert (
             capsys.readouterr().err
@@ -941,7 +941,7 @@ class Test_Parser:
         command = [prowler_command, argument, external_id]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
         assert (
             capsys.readouterr().err
@@ -962,7 +962,7 @@ class Test_Parser:
         command = [prowler_command, argument, region]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
 
     def test_aws_parser_region(self):
@@ -989,7 +989,7 @@ class Test_Parser:
         command = [prowler_command, argument, region]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
 
     def test_aws_parser_filter_region(self):
@@ -1006,7 +1006,7 @@ class Test_Parser:
         command = [prowler_command, argument, region]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
 
     def test_aws_parser_organizations_role_short(self):
@@ -1143,7 +1143,7 @@ class Test_Parser:
         command = [prowler_command, argument, resource_arn]
         with pytest.raises(SystemExit) as ex:
             self.parser.parse(command)
-        assert ex.type == SystemExit
+        assert ex.type is SystemExit
 
     def test_aws_parser_retries_max_attempts(self):
         argument = "--aws-retries-max-attempts"
@@ -1294,7 +1294,7 @@ class Test_Parser:
         command = [prowler_command, "azure", "-p"]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
         assert (
             capsys.readouterr().err
@@ -1306,7 +1306,7 @@ class Test_Parser:
         command = [prowler_command, "aws", "--subscription-ids"]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
         assert (
             capsys.readouterr().err
@@ -1323,7 +1323,7 @@ class Test_Parser:
         ]
         with pytest.raises(SystemExit) as wrapped_exit:
             _ = self.parser.parse(command)
-        assert wrapped_exit.type == SystemExit
+        assert wrapped_exit.type is SystemExit
         assert wrapped_exit.value.code == 2
         assert (
             capsys.readouterr().err

@@ -1,0 +1,1 @@
+Hybrid search for checks and compliance lookups, fusing Hub semantic search with local BM25 ranking through reciprocal rank fusion so exact identifiers such as control IDs resolve alongside semantic matches

@@ -16,6 +16,10 @@ from prowler_mcp_server.lib.errors import (
 )
 from prowler_mcp_server.lib.types import NonBlankStr
 from prowler_mcp_server.lib.urls import url_path
+from prowler_mcp_server.prowler_hub.search_engine import (
+    search_checks,
+    search_compliances,
+)
 
 # Initialize FastMCP for Prowler Hub
 hub_mcp_server = FastMCP("prowler-hub", mask_error_details=True)
@@ -257,14 +261,17 @@ async def semantic_search_checks(
         description="Search term. Examples: 'public access', 'encryption', 'MFA', 'logging'.",
     ),
 ) -> dict:
-    """Search for security checks using free-text search across all metadata.
+    """Search for security checks using hybrid search.
 
     IMPORTANT: This tool returns LIGHTWEIGHT check data. Use this for discovering checks by topic.
     For complete details including risk, remediation guidance, and categories use `prowler_hub_get_check_details`.
 
-    Searches across check titles, descriptions, risk statements, remediation guidance,
-    and other text fields. Use this when you don't know the exact check ID or want to
-    explore checks related to a topic.
+    The Hub's semantic search finds checks by topic across titles, descriptions,
+    risk statements, remediation guidance and other metadata, and keyword
+    matching over the check catalog is fused into the same ranking, so an exact
+    check ID such as 's3_bucket_public_access' is found even when semantic
+    search alone misses it. Use this when you don't know the exact check ID or
+    want to explore checks related to a topic.
 
     Returns:
         {
@@ -285,22 +292,9 @@ async def semantic_search_checks(
     2. Use `prowler_hub_list_checks` with filters for more targeted browsing
     3. Use `prowler_hub_get_check_details` to get complete information for a specific check
     """
-    response = _get_hub_endpoint("check", "search", params={"term": term})
-    response.raise_for_status()
-    checks = parse_json_response(response)
+    checks = search_checks(prowler_hub_client, term)
 
-    # Return checks as a lightweight list
-    checks_list = []
-    for check in checks:
-        check_data = {
-            "id": check["id"],
-            "provider": check["provider"],
-            "title": check["title"],
-            "severity": check["severity"],
-        }
-        checks_list.append(check_data)
-
-    return {"count": len(checks), "checks": checks_list}
+    return {"count": len(checks), "checks": checks}
 
 
 @hub_mcp_server.tool(annotations={"readOnlyHint": True, "destructiveHint": False})
@@ -616,13 +610,16 @@ async def semantic_search_compliances(
         description="Search term. Examples: 'CIS', 'HIPAA', 'PCI', 'GDPR', 'SOC2', 'NIST'.",
     ),
 ) -> dict:
-    """Search for compliance frameworks using free-text search.
+    """Search for compliance frameworks using hybrid search.
 
     IMPORTANT: This tool returns LIGHTWEIGHT compliance data. Use this for discovering frameworks by topic.
     For complete details including requirements use `prowler_hub_get_compliance_details`.
 
-    Searches across framework names, descriptions, and metadata. Use this when you
-    want to find frameworks related to a specific regulation, standard, or topic.
+    The Hub's semantic search finds frameworks related to a specific regulation,
+    standard or topic across names, descriptions and metadata, and keyword
+    matching over the compliance catalog is fused into the same ranking, so an
+    exact compliance ID such as 'cis_7.1_aws' is found even when semantic
+    search alone misses it.
 
     Returns:
         {
@@ -637,21 +634,9 @@ async def semantic_search_compliances(
             ]
         }
     """
-    response = _get_hub_endpoint("compliance", "search", params={"term": term})
-    response.raise_for_status()
-    compliances = parse_json_response(response)
+    compliances = search_compliances(prowler_hub_client, term)
 
-    # Return compliances as a lightweight list
-    compliances_list = []
-    for compliance in compliances:
-        compliance_data = {
-            "id": compliance["id"],
-            "name": compliance["name"],
-            "provider": compliance["provider"],
-        }
-        compliances_list.append(compliance_data)
-
-    return {"count": len(compliances), "compliances": compliances_list}
+    return {"count": len(compliances), "compliances": compliances}
 
 
 @hub_mcp_server.tool(annotations={"readOnlyHint": True, "destructiveHint": False})

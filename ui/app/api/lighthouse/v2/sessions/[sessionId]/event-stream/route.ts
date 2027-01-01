@@ -1,6 +1,8 @@
 import { auth } from "@/auth.config";
 import { apiBaseUrl } from "@/lib/helper";
 
+import { createReplayingStream } from "./replay-buffer";
+
 // Always stream live; never cache or statically optimize this route.
 export const dynamic = "force-dynamic";
 
@@ -62,15 +64,24 @@ export async function GET(
     );
   }
 
-  // Pipe the upstream SSE body straight through, disabling any buffering so
-  // tokens flush to the client as they arrive.
-  return new Response(upstream.body, {
-    status: 200,
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
+  // Pipe the upstream SSE body through the per-session replay buffer so a
+  // reconnecting client gets only the events after its Last-Event-ID cursor
+  // before the live events. A fresh subscription sends no cursor and
+  // replays nothing from a previous run.
+  const lastEventId = request.headers.get("last-event-id");
+  const cursor = lastEventId ? Number.parseInt(lastEventId, 10) : Number.NaN;
+  const afterSeq = Number.isFinite(cursor) && cursor >= 0 ? cursor : undefined;
+
+  return new Response(
+    createReplayingStream(upstream.body, sessionId, afterSeq),
+    {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      },
     },
-  });
+  );
 }

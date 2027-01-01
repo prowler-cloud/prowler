@@ -6,7 +6,7 @@ description: >
 license: Apache-2.0
 metadata:
   author: prowler-cloud
-  version: "1.1"
+  version: "1.2"
   scope: [root]
   auto_invoke: "General Prowler development questions"
 allowed-tools: Read, Edit, Write, Glob, Grep, Bash, WebFetch, WebSearch, Task
@@ -43,7 +43,7 @@ cd ui && pnpm run healthcheck   # typecheck + lint + format check
 cd mcp_server && uv run prowler-mcp
 
 # Quality (mirrors CI)
-make lint     # SDK: flake8 + black + pylint; API and MCP: ruff
+make lint     # SDK: ruff + black; API and MCP: ruff
 make format
 
 # Full stack
