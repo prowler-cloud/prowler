@@ -114,3 +114,81 @@ class TestCoreMinimizeNetRawCapabilityAdmission:
             "FAIL",
             f"Pod {pod.name} has NET_RAW capability in container unsafe-container.",
         )
+
+    @pytest.mark.parametrize("add", [["NET_RAW"], ["ALL"]], ids=["net-raw", "all"])
+    @pytest.mark.parametrize(
+        ("container_group", "container_type"),
+        [
+            pytest.param("containers", client.V1Container, id="regular"),
+            pytest.param("init_containers", client.V1Container, id="init"),
+            pytest.param(
+                "ephemeral_containers", client.V1EphemeralContainer, id="ephemeral"
+            ),
+        ],
+    )
+    def test_container_groups(self, container_group, container_type, add):
+        pod = make_pod(containers={"app": make_container()})
+        containers = Core._build_containers(
+            [
+                container_type(
+                    name="unsafe-container",
+                    image="busybox:1.36",
+                    security_context=client.V1SecurityContext(
+                        capabilities=client.V1Capabilities(add=add)
+                    ),
+                )
+            ]
+        )
+        getattr(pod, container_group).update(containers)
+
+        result = run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
+
+        _assert_finding(
+            result,
+            pod,
+            "FAIL",
+            f"Pod {pod.name} has NET_RAW capability in container unsafe-container.",
+        )
+
+    @pytest.mark.parametrize(
+        ("drop", "expected_status"),
+        [
+            pytest.param(["NET_RAW"], "PASS", id="drop-net-raw"),
+            pytest.param(["ALL"], "PASS", id="drop-all"),
+            pytest.param(["NET_ADMIN"], "FAIL", id="drop-other-capability"),
+        ],
+    )
+    def test_add_all_with_dropped_capabilities(self, drop, expected_status):
+        pod = make_pod(
+            containers=Core._build_containers(
+                [
+                    client.V1Container(
+                        name="app",
+                        image="busybox:1.36",
+                        security_context=client.V1SecurityContext(
+                            capabilities=client.V1Capabilities(add=["ALL"], drop=drop)
+                        ),
+                    )
+                ]
+            )
+        )
+
+        result = run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
+
+        expected_message = (
+            f"Pod {pod.name} has NET_RAW capability in container app."
+            if expected_status == "FAIL"
+            else f"Pod {pod.name} does not have NET_RAW capability."
+        )
+        _assert_finding(result, pod, expected_status, expected_message)
+
+    def test_absent_optional_container_groups(self):
+        pod = make_pod(containers={"app": make_container()})
+        pod.init_containers = None
+        pod.ephemeral_containers = None
+
+        result = run_check(MODULE, CLASS, make_core_client({pod.uid: pod}))
+
+        _assert_finding(
+            result, pod, "PASS", f"Pod {pod.name} does not have NET_RAW capability."
+        )
