@@ -1,0 +1,1 @@
+`rds_snapshots_public_access`, `neptune_cluster_public_snapshot` and `documentdb_cluster_public_snapshot` no longer report instance or cluster snapshots as not shared when reading their attributes fails; attribute errors are now handled per snapshot and unreadable snapshots are reported for manual review
