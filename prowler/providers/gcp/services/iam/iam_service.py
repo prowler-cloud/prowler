@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Optional
 
 from googleapiclient.errors import HttpError
 from pydantic.v1 import BaseModel
@@ -55,8 +56,8 @@ class IAM(GCPService):
                 )
 
     def _get_service_accounts_keys(self):
-        try:
-            for sa in self.service_accounts:
+        for sa in self.service_accounts:
+            try:
                 request = (
                     self.client.projects()
                     .serviceAccounts()
@@ -84,11 +85,11 @@ class IAM(GCPService):
                             ),
                         )
                     )
-
-        except Exception as error:
-            logger.error(
-                f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            except Exception as error:
+                sa.keys = None
+                logger.error(
+                    f"{sa.project_id}/{sa.email} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
     def _get_workload_identity_pool_providers(self):
         for project_id in self.project_ids:
@@ -191,7 +192,8 @@ class ServiceAccount(BaseModel):
     name: str
     email: str
     display_name: str
-    keys: list[Key] = []
+    # None when the keys could not be listed
+    keys: Optional[list[Key]] = []
     project_id: str
     uniqueId: str
     disabled: bool = False

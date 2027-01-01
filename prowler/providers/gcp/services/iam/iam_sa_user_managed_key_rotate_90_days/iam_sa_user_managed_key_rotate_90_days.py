@@ -8,6 +8,8 @@ class iam_sa_user_managed_key_rotate_90_days(Check):
     def execute(self) -> Check_Report_GCP:
         findings = []
         for account in iam_client.service_accounts:
+            if account.keys is None:
+                continue
             for key in account.keys:
                 if key.type == "USER_MANAGED":
                     last_rotated = (datetime.now() - key.valid_after).days

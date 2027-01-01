@@ -290,7 +290,8 @@ class TestComputeService:
             assert compute_client.images[2].name == "test-image-3"
             assert compute_client.images[2].id.__class__.__name__ == "str"
             assert compute_client.images[2].project_id == GCP_PROJECT_ID
-            assert not compute_client.images[2].publicly_shared
+            # The IAM policy of this image could not be read
+            assert compute_client.images[2].publicly_shared is None
 
     def test_get_subnetworks_follows_aggregated_list_pages(self):
         compute = Compute.__new__(Compute)

@@ -6,6 +6,8 @@ class iam_sa_no_user_managed_keys(Check):
     def execute(self) -> Check_Report_GCP:
         findings = []
         for account in iam_client.service_accounts:
+            if account.keys is None:
+                continue
             report = Check_Report_GCP(
                 metadata=self.metadata(),
                 resource=account,

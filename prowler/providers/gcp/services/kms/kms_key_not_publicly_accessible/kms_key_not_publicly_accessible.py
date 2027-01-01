@@ -6,6 +6,8 @@ class kms_key_not_publicly_accessible(Check):
     def execute(self) -> Check_Report_GCP:
         findings = []
         for key in kms_client.crypto_keys:
+            if key.members is None:
+                continue
             report = Check_Report_GCP(metadata=self.metadata(), resource=key)
             report.status = "PASS"
             report.status_extended = f"Key {key.name} is not exposed to Public."

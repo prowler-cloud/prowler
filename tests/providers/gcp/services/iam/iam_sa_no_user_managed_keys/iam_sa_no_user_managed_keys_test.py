@@ -4,6 +4,8 @@ from unittest import mock
 from tests.providers.gcp.gcp_fixtures import (
     GCP_PROJECT_ID,
     GCP_US_CENTER1_LOCATION,
+    mock_api_client,
+    mock_is_api_active,
     set_mocked_gcp_provider,
 )
 
@@ -253,3 +255,52 @@ class Test_iam_sa_no_user_managed_keys:
             assert result[0].project_id == GCP_PROJECT_ID
             assert result[0].location == GCP_US_CENTER1_LOCATION
             assert result[0].resource_name == iam_client.service_accounts[0].name
+
+    def test_iam_sa_unreadable_keys(self):
+        """Only the account whose keys cannot be listed gets no finding."""
+
+        def client_with_denied_read(service, *args):
+            client = mock_api_client(service, *args)
+            sa_keys = client.projects().serviceAccounts().keys()
+            list_keys = sa_keys.list
+
+            def list_service_account_keys(name):
+                if name.endswith("/service-account1@gmail.com"):
+                    raise Exception("Permission denied")
+                return list_keys(name=name)
+
+            sa_keys.list = list_service_account_keys
+            return client
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_gcp_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__is_api_active__",
+                new=mock_is_api_active,
+            ),
+            mock.patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__generate_client__",
+                new=client_with_denied_read,
+            ),
+        ):
+            from prowler.providers.gcp.services.iam.iam_service import IAM
+
+            iam_client = IAM(set_mocked_gcp_provider(project_ids=[GCP_PROJECT_ID]))
+            assert len(iam_client.service_accounts) == 2
+
+            with mock.patch(
+                "prowler.providers.gcp.services.iam.iam_sa_no_user_managed_keys.iam_sa_no_user_managed_keys.iam_client",
+                new=iam_client,
+            ):
+                from prowler.providers.gcp.services.iam.iam_sa_no_user_managed_keys.iam_sa_no_user_managed_keys import (
+                    iam_sa_no_user_managed_keys,
+                )
+
+                result = iam_sa_no_user_managed_keys().execute()
+
+                assert [finding.resource_name for finding in result] == [
+                    iam_client.service_accounts[1].name
+                ]
