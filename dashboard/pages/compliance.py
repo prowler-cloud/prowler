@@ -267,6 +267,20 @@ def _dispatch_compliance_renderer(data, analytics_input):
     return module.get_table(data), data
 
 
+def _keep_available_values(selected_values, column):
+    """Drop the selected filter values that the loaded compliance data lacks.
+
+    The account and region filters keep their selection when another compliance
+    is chosen, so they can hold values that only exist in the previous one.
+    """
+    available_values = set(column)
+    return [
+        value
+        for value in selected_values
+        if value == "All" or value in available_values
+    ]
+
+
 @callback(
     [
         Output("output", "children"),
@@ -370,6 +384,7 @@ def display_data(
     data = _ensure_scope_columns(data)
 
     # Filter ACCOUNT
+    account_filter = _keep_available_values(account_filter, data["ACCOUNTID"])
     if account_filter == ["All"]:
         updated_cloud_account_values = data["ACCOUNTID"].unique()
 
@@ -394,6 +409,9 @@ def display_data(
     ]
 
     # Filter REGION
+    region_filter_analytics = _keep_available_values(
+        region_filter_analytics, data["REGION"]
+    )
     if region_filter_analytics == ["All"]:
         updated_region_account_values = data["REGION"].unique()
     elif "All" in region_filter_analytics and len(region_filter_analytics) > 1:
@@ -432,19 +450,12 @@ def display_data(
     # Filter by selected date (as string)
     if date_filter_analytics in options_date:
         data = data[data["ASSESSMENTDAY"].astype(str) == date_filter_analytics]
-    else:
+    elif options_date:
         date_filter_analytics = options_date[0]
         data = data[data["ASSESSMENTDAY"].astype(str) == date_filter_analytics]
 
     if data.empty:
-        fig = px.pie()
-        pie_1 = dcc.Graph(
-            figure=fig,
-            config={"displayModeBar": False},
-            style={"height": "250px", "width": "250px", "right": "0px"},
-        )
-
-        return [
+        return (
             html.Div(
                 [
                     html.H5(
@@ -458,8 +469,16 @@ def display_data(
                     "margin-right": "0.8%",
                     "margin-bottom": "10px",
                 },
-            )
-        ]
+            ),
+            [],
+            [],
+            account_filter,
+            account_filter_options,
+            region_filter_analytics,
+            region_filter_options,
+            date_filter_analytics,
+            options_date,
+        )
     else:
         # Check cases where the compliance start with AWS_
         if "aws_" in analytics_input:
