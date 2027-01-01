@@ -19,8 +19,8 @@ export const S3IntegrationCard = () => {
       <CardHeader>
         <div className="flex w-full flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <AmazonS3Icon size={40} />
-            <div className="flex flex-col gap-1">
+            <AmazonS3Icon size={40} className="shrink-0 rounded-md" />
+            <div className="flex min-w-0 flex-col gap-1">
               <div className="flex items-center gap-2">
                 <h4 className="text-lg font-bold text-gray-900 dark:text-gray-100">
                   Amazon S3
@@ -33,7 +33,7 @@ export const S3IntegrationCard = () => {
                 )}
               </div>
               <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-                <p className="text-xs text-nowrap text-gray-500 dark:text-gray-300">
+                <p className="text-xs text-gray-500 dark:text-gray-300">
                   Export security findings to Amazon S3 buckets.
                   {isCloudOnly && " Existing S3 integrations keep working."}
                 </p>
