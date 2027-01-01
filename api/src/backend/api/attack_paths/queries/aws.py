@@ -1349,26 +1349,16 @@ AWS_EC2_PRIVESC_PASSROLE_IAM = AttackPathsQueryDefinition(
     provider="aws",
     outcome=AttackPathsQueryOutcome.CODE_EXECUTION,
     cypher=f"""
-        // Find principals with iam:PassRole permission
-        MATCH path_principal = (aws:AWSAccount {{id: $provider_uid}})--(principal:AWSPrincipal)-[:POLICY]->(passrole_policy:AWSPolicy)-[:STATEMENT]->(stmt_passrole:AWSPolicyStatement {{effect: 'Allow'}})
-        MATCH (stmt_passrole)-[:HAS_ACTION]->(act:AWSPolicyStatementActionItem)
-        WHERE toLower(act.value) IN ['iam:*', 'iam:passrole']
+        // Find principals with ec2:RunInstances permission
+        MATCH path_principal = (aws:AWSAccount {{id: $provider_uid}})--(principal:AWSPrincipal)-[:POLICY]->(ec2_policy:AWSPolicy)-[:STATEMENT]->(stmt_ec2:AWSPolicyStatement {{effect: 'Allow'}})
+        MATCH (stmt_ec2)-[:HAS_ACTION]->(act:AWSPolicyStatementActionItem)
+        WHERE toLower(act.value) IN ['ec2:*', 'ec2:runinstances']
             OR act.value = '*'
-        WITH DISTINCT aws, principal, stmt_passrole, path_principal
+        WITH DISTINCT aws, principal, path_principal
 
-        // Find ec2:RunInstances permission
-        MATCH (principal)-[:POLICY]->(ec2_policy:AWSPolicy)-[:STATEMENT]->(stmt_ec2:AWSPolicyStatement {{effect: 'Allow'}})
-        MATCH (stmt_ec2)-[:HAS_ACTION]->(act2:AWSPolicyStatementActionItem)
-        WHERE toLower(act2.value) IN ['ec2:*', 'ec2:runinstances']
-            OR act2.value = '*'
-        WITH DISTINCT aws, principal, stmt_passrole, path_principal
-
-        // Find roles that trust EC2 service (can be passed to EC2)
-        MATCH path_target = (aws)--(target_role:AWSRole)-[:TRUSTS_AWS_PRINCIPAL]->(:AWSPrincipal {{arn: 'ec2.amazonaws.com'}})
-        MATCH (stmt_passrole)-[:HAS_RESOURCE]->(res:AWSPolicyStatementResourceItem)
-        WHERE res.value = '*'
-            OR res.value CONTAINS target_role.name
-            OR target_role.arn CONTAINS res.value
+        // Find roles that trust EC2 service and that Cartography computed the principal can pass
+        MATCH path_target = (principal)-[:CAN_PASS_ROLE]->(target_role:AWSRole)-[:TRUSTS_AWS_PRINCIPAL]->(:AWSPrincipal {{arn: 'ec2.amazonaws.com'}})
+        MATCH (aws)--(target_role)
 
         WITH DISTINCT path_principal, path_target
         WITH collect(path_principal) + collect(path_target) AS paths
