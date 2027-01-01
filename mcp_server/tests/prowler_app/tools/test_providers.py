@@ -17,6 +17,7 @@ pydantic ``Field`` defaults and a raised failure arrives the way a client sees
 it.
 """
 
+import httpx
 import pytest
 from fastmcp import Client
 
@@ -314,3 +315,69 @@ async def test_a_secret_lookup_failure_does_not_pass_as_having_no_secret(
             )
 
     assert f"POST {SECRETS}" not in mock_router.paths()
+
+
+async def test_connecting_a_provider_ignores_the_same_uid_under_another_type(
+    mcp_root_server, mock_api_client, mock_router
+):
+    """A UID is only unique within its provider type.
+
+    A GitHub organization and a Kubernetes context can both be called
+    ``acme``. Matching on the UID alone would rename the existing provider, or
+    store the new credentials in it.
+    """
+    providers = [
+        jsonapi_resource("providers", "p-github", {"uid": "acme", "provider": "github"})
+    ]
+
+    def list_providers(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        return httpx.Response(
+            200,
+            json=jsonapi_collection(
+                [
+                    provider
+                    for provider in providers
+                    if provider["attributes"]["uid"] == params["filter[uid]"]
+                    and provider["attributes"]["provider"]
+                    == params.get(
+                        "filter[provider]", provider["attributes"]["provider"]
+                    )
+                ]
+            ),
+        )
+
+    def create_provider(_request: httpx.Request) -> httpx.Response:
+        provider = jsonapi_resource(
+            "providers",
+            "p1",
+            {**PROVIDER_ATTRIBUTES, "uid": "acme", "provider": "kubernetes"},
+        )
+        providers.append(provider)
+        return httpx.Response(201, json=jsonapi_document(provider))
+
+    mock_router.add_handler("GET", PROVIDERS, list_providers)
+    mock_router.add_handler("POST", PROVIDERS, create_provider)
+    mock_router.add(
+        "POST", CONNECTION, status=401, json=jsonapi_error(401, "Token expired.")
+    )
+    mock_router.add_handler(
+        "GET",
+        PROVIDER,
+        lambda _request: httpx.Response(200, json=jsonapi_document(providers[-1])),
+    )
+
+    async with Client(mcp_root_server) as client:
+        result = await client.call_tool(
+            "prowler_connect_provider",
+            {
+                "provider_uid": "acme",
+                "provider_type": "kubernetes",
+                "alias": "production",
+            },
+        )
+
+    assert result.data["provider"]["id"] == "p1"
+    assert not [
+        request for request in mock_router.requests if request.method == "PATCH"
+    ]
