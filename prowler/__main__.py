@@ -298,7 +298,9 @@ def prowler():
         args.output_formats.extend(get_available_compliance_frameworks(provider))
 
     # Set Logger configuration
-    set_logging_config(args.log_level, args.log_file, args.only_logs)
+    set_logging_config(
+        args.log_level, args.log_file, args.only_logs, args.library_log_level
+    )
 
     if args.list_services:
         print_services(list_services(provider))
