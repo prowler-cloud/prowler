@@ -1,4 +1,4 @@
-from typing import Any, List
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -90,20 +90,20 @@ class Test_kms_cmk_rotation_enabled:
         kms_client = client("kms", region_name=AWS_REGION_US_EAST_1)
         kms_client.__dict__["region"] = AWS_REGION_US_EAST_1
         # Creaty KMS key with rotation
+        unreadable_key_ids = set()
         for i in range(no_of_keys_created):
             key = kms_client.create_key()["KeyMetadata"]
-            if i not in [2, 4]:
+            if i in [2, 4]:
+                unreadable_key_ids.add(key["KeyId"])
+            else:
                 kms_client.enable_key_rotation(KeyId=key["KeyId"])
 
         orig_get_key_rotation_status = kms_client.get_key_rotation_status
 
-        def mock_get_key_rotation_status(KeyId: str, count: List[int] = [0]) -> Any:
-            if count[0] in [2, 4]:
-                count[0] += 1
+        def mock_get_key_rotation_status(KeyId: str) -> Any:
+            if KeyId in unreadable_key_ids:
                 raise Exception("FakeClientError")
-            else:
-                count[0] += 1
-                return orig_get_key_rotation_status(KeyId=KeyId)
+            return orig_get_key_rotation_status(KeyId=KeyId)
 
         kms_client.get_key_rotation_status = mock_get_key_rotation_status
 
