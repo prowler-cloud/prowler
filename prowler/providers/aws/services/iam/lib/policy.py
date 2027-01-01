@@ -87,7 +87,9 @@ def _is_unconditional_all_resources_statement(statement: dict) -> bool:
     return "*" in resources
 
 
-def get_effective_actions(policy: dict) -> set[str]:
+def get_effective_actions(
+    policy: dict, include_scoped_denies: bool = False
+) -> set[str]:
     """
     Calculates the set of effectively allowed IAM actions from a policy document.
 
@@ -96,8 +98,13 @@ def get_effective_actions(policy: dict) -> set[str]:
     and applies the Deny > Allow precedence. Assumes standard AWS policy
     format where Action/NotAction is a string or a list of strings.
 
+    A Deny that has a Condition or does not cover every resource still leaves
+    its actions allowed elsewhere, so by default it does not remove them.
+
     Args:
         policy (dict): The IAM policy document.
+        include_scoped_denies (bool): Also remove the actions of those Deny
+            statements. Use it to find actions that no Deny restricts.
 
     Returns:
         set[str]: A set of effectively allowed IAM action strings.
@@ -124,6 +131,16 @@ def get_effective_actions(policy: dict) -> set[str]:
         effect = effect.strip().lower()
 
         if effect not in ["allow", "deny"]:
+            continue
+
+        # A Deny without Resource (e.g. in a trust policy) is not scoped
+        if (
+            effect == "deny"
+            and not include_scoped_denies
+            and not _is_unconditional_all_resources_statement(
+                {"Resource": "*", **statement}
+            )
+        ):
             continue
 
         actions = statement.get("Action")
@@ -160,16 +177,10 @@ def get_effective_actions(policy: dict) -> set[str]:
                 else:
                     allow_not_action_exclusions.intersection_update(expanded_exclusions)
             else:  # deny
-                # Scoped or conditional Deny NotAction statements do not deny
-                # actions on every resource, so intersecting them globally can
-                # suppress allowed actions and hide privilege escalation.
-                if _is_unconditional_all_resources_statement(statement):
-                    if deny_not_action_exclusions is None:
-                        deny_not_action_exclusions = expanded_exclusions
-                    else:
-                        deny_not_action_exclusions.intersection_update(
-                            expanded_exclusions
-                        )
+                if deny_not_action_exclusions is None:
+                    deny_not_action_exclusions = expanded_exclusions
+                else:
+                    deny_not_action_exclusions.intersection_update(expanded_exclusions)
 
     all_actions = None
 
@@ -231,7 +242,9 @@ def check_full_service_access(service: str, policy: dict) -> bool:
         )
     )
 
-    effective_allowed_actions = get_effective_actions(policy)
+    effective_allowed_actions = get_effective_actions(
+        policy, include_scoped_denies=True
+    )
 
     if not all_target_service_actions.issubset(effective_allowed_actions):
         return False

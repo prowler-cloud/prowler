@@ -297,6 +297,31 @@ class Test_Policy:
         assert "s3:GetObject" in result
         assert "kms:Decrypt" not in result
 
+    def test_check_full_service_access_scoped_denies(self):
+        allow = {"Effect": "Allow", "Action": "kms:*", "Resource": "*"}
+        scoped_denies = [
+            {
+                "Effect": "Deny",
+                "NotAction": "s3:*",
+                "NotResource": "arn:aws:s3:::example-bucket",
+            },
+            {
+                "Effect": "Deny",
+                "Action": "kms:Decrypt",
+                "Resource": "arn:aws:kms:eu-west-1:123456789012:key/restricted",
+            },
+            {
+                "Effect": "Deny",
+                "Action": "kms:*",
+                "Resource": "*",
+                "Condition": {"StringNotEquals": {"aws:RequestedRegion": "eu-west-1"}},
+            },
+        ]
+        for deny in scoped_denies:
+            policy = {"Version": "2012-10-17", "Statement": [allow, deny]}
+            assert check_full_service_access("kms", policy) is False
+            assert "kms:Decrypt" in get_effective_actions(policy)
+
     def test_check_full_service_access_multiple_allow_not_action(self):
         disjoint = {
             "Version": "2012-10-17",
