@@ -1,0 +1,1 @@
+--gcp-retries-max-attempts is now applied to the API calls made by the GCP provider itself, such as listing the organization's projects with the Cloud Asset API
