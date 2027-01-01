@@ -1,0 +1,1 @@
+`cloudwatch_log_metric_filter_security_group_changes` check covers in-place security group rule modifications
