@@ -1,12 +1,12 @@
 dependencies:
 - name: postgresql
   repository: oci://registry-1.docker.io/bitnamicharts
-  version: 18.2.0
+  version: 18.12.34
 - name: valkey
   repository: https://valkey.io/valkey-helm/
   version: 0.9.3
 - name: neo4j
   repository: https://helm.neo4j.com/neo4j
   version: 2025.12.1
-digest: sha256:da19233c6832727345fcdb314d683d30aa347d349f270023f3a67149bffb009b
-generated: "2026-01-26T12:00:06.798702+02:00"
+digest: sha256:5c3d12f4778053be239506342f0cabc6972b03538ee5f414fd8e10d27de68e80
+generated: "2026-12-27T20:01:29.642514162Z"
