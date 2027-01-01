@@ -139,6 +139,7 @@ from prowler.lib.outputs.sarif.sarif import SARIF
 from prowler.lib.outputs.slack.slack import Slack
 from prowler.lib.outputs.summary_table import display_summary_table
 from prowler.providers.alibabacloud.models import AlibabaCloudOutputOptions
+from prowler.providers.aws.lib.arn.arn import get_arns_without_findings
 from prowler.providers.aws.lib.s3.s3 import S3
 from prowler.providers.aws.lib.security_hub.security_hub import SecurityHub
 from prowler.providers.aws.models import AWSOutputOptions
@@ -606,6 +607,15 @@ def prowler():
         logger.error(
             "There are no checks to execute. Please, check your input arguments"
         )
+
+    # With --status, an ARN can have findings that are not in this list
+    if getattr(args, "resource_arn", None) and not args.status and not args.only_logs:
+        arns_without_findings = get_arns_without_findings(args.resource_arn, findings)
+        if arns_without_findings:
+            arns = "\n".join(f"- {arn}" for arn in arns_without_findings)
+            print(
+                f"{Style.BRIGHT}{Fore.YELLOW}\nThere are no findings for these ARNs. Check that they exist, that they are separated by spaces and that the checks executed apply to them:\n{arns}{Style.RESET_ALL}\n"
+            )
 
     # Prowler Fixer
     if output_options.fixer:
