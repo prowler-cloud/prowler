@@ -470,6 +470,9 @@ aws:
   # Allowed CloudFront MinimumProtocolVersion values that enable post-quantum hybrid key exchange
   cloudfront_pqc_min_protocol_versions:
     - "TLSv1.3_2025"
+  # aws.cloudfront_distributions_security_headers_enforced
+  # Minimum Strict-Transport-Security max-age in seconds (default: one year)
+  cloudfront_min_hsts_max_age: 31536000
   # aws.apigateway_domain_name_pqc_tls_enabled
   # Allowed post-quantum TLS security policies for API Gateway custom domain names
   apigateway_pqc_tls_allowed_policies:

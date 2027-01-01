@@ -11,7 +11,7 @@
   "Severity": "medium",
   "ResourceType": "AwsCloudFrontDistribution",
   "ResourceGroup": "network",
-  "Description": "**CloudFront distributions** are assessed for a **response headers policy** on every cache behavior that adds the `Strict-Transport-Security`, `X-Content-Type-Options` and `X-Frame-Options` security headers. Both custom and AWS-managed policies are evaluated.",
+  "Description": "**CloudFront distributions** are assessed for a **response headers policy** on every cache behavior that adds the `Strict-Transport-Security`, `X-Content-Type-Options` and `X-Frame-Options` security headers, with an HSTS `max-age` of at least `cloudfront_min_hsts_max_age` seconds (one year by default). Both custom and AWS-managed policies are evaluated.",
   "Risk": "Without these headers, browsers may accept downgraded HTTP connections (**SSL stripping**), interpret responses as a different content type (**MIME sniffing**) and render pages inside attacker-controlled frames (**clickjacking**). Missing security headers are a common penetration test finding.",
   "RelatedUrl": "",
   "AdditionalURLs": [
