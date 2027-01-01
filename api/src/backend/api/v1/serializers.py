@@ -48,6 +48,7 @@ from api.models import (
 from api.rbac.permissions import get_manage_account_assignments
 from api.rls import Tenant
 from api.v1.serializer_utils.authentication import blacklist_user_refresh_tokens
+from api.v1.serializer_utils.base import YAML_PARSE_ERRORS
 from api.v1.serializer_utils.integrations import (
     AWSCredentialSerializer,
     IntegrationConfigField,
@@ -2080,7 +2081,7 @@ class KubernetesProviderSecret(serializers.Serializer):
     def validate_kubeconfig_content(self, kubeconfig_content):
         try:
             kubeconfig = yaml.safe_load(kubeconfig_content)
-        except yaml.YAMLError as exc:
+        except YAML_PARSE_ERRORS as exc:
             raise serializers.ValidationError(
                 KUBERNETES_KUBECONFIG_INVALID_ERROR
             ) from exc

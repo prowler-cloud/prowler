@@ -5,6 +5,7 @@ from api.v1.serializer_utils.integrations import (
     JiraCredentialSerializer,
     S3ConfigSerializer,
 )
+from api.v1.serializer_utils.processors import ProcessorConfigField
 from api.v1.serializer_utils.providers import ProviderSecretField
 from api.v1.serializers import (
     KUBERNETES_KUBECONFIG_INVALID_ERROR,
@@ -18,6 +19,26 @@ from api.v1.serializers import (
 )
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIRequestFactory
+
+# YAML that makes yaml.safe_load raise something other than yaml.YAMLError, and a
+# part of it that must not be in the error
+UNPARSEABLE_YAML_VALUES = pytest.mark.parametrize(
+    "content, leaked_value",
+    [
+        pytest.param("a: 2020-99-99", "2020-99-99", id="date-that-does-not-exist"),
+        pytest.param("a: !!int x", "!!int", id="int-tag-that-does-not-match"),
+        pytest.param("[" * 5000, "[[", id="too-many-nested-lists"),
+        pytest.param("a: !!bool x", "!!bool", id="bool-tag-that-does-not-match"),
+        pytest.param(
+            "a: !!timestamp x", "!!timestamp", id="timestamp-tag-that-does-not-match"
+        ),
+        pytest.param("a: !!int ''", "!!int", id="int-tag-without-value"),
+        pytest.param("a: 1" + ":59" * 400 + ".5", ":59", id="base-60-number-too-large"),
+        pytest.param(
+            "a: !!timestamp {=: 1}", "!!timestamp", id="timestamp-tag-on-a-mapping"
+        ),
+    ],
+)
 
 
 class TestS3ConfigSerializer:
@@ -676,11 +697,42 @@ users:
         assert not serializer.is_valid()
         assert "kubeconfig_content" in serializer.errors
 
+    @UNPARSEABLE_YAML_VALUES
+    def test_kubeconfig_with_unparseable_yaml_value_is_rejected(
+        self, content, leaked_value
+    ):
+        self._assert_rejected_without_echo(
+            content, leaked_value, KUBERNETES_KUBECONFIG_INVALID_ERROR
+        )
+
     def test_non_mapping_kubeconfig_is_rejected(self):
         serializer = KubernetesProviderSecret(data={"kubeconfig_content": "[]"})
 
         assert not serializer.is_valid()
         assert "kubeconfig_content" in serializer.errors
+
+
+class TestProcessorConfigField:
+    @UNPARSEABLE_YAML_VALUES
+    def test_unparseable_yaml_value_is_rejected(self, content, leaked_value):
+        with pytest.raises(ValidationError) as exc_info:
+            ProcessorConfigField().run_validation(content)
+
+        assert exc_info.value.detail == ["Invalid YAML format"]
+        assert leaked_value not in str(exc_info.value.detail)
+
+    def test_malformed_yaml_is_rejected(self):
+        with pytest.raises(ValidationError) as exc_info:
+            ProcessorConfigField().run_validation("Mutelist: [")
+
+        assert exc_info.value.detail == ["Invalid YAML format"]
+
+    def test_valid_yaml_is_accepted(self):
+        content = "Mutelist:\n  Accounts:\n    '*':\n      Checks: {}\n"
+
+        assert ProcessorConfigField().run_validation(content) == {
+            "Mutelist": {"Accounts": {"*": {"Checks": {}}}}
+        }
 
 
 @pytest.mark.django_db
