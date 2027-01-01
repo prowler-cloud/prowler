@@ -39,7 +39,7 @@
     {
       "Id": "ac_2_3_a",
       "Name": "AC-2(3)(a)",
-      "Description": "Support the management of system accounts using [Assignment: organization-defined automated mechanisms].",
+      "Description": "Disable accounts within [Assignment: organization-defined time period] when the accounts: (a) Have expired.",
       "Attributes": [
         {
           "ItemId": "ac_2_3_a",
@@ -246,7 +246,7 @@
     {
       "Id": "ac_2_g",
       "Name": "AC-2(g)",
-      "Description": "The organization: g. Monitors the use of information system accounts.",
+      "Description": "Monitor the use of accounts.",
       "Attributes": [
         {
           "ItemId": "ac_2_g",
@@ -336,28 +336,6 @@
         "sagemaker_notebook_instance_without_direct_internet_access_configured",
         "ec2_confidential_workload_host_imdsv2_not_enforced",
         "kms_key_enclave_attestation_not_enforced"
-      ]
-    },
-    {
-      "Id": "ac_3_1",
-      "Name": "AC-3(1) Restricted Access To Privileged Functions",
-      "Description": "Employ an audited override of automated access control mechanisms under [Assignment: organization-defined conditions] by [Assignment: organization-defined roles].",
-      "Attributes": [
-        {
-          "ItemId": "ac_3_1",
-          "Section": "Access Control (AC)",
-          "SubSection": "Access Enforcement (AC-3)",
-          "Service": "aws"
-        }
-      ],
-      "Checks": [
-        "cloudtrail_multi_region_enabled",
-        "cloudtrail_cloudwatch_logging_enabled",
-        "cloudtrail_s3_dataevents_read_enabled",
-        "cloudtrail_s3_dataevents_write_enabled",
-        "rds_instance_integration_cloudwatch_logs",
-        "redshift_cluster_audit_logging",
-        "s3_bucket_server_access_logging_enabled"
       ]
     },
     {
@@ -1049,7 +1027,7 @@
     },
     {
       "Id": "ac_4_21",
-      "Name": "AC-4(21) Physical Or Logical Separation Of Infomation Flows",
+      "Name": "AC-4(21) Physical Or Logical Separation Of Information Flows",
       "Description": "Separate information flows logically or physically using [Assignment: organization-defined mechanisms and/or techniques] to accomplish [Assignment: organization-defined required separations by types of information].",
       "Attributes": [
         {
@@ -1294,7 +1272,7 @@
     {
       "Id": "ac_7_4",
       "Name": "AC-7(4) Use Of Alternate Authentication Factor",
-      "Description": "Prevent non-privileged users from executing privileged functions.",
+      "Description": "Allow the use of [Assignment: organization-defined authentication factors] that are different from the primary authentication factors after the number of organization-defined consecutive invalid logon attempts have been exceeded; and Enforce a limit of [Assignment: organization-defined number] consecutive invalid logon attempts through use of the alternative factors by a user during a [Assignment: organization-defined time period].",
       "Attributes": [
         {
           "ItemId": "ac_7_4",
@@ -1487,7 +1465,7 @@
     {
       "Id": "ac_17_10",
       "Name": "AC-17(10) Authenticate Remote Commands",
-      "Description": "Provide the capability to disconnect or disable remote access to the system within [Assignment: organization-defined time period].",
+      "Description": "Implement [Assignment: organization-defined mechanisms] to authenticate [Assignment: organization-defined remote commands].",
       "Attributes": [
         {
           "ItemId": "ac_17_10",
@@ -1746,7 +1724,7 @@
     {
       "Id": "au_3_f",
       "Name": "AU-3(f)",
-      "Description": "Ensure that audit records contain information that establishes the following: e. Outcome of the event.",
+      "Description": "Ensure that audit records contain information that establishes the following: f. Identity of any individuals, subjects, or objects/entities associated with the event.",
       "Attributes": [
         {
           "ItemId": "au_3_f",
@@ -1876,7 +1854,7 @@
     },
     {
       "Id": "au_6_5",
-      "Name": "AU-6(5) Central Review And Analysis",
+      "Name": "AU-6(5) Integrated Analysis Of Audit Records",
       "Description": "Integrate analysis of audit records with analysis of [Selection (one or more): vulnerability scanning information; performance data; system monitoring information; [Assignment: organization-defined data/information collected from other sources]] to further enhance the ability to identify inappropriate or unusual activity.",
       "Attributes": [
         {
@@ -1912,7 +1890,7 @@
     },
     {
       "Id": "au_6_6",
-      "Name": "AU-6(6) Correletion With Physical Monitoring",
+      "Name": "AU-6(6) Correlation With Physical Monitoring",
       "Description": "Correlate information from audit records with information obtained from monitoring physical access to further enhance the ability to identify suspicious, inappropriate, unusual, or malevolent activity.",
       "Attributes": [
         {
@@ -1939,7 +1917,7 @@
     },
     {
       "Id": "au_6_9",
-      "Name": "AU-6(9) Correletion With From Nontechnical Sources",
+      "Name": "AU-6(9) Correlation With Information From Nontechnical Sources",
       "Description": "Correlate information from nontechnical sources with audit record information to enhance organization-wide situational awareness.",
       "Attributes": [
         {
@@ -2071,7 +2049,7 @@
     },
     {
       "Id": "au_9_7",
-      "Name": "AU-9(7) Store On Component With Different Operation Systems",
+      "Name": "AU-9(7) Store On Component With Different Operating System",
       "Description": "Store audit information on a component running a different operating system than the system or component being audited.",
       "Attributes": [
         {
@@ -2198,7 +2176,7 @@
     },
     {
       "Id": "au_12_1",
-      "Name": "AU-12(1) System-Wide And Time-Correlated Audit Trial",
+      "Name": "AU-12(1) System-Wide And Time-Correlated Audit Trail",
       "Description": "Compile audit records from [Assignment: organization-defined system components] into a system-wide (logical or physical) audit trail that is time-correlated to within [Assignment: organization-defined level of tolerance for the relationship between time stamps of individual records in the audit trail].",
       "Attributes": [
         {
@@ -2515,7 +2493,7 @@
     {
       "Id": "ca_7",
       "Name": "Continuous Monitoring (CA-7)",
-      "Description": "Continuously monitor configuration management processes. Determine security impact, environment and operational risks.",
+      "Description": "Develop a system-level continuous monitoring strategy and implement continuous monitoring in accordance with the organization-level continuous monitoring strategy that includes: a. Establishing the following system-level metrics to be monitored: [Assignment: organization-defined system-level metrics]; b. Establishing [Assignment: organization-defined frequencies] for monitoring and [Assignment: organization-defined frequencies] for assessment of control effectiveness; c. Ongoing control assessments in accordance with the continuous monitoring strategy; d. Ongoing monitoring of system and organization-defined metrics in accordance with the continuous monitoring strategy; e. Correlation and analysis of information generated by control assessments and monitoring; f. Response actions to address results of the analysis of control assessment and monitoring information; and g. Reporting the security and privacy status of the system to [Assignment: organization-defined personnel or roles] [Assignment: organization-defined frequency].",
       "Attributes": [
         {
           "ItemId": "ca_7",
@@ -2847,7 +2825,7 @@
     {
       "Id": "cm_6",
       "Name": "Configuration Settings (CM-6)",
-      "Description": "The organization: (i) establishes mandatory configuration settings for information technology products employed within the information system; (ii) configures the security settings of information technology products to the most restrictive mode consistent with operational requirements; (iii) documents the configuration settings; and (iv) enforces the configuration settings in all components of the information system.",
+      "Description": "a. Establish and document configuration settings for components employed within the system that reflect the most restrictive mode consistent with operational requirements using [Assignment: organization-defined common secure configurations]; b. Implement the configuration settings; c. Identify, document, and approve any deviations from established configuration settings for [Assignment: organization-defined system components] based on [Assignment: organization-defined operational requirements] ; and d. Monitor and control changes to the configuration settings in accordance with organizational policies and procedures.",
       "Attributes": [
         {
           "ItemId": "cm_6",
@@ -2926,7 +2904,7 @@
     },
     {
       "Id": "cm_8_1",
-      "Name": "CM-8(1) Updates During Installation And Removals",
+      "Name": "CM-8(1) Updates During Installation And Removal",
       "Description": "Update the inventory of system components as part of component installations, removals, and system updates.",
       "Attributes": [
         {
@@ -3226,26 +3204,6 @@
         "elbv2_deletion_protection",
         "rds_instance_deletion_protection",
         "rds_instance_multi_az"
-      ]
-    },
-    {
-      "Id": "cp_1_2",
-      "Name": "CP-1(2)",
-      "Description": "Implement transaction recovery for systems that are transaction-based.",
-      "Attributes": [
-        {
-          "ItemId": "cp_1_2",
-          "Section": "Contingency Planning (CP)",
-          "SubSection": "Policy And Procedures (CP-1)",
-          "Service": "aws"
-        }
-      ],
-      "Checks": [
-        "efs_have_backup_enabled",
-        "rds_instance_backup_enabled",
-        "redshift_cluster_automated_snapshot",
-        "dynamodb_tables_pitr_enabled",
-        "s3_bucket_object_versioning"
       ]
     },
     {
@@ -3639,7 +3597,7 @@
     },
     {
       "Id": "ia_2_6",
-      "Name": "IA-2(6) Acces To Accounts — Separate Device",
+      "Name": "IA-2(6) Access To Accounts — Separate Device",
       "Description": "Implement multi-factor authentication for [Selection (one or more): local; network; remote] access to [Selection (one or more): privileged accounts; non-privileged accounts] such that: (a) One of the factors is provided by a device separate from the system gaining access; and (b) The device meets [Assignment: organization-defined strength of mechanism requirements].",
       "Attributes": [
         {
@@ -3786,7 +3744,7 @@
     {
       "Id": "ia_5",
       "Name": "Authenticator Management (IA-5)",
-      "Description": "Authenticate users and devices. Automate administrative control. Enforce restrictions. Protect against unauthorized use.",
+      "Description": "Manage system authenticators by: a. Verifying, as part of the initial authenticator distribution, the identity of the individual, group, role, service, or device receiving the authenticator; b. Establishing initial authenticator content for any authenticators issued by the organization; c. Ensuring that authenticators have sufficient strength of mechanism for their intended use; d. Establishing and implementing administrative procedures for initial authenticator distribution, for lost or compromised or damaged authenticators, and for revoking authenticators; e. Changing default authenticators prior to first use; f. Changing or refreshing authenticators [Assignment: organization-defined time period by authenticator type] or when [Assignment: organization-defined events] occur; g. Protecting authenticator content from unauthorized disclosure and modification; h. Requiring individuals to take, and having devices implement, specific controls to protect authenticators; and i. Changing authenticators for group or role accounts when membership to those accounts changes.",
       "Attributes": [
         {
           "ItemId": "ia_5",
@@ -4109,7 +4067,7 @@
     },
     {
       "Id": "pe_6_2",
-      "Name": "PE-6(2) Monitoring Physical Access",
+      "Name": "PE-6(2) Automated Intrusion Recognition And Responses",
       "Description": "Recognize [Assignment: organization-defined classes or types of intrusions] and initiate [Assignment: organization-defined response actions] using [Assignment: organization-defined automated mechanisms].",
       "Attributes": [
         {
@@ -4378,80 +4336,6 @@
       ]
     },
     {
-      "Id": "ra_1_a",
-      "Name": "RA-1(a)",
-      "Description": "Establish and maintain a cyber threat hunting capability to: 1. Search for indicators of compromise in organizational systems; and 2. Detect, track, and disrupt threats that evade existing controls.",
-      "Attributes": [
-        {
-          "ItemId": "ra_1_a",
-          "Section": "Risk Assessment (RA)",
-          "SubSection": "Policy And Procedures (RA-1)",
-          "Service": "guarduty"
-        }
-      ],
-      "Checks": [
-        "guardduty_is_enabled"
-      ],
-      "ConfigRequirements": [
-        {
-          "Check": "guardduty_is_enabled",
-          "ConfigKey": "mute_non_default_regions",
-          "Operator": "eq",
-          "Value": false
-        }
-      ]
-    },
-    {
-      "Id": "ra_1_a_1",
-      "Name": "RA-1(a)(1)",
-      "Description": "Establish and maintain a cyber threat hunting capability to: 1. Search for indicators of compromise in organizational systems.",
-      "Attributes": [
-        {
-          "ItemId": "ra_1_a_1",
-          "Section": "Risk Assessment (RA)",
-          "SubSection": "Policy And Procedures (RA-1)",
-          "SubGroup": "RA-1(a)",
-          "Service": "guarduty"
-        }
-      ],
-      "Checks": [
-        "guardduty_is_enabled"
-      ],
-      "ConfigRequirements": [
-        {
-          "Check": "guardduty_is_enabled",
-          "ConfigKey": "mute_non_default_regions",
-          "Operator": "eq",
-          "Value": false
-        }
-      ]
-    },
-    {
-      "Id": "ra_1_a_2",
-      "Name": "RA-1(a)(2)",
-      "Description": "a. Establish and maintain a cyber threat hunting capability to: 2. Detect, track, and disrupt threats that evade existing controls.",
-      "Attributes": [
-        {
-          "ItemId": "ra_1_a_2",
-          "Section": "Risk Assessment (RA)",
-          "SubSection": "Policy And Procedures (RA-1)",
-          "SubGroup": "RA-1(a)",
-          "Service": "guarduty"
-        }
-      ],
-      "Checks": [
-        "guardduty_is_enabled"
-      ],
-      "ConfigRequirements": [
-        {
-          "Check": "guardduty_is_enabled",
-          "ConfigKey": "mute_non_default_regions",
-          "Operator": "eq",
-          "Value": false
-        }
-      ]
-    },
-    {
       "Id": "ra_3_4",
       "Name": "RA-3(4) Predictive Cyber Analytics",
       "Description": "Employ the following advanced automation and analytics capabilities to predict and identify risks to [Assignment: organization-defined systems or system components]: [Assignment: organization-defined advanced automation and analytics capabilities].",
@@ -4551,7 +4435,7 @@
     {
       "Id": "ra_10_a",
       "Name": "RA-10(a)",
-      "Description": "Establish and maintain a cyber threat hunting capability to: 1. Search for indicators of compromise in organizational systems; and 2. Detect, track, and disrupt threats that evade existings.",
+      "Description": "Establish and maintain a cyber threat hunting capability to: 1. Search for indicators of compromise in organizational systems; and 2. Detect, track, and disrupt threats that evade existing controls.",
       "Attributes": [
         {
           "ItemId": "ra_10_a",
@@ -4575,7 +4459,7 @@
     {
       "Id": "ra_10_a_1",
       "Name": "RA-10(a)(1)",
-      "Description": "Establish and maintain a cyber threat hunting capability to: 1. Search for indicators of compromise in organizational systems; and 2. Detect, track, and disrupt threats that evade existings.",
+      "Description": "Establish and maintain a cyber threat hunting capability to: 1. Search for indicators of compromise in organizational systems; and 2. Detect, track, and disrupt threats that evade existing controls.",
       "Attributes": [
         {
           "ItemId": "ra_10_a_1",
@@ -4600,7 +4484,7 @@
     {
       "Id": "ra_10_a_2",
       "Name": "RA-10(a)(2)",
-      "Description": "a. Establish and maintain a cyber threat hunting capability to: 2. Detect, track, and disrupt threats that evade existings.",
+      "Description": "a. Establish and maintain a cyber threat hunting capability to: 2. Detect, track, and disrupt threats that evade existing controls.",
       "Attributes": [
         {
           "ItemId": "ra_10_a_2",
@@ -4620,22 +4504,6 @@
           "Operator": "eq",
           "Value": false
         }
-      ]
-    },
-    {
-      "Id": "sa_1_1",
-      "Name": "SA-1(1)",
-      "Description": "Require the developer of the system, system component, or system service to enable integrity verification of software and firmware components.",
-      "Attributes": [
-        {
-          "ItemId": "sa_1_1",
-          "Section": "System and Services Acquisition (SA)",
-          "SubSection": "Policy And Procedures (SA-1)",
-          "Service": "cloudtrail"
-        }
-      ],
-      "Checks": [
-        "cloudtrail_log_file_validation_enabled"
       ]
     },
     {
@@ -4846,33 +4714,6 @@
       ],
       "Checks": [
         "rds_instance_multi_az"
-      ]
-    },
-    {
-      "Id": "sc_7_2",
-      "Name": "SC-7(2) Public Access",
-      "Description": "Provide the capability to dynamically isolate [Assignment: organization-defined system components] from other system components.",
-      "Attributes": [
-        {
-          "ItemId": "sc_7_2",
-          "Section": "System and Communications Protection (SC)",
-          "SubSection": "Boundary Protection (SC-7)",
-          "Service": "guarduty"
-        }
-      ],
-      "Checks": [
-        "ec2_ebs_public_snapshot",
-        "ec2_instance_public_ip",
-        "emr_cluster_master_nodes_no_public_ip",
-        "awslambda_function_not_publicly_accessible",
-        "awslambda_function_url_public",
-        "rds_instance_no_public_access",
-        "rds_snapshots_public_access",
-        "redshift_cluster_public_access",
-        "s3_bucket_public_access",
-        "s3_bucket_policy_public_write_access",
-        "s3_account_level_public_access_blocks",
-        "sagemaker_notebook_instance_without_direct_internet_access_configured"
       ]
     },
     {
@@ -5142,8 +4983,8 @@
     },
     {
       "Id": "sc_7_20",
-      "Name": "SC-7(20) Prevent Discovery Of System Components",
-      "Description": "Prevent the discovery of specific system components that represent a managed interface.",
+      "Name": "SC-7(20) Dynamic Isolation And Segregation",
+      "Description": "Provide the capability to dynamically isolate [Assignment: organization-defined system components] from other system components.",
       "Attributes": [
         {
           "ItemId": "sc_7_20",
@@ -5526,7 +5367,7 @@
     },
     {
       "Id": "sc_8_4",
-      "Name": "SC-8(4) Conceal Or Ramdomize Communications",
+      "Name": "SC-8(4) Conceal Or Randomize Communications",
       "Description": "Implement cryptographic mechanisms to conceal or randomize communication patterns unless otherwise protected by [Assignment: organization-defined alternative physical controls].",
       "Attributes": [
         {
@@ -5915,30 +5756,8 @@
       ]
     },
     {
-      "Id": "si_1_1_c",
-      "Name": "SI-1(1)(c)",
-      "Description": "Audit the use of the manual override capability.",
-      "Attributes": [
-        {
-          "ItemId": "si_1_1_c",
-          "Section": "System and Information integrity (SI)",
-          "SubSection": "Policy And Procedures (SI-1)",
-          "Service": "aws"
-        }
-      ],
-      "Checks": [
-        "cloudtrail_multi_region_enabled",
-        "cloudtrail_s3_dataevents_read_enabled",
-        "cloudtrail_s3_dataevents_write_enabled",
-        "cloudtrail_cloudwatch_logging_enabled",
-        "rds_instance_integration_cloudwatch_logs",
-        "redshift_cluster_audit_logging",
-        "s3_bucket_server_access_logging_enabled"
-      ]
-    },
-    {
       "Id": "si_2_5",
-      "Name": "SI-2(5) Automatic Software And Firmware Updated",
+      "Name": "SI-2(5) Automatic Software And Firmware Updates",
       "Description": "Install [Assignment: organization-defined security-relevant software and firmware updates] automatically to [Assignment: organization-defined system components].",
       "Attributes": [
         {
