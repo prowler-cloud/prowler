@@ -164,7 +164,9 @@ kill_native_procs() {
   for pat in "manage.py runserver" "celery -A config.celery worker" "celery -A config.celery beat"; do
     while IFS= read -r pid; do
       [ -n "$pid" ] || continue
-      pcwd="$(lsof -a -d cwd -p "$pid" 2>/dev/null | awk 'NR>1 {print $NF; exit}')"
+      # lsof fails if the process exits between pgrep and lsof; under
+      # set -euo pipefail that would abort the whole teardown.
+      pcwd="$(lsof -a -d cwd -p "$pid" 2>/dev/null | awk 'NR>1 {print $NF; exit}')" || true
       case "$pcwd" in
         "$REPO_ROOT"|"$REPO_ROOT"/*) pids="$pids $pid" ;;
       esac
