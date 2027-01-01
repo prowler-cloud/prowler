@@ -115,11 +115,29 @@ class AdminCenter(M365Service):
         return mailbox_policies
 
     def _get_sharing_policy(self):
+        """Retrieve the organization's Exchange Online sharing policy.
+
+        Normalizes both single-object and list responses returned by Exchange
+        Online PowerShell (``Get-SharingPolicy``), selecting the policy marked
+        as default when multiple sharing policies exist.
+
+        Returns:
+            Optional[SharingPolicy]: The organization sharing policy, or None
+            when unavailable.
+        """
         logger.info("M365 - Getting sharing policy...")
         sharing_policy = None
         try:
             sharing_policy_data = self.powershell.get_sharing_policy()
-            if sharing_policy_data:
+            if isinstance(sharing_policy_data, list):
+                policies = [
+                    policy for policy in sharing_policy_data if isinstance(policy, dict)
+                ]
+                sharing_policy_data = next(
+                    (policy for policy in policies if policy.get("Default", False)),
+                    policies[0] if policies else None,
+                )
+            if isinstance(sharing_policy_data, dict) and sharing_policy_data:
                 sharing_policy = SharingPolicy(
                     name=sharing_policy_data.get("Name", ""),
                     guid=sharing_policy_data.get("Guid", ""),

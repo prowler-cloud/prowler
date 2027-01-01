@@ -364,3 +364,94 @@ def test_admincenter__get_groups_handles_pagination():
     assert groups["id-1"].name == "First Unified Group"
     assert groups["id-2"].name == "Second Unified Group"
     assert groups["id-2"].visibility == "Public"
+
+
+def test_admincenter__get_sharing_policy_single_dict():
+    admincenter_service = AdminCenter.__new__(AdminCenter)
+    admincenter_service.powershell = SimpleNamespace(
+        get_sharing_policy=MagicMock(
+            return_value={
+                "Name": "Default Sharing Policy",
+                "Guid": "default-guid",
+                "Enabled": False,
+                "Default": True,
+            }
+        )
+    )
+
+    policy = admincenter_service._get_sharing_policy()
+
+    assert policy == SharingPolicy(
+        name="Default Sharing Policy",
+        guid="default-guid",
+        enabled=False,
+    )
+
+
+def test_admincenter__get_sharing_policy_list_selects_default():
+    admincenter_service = AdminCenter.__new__(AdminCenter)
+    admincenter_service.powershell = SimpleNamespace(
+        get_sharing_policy=MagicMock(
+            return_value=[
+                {
+                    "Name": "Custom Partner Sharing Policy",
+                    "Guid": "custom-guid",
+                    "Enabled": True,
+                    "Default": False,
+                },
+                {
+                    "Name": "Default Sharing Policy",
+                    "Guid": "default-guid",
+                    "Enabled": False,
+                    "Default": True,
+                },
+            ]
+        )
+    )
+
+    policy = admincenter_service._get_sharing_policy()
+
+    assert policy == SharingPolicy(
+        name="Default Sharing Policy",
+        guid="default-guid",
+        enabled=False,
+    )
+
+
+def test_admincenter__get_sharing_policy_list_fallback_first():
+    admincenter_service = AdminCenter.__new__(AdminCenter)
+    admincenter_service.powershell = SimpleNamespace(
+        get_sharing_policy=MagicMock(
+            return_value=[
+                {
+                    "Name": "First Sharing Policy",
+                    "Guid": "first-guid",
+                    "Enabled": True,
+                },
+                {
+                    "Name": "Second Sharing Policy",
+                    "Guid": "second-guid",
+                    "Enabled": False,
+                },
+            ]
+        )
+    )
+
+    policy = admincenter_service._get_sharing_policy()
+
+    assert policy == SharingPolicy(
+        name="First Sharing Policy",
+        guid="first-guid",
+        enabled=True,
+    )
+
+
+def test_admincenter__get_sharing_policy_empty_list():
+    admincenter_service = AdminCenter.__new__(AdminCenter)
+    admincenter_service.powershell = SimpleNamespace(
+        get_sharing_policy=MagicMock(return_value=[])
+    )
+
+    policy = admincenter_service._get_sharing_policy()
+
+    assert policy is None
