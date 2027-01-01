@@ -415,3 +415,77 @@ class TestGetUsersSignInActivity:
         assert "503" in service.users_retrieval_errors["tenant.onmicrosoft.com"]
         assert users == {"tenant.onmicrosoft.com": {}}
         assert service.clients["tenant.onmicrosoft.com"].users.get.await_count == 2
+
+
+class TestGetUserRegistrationDetails:
+    """Service-level coverage for MFA registration-details failures."""
+
+    @staticmethod
+    def _graph_error(status):
+        error = Exception("graph error")
+        error.response_status_code = status
+        return error
+
+    def _service(self, builder):
+        from types import SimpleNamespace
+
+        from prowler.providers.azure.services.entra.entra_service import Entra
+
+        service = Entra.__new__(Entra)
+        service.mfa_registration_errors = {}
+        client = SimpleNamespace(
+            reports=SimpleNamespace(
+                authentication_methods=SimpleNamespace(
+                    user_registration_details=builder
+                )
+            )
+        )
+        return service, client
+
+    def test_403_records_tenant_error(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+
+        builder = SimpleNamespace(
+            get=AsyncMock(side_effect=self._graph_error(403)),
+            with_url=AsyncMock(),
+        )
+        service, client = self._service(builder)
+
+        details = asyncio.run(
+            service._get_user_registration_details("tenant.onmicrosoft.com", client)
+        )
+
+        assert details == {}
+        assert "tenant.onmicrosoft.com" in service.mfa_registration_errors
+        assert "403" in service.mfa_registration_errors["tenant.onmicrosoft.com"]
+
+    def test_failing_second_page_records_tenant_error(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        first_page = SimpleNamespace(
+            value=[SimpleNamespace(id="user-1", is_mfa_capable=True)],
+            odata_next_link="next-link",
+        )
+        builder = SimpleNamespace(
+            get=AsyncMock(return_value=first_page),
+            with_url=MagicMock(
+                return_value=SimpleNamespace(
+                    get=AsyncMock(side_effect=self._graph_error(503))
+                )
+            ),
+        )
+        service, client = self._service(builder)
+
+        details = asyncio.run(
+            service._get_user_registration_details("tenant.onmicrosoft.com", client)
+        )
+
+        # Partial details are returned, but the tenant is marked so the MFA
+        # checks report MANUAL instead of failing users past the first page.
+        assert details == {"user-1": True}
+        assert "tenant.onmicrosoft.com" in service.mfa_registration_errors
+        assert "503" in service.mfa_registration_errors["tenant.onmicrosoft.com"]
