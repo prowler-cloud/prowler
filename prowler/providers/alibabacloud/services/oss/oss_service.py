@@ -45,6 +45,7 @@ class OSS(AlibabaCloudService):
 
     def _list_buckets(self, regional_client=None):
         region = "unknown"
+        marker = None
         try:
             with self._bucket_inventory_lock:
                 if self._bucket_inventory_loaded:
@@ -58,80 +59,123 @@ class OSS(AlibabaCloudService):
 
             credentials = self.session.get_credentials()
 
-            date_str = formatdate(usegmt=True)
-            headers = {
-                "Date": date_str,
-                "Host": endpoint,
-            }
-            canonical_headers = []
-            if credentials.security_token:
-                headers["x-oss-security-token"] = credentials.security_token
-                canonical_headers.append(
-                    f"x-oss-security-token:{credentials.security_token}"
+            # ListBuckets returns one page at a time (100 buckets by
+            # default, 1000 at most) and points at the next page with
+            # IsTruncated/NextMarker, so follow the marker until the
+            # listing is complete. Buckets already collected are kept if
+            # a later page fails, and the failure is logged so the
+            # partial inventory is never silent.
+            while True:
+                date_str = formatdate(usegmt=True)
+                headers = {
+                    "Date": date_str,
+                    "Host": endpoint,
+                }
+                canonical_headers = []
+                if credentials.security_token:
+                    headers["x-oss-security-token"] = credentials.security_token
+                    canonical_headers.append(
+                        f"x-oss-security-token:{credentials.security_token}"
+                    )
+
+                canonical_headers_str = ""
+                if canonical_headers:
+                    canonical_headers.sort()
+                    canonical_headers_str = "\n".join(canonical_headers) + "\n"
+
+                # marker and max-keys are ordinary query parameters, not
+                # OSS subresources, so the canonicalized resource stays "/"
+                string_to_sign = f"GET\n\n\n{date_str}\n{canonical_headers_str}/"
+                signature = base64.b64encode(
+                    hmac.new(
+                        credentials.access_key_secret.encode("utf-8"),
+                        string_to_sign.encode("utf-8"),
+                        hashlib.sha1,
+                    ).digest()
+                ).decode()
+                headers["Authorization"] = (
+                    f"OSS {credentials.access_key_id}:{signature}"
                 )
 
-            canonical_headers_str = ""
-            if canonical_headers:
-                canonical_headers.sort()
-                canonical_headers_str = "\n".join(canonical_headers) + "\n"
+                params = {"max-keys": "1000"}
+                if marker:
+                    params["marker"] = marker
 
-            string_to_sign = f"GET\n\n\n{date_str}\n{canonical_headers_str}/"
-            signature = base64.b64encode(
-                hmac.new(
-                    credentials.access_key_secret.encode("utf-8"),
-                    string_to_sign.encode("utf-8"),
-                    hashlib.sha1,
-                ).digest()
-            ).decode()
-            headers["Authorization"] = f"OSS {credentials.access_key_id}:{signature}"
+                url = f"https://{endpoint}/"
+                response = self._call_with_retries(
+                    requests.get, url, headers=headers, params=params, timeout=10
+                )
+                if response.status_code != 200:
+                    if (
+                        marker is None
+                        and response.status_code == 403
+                        and "UserDisable" in (response.text or "")
+                    ):
+                        logger.info(
+                            f"OSS - HTTP listing {endpoint_label} skipped because OSS is disabled for this account."
+                        )
+                    else:
+                        incomplete = (
+                            ", bucket inventory is incomplete"
+                            if marker is not None
+                            else ""
+                        )
+                        logger.error(
+                            f"OSS - HTTP listing {endpoint_label} returned {response.status_code}: {response.text}{incomplete}"
+                        )
+                    return
 
-            url = f"https://{endpoint}/"
-            response = self._call_with_retries(
-                requests.get, url, headers=headers, timeout=10
-            )
-            if response.status_code != 200:
-                if response.status_code == 403 and "UserDisable" in (
-                    response.text or ""
-                ):
-                    logger.info(
-                        f"OSS - HTTP listing {endpoint_label} skipped because OSS is disabled for this account."
+                try:
+                    xml_root = ElementTree.fromstring(response.text)
+                except ElementTree.ParseError as error:
+                    incomplete = (
+                        ", bucket inventory is incomplete" if marker is not None else ""
                     )
-                else:
                     logger.error(
-                        f"OSS - HTTP listing {endpoint_label} returned {response.status_code}: {response.text}"
+                        f"OSS - HTTP listing {endpoint_label} XML parse error: {error}{incomplete}"
                     )
-                return
+                    return
 
-            try:
-                xml_root = ElementTree.fromstring(response.text)
-            except ElementTree.ParseError as error:
-                logger.error(
-                    f"OSS - HTTP listing {endpoint_label} XML parse error: {error}"
+                for bucket_elem in xml_root.findall(".//Bucket"):
+                    bucket_name = bucket_elem.findtext("Name", default="")
+                    if not bucket_name:
+                        continue
+                    location = bucket_elem.findtext("Location", default=self.region)
+                    arn = f"acs:oss::{self.audited_account}:{bucket_name}"
+                    if self.audit_resources and not is_resource_filtered(
+                        arn, self.audit_resources
+                    ):
+                        continue
+
+                    creation_str = bucket_elem.findtext("CreationDate")
+                    with self._buckets_lock:
+                        self.buckets[arn] = Bucket(
+                            arn=arn,
+                            name=bucket_name,
+                            region=self._normalize_bucket_region(location),
+                            creation_date=self._parse_creation_date(creation_str),
+                        )
+
+                is_truncated = (
+                    xml_root.findtext("IsTruncated", default="").strip().lower()
+                    == "true"
                 )
-                return
+                if not is_truncated:
+                    return
 
-            for bucket_elem in xml_root.findall(".//Bucket"):
-                bucket_name = bucket_elem.findtext("Name", default="")
-                if not bucket_name:
-                    continue
-                location = bucket_elem.findtext("Location", default=self.region)
-                arn = f"acs:oss::{self.audited_account}:{bucket_name}"
-                if self.audit_resources and not is_resource_filtered(
-                    arn, self.audit_resources
-                ):
-                    continue
-
-                creation_str = bucket_elem.findtext("CreationDate")
-                with self._buckets_lock:
-                    self.buckets[arn] = Bucket(
-                        arn=arn,
-                        name=bucket_name,
-                        region=self._normalize_bucket_region(location),
-                        creation_date=self._parse_creation_date(creation_str),
+                next_marker = xml_root.findtext("NextMarker", default="").strip()
+                if not next_marker or next_marker == marker:
+                    logger.error(
+                        f"OSS - HTTP listing {endpoint_label} is truncated but returned no usable NextMarker, bucket inventory is incomplete"
                     )
+                    return
+                marker = next_marker
         except Exception as error:
+            incomplete = (
+                ", bucket inventory is incomplete" if marker is not None else ""
+            )
             logger.error(
-                f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}{incomplete}"
             )
             return
 

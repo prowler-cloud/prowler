@@ -120,6 +120,126 @@ def test_list_buckets_userdisable_is_not_logged_as_error():
     logger_error.assert_not_called()
 
 
+def _fake_oss_list_page(bucket_names, is_truncated=False, next_marker=None):
+    buckets = "".join(f"""
+        <Bucket>
+          <Name>{name}</Name>
+          <CreationDate>2025-11-26T10:26:46.000Z</CreationDate>
+          <Location>oss-ap-southeast-1</Location>
+        </Bucket>""" for name in bucket_names)
+    marker = f"<NextMarker>{next_marker}</NextMarker>" if next_marker else ""
+    return f"""
+    <ListAllMyBucketsResult>
+      <IsTruncated>{str(is_truncated).lower()}</IsTruncated>
+      {marker}
+      <Buckets>{buckets}
+      </Buckets>
+    </ListAllMyBucketsResult>
+    """.strip()
+
+
+def test_list_buckets_follows_marker_pagination():
+    oss = _build_oss_service()
+    pages = [
+        MagicMock(
+            status_code=200,
+            text=_fake_oss_list_page(
+                ["bucket-a", "bucket-b"], is_truncated=True, next_marker="bucket-b"
+            ),
+        ),
+        MagicMock(status_code=200, text=_fake_oss_list_page(["bucket-c"])),
+    ]
+
+    with patch("requests.get", side_effect=pages) as get_mock:
+        oss._list_buckets()
+
+    assert sorted(bucket.name for bucket in oss.buckets.values()) == [
+        "bucket-a",
+        "bucket-b",
+        "bucket-c",
+    ]
+    assert get_mock.call_count == 2
+    first_params = get_mock.call_args_list[0].kwargs["params"]
+    second_params = get_mock.call_args_list[1].kwargs["params"]
+    assert first_params == {"max-keys": "1000"}
+    assert second_params == {"max-keys": "1000", "marker": "bucket-b"}
+
+
+def test_list_buckets_keeps_first_page_when_later_page_fails():
+    oss = _build_oss_service()
+    pages = [
+        MagicMock(
+            status_code=200,
+            text=_fake_oss_list_page(
+                ["bucket-a"], is_truncated=True, next_marker="bucket-a"
+            ),
+        ),
+        MagicMock(status_code=500, text="InternalError"),
+    ]
+
+    with (
+        patch("requests.get", side_effect=pages),
+        patch(
+            "prowler.providers.alibabacloud.services.oss.oss_service.logger.error"
+        ) as logger_error,
+    ):
+        oss._list_buckets()
+
+    assert [bucket.name for bucket in oss.buckets.values()] == ["bucket-a"]
+    logger_error.assert_called_once()
+    assert "incomplete" in logger_error.call_args.args[0]
+
+
+def test_list_buckets_later_page_transport_failure_logs_incomplete_inventory():
+    import requests
+
+    oss = _build_oss_service()
+    pages = [
+        MagicMock(
+            status_code=200,
+            text=_fake_oss_list_page(
+                ["bucket-a"], is_truncated=True, next_marker="bucket-a"
+            ),
+        ),
+        requests.exceptions.Timeout("Read timed out"),
+        requests.exceptions.Timeout("Read timed out"),
+    ]
+
+    with (
+        patch("requests.get", side_effect=pages) as get_mock,
+        patch(
+            "prowler.providers.alibabacloud.services.oss.oss_service.logger.error"
+        ) as logger_error,
+    ):
+        oss._list_buckets()
+
+    assert [bucket.name for bucket in oss.buckets.values()] == ["bucket-a"]
+    assert get_mock.call_count == 3
+    logger_error.assert_called_once()
+    assert "bucket inventory is incomplete" in logger_error.call_args.args[0]
+
+
+def test_list_buckets_truncated_without_next_marker_stops_and_logs():
+    oss = _build_oss_service()
+
+    with (
+        patch("requests.get") as get_mock,
+        patch(
+            "prowler.providers.alibabacloud.services.oss.oss_service.logger.error"
+        ) as logger_error,
+    ):
+        get_mock.return_value = MagicMock(
+            status_code=200,
+            text=_fake_oss_list_page(["bucket-a"], is_truncated=True),
+        )
+        oss._list_buckets()
+
+    assert [bucket.name for bucket in oss.buckets.values()] == ["bucket-a"]
+    assert get_mock.call_count == 1
+    logger_error.assert_called_once()
+    assert "incomplete" in logger_error.call_args.args[0]
+
+
 def test_list_buckets_inventory_is_loaded_once_across_regions():
     oss = _build_oss_service()
     other_client = MagicMock()
