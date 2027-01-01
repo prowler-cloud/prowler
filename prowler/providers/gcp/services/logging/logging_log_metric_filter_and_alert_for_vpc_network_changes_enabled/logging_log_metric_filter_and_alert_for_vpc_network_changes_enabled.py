@@ -25,6 +25,9 @@ class logging_log_metric_filter_and_alert_for_vpc_network_changes_enabled(Check)
                 report.status = "FAIL"
                 report.status_extended = f"Log metric filter {metric.name} found but no alerts associated in project {metric.project_id}."
                 for alert_policy in monitoring_client.alert_policies:
+                    # A disabled alert policy does not notify anyone.
+                    if not alert_policy.enabled:
+                        continue
                     for filter in alert_policy.filters:
                         if metric.name in filter:
                             report.status = "PASS"

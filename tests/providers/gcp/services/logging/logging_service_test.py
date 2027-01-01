@@ -256,6 +256,7 @@ class TestGetProjectsCoveredByAggregatedMetric:
         sink_filter="all",
         sink_disabled=False,
         with_alert=True,
+        alert_enabled=True,
         project_org_id=None,
     ):
         from prowler.providers.gcp.models import GCPOrganization, GCPProject
@@ -311,7 +312,7 @@ class TestGetProjectsCoveredByAggregatedMetric:
                 AlertPolicy(
                     name="projects/central-logging-project/alertPolicies/ap",
                     display_name="central-alert",
-                    enabled=True,
+                    enabled=alert_enabled,
                     filters=[
                         'metric.type = "logging.googleapis.com/user/central-metric"'
                     ],
@@ -344,6 +345,10 @@ class TestGetProjectsCoveredByAggregatedMetric:
 
     def test_not_covered_without_alert(self):
         logging_client, monitoring_client = self._clients(with_alert=False)
+        assert self._run(logging_client, monitoring_client) == {}
+
+    def test_not_covered_when_alert_policy_is_disabled(self):
+        logging_client, monitoring_client = self._clients(alert_enabled=False)
         assert self._run(logging_client, monitoring_client) == {}
 
     def test_not_covered_when_metric_not_bucket_scoped(self):

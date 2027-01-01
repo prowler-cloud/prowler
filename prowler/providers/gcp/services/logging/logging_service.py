@@ -209,7 +209,8 @@ def get_projects_covered_by_aggregated_metric(
 ) -> dict[str, str]:
     """Return {project_id: metric_name} for scanned projects whose logs are routed,
     via an organization-level sink with includeChildren=True, to a bucket that holds
-    a bucket-scoped log metric matching ``metric_filter`` that has an alert policy.
+    a bucket-scoped log metric matching ``metric_filter`` that has an enabled alert
+    policy.
 
     The CIS GCP logging-metric checks are written per-project, but a common (and
     recommended) topology centralizes monitoring: an org-level aggregated sink ships
@@ -231,6 +232,7 @@ def get_projects_covered_by_aggregated_metric(
         if any(
             metric.name in policy_filter
             for alert_policy in monitoring_client.alert_policies
+            if alert_policy.enabled
             for policy_filter in alert_policy.filters
         ):
             bucket_to_metric[metric.bucket_name] = metric.name
