@@ -127,12 +127,13 @@ class TestSARIF:
         assert run["results"][0]["ruleIndex"] == 0
         assert run["results"][1]["ruleIndex"] == 1
 
-    def test_transform_location_with_line_range(self):
+    @pytest.mark.parametrize("end_line", [10, 25])
+    def test_transform_location_with_line_range(self, end_line):
         finding = generate_finding_output(
             status="FAIL",
             resource_name="modules/s3/main.tf",
         )
-        finding.raw = {"resource_line_range": "10:25"}
+        finding.raw = {"resource_line_range": f"10:{end_line}"}
 
         sarif = SARIF(findings=[finding], file_path=None)
 
@@ -140,7 +141,7 @@ class TestSARIF:
         location = result["locations"][0]["physicalLocation"]
         assert location["artifactLocation"]["uri"] == "modules/s3/main.tf"
         assert location["region"]["startLine"] == 10
-        assert location["region"]["endLine"] == 25
+        assert location["region"]["endLine"] == end_line
 
     def test_transform_location_without_line_range(self):
         finding = generate_finding_output(
@@ -264,40 +265,21 @@ class TestSARIF:
         rule = sarif.data[0]["runs"][0]["tool"]["driver"]["rules"][0]
         assert "helpUri" not in rule
 
-    def test_location_with_non_numeric_line_range(self):
+    @pytest.mark.parametrize(
+        "line_range", ["abc:def", "10", "0:0", "20:10", "10:20:30", 42]
+    )
+    def test_invalid_range_preserves_file_location(self, line_range):
         finding = generate_finding_output(
             status="FAIL",
             resource_name="main.tf",
         )
-        finding.raw = {"resource_line_range": "abc:def"}
-        sarif = SARIF(findings=[finding], file_path=None)
-        location = sarif.data[0]["runs"][0]["results"][0]["locations"][0][
-            "physicalLocation"
-        ]
-        assert "region" not in location
+        finding.raw = {"resource_line_range": line_range}
 
-    def test_location_with_single_value_line_range(self):
-        finding = generate_finding_output(
-            status="FAIL",
-            resource_name="main.tf",
-        )
-        finding.raw = {"resource_line_range": "10"}
         sarif = SARIF(findings=[finding], file_path=None)
-        location = sarif.data[0]["runs"][0]["results"][0]["locations"][0][
-            "physicalLocation"
-        ]
-        assert "region" not in location
 
-    def test_location_with_zero_line_numbers(self):
-        finding = generate_finding_output(
-            status="FAIL",
-            resource_name="main.tf",
-        )
-        finding.raw = {"resource_line_range": "0:0"}
-        sarif = SARIF(findings=[finding], file_path=None)
-        location = sarif.data[0]["runs"][0]["results"][0]["locations"][0][
-            "physicalLocation"
-        ]
+        result = sarif.data[0]["runs"][0]["results"][0]
+        location = result["locations"][0]["physicalLocation"]
+        assert location["artifactLocation"]["uri"] == "main.tf"
         assert "region" not in location
 
     def test_only_pass_findings(self):
