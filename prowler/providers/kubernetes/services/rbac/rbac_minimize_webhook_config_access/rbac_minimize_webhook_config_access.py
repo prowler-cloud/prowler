@@ -8,7 +8,7 @@ resources = [
     "validatingwebhookconfigurations",
     "mutatingwebhookconfigurations",
 ]
-verbs = ["create", "update", "delete"]
+verbs = ["create", "update", "patch", "delete"]
 api_groups = ["admissionregistration.k8s.io"]
 
 
