@@ -13,7 +13,7 @@ Prowler can scan either:
 - **User Repositories**: All repositories owned by or accessible to a specific GitHub user
 - **Organizations**: Repositories and organization-level settings
 
-**Important**: Scanning user repositories does NOT include organization-level checks (MFA requirements, security policies, etc.). To scan organizations, you must explicitly configure them.
+**Important**: Scanning user repositories does NOT include organization-level checks (MFA requirements, security policies, etc.). To make sure an organization is scanned, configure it explicitly.
 
 </Note>
 
@@ -216,19 +216,19 @@ prowler github --github-app-id 123456 --github-app-key-path /path/to/private-key
 <Warning>
 **Distinguishing User Scans from Organization Scans**
 
-The scan scope depends entirely on the Prowler CLI invocation method:
+The scan scope depends on the Prowler CLI invocation method and the credentials:
 
 | Command | What Gets Scanned | Organization Checks Included? |
 |---------|------------------|-------------------------------|
-| `prowler github` | All repositories the token has access to | No |
+| `prowler github` | All repositories the credentials have access to | Depends on the credentials |
 | `prowler github --repository owner/repo` | Single specified repository | No |
 | `prowler github --organization org-name` | Organization repos + org settings | Yes |
 | `prowler github --organization org-name --repository owner/repo` | Organization + single repository | Yes |
 
 **Key Points:**
 - Scanning **user repositories** does NOT run organization-level checks
-- To audit organization MFA, security policies, etc., the `--organization` flag is required
-- Members of multiple organizations should specify each one explicitly
+- Without `--organization` or `--repository`, the credentials determine which organizations are checked: a GitHub App covers every organization where it is installed, a classic Personal Access Token or OAuth App Token covers the organizations its user belongs to, and a Fine-Grained Personal Access Token covers none
+- To audit MFA, security policies, etc. in specific organizations, specify each one with the `--organization` flag
 
 </Warning>
 

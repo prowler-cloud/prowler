@@ -351,15 +351,15 @@ prowler github --github-app-id 123456 --github-app-key-path /path/to/private-key
 <Warning>
 **Understanding Scan Scope**
 
-What Prowler scans depends on the invocation method:
+What Prowler scans depends on the invocation method and the credentials:
 
 | Command | What Gets Scanned | Organization Checks? |
 |---------|------------------|---------------------|
-| `prowler github` | All accessible repositories | No |
+| `prowler github` | All accessible repositories | Depends on the credentials |
 | `prowler github --repository owner/repo` | Single repository | No |
 | `prowler github --organization org-name` | Organization repos + settings | Yes |
 
-**Key Point:** Scanning user repositories does NOT include organization-level checks. To audit organization MFA, security policies, etc., you must use `--organization`.
+**Key Point:** Without `--organization` or `--repository`, the credentials determine which organizations are checked: a GitHub App covers every organization where it is installed, a classic Personal Access Token or OAuth App Token covers the organizations its user belongs to, and a Fine-Grained Personal Access Token covers none. To audit MFA, security policies, etc. in a specific organization, use `--organization`.
 
 </Warning>
 
