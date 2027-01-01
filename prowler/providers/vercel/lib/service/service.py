@@ -137,15 +137,26 @@ class VercelService:
 
         Returns:
             Combined list of all items across pages.
+
+        Raises:
+            VercelAPIError, VercelRateLimitError: If a page request fails or
+                the pagination cursor repeats, with the items read so far in
+                the error's partial_items, so callers can still use the pages
+                that succeeded without treating them as a complete listing.
         """
         if params is None:
             params = {}
 
         params["limit"] = params.get("limit", 100)
         all_items = []
+        seen_cursors = set()
 
         while True:
-            data = self._get(path, params)
+            try:
+                data = self._get(path, params)
+            except (VercelAPIError, VercelRateLimitError) as error:
+                error.partial_items = all_items
+                raise
             if data is None:
                 if raise_on_denied:
                     denied = VercelAPIError(
@@ -158,12 +169,27 @@ class VercelService:
             items = data.get(key, [])
             all_items.extend(items)
 
-            # Check for next page cursor
-            pagination = data.get("pagination", {})
+            # Check for next page cursor. No cursor means the listing is
+            # complete. A repeated cursor would page forever and the listing
+            # is incomplete, so raise with the items read so far instead of
+            # returning them as if they were the full listing: callers keep
+            # the partial items but must not report PASS on them.
+            pagination = data.get("pagination") or {}
             next_cursor = pagination.get("next")
             if not next_cursor:
                 break
+            if next_cursor in seen_cursors:
+                repeated = VercelAPIError(
+                    file=__file__,
+                    message=(
+                        f"Pagination cursor repeated for {path}; "
+                        "the listing is incomplete."
+                    ),
+                )
+                repeated.partial_items = all_items
+                raise repeated
 
+            seen_cursors.add(next_cursor)
             params["until"] = next_cursor
 
         return all_items
@@ -184,12 +210,13 @@ class VercelService:
         Returns:
             List of (team ID, item) tuples; the team ID is None in the default scope.
         """
-        if self._team_id:
-            items = self._paginate(path, key, dict(params or {}))
-            return [(self._team_id, item) for item in items]
-
+        # An explicit team is the only scope; otherwise every discovered
+        # team plus the default scope. Both go through the same error
+        # handling so a listing that fails partway keeps the pages read
+        # before the failure in either mode.
+        team_ids = [self._team_id] if self._team_id else [*self._all_team_ids, None]
         scoped_items = []
-        for team_id in [*self._all_team_ids, None]:
+        for team_id in team_ids:
             scope_params = dict(params or {})
             if team_id:
                 scope_params["teamId"] = team_id
@@ -201,7 +228,8 @@ class VercelService:
                     f"{team_id or 'the default scope'}: "
                     f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
-                continue
+                # Keep the pages read before the failure, like other callers.
+                items = getattr(error, "partial_items", []) or []
             scoped_items.extend((team_id, item) for item in items)
 
         return scoped_items

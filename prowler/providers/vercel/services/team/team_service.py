@@ -4,7 +4,10 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from prowler.lib.logger import logger
-from prowler.providers.vercel.exceptions.exceptions import VercelAPIError
+from prowler.providers.vercel.exceptions.exceptions import (
+    VercelAPIError,
+    VercelRateLimitError,
+)
 from prowler.providers.vercel.lib.billing import extract_billing_plan
 from prowler.providers.vercel.lib.service.service import VercelService
 
@@ -99,7 +102,7 @@ class Team(VercelService):
                     params={"teamId": team.id},
                     raise_on_denied=True,
                 )
-            except VercelAPIError as error:
+            except (VercelAPIError, VercelRateLimitError) as error:
                 # members already read can still prove a failure
                 team.members_fetched = False
                 raw_members = getattr(error, "partial_items", [])

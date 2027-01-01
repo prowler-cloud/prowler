@@ -33,15 +33,25 @@ class Authentication(VercelService):
             team_id: Team ID to fetch tokens for. None for personal tokens.
         """
         try:
-            # Always set teamId key explicitly — _get won't auto-inject when key
-            # is present, and requests skips None values from query params.
-            params = {"teamId": team_id}
-            data = self._get("/v5/user/tokens", params=params)
-            if not data:
-                return
+            # Always set teamId key explicitly: _get will not auto-inject when
+            # the key is present, and requests skips None values from query
+            # params. The endpoint pages its results (20 by default), so go
+            # through _paginate like every other Vercel list call, otherwise
+            # tokens past the first page are never checked.
+            tokens = self._paginate(
+                "/v5/user/tokens", "tokens", params={"teamId": team_id}
+            )
+        except Exception as error:
+            # Keep the tokens from the pages read before the failure: they
+            # can still prove a finding even if a later page errored.
+            tokens = getattr(error, "partial_items", []) or []
+            scope = f"team {team_id}" if team_id else "personal"
+            logger.error(
+                f"Authentication - Error listing tokens for {scope}: "
+                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
 
-            tokens = data.get("tokens", [])
-
+        try:
             for token in tokens:
                 token_id = token.get("id", "")
                 if not token_id or token_id in self.tokens:

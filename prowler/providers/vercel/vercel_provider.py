@@ -228,29 +228,48 @@ class VercelProvider(Provider):
                 else:
                     team_response.raise_for_status()
             else:
-                # No team specified — auto-discover all teams the user belongs to
+                # No team specified: auto-discover all teams the user belongs
+                # to. The endpoint pages its results (100 at most per page),
+                # so follow pagination.next as the until cursor, otherwise
+                # teams past the first page are never scanned.
                 try:
-                    teams_response = http.get(
-                        f"{session.base_url}/v2/teams",
-                        params={"limit": 100},
-                        timeout=30,
-                    )
-                    if teams_response.status_code == 200:
-                        teams_data = teams_response.json().get("teams", [])
-                        for t in teams_data:
+                    seen_team_ids = set()
+                    seen_cursors = set()
+                    teams_params = {"limit": 100}
+                    while True:
+                        teams_response = http.get(
+                            f"{session.base_url}/v2/teams",
+                            params=teams_params,
+                            timeout=30,
+                        )
+                        if teams_response.status_code != 200:
+                            break
+                        teams_payload = teams_response.json()
+                        for t in teams_payload.get("teams", []):
+                            team_id = t.get("id", "")
+                            if team_id in seen_team_ids:
+                                continue
+                            seen_team_ids.add(team_id)
                             all_teams.append(
                                 VercelTeamInfo(
-                                    id=t.get("id", ""),
+                                    id=team_id,
                                     name=t.get("name", ""),
                                     slug=t.get("slug", ""),
                                     billing_plan=extract_billing_plan(t),
                                 )
                             )
-                        if all_teams:
-                            logger.info(
-                                f"Auto-discovered {len(all_teams)} team(s): "
-                                f"{', '.join(t.name for t in all_teams)}"
-                            )
+                        next_cursor = (
+                            teams_payload.get("pagination") or {}
+                        ).get("next")
+                        if not next_cursor or next_cursor in seen_cursors:
+                            break
+                        seen_cursors.add(next_cursor)
+                        teams_params = {"limit": 100, "until": next_cursor}
+                    if all_teams:
+                        logger.info(
+                            f"Auto-discovered {len(all_teams)} team(s): "
+                            f"{', '.join(t.name for t in all_teams)}"
+                        )
                 except Exception as teams_error:
                     logger.warning(f"Could not auto-discover teams: {teams_error}")
 
