@@ -225,7 +225,9 @@ class Test_CloudFront_Service:
             distribution = cloudfront.distributions[distribution_id]
             if distribution_id == failed_id:
                 assert distribution.default_cache_config is None
+                assert distribution.distribution_config_read_failed is True
             else:
+                assert distribution.distribution_config_read_failed is False
                 assert distribution.logging_enabled is True
                 assert distribution.web_acl_id == "test-web-acl"
                 assert (

@@ -1,0 +1,1 @@
+`cloudfront_distributions_logging_enabled` check now reports MANUAL instead of FAIL when the distribution configuration cannot be read (for example, `cloudfront:GetDistributionConfig` is denied) and no v2 logging is confirmed
