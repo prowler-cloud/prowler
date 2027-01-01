@@ -1,0 +1,36 @@
+{
+  "Provider": "azure",
+  "CheckID": "containerregistry_anonymous_pull_disabled",
+  "CheckTitle": "Container Registry has anonymous pull disabled",
+  "CheckType": [],
+  "ServiceName": "containerregistry",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "microsoft.containerregistry/registries",
+  "ResourceGroup": "container",
+  "Description": "**Azure Container Registry** anonymous pull configuration. With **anonymous pull** disabled, every client must authenticate with a Microsoft Entra identity or a registry credential before reading images and other artifacts from any repository in the registry.",
+  "Risk": "With **anonymous pull** enabled, all registry content is readable by any unauthenticated client that can reach the registry, with no attribution. Attackers can download images to extract proprietary code, embedded **secrets** and configuration (confidentiality), and study dependencies to find exploitable components for later attacks on running workloads.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/azure/container-registry/anonymous-pull-access"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "az acr update --name <RegistryName> --anonymous-pull-enabled false",
+      "NativeIaC": "```bicep\n// Azure Container Registry with anonymous pull disabled\nresource acr 'Microsoft.ContainerRegistry/registries@2025-11-01' = {\n  name: '<example_resource_name>'\n  location: '<location>'\n  sku: {\n    name: '<SKU_NAME>'\n  }\n  properties: {\n    anonymousPullEnabled: false // Critical: requires authentication for every pull\n  }\n}\n```",
+      "Other": "1. In Azure Portal, open Cloud Shell\n2. Run `az acr update --name <RegistryName> --anonymous-pull-enabled false`\n3. Run `az acr show --name <RegistryName> --query anonymousPullEnabled` and confirm it returns `false`",
+      "Terraform": "```hcl\nresource \"azurerm_container_registry\" \"example\" {\n  name                = \"<example_resource_name>\"\n  resource_group_name = \"<example_resource_name>\"\n  location            = \"<location>\"\n  sku                 = \"<SKU_NAME>\"\n\n  anonymous_pull_enabled = false # Critical: requires authentication for every pull\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Disable **anonymous pull** and require authenticated access through Microsoft Entra-backed **RBAC**. Grant least-privilege pull roles to users, service principals, or managed identities. Distribute public images from a separate dedicated registry, and apply defense in depth with network restrictions and auditing of registry access.",
+      "Url": "https://hub.prowler.com/check/containerregistry_anonymous_pull_disabled"
+    }
+  },
+  "Categories": [
+    "identity-access"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Anonymous pull can only be enabled on Standard and Premium registries and applies to every repository in the registry. Registries for which Azure does not report the setting produce no finding."
+}
