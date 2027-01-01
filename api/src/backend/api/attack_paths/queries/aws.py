@@ -63,6 +63,36 @@ AWS_INTERNET_EXPOSED_EC2_SENSITIVE_S3_ACCESS = AttackPathsQueryDefinition(
 )
 
 
+AWS_GITHUB_OIDC_ADMIN_ROLE = AttackPathsQueryDefinition(
+    id="aws-github-oidc-admin-role",
+    name="GitHub Actions OIDC Trust Findings on Admin Roles",
+    short_description="Review administrator roles that failed the GitHub Actions OIDC subject check.",
+    description=(
+        "Find IAM roles with a failed GitHub Actions OIDC subject check and a direct "
+        "attachment of the AWS-managed AdministratorAccess policy. Review custom "
+        "subject formats, other trust conditions and effective permissions before "
+        "concluding that an untrusted workflow can obtain administrative access."
+    ),
+    provider="aws",
+    outcome=AttackPathsQueryOutcome.RESOURCE_INVENTORY,
+    cypher=f"""
+        MATCH path = (aws:AWSAccount {{id: $provider_uid}})--(role:AWSRole)-[:POLICY]->(policy:AWSPolicy)
+        WHERE policy.arn = 'arn:' + split(role.arn, ':')[1] + ':iam::aws:policy/AdministratorAccess'
+        MATCH (role)-[:HAS_FINDING]->(oidc:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
+        WHERE oidc.check_id = 'iam_role_github_oidc_trust_subject_restricted'
+
+        WITH collect(DISTINCT path) AS paths
+        UNWIND paths AS p
+        UNWIND nodes(p) AS n
+        WITH paths, collect(DISTINCT n) AS unique_nodes
+        UNWIND unique_nodes AS n
+        OPTIONAL MATCH (n)-[pfr:HAS_FINDING]-(pf:{PROWLER_FINDING_LABEL} {{status: 'FAIL'}})
+
+        RETURN paths, collect(DISTINCT pf) as dpf, collect(DISTINCT pfr) as dpfr
+    """,
+    parameters=[],
+)
+
 # Basic Resource Queries
 
 AWS_RDS_INSTANCES = AttackPathsQueryDefinition(
@@ -4892,6 +4922,7 @@ AWS_STS_PRIVESC_WILDCARD_TRUST = AttackPathsQueryDefinition(
 
 AWS_QUERIES: list[AttackPathsQueryDefinition] = [
     AWS_INTERNET_EXPOSED_EC2_SENSITIVE_S3_ACCESS,
+    AWS_GITHUB_OIDC_ADMIN_ROLE,
     AWS_RDS_INSTANCES,
     AWS_RDS_UNENCRYPTED_STORAGE,
     AWS_S3_ANONYMOUS_ACCESS_BUCKETS,
