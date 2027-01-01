@@ -123,6 +123,39 @@ def mock_make_api_call(self, operation_name, kwarg):
     return make_api_call(self, operation_name, kwarg)
 
 
+def mock_make_api_call_ml_transforms_paginated(self, operation_name, kwarg):
+    if operation_name == "GetMLTransforms":
+        if kwarg.get("NextToken") == "page-2-token":
+            return {
+                "Transforms": [
+                    {
+                        "Name": "ml-transform2",
+                        "TransformId": "transform2",
+                        "TransformEncryption": {
+                            "MlUserDataEncryption": {
+                                "MlUserDataEncryptionMode": "DISABLED",
+                            }
+                        },
+                    }
+                ]
+            }
+        return {
+            "Transforms": [
+                {
+                    "Name": "ml-transform1",
+                    "TransformId": "transform1",
+                    "TransformEncryption": {
+                        "MlUserDataEncryption": {
+                            "MlUserDataEncryptionMode": "SSE-KMS",
+                        }
+                    },
+                }
+            ],
+            "NextToken": "page-2-token",
+        }
+    return mock_make_api_call(self, operation_name, kwarg)
+
+
 # Mock generate_regional_clients()
 def mock_generate_regional_clients(provider, service):
     regional_client = provider._session.current_session.client(
@@ -271,6 +304,21 @@ class Test_Glue_Service:
         assert glue.ml_transforms[arn_transform].name == "ml-transform1"
         assert glue.ml_transforms[arn_transform].user_data_encryption == "DISABLED"
         assert glue.ml_transforms[arn_transform].region == AWS_REGION_US_EAST_1
+
+    @mock_aws
+    def test_get_ml_transforms_pagination(self):
+        aws_provider = set_mocked_aws_provider()
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_ml_transforms_paginated,
+        ):
+            glue = Glue(aws_provider)
+        arn_transform2 = f"arn:aws:glue:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:mlTransform/transform2"
+
+        assert len(glue.ml_transforms) == 2
+        assert arn_transform2 in glue.ml_transforms
+        assert glue.ml_transforms[arn_transform2].name == "ml-transform2"
+        assert glue.ml_transforms[arn_transform2].user_data_encryption == "DISABLED"
 
     @mock_aws
     def test_get_tags(self):
