@@ -23,16 +23,26 @@ class EventBridge(AWSService):
     def _list_event_buses(self, regional_client):
         logger.info("EventBridge - Listing Event Buses...")
         try:
-            for bus in regional_client.list_event_buses()["EventBuses"]:
-                bus_arn = bus["Arn"]
-                if not self.audit_resources or (
-                    is_resource_filtered(bus_arn, self.audit_resources)
-                ):
-                    self.buses[bus_arn] = Bus(
-                        name=bus.get("Name", ""),
-                        arn=bus_arn,
-                        region=regional_client.region,
-                    )
+            # list_event_buses has no boto3 paginator, follow NextToken manually
+            next_token = None
+            seen_tokens = set()
+            while True:
+                kwargs = {"NextToken": next_token} if next_token else {}
+                response = regional_client.list_event_buses(**kwargs)
+                for bus in response.get("EventBuses", []):
+                    bus_arn = bus["Arn"]
+                    if not self.audit_resources or (
+                        is_resource_filtered(bus_arn, self.audit_resources)
+                    ):
+                        self.buses[bus_arn] = Bus(
+                            name=bus.get("Name", ""),
+                            arn=bus_arn,
+                            region=regional_client.region,
+                        )
+                next_token = response.get("NextToken")
+                if not next_token or next_token in seen_tokens:
+                    break
+                seen_tokens.add(next_token)
         except Exception as error:
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -59,19 +69,29 @@ class EventBridge(AWSService):
     def _list_endpoints(self, regional_client):
         logger.info("EventBridge - Listing Endpoints...")
         try:
-            for endpoint in regional_client.list_endpoints()["Endpoints"]:
-                endpoint_arn = endpoint["Arn"]
-                if not self.audit_resources or (
-                    is_resource_filtered(endpoint_arn, self.audit_resources)
-                ):
-                    self.endpoints[endpoint_arn] = Endpoint(
-                        name=endpoint.get("Name", ""),
-                        arn=endpoint_arn,
-                        region=regional_client.region,
-                        replication_state=endpoint.get("ReplicationConfig", {}).get(
-                            "State", "DISABLED"
-                        ),
-                    )
+            # list_endpoints has no boto3 paginator, follow NextToken manually
+            next_token = None
+            seen_tokens = set()
+            while True:
+                kwargs = {"NextToken": next_token} if next_token else {}
+                response = regional_client.list_endpoints(**kwargs)
+                for endpoint in response.get("Endpoints", []):
+                    endpoint_arn = endpoint["Arn"]
+                    if not self.audit_resources or (
+                        is_resource_filtered(endpoint_arn, self.audit_resources)
+                    ):
+                        self.endpoints[endpoint_arn] = Endpoint(
+                            name=endpoint.get("Name", ""),
+                            arn=endpoint_arn,
+                            region=regional_client.region,
+                            replication_state=endpoint.get("ReplicationConfig", {}).get(
+                                "State", "DISABLED"
+                            ),
+                        )
+                next_token = response.get("NextToken")
+                if not next_token or next_token in seen_tokens:
+                    break
+                seen_tokens.add(next_token)
         except Exception as error:
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -133,20 +153,22 @@ class Schema(AWSService):
     def _list_registries(self, regional_client):
         logger.info("EventBridge - Listing Schema Registries...")
         try:
-            for registry in regional_client.list_registries()["Registries"]:
-                registry_arn = registry.get(
-                    "RegistryArn",
-                    f"arn:{self.audited_partition}:schemas:{regional_client.region}:{self.audited_account}:registry/{registry.get('RegistryName', '')}",
-                )
-                if not self.audit_resources or (
-                    is_resource_filtered(registry_arn, self.audit_resources)
-                ):
-                    self.registries[registry_arn] = Registry(
-                        name=registry.get("RegistryName", ""),
-                        arn=registry_arn,
-                        region=regional_client.region,
-                        tags=[registry["Tags"]],
+            paginator = regional_client.get_paginator("list_registries")
+            for page in paginator.paginate():
+                for registry in page.get("Registries", []):
+                    registry_arn = registry.get(
+                        "RegistryArn",
+                        f"arn:{self.audited_partition}:schemas:{regional_client.region}:{self.audited_account}:registry/{registry.get('RegistryName', '')}",
                     )
+                    if not self.audit_resources or (
+                        is_resource_filtered(registry_arn, self.audit_resources)
+                    ):
+                        self.registries[registry_arn] = Registry(
+                            name=registry.get("RegistryName", ""),
+                            arn=registry_arn,
+                            region=regional_client.region,
+                            tags=[registry["Tags"]],
+                        )
         except Exception as error:
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"

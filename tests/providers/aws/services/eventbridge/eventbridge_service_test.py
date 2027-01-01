@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import botocore
 from boto3 import client
@@ -195,3 +195,115 @@ class Test_EventBridge_Service:
         assert eventbridge.endpoints[endpoint_arn].replication_state == "DISABLED"
         assert eventbridge.endpoints[endpoint_arn].tags == []
         assert eventbridge.endpoints[endpoint_arn].region == AWS_REGION_US_EAST_1
+
+    # Test EventBridge Buses Pagination
+    def test_list_event_buses_pagination(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        eventbridge = EventBridge(aws_provider)
+        eventbridge.buses = {}
+        regional_client = MagicMock()
+        regional_client.region = AWS_REGION_US_EAST_1
+        regional_client.list_event_buses.side_effect = [
+            {
+                "EventBuses": [
+                    {
+                        "Name": "default",
+                        "Arn": f"arn:aws:events:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:event-bus/default",
+                    }
+                ],
+                "NextToken": "page2-token",
+            },
+            {
+                "EventBuses": [
+                    {
+                        "Name": "page2-bus",
+                        "Arn": f"arn:aws:events:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:event-bus/page2-bus",
+                    }
+                ]
+            },
+        ]
+        eventbridge._list_event_buses(regional_client)
+        assert len(eventbridge.buses) == 2
+        assert (
+            f"arn:aws:events:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:event-bus/page2-bus"
+            in eventbridge.buses
+        )
+        assert regional_client.list_event_buses.call_count == 2
+        assert regional_client.list_event_buses.call_args_list[1].kwargs == {
+            "NextToken": "page2-token"
+        }
+
+    # Test EventBridge Endpoints Pagination
+    def test_list_endpoints_pagination(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        eventbridge = EventBridge(aws_provider)
+        eventbridge.endpoints = {}
+        regional_client = MagicMock()
+        regional_client.region = AWS_REGION_US_EAST_1
+        regional_client.list_endpoints.side_effect = [
+            {
+                "Endpoints": [
+                    {
+                        "Name": "endpoint-page1",
+                        "Arn": f"arn:aws:events:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:endpoint/endpoint-page1",
+                        "ReplicationConfig": {"State": "DISABLED"},
+                    }
+                ],
+                "NextToken": "page2-token",
+            },
+            {
+                "Endpoints": [
+                    {
+                        "Name": "endpoint-page2",
+                        "Arn": f"arn:aws:events:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:endpoint/endpoint-page2",
+                        "ReplicationConfig": {"State": "ENABLED"},
+                    }
+                ]
+            },
+        ]
+        eventbridge._list_endpoints(regional_client)
+        assert len(eventbridge.endpoints) == 2
+        assert (
+            f"arn:aws:events:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:endpoint/endpoint-page2"
+            in eventbridge.endpoints
+        )
+        assert regional_client.list_endpoints.call_count == 2
+        assert regional_client.list_endpoints.call_args_list[1].kwargs == {
+            "NextToken": "page2-token"
+        }
+
+    # Test Schema Registries Pagination
+    def test_list_registries_pagination(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        schema = Schema(aws_provider)
+        schema.registries = {}
+        regional_client = MagicMock()
+        regional_client.region = AWS_REGION_US_EAST_1
+        regional_client.get_paginator.return_value.paginate.return_value = [
+            {
+                "Registries": [
+                    {
+                        "RegistryArn": f"arn:aws:schemas:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:registry/registry-page1",
+                        "RegistryName": "registry-page1",
+                        "Tags": {"key1": "value1"},
+                    }
+                ],
+                "NextToken": "page2-token",
+            },
+            {
+                "Registries": [
+                    {
+                        "RegistryArn": f"arn:aws:schemas:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:registry/registry-page2",
+                        "RegistryName": "registry-page2",
+                        "Tags": {"key2": "value2"},
+                    }
+                ]
+            },
+        ]
+        schema._list_registries(regional_client)
+        assert len(schema.registries) == 2
+        assert (
+            f"arn:aws:schemas:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:registry/registry-page2"
+            in schema.registries
+        )
+        regional_client.get_paginator.assert_called_once_with("list_registries")
