@@ -4,7 +4,7 @@ dev = [
   "coverage==7.17.0",
   "django-silk==5.6.0",
   "docker==7.1.0",
-  "filelock==4.2.1",
+  "filelock==4.3.0",
   "freezegun==1.5.1",
   "mypy==1.20.2",
   "pylint==4.0.9",
