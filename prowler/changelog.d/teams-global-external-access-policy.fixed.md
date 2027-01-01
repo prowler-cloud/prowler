@@ -1,0 +1,1 @@
+`teams_external_domains_restricted`, `teams_unmanaged_communication_disabled` and `teams_external_users_cannot_start_conversations` checks now also honor the Teams Global external access policy, so tenants remediated with `Set-CsExternalAccessPolicy -Identity Global` pass instead of failing

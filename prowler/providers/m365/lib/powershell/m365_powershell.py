@@ -388,6 +388,27 @@ class M365PowerShell(PowerShellSession):
             json_parse=True,
         )
 
+    def get_global_external_access_policy(self) -> dict:
+        """
+        Get the Teams Global (Org-wide default) external access policy.
+
+        Returns:
+            dict: External access policy settings in JSON format.
+
+        Example:
+            >>> get_global_external_access_policy()
+            {
+                "Identity": "Global",
+                "EnableFederationAccess": false,
+                "EnableTeamsConsumerAccess": false,
+                "EnableTeamsConsumerInbound": false
+            }
+        """
+        return self.execute(
+            "Get-CsExternalAccessPolicy -Identity Global | ConvertTo-Json -Depth 10",
+            json_parse=True,
+        )
+
     def connect_exchange_online(self) -> dict:
         """
         Connect to Exchange Online PowerShell Module.

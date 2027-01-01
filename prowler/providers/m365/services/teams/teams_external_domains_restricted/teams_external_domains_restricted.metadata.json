@@ -9,16 +9,17 @@
   "Severity": "high",
   "ResourceType": "NotDefined",
   "ResourceGroup": "collaboration",
-  "Description": "**Microsoft 365 Teams** tenant external access configuration is assessed. The expected posture is **federation with external domains** disabled, so users cannot chat, call, or meet with accounts in other domains.",
+  "Description": "**Microsoft 365 Teams** tenant external access is assessed via the **Global external access policy** (`EnableFederationAccess`) or organization **Teams User Settings** (`AllowFederatedUsers`). The expected posture is **federation with external domains** disabled in either setting, so users cannot chat, call, or meet with accounts in other domains.",
   "Risk": "**Unrestricted external federation** enables delivery of phishing links and malware via chats/calls, user enumeration, and data leakage through messages or file shares. This directly threatens **confidentiality** and **integrity**, and can aid social engineering-driven lateral movement.",
   "RelatedUrl": "",
   "AdditionalURLs": [
     "https://learn.microsoft.com/en-us/powershell/module/teams/set-cstenantfederationconfiguration?view=teams-ps",
+    "https://learn.microsoft.com/en-us/powershell/module/microsoftteams/get-csexternalaccesspolicy?view=teams-ps",
     "https://learn.microsoft.com/ar-sa/entra/architecture/5-secure-access-b2b"
   ],
   "Remediation": {
     "Code": {
-      "CLI": "Set-CsTenantFederationConfiguration -AllowFederatedUsers $false",
+      "CLI": "Set-CsExternalAccessPolicy -Identity Global -EnableFederationAccess $false",
       "NativeIaC": "",
       "Other": "1. Sign in to the Teams admin center: https://admin.teams.microsoft.com/\n2. Go to Org-wide settings (or Users) > External access\n3. Turn off \"Users can communicate with other Skype for Business and Teams users\"\n4. Click Save",
       "Terraform": ""
