@@ -1,0 +1,34 @@
+{
+  "Provider": "aws",
+  "CheckID": "acm_certificates_with_p256_ca_chain",
+  "CheckTitle": "ACM certificate chain does not contain a P-256 CA",
+  "CheckType": [],
+  "ServiceName": "acm",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "arn:partition:acm:region:account-id:certificate/certificate-id",
+  "Severity": "high",
+  "ResourceType": "AwsCertificateManagerCertificate",
+  "Description": "ACM certificates are evaluated for ECDSA P-256 CA certificates in their chain. Browser and OS trust programs will reject publicly trusted chains containing a P-256 CA from 2027-03-15. The leaf key algorithm does not affect the verdict. When the presented chain does not include a verifiable root CA, the check reports MANUAL rather than PASS.",
+  "Risk": "Certificates chained to a P-256 CA will be rejected by Chrome, Edge, Safari, and Firefox from 2027-03-15, causing full-page security warnings and API client failures even though the leaf certificate has not expired.",
+  "RelatedUrl": "",
+  "Remediation": {
+    "Code": {
+      "CLI": "aws acm request-certificate --domain-name <domain-name> --validation-method DNS --key-algorithm EC_secp384r1 --region <region>",
+      "NativeIaC": "",
+      "Other": "Requesting a replacement certificate is only the first step: the leaf key algorithm alone does not fix a P-256 CA chain. Verify the chain presented by the replacement (aws acm get-certificate) contains no P-256 CA; if ACM still issues under a P-256 CA, import a certificate issued under a P-384 or RSA 3072+ CA chain instead. Then swap the certificate on the listener/distribution and update renewal configuration so the P-256 chain is not reissued.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Reissue certificates under a P-384 or RSA 3072+ CA chain before 2027-02-23 and verify the presented chain after replacement.",
+      "Url": ""
+    }
+  },
+  "Categories": [
+    "encryption"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "acm_certificates_with_secure_key_algorithms"
+  ],
+  "Notes": ""
+}
