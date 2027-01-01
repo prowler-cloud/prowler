@@ -7,6 +7,19 @@ from prowler.providers.openstack.services.networking.networking_service import (
     SecurityGroupRule,
 )
 
+# Neutron stores the protocol of a rule as it was given, by name or by IANA
+# number (for example "tcp" or "6"), so a number must match its name too.
+PROTOCOL_NUMBERS = {"icmp": "1", "tcp": "6", "udp": "17"}
+
+
+def is_any_protocol(protocol: Optional[str]) -> bool:
+    """Return True if a rule's protocol means all protocols.
+
+    Neutron uses no protocol for "any", and also treats protocol "0" as
+    every protocol when it builds the firewall rules.
+    """
+    return protocol is None or protocol == "0"
+
 
 def check_security_group_rule(
     rule: SecurityGroupRule,
@@ -34,8 +47,11 @@ def check_security_group_rule(
 
     # Check protocol
     if protocol is not None:
-        # None protocol means all protocols in OpenStack
-        if rule.protocol is not None and rule.protocol != protocol:
+        # A rule with no protocol, or protocol "0", allows all protocols
+        if not is_any_protocol(rule.protocol) and rule.protocol not in (
+            protocol,
+            PROTOCOL_NUMBERS.get(protocol),
+        ):
             return False
 
     # Check ports
