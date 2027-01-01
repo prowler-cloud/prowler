@@ -53,6 +53,7 @@ exception propagates to Celery.
 
 """
 
+import importlib.resources
 import logging
 import time
 from typing import Any
@@ -82,6 +83,11 @@ logging.getLogger("cartography").setLevel(logging.ERROR)
 logging.getLogger("neo4j").propagate = False
 
 logger = get_task_logger(__name__)
+
+# Cartography ships the mapping from IAM actions to graph relationships as package data
+PERMISSION_RELATIONSHIPS_FILE = str(
+    importlib.resources.files("cartography") / "data" / "permission_relationships.yaml"
+)
 
 
 def run(tenant_id: str, scan_id: str, task_id: str) -> dict[str, Any]:
@@ -164,6 +170,9 @@ def run(tenant_id: str, scan_id: str, task_id: str) -> dict[str, Any]:
         neo4j_uri=graph_database.get_ingest_uri(),
         neo4j_database=tmp_database_name,
         update_tag=int(time.time()),
+        # Without a mapping file Cartography skips its permission evaluation and the
+        # graph has no CAN_READ, CAN_WRITE, CAN_PASS_ROLE, ... relationships
+        permission_relationships_file=PERMISSION_RELATIONSHIPS_FILE,
     )
     tenant_cartography_config = CartographyConfig(
         neo4j_uri=tmp_cartography_config.neo4j_uri,

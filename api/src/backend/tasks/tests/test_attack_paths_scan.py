@@ -20,6 +20,9 @@ from api.models import (
     StatusChoices,
     Task,
 )
+from cartography.intel.aws.permission_relationships import (
+    parse_permission_relationships_file,
+)
 from django.db import DEFAULT_DB_ALIAS, DatabaseError
 from django_celery_results.models import TaskResult
 from prowler.lib.check.models import Severity
@@ -27,6 +30,7 @@ from tasks.jobs.attack_paths import findings as findings_module
 from tasks.jobs.attack_paths import indexes as indexes_module
 from tasks.jobs.attack_paths import internet as internet_module
 from tasks.jobs.attack_paths import sync as sync_module
+from tasks.jobs.attack_paths.scan import PERMISSION_RELATIONSHIPS_FILE
 from tasks.jobs.attack_paths.scan import run as attack_paths_run
 
 SYNC_RESULT_EMPTY = {
@@ -36,6 +40,17 @@ SYNC_RESULT_EMPTY = {
     "structural_relationships": 0,
     "item_relationships": 0,
 }
+
+
+def test_permission_relationships_file_maps_pass_role():
+    """Cartography only logs a warning when the file is missing, so check it here."""
+    mappings = parse_permission_relationships_file(PERMISSION_RELATIONSHIPS_FILE)
+
+    assert {
+        "target_label": "AWSRole",
+        "permissions": ["iam:PassRole"],
+        "relationship_name": "CAN_PASS_ROLE",
+    } in mappings
 
 
 @pytest.mark.django_db
@@ -182,6 +197,11 @@ class TestAttackPathsRun:
         )
         mock_get_ingestion.assert_called_once_with(provider.provider)
         mock_event_loop.assert_called_once()
+        ingestion_config = mock_event_loop.call_args.args[2]
+        assert (
+            ingestion_config.permission_relationships_file
+            == PERMISSION_RELATIONSHIPS_FILE
+        )
         mock_update_progress.assert_any_call(attack_paths_scan, 1)
         mock_update_progress.assert_any_call(attack_paths_scan, 2)
         mock_update_progress.assert_any_call(attack_paths_scan, 95)
