@@ -156,6 +156,7 @@ Only fields with a numeric range, a fixed value set, or a length cap are listed.
 | `min_kinesis_stream_retention_hours` | `24..8760` h | 1 day .. 1 year |
 | `inspector2_max_days_since_last_scan` | `1..90` days | |
 | `inspector2_active_finding_max_age_days` | `1..365` days | Default `192` matches the FedRAMP 20x rule that marks vulnerabilities still open after 192 days as accepted |
+| `inspector2_remediation_window_days` | `1..365` days | Default `14` matches the Cyber Essentials deadline for critical and high-risk updates |
 | `shodan_api_key` | ≤512 chars | |
 
 ### Azure

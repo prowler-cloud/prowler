@@ -1,0 +1,1 @@
+AWS check `inspector2_critical_high_findings_within_remediation_window` for critical and high Inspector2 findings left open past a configurable remediation window (14 days by default, matching Cyber Essentials)
