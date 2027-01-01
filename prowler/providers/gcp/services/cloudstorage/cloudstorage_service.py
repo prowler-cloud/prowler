@@ -22,26 +22,8 @@ class CloudStorage(GCPService):
                 request = self.client.buckets().list(project=project_id)
                 while request is not None:
                     response = request.execute(num_retries=DEFAULT_RETRY_ATTEMPTS)
+                    page_buckets = []
                     for bucket in response.get("items", []):
-                        # None means the IAM policy could not be read
-                        public = None
-                        try:
-                            bucket_iam = (
-                                self.client.buckets()
-                                .getIamPolicy(bucket=bucket["id"])
-                                .execute(num_retries=DEFAULT_RETRY_ATTEMPTS)
-                                .get("bindings", [])
-                            )
-                            public = "allAuthenticatedUsers" in str(
-                                bucket_iam
-                            ) or "allUsers" in str(bucket_iam)
-                        except HttpError as http_error:
-                            if "vpcServiceControlsUniqueIdentifier" in str(http_error):
-                                raise
-                            logger.warning(
-                                f"Could not read the IAM policy of bucket {bucket['name']}: {http_error.__class__.__name__}[{http_error.__traceback__.tb_lineno}]: {http_error}"
-                            )
-
                         lifecycle_rules = None
                         lifecycle = bucket.get("lifecycle")
                         if isinstance(lifecycle, dict):
@@ -81,7 +63,7 @@ class CloudStorage(GCPService):
                                     ),
                                 )
 
-                        self.buckets.append(
+                        page_buckets.append(
                             Bucket(
                                 name=bucket["name"],
                                 id=bucket["id"],
@@ -91,7 +73,6 @@ class CloudStorage(GCPService):
                                 )
                                 .get("uniformBucketLevelAccess", {})
                                 .get("enabled", False),
-                                public=public,
                                 retention_policy=retention_policy,
                                 project_id=project_id,
                                 lifecycle_rules=lifecycle_rules,
@@ -101,6 +82,11 @@ class CloudStorage(GCPService):
                                 logging_prefix=logging_prefix,
                             )
                         )
+
+                    self.__threading_call__(self._get_bucket_iam_policy, page_buckets)
+                    if project_id in self.vpc_service_controls_protected_projects:
+                        break
+                    self.buckets.extend(page_buckets)
 
                     request = self.client.buckets().list_next(
                         previous_request=request, previous_response=response
@@ -121,6 +107,32 @@ class CloudStorage(GCPService):
                     f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
 
+    def _get_bucket_iam_policy(self, bucket: "Bucket") -> None:
+        """Set whether a bucket is public, or leave `None` if its IAM policy could not be read."""
+        try:
+            bucket_iam = (
+                self.client.buckets()
+                .getIamPolicy(bucket=bucket.id)
+                .execute(
+                    http=self.__get_AuthorizedHttp_client__(),
+                    num_retries=DEFAULT_RETRY_ATTEMPTS,
+                )
+                .get("bindings", [])
+            )
+            bucket.public = "allAuthenticatedUsers" in str(
+                bucket_iam
+            ) or "allUsers" in str(bucket_iam)
+        except Exception as error:
+            if "vpcServiceControlsUniqueIdentifier" in str(error):
+                self.vpc_service_controls_protected_projects.add(bucket.project_id)
+                logger.warning(
+                    f"Project {bucket.project_id} is protected by VPC Service Controls for Cloud Storage API."
+                )
+            else:
+                logger.warning(
+                    f"Could not read the IAM policy of bucket {bucket.name}: {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
+
 
 class RetentionPolicy(BaseModel):
     retention_period: int
@@ -133,6 +145,7 @@ class Bucket(BaseModel):
     id: str
     region: str
     uniform_bucket_level_access: bool
+    # None means the IAM policy could not be read
     public: Optional[bool] = None
     project_id: str
     retention_policy: Optional[RetentionPolicy] = None

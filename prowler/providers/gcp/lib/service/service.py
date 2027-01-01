@@ -5,6 +5,7 @@ import httplib2
 from google.oauth2.credentials import Credentials
 from googleapiclient import discovery
 from googleapiclient.discovery import Resource
+from googleapiclient.http import DEFAULT_HTTP_TIMEOUT_SEC
 
 from prowler.lib.logger import logger
 from prowler.providers.gcp.config import DEFAULT_RETRY_ATTEMPTS
@@ -57,7 +58,10 @@ class GCPService:
 
     def __get_AuthorizedHttp_client__(self):
         return google_auth_httplib2.AuthorizedHttp(
-            self.credentials, http=httplib2.Http()
+            self.credentials,
+            # httplib2 has no timeout by default, so a stalled connection would
+            # block its thread, and the scan, forever
+            http=httplib2.Http(timeout=DEFAULT_HTTP_TIMEOUT_SEC),
         )
 
     def __is_api_active__(self, audited_project_ids):

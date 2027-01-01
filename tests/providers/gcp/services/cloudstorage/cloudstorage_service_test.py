@@ -1,3 +1,4 @@
+from threading import Barrier
 from unittest.mock import MagicMock, patch
 
 from googleapiclient.errors import HttpError
@@ -239,3 +240,76 @@ class TestCloudStorageService:
             assert not cloudstorage_client.buckets[0].uniform_bucket_level_access
             assert cloudstorage_client.buckets[1].name == "modern"
             assert cloudstorage_client.buckets[1].uniform_bucket_level_access
+
+    def _buckets_client(self, names, get_iam_policy):
+        client = MagicMock()
+        client.buckets().list.return_value.execute.return_value = {
+            "items": [{"name": n, "id": n, "location": "EU"} for n in names]
+        }
+        client.buckets().list_next.return_value = None
+        client.buckets().getIamPolicy = get_iam_policy
+        return client
+
+    def _cloudstorage(self, client):
+        with (
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__is_api_active__",
+                new=mock_is_api_active,
+            ),
+            patch(
+                "prowler.providers.gcp.lib.service.service.GCPService.__generate_client__",
+                return_value=client,
+            ),
+        ):
+            return CloudStorage(set_mocked_gcp_provider(project_ids=[GCP_PROJECT_ID]))
+
+    def test_iam_policies_are_read_in_parallel(self):
+        names = [f"bucket{i}" for i in range(5)]
+        # Each read waits for the others, so reading them one by one times out
+        barrier = Barrier(len(names), timeout=5)
+        http_clients = []
+
+        def get_iam_policy(bucket):
+            def execute(http=None, **_):
+                http_clients.append(http)
+                barrier.wait()
+                members = ["allUsers"] if bucket == "bucket3" else ["user:a@b.com"]
+                return {"bindings": [{"members": members}]}
+
+            return MagicMock(execute=execute)
+
+        cloudstorage_client = self._cloudstorage(
+            self._buckets_client(names, get_iam_policy)
+        )
+
+        assert [bucket.name for bucket in cloudstorage_client.buckets] == names
+        assert [bucket.public for bucket in cloudstorage_client.buckets] == [
+            False,
+            False,
+            False,
+            True,
+            False,
+        ]
+        # httplib2 is not thread safe: each read needs its own client
+        assert None not in http_clients
+        assert len({id(http) for http in http_clients}) == len(names)
+        # A stalled connection must not block the scan
+        assert all(http.http.timeout == 60 for http in http_clients)
+
+    def test_connection_error_on_one_bucket_keeps_the_rest(self):
+        def get_iam_policy(bucket):
+            request = MagicMock()
+            if bucket == "timeout":
+                request.execute.side_effect = TimeoutError("timed out")
+            else:
+                request.execute.return_value = {"bindings": []}
+            return request
+
+        cloudstorage_client = self._cloudstorage(
+            self._buckets_client(["timeout", "readable"], get_iam_policy)
+        )
+
+        assert [(b.name, b.public) for b in cloudstorage_client.buckets] == [
+            ("timeout", None),
+            ("readable", False),
+        ]
