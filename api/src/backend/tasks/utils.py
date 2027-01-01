@@ -2,7 +2,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 
-from api.models import Scan, StateChoices
+from api.models import Resource, Scan, StateChoices
+from django.db.models import Prefetch, QuerySet
 from django_celery_beat.models import PeriodicTask
 from django_celery_results.models import TaskResult
 
@@ -55,6 +56,27 @@ def get_next_execution_datetime(task_id: int, provider_id: str) -> datetime:
     )
 
     return current_scheduled_time + timedelta(**{interval.period: interval.every})
+
+
+def prefetch_finding_resources(findings: QuerySet) -> QuerySet:
+    """
+    Load the resources of the findings, and their tags, with two queries per chunk.
+
+    ``FindingOutput.transform_api_finding`` reads ``finding.resources.first()``. On an
+    unordered relation ``first()`` sorts by primary key, which ignores the prefetched
+    rows and queries the database again for each finding. The explicit order makes
+    ``first()`` use the prefetched rows, and returns the same resource.
+
+    Args:
+        findings (QuerySet): Findings to load the resources for.
+
+    Returns:
+        QuerySet: The findings with their resources and tags prefetched.
+    """
+    return findings.prefetch_related(
+        Prefetch("resources", queryset=Resource.objects.order_by("pk")),
+        "resources__tags",
+    )
 
 
 def batched(iterable, batch_size):

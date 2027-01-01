@@ -1117,7 +1117,7 @@ class TestSecurityHubIntegrationUploads:
 
         # Mock findings
         mock_findings = [MagicMock(), MagicMock()]
-        mock_finding_model.all_objects.filter.return_value.order_by.return_value.iterator.return_value = iter(
+        mock_finding_model.all_objects.filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = iter(
             mock_findings
         )
 
@@ -1195,7 +1195,7 @@ class TestSecurityHubIntegrationUploads:
         mock_initialize_provider.return_value = mock_prowler_provider
 
         mock_findings = [MagicMock(), MagicMock()]
-        mock_finding_model.all_objects.filter.return_value.order_by.return_value.iterator.return_value = iter(
+        mock_finding_model.all_objects.filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = iter(
             mock_findings
         )
 
@@ -1300,7 +1300,7 @@ class TestSecurityHubIntegrationUploads:
         mock_initialize_provider.return_value = mock_prowler_provider
 
         # Mock no findings
-        mock_finding_model.all_objects.filter.return_value.order_by.return_value.iterator.return_value = iter(
+        mock_finding_model.all_objects.filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = iter(
             []
         )
         mock_batched.return_value = []
@@ -1345,7 +1345,7 @@ class TestSecurityHubIntegrationUploads:
 
         # Mock findings exist
         mock_findings = [MagicMock()]
-        mock_finding_model.all_objects.filter.return_value.order_by.return_value.iterator.return_value = iter(
+        mock_finding_model.all_objects.filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = iter(
             mock_findings
         )
 
@@ -1422,7 +1422,7 @@ class TestSecurityHubIntegrationUploads:
 
         # Mock findings
         mock_findings = [MagicMock()]
-        mock_finding_model.all_objects.filter.return_value.order_by.return_value.iterator.return_value = iter(
+        mock_finding_model.all_objects.filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = iter(
             mock_findings
         )
 
@@ -1498,7 +1498,7 @@ class TestSecurityHubIntegrationUploads:
 
         # Mock findings
         mock_findings = [MagicMock()]
-        mock_finding_model.all_objects.filter.return_value.order_by.return_value.iterator.return_value = iter(
+        mock_finding_model.all_objects.filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = iter(
             mock_findings
         )
 
@@ -1600,7 +1600,7 @@ class TestSecurityHubIntegrationUploads:
 
         # Mock findings
         mock_findings = [MagicMock(), MagicMock()]
-        mock_finding_model.all_objects.filter.return_value.order_by.return_value.iterator.return_value = iter(
+        mock_finding_model.all_objects.filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = iter(
             mock_findings
         )
 
@@ -1695,7 +1695,7 @@ class TestSecurityHubIntegrationUploads:
 
         # Mock findings
         mock_findings = [MagicMock(), MagicMock()]
-        mock_finding_model.all_objects.filter.return_value.order_by.return_value.iterator.return_value = iter(
+        mock_finding_model.all_objects.filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.return_value = iter(
             mock_findings
         )
 
@@ -1769,8 +1769,8 @@ def security_hub_upload():
         findings = [SimpleNamespace(status="FAIL"), SimpleNamespace(status="FAIL")]
         mocks[
             "Finding"
-        ].all_objects.filter.return_value.order_by.return_value.iterator.side_effect = (
-            lambda: iter(findings)
+        ].all_objects.filter.return_value.order_by.return_value.prefetch_related.return_value.iterator.side_effect = (
+            lambda chunk_size: iter(findings)
         )
         mocks["FindingOutput"].transform_api_finding.side_effect = (
             lambda finding, provider: finding

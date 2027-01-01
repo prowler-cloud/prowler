@@ -100,6 +100,7 @@ from tasks.utils import (
     _get_or_create_scheduled_scan,
     batched,
     get_next_execution_datetime,
+    prefetch_finding_resources,
 )
 
 logger = get_task_logger(__name__)
@@ -891,11 +892,9 @@ def generate_outputs_task(scan_id: str, provider_id: str, tenant_id: str):
         )
         generate_asff = security_hub_integrations.exists()
 
-    qs = (
-        Finding.all_objects.filter(tenant_id=tenant_id, scan_id=scan_id)
-        .order_by("uid")
-        .iterator()
-    )
+    qs = prefetch_finding_resources(
+        Finding.all_objects.filter(tenant_id=tenant_id, scan_id=scan_id).order_by("uid")
+    ).iterator(chunk_size=DJANGO_FINDINGS_BATCH_SIZE)
     with rls_transaction(tenant_id, using=READ_REPLICA_ALIAS):
         for batch, is_last in batched(qs, DJANGO_FINDINGS_BATCH_SIZE):
             metadata_cache = {}
