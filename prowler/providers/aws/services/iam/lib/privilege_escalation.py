@@ -1,7 +1,10 @@
-from py_iam_expand.actions import InvalidActionPatternError, expand_actions
+from py_iam_expand.actions import InvalidActionPatternError
 
 from prowler.lib.logger import logger
-from prowler.providers.aws.services.iam.lib.policy import get_effective_actions
+from prowler.providers.aws.services.iam.lib.policy import (
+    expand_actions,
+    get_effective_actions,
+)
 
 # Does the tool analyze both users and roles, or just one or the other? --> Everything using AttachementCount.
 # Does the tool take a principal-centric or policy-centric approach? --> Policy-centric approach.
