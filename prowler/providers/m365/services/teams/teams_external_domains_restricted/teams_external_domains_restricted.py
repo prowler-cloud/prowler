@@ -34,6 +34,9 @@ class teams_external_domains_restricted(Check):
             if user_settings and not user_settings.allow_external_access:
                 report.status = "PASS"
                 report.status_extended = "Users can not access external domains."
+            elif user_settings and user_settings.allowed_domains:
+                report.status = "PASS"
+                report.status_extended = "Users can only access external domains in the allowed domains list."
 
             findings.append(report)
 
