@@ -8,7 +8,7 @@ import { SubscriptionBanner } from "/snippets/subscription-banner.mdx"
 
 <VersionBadge version="5.55.0" />
 
-To connect an Azure subscription, an Azure organization or a Microsoft 365 tenant without creating the app registration by hand, the Prowler Cloud connect form shows a "Set up with Azure Cloud Shell" panel with one command. The command creates a read-only app for Prowler in the Microsoft Entra tenant, grants its permissions and prints the values to enter in the form.
+To connect an Azure subscription, an Azure organization or a Microsoft 365 tenant without creating the app registration by hand, the Prowler Cloud connect form leads with numbered steps built around one Azure Cloud Shell command. The command creates a read-only app for Prowler in the Microsoft Entra tenant, grants its permissions and prints the values to enter in the form.
 
 <SubscriptionBanner>
 To create the app from a local terminal instead, or to change what it gets, see [Creating the Service Principal and Its Permissions with a Script](/user-guide/providers/azure/create-prowler-service-principal#creating-the-service-principal-and-its-permissions-with-a-script-optional).
@@ -46,12 +46,17 @@ Global Administrators do not have Azure access to the tenant root Management Gro
 
 1. Sign in to [Prowler Cloud](https://cloud.prowler.com/sign-in), go to "Configuration" > "Providers" and click "Add Provider".
 2. Open the connect form:
-    - **Azure subscription:** select "Microsoft Azure" and enter the subscription ID.
-    - **Azure organization:** select "Microsoft Azure", then "Azure Management Group", and enter the tenant ID. The panel shows in the "Authentication Details" step. See [Azure Management Groups](/user-guide/tutorials/prowler-cloud-azure-management-groups).
+    - **Azure subscription:** select "Microsoft Azure".
+    - **Azure organization:** select "Microsoft Azure", then "Azure Management Group", and enter the tenant ID. The numbered steps show in the "Authentication Details" step. See [Azure Management Groups](/user-guide/tutorials/prowler-cloud-azure-management-groups).
     - **Microsoft 365:** select "Microsoft 365", enter the domain and choose "App client secret".
-3. For Azure, in the "Set up with Azure Cloud Shell" panel, leave "Include ProwlerRole" cleared unless the Function App checks are needed (see [ProwlerRole](#prowlerrole)).
-4. Copy the command and click "Open Azure Cloud Shell". Choose "Bash" if Cloud Shell asks, paste the command and press Enter.
-5. When the command finishes, copy the values it printed into the fields under the panel and continue.
+3. For Azure, under "Add ProwlerRole?", choose "Yes, add ProwlerRole" or "No, skip it" (see [ProwlerRole](#prowlerrole)). Neither option is selected by default.
+4. For an Azure subscription, enter the ID in the "Enter the subscription ID" step.
+5. Under "Run the setup command yourself in Azure Cloud Shell", click "Copy command", then "Open Azure Cloud Shell", which opens in a new tab. Choose "Bash" if Cloud Shell asks, paste the command and press Enter.
+6. When the command finishes, enter the values it printed in the fields under "Paste the three values it printed" and continue. An Azure organization asks for two values, since the tenant ID is already entered.
+
+The form does not display the command. "Copy command" stays disabled until the ProwlerRole question is answered and a valid subscription ID or tenant ID is entered, and "Open Azure Cloud Shell" stays disabled until the command is copied. Changing the answer or the ID builds a new command, so copy it again. Microsoft 365 has no ProwlerRole question, so "Copy command" works at once.
+
+To create the app by hand instead, click "Follow the manual setup steps" next to "Prefer to set it up by hand?" on the Azure forms. The fields accept the values of an app created by hand.
 
 Wait about a minute before the first connection test: a new app and its secret take a moment to become usable for sign-in. For an organization, if discovery reports an incomplete hierarchy right after setup, click "Retry discovery" after a minute, once the new `Reader` assignment applies.
 
@@ -59,7 +64,7 @@ Prowler Cloud does not support government clouds yet. For a Prowler Private Clou
 
 ### ProwlerRole
 
-"Include ProwlerRole" adds the `ProwlerRole` custom role on the same scope. It lets the Function App checks read Function keys and App Service app settings, which can contain secrets. Without it, the app only reads, and those checks report that they could not run. See [Checks Requiring ProwlerRole](/user-guide/providers/azure/authentication#checks-requiring-prowlerrole).
+"Yes, add ProwlerRole" adds the `ProwlerRole` custom role on the same scope. It lets some Function App checks read Function keys and App Service app settings, which can contain secrets. With "No, skip it", the app only reads, and those checks produce no findings. See [Checks Requiring ProwlerRole](/user-guide/providers/azure/authentication#checks-requiring-prowlerrole).
 
 ### Renewing the Client Secret
 
@@ -102,7 +107,7 @@ When the command does remove the app, the deleted app registration stays in "Del
 
 Subscriptions onboarded through an Azure organization use the organization's app, so their delete dialogs show no command. Delete the organization to get the command that removes that app.
 
-A subscription first connected on its own and later onboarded through its organization keeps its own app in the tenant. To remove that app, run this in Azure Cloud Shell:
+A subscription first connected on its own keeps its own app in the tenant when its organization is onboarded. For each subscription selected during onboarding, Prowler Cloud switches to the organization's app, and nothing removes the first one. Once the subscription shows as linked to the organization, uninstall the single-subscription app. Uninstalling it earlier, or for a subscription that was not selected, breaks scans of that subscription. Run this in Azure Cloud Shell:
 
 ```console
 curl -fsSL https://raw.githubusercontent.com/prowler-cloud/prowler/d60b169a190f8b111bf66361c5e37f20f915be1a/permissions/prowler-azure-m365-scan-identity.sh -o prowler-azure-m365-scan-identity.sh
