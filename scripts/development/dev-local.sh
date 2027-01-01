@@ -195,8 +195,13 @@ services_status() {
 
 deps() {
   require_uv
-  log "uv sync (api/)..."
-  (cd api && uv sync)
+  # api/pyproject.toml tracks prowler@master, but api/uv.lock pins one SDK
+  # commit that is only refreshed by CI container builds, so it can trail the
+  # API code and break startup (see #13776). Re-resolve the SDK against the
+  # current branch tip, as the API container workflows do. This can leave
+  # api/uv.lock modified in the working tree; do not commit that change.
+  log "uv sync --upgrade-package prowler (api/)..."
+  (cd api && uv sync --upgrade-package prowler)
 }
 
 migrate() {
@@ -547,7 +552,7 @@ Python (native, foreground - usually launched via 'all'):
 
 One-shots:
   setup      up + deps + migrate + fixtures (first-time / fresh DB)
-  deps       uv sync inside api/
+  deps       uv sync inside api/ (refreshes the prowler SDK pin)
   migrate    Apply migrations to admin DB
   fixtures   Load dev fixtures
 
