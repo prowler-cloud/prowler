@@ -18,6 +18,9 @@ class iam_no_custom_policy_permissive_role_assumption(Check):
             if policy.type == "Custom":
                 if not policy.attached and not iam_client.provider.scan_unused_services:
                     continue
+                if policy.document is None:
+                    continue
+
                 report = Check_Report_AWS(metadata=self.metadata(), resource=policy)
                 report.region = iam_client.region
                 report.status = "PASS"

@@ -2,6 +2,7 @@ from json import dumps
 from unittest import mock
 
 import botocore
+import pytest
 from boto3 import client
 from moto import mock_aws
 
@@ -60,14 +61,21 @@ BROAD_INLINE_POLICY = {
 make_api_call = botocore.client.BaseClient._make_api_call
 
 
-def _mock_bedrock_agent_factory(role_arn, attached_policies=None):
+def _mock_bedrock_agent_factory(
+    role_arn, attached_policies=None, denied_operation=None
+):
     """Return a mock_make_api_call function that returns role_arn from GetAgent.
 
     Pass role_arn=None to simulate an agent whose role can't be resolved, and
     attached_policies to replace the managed policies that moto returns for the role.
+    denied_operation fails with AccessDenied.
     """
 
     def _mock_make_api_call(self, operation_name, kwarg):
+        if operation_name == denied_operation:
+            raise botocore.exceptions.ClientError(
+                {"Error": {"Code": "AccessDenied", "Message": ""}}, operation_name
+            )
         if operation_name == "ListAgents":
             return {
                 "agentSummaries": [
@@ -129,7 +137,7 @@ def _setup_role(
     return ROLE_ARN
 
 
-def _run_check(role_arn_for_get_agent, attached_policies=None):
+def _run_check(role_arn_for_get_agent, attached_policies=None, denied_operation=None):
     """Build the IAM + BedrockAgent services, patch them in, run the check."""
     from prowler.providers.aws.services.bedrock.bedrock_service import BedrockAgent
     from prowler.providers.aws.services.iam.iam_service import IAM
@@ -138,7 +146,9 @@ def _run_check(role_arn_for_get_agent, attached_policies=None):
 
     with mock.patch(
         "botocore.client.BaseClient._make_api_call",
-        new=_mock_bedrock_agent_factory(role_arn_for_get_agent, attached_policies),
+        new=_mock_bedrock_agent_factory(
+            role_arn_for_get_agent, attached_policies, denied_operation
+        ),
     ):
         with (
             mock.patch(
@@ -304,3 +314,43 @@ class Test_bedrock_agent_role_least_privilege:
         assert len(result) == 1
         assert result[0].status == "MANUAL"
         assert "could not be resolved" in result[0].status_extended
+
+    @mock_aws(config={"iam": {"load_aws_managed_policies": True}})
+    @pytest.mark.parametrize(
+        "denied_operation",
+        ["ListAttachedRolePolicies", "ListRolePolicies", "GetRolePolicy"],
+    )
+    def test_agent_role_policies_access_denied(self, denied_operation):
+        """Policies that cannot be read cannot prove least privilege -> no finding."""
+        role_arn = _setup_role(
+            attached_policy_arns=("arn:aws:iam::aws:policy/AmazonBedrockFullAccess",)
+            * (denied_operation == "ListAttachedRolePolicies"),
+            inline_policies=(
+                {"BroadAccess": BROAD_INLINE_POLICY}
+                if denied_operation != "ListAttachedRolePolicies"
+                else {}
+            ),
+            permissions_boundary=BOUNDARY_ARN,
+        )
+
+        assert (
+            _run_check(
+                role_arn_for_get_agent=role_arn, denied_operation=denied_operation
+            )
+            == []
+        )
+
+    @mock_aws(config={"iam": {"load_aws_managed_policies": True}})
+    def test_agent_role_inline_access_denied_keeps_fail(self):
+        """A violation in the readable policies is still reported."""
+        role_arn = _setup_role(
+            attached_policy_arns=("arn:aws:iam::aws:policy/AmazonBedrockFullAccess",),
+            permissions_boundary=BOUNDARY_ARN,
+        )
+
+        result = _run_check(
+            role_arn_for_get_agent=role_arn, denied_operation="ListRolePolicies"
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"

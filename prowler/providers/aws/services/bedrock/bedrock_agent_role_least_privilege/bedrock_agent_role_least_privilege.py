@@ -64,8 +64,11 @@ class bedrock_agent_role_least_privilege(Check):
                 continue
 
             violations = []
+            unread_policies = (
+                role.attached_policies is None or role.inline_policies is None
+            )
 
-            for policy in role.attached_policies:
+            for policy in role.attached_policies or []:
                 policy_arn = policy.get("PolicyArn", "")
                 policy_name = policy.get("PolicyName") or policy_arn
                 if ":iam::aws:policy/" in policy_arn and policy_arn.endswith(
@@ -77,6 +80,7 @@ class bedrock_agent_role_least_privilege(Check):
                     continue
                 policy_obj = iam_client.policies.get(policy_arn)
                 if policy_obj is None or not policy_obj.document:
+                    unread_policies = True
                     continue
                 document = policy_obj.document
                 if check_admin_access(document):
@@ -88,9 +92,10 @@ class bedrock_agent_role_least_privilege(Check):
                         f"managed policy {policy_name} allows privilege escalation"
                     )
 
-            for inline_name in role.inline_policies:
+            for inline_name in role.inline_policies or []:
                 policy_obj = iam_client.policies.get(f"{role.arn}:policy/{inline_name}")
                 if policy_obj is None or not policy_obj.document:
+                    unread_policies = True
                     continue
                 document = policy_obj.document
                 if check_admin_access(document):
@@ -111,6 +116,9 @@ class bedrock_agent_role_least_privilege(Check):
                     f"Bedrock Agent {agent.name} execution role violates least "
                     f"privilege: {'; '.join(violations)}."
                 )
+            elif unread_policies:
+                # Policies that could not be read cannot prove least privilege
+                continue
 
             findings.append(report)
 

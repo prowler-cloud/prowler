@@ -9,6 +9,9 @@ class iam_customer_unattached_policy_no_administrative_privileges(Check):
         for policy in iam_client.policies.values():
             # Check only for cutomer unattached policies
             if not policy.attached and policy.type == "Custom":
+                if policy.document is None:
+                    continue
+
                 report = Check_Report_AWS(metadata=self.metadata(), resource=policy)
                 report.region = iam_client.region
                 report.status = "PASS"

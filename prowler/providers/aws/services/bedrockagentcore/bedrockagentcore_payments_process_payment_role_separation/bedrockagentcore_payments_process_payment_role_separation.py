@@ -98,10 +98,17 @@ class bedrockagentcore_payments_process_payment_role_separation(Check):
                 continue
             statements = []
             unresolved = []
+            if role.attached_policies is None:
+                unresolved.append("attached policies")
+            if role.inline_policies is None:
+                unresolved.append("inline policies")
             policies = [
                 (policy.get("PolicyArn", ""), policy.get("PolicyName", ""))
-                for policy in role.attached_policies
-            ] + [(f"{role.arn}:policy/{name}", name) for name in role.inline_policies]
+                for policy in role.attached_policies or []
+            ] + [
+                (f"{role.arn}:policy/{name}", name)
+                for name in role.inline_policies or []
+            ]
             for policy_arn, policy_name in policies:
                 policy = iam_client.policies.get(policy_arn)
                 if policy is None or not policy.document:

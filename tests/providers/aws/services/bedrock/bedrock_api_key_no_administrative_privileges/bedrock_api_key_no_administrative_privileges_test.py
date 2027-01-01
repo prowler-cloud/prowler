@@ -1,4 +1,4 @@
-from datetime import timezone
+from datetime import datetime, timezone
 from json import dumps
 from unittest import mock
 
@@ -84,8 +84,6 @@ class Test_bedrock_api_key_no_administrative_privileges:
         iam = IAM(aws_provider)
 
         # Mock service-specific credentials
-        from datetime import datetime
-
         from prowler.providers.aws.services.iam.iam_service import (
             ServiceSpecificCredential,
             User,
@@ -164,8 +162,6 @@ class Test_bedrock_api_key_no_administrative_privileges:
         iam = IAM(aws_provider)
 
         # Mock service-specific credentials
-        from datetime import datetime
-
         from prowler.providers.aws.services.iam.iam_service import (
             ServiceSpecificCredential,
             User,
@@ -247,8 +243,6 @@ class Test_bedrock_api_key_no_administrative_privileges:
         iam = IAM(aws_provider)
 
         # Mock service-specific credentials
-        from datetime import datetime
-
         from prowler.providers.aws.services.iam.iam_service import (
             ServiceSpecificCredential,
             User,
@@ -327,8 +321,6 @@ class Test_bedrock_api_key_no_administrative_privileges:
         iam = IAM(aws_provider)
 
         # Mock service-specific credentials
-        from datetime import datetime
-
         from prowler.providers.aws.services.iam.iam_service import (
             ServiceSpecificCredential,
             User,
@@ -410,8 +402,6 @@ class Test_bedrock_api_key_no_administrative_privileges:
         iam = IAM(aws_provider)
 
         # Mock service-specific credentials
-        from datetime import datetime
-
         from prowler.providers.aws.services.iam.iam_service import (
             ServiceSpecificCredential,
             User,
@@ -483,8 +473,6 @@ class Test_bedrock_api_key_no_administrative_privileges:
         iam = IAM(aws_provider)
 
         # Mock service-specific credentials
-        from datetime import datetime
-
         from prowler.providers.aws.services.iam.iam_service import (
             ServiceSpecificCredential,
             User,
@@ -564,8 +552,6 @@ class Test_bedrock_api_key_no_administrative_privileges:
         iam = IAM(aws_provider)
 
         # Mock service-specific credentials
-        from datetime import datetime
-
         from prowler.providers.aws.services.iam.iam_service import (
             ServiceSpecificCredential,
             User,
@@ -616,3 +602,60 @@ class Test_bedrock_api_key_no_administrative_privileges:
 
             # Should return 0 results since the API key is not for Bedrock
             assert len(result) == 0
+
+    @mock_aws
+    def test_bedrock_api_key_with_unread_policies(self):
+        from prowler.providers.aws.services.iam.iam_service import (
+            IAM,
+            ServiceSpecificCredential,
+            User,
+        )
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        iam = IAM(aws_provider)
+        user_arn = "arn:aws:iam::123456789012:user/test_user"
+        unread_document = {
+            "PolicyArn": "arn:aws:iam::123456789012:policy/unread",
+            "PolicyName": "unread",
+        }
+        iam.service_specific_credentials = [
+            ServiceSpecificCredential(
+                arn=f"{user_arn}/credential/test-credential-id",
+                user=User(
+                    name="test_user",
+                    arn=user_arn,
+                    attached_policies=attached_policies,
+                    inline_policies=inline_policies,
+                ),
+                status="Active",
+                create_date=datetime.now(timezone.utc),
+                service_user_name=None,
+                service_credential_alias=None,
+                expiration_date=None,
+                id="test-credential-id",
+                service_name="bedrock.amazonaws.com",
+                region=AWS_REGION_US_EAST_1,
+            )
+            for attached_policies, inline_policies in (
+                (None, []),
+                ([], None),
+                ([unread_document], []),
+                ([], ["unread"]),
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.bedrock.bedrock_api_key_no_administrative_privileges.bedrock_api_key_no_administrative_privileges.iam_client",
+                new=iam,
+            ),
+        ):
+            from prowler.providers.aws.services.bedrock.bedrock_api_key_no_administrative_privileges.bedrock_api_key_no_administrative_privileges import (
+                bedrock_api_key_no_administrative_privileges,
+            )
+
+            assert bedrock_api_key_no_administrative_privileges().execute() == []

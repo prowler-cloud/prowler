@@ -20,6 +20,12 @@ NAME_COLLISION_ROLE_ARN = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/name-collisio
 UNRESOLVED_POLICY_ROLE_ARN = (
     f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/unresolved-policy-role"
 )
+UNREAD_ATTACHED_POLICIES_ROLE_ARN = (
+    f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/unread-attached-policies-role"
+)
+UNREAD_INLINE_POLICIES_ROLE_ARN = (
+    f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/unread-inline-policies-role"
+)
 ADMIN_UNRESOLVED_POLICY_ROLE_ARN = (
     f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/admin-unresolved-policy-role"
 )
@@ -119,11 +125,11 @@ def _profile(
     )
 
 
-def _role(arn, attached_policies=None, inline_policies=None, permissions_boundary=None):
+def _role(arn, attached_policies=(), inline_policies=(), permissions_boundary=None):
     return SimpleNamespace(
         arn=arn,
-        attached_policies=attached_policies or [],
-        inline_policies=inline_policies or [],
+        attached_policies=attached_policies,
+        inline_policies=inline_policies,
         permissions_boundary=permissions_boundary,
     )
 
@@ -170,6 +176,8 @@ def _iam_client():
                 }
             ],
         ),
+        _role(UNREAD_ATTACHED_POLICIES_ROLE_ARN, attached_policies=None),
+        _role(UNREAD_INLINE_POLICIES_ROLE_ARN, inline_policies=None),
         # Proven admin attached policy combined with an unresolved one: the
         # unresolved document could contain a deny, so the outcome is unknown.
         _role(
@@ -416,6 +424,18 @@ class Test_rolesanywhere_profile_restricts_session_permissions:
             assert len(result) == 1
             assert result[0].status == "MANUAL"
             assert "could not be evaluated" in result[0].status_extended
+
+    def test_unread_policy_lists_are_manual(self):
+        for role_arn in (
+            UNREAD_ATTACHED_POLICIES_ROLE_ARN,
+            UNREAD_INLINE_POLICIES_ROLE_ARN,
+        ):
+            with _enter(
+                _patched(_build_client({PROFILE_ARN: _profile(role_arns=[role_arn])}))
+            ):
+                result = _run()
+                assert len(result) == 1
+                assert result[0].status == "MANUAL"
 
     def test_invalid_policy_document_is_manual(self):
         # A malformed policy document cannot prove anything about the role.

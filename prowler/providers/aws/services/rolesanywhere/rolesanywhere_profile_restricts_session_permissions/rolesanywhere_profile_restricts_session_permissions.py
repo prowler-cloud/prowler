@@ -106,14 +106,17 @@ def _role_is_privileged(role, policies) -> bool | None:
         policies: Mapping of policy ARN to ``iam_service.Policy`` from iam_client.
     """
     documents = []
-    for attached in role.attached_policies:
+    if role.attached_policies is None or role.inline_policies is None:
+        # An unread policy list is an unresolved document
+        documents.append(None)
+    for attached in role.attached_policies or []:
         policy_arn = attached.get("PolicyArn", "")
         document = getattr(policies.get(policy_arn), "document", None)
         if policy_arn.endswith(ADMIN_POLICY_ARN_SUFFIX) and not document:
             documents.append({"Statement": [_ADMIN_STATEMENT]})
         else:
             documents.append(document)
-    for inline_name in role.inline_policies:
+    for inline_name in role.inline_policies or []:
         policy = policies.get(f"{role.arn}:policy/{inline_name}")
         documents.append(getattr(policy, "document", None))
 

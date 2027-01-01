@@ -9,6 +9,9 @@ class iam_aws_attached_policy_no_administrative_privileges(Check):
         for policy in iam_client.policies.values():
             # Check only for attached AWS policies
             if policy.attached and policy.type == "AWS":
+                if policy.document is None:
+                    continue
+
                 report = Check_Report_AWS(metadata=self.metadata(), resource=policy)
                 report.region = iam_client.region
                 report.status = "PASS"

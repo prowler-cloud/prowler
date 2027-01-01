@@ -188,3 +188,30 @@ class Test_bedrockagentcore_payments_process_payment_role_separation:
     def test_malformed_statement_is_ignored(self):
         result = _run(inline={"p": ["not-a-statement", _statement(CREATE)]})
         assert result[0].status == "PASS"
+
+    def test_unreadable_policy_lists_have_no_finding(self):
+        for unread, readable in (
+            ("attached_policies", "inline_policies"),
+            ("inline_policies", "attached_policies"),
+        ):
+            role = Role(
+                name=ROLE_NAME,
+                arn=ROLE_ARN,
+                assume_role_policy={},
+                is_service_role=False,
+                attached_policies=[],
+                inline_policies=[],
+                tags=[],
+            )
+            policy_arn = f"{ROLE_ARN}:policy/create"
+            setattr(role, unread, None)
+            setattr(
+                role,
+                readable,
+                (
+                    ["create"]
+                    if readable == "inline_policies"
+                    else [{"PolicyArn": policy_arn, "PolicyName": "create"}]
+                ),
+            )
+            assert _run(inline={"create": [_statement(CREATE)]}, roles=[role]) == []

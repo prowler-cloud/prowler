@@ -353,6 +353,7 @@ class IAM(AWSService):
 
                     group.attached_policies = attached_group_policies
                 except Exception as error:
+                    group.attached_policies = None
                     logger.error(
                         f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -363,8 +364,8 @@ class IAM(AWSService):
 
     def _get_group_users(self):
         logger.info("IAM - Get Group Users...")
-        try:
-            for group in self.groups:
+        for group in self.groups:
+            try:
                 get_group_paginator = self.client.get_paginator("get_group")
                 group_users = []
                 for page in get_group_paginator.paginate(GroupName=group.name):
@@ -382,10 +383,11 @@ class IAM(AWSService):
                                 )
                             )
                 group.users = group_users
-        except Exception as error:
-            logger.error(
-                f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            except Exception as error:
+                group.users = None
+                logger.error(
+                    f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
     def _list_mfa_devices(self):
         logger.info("IAM - List MFA Devices...")
@@ -446,6 +448,7 @@ class IAM(AWSService):
                     user.attached_policies = attached_user_policies
 
                 except ClientError as error:
+                    user.attached_policies = None
                     if error.response["Error"]["Code"] == "NoSuchEntity":
                         logger.warning(
                             f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -456,6 +459,7 @@ class IAM(AWSService):
                         )
 
                 except Exception as error:
+                    user.attached_policies = None
                     logger.error(
                         f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -510,6 +514,7 @@ class IAM(AWSService):
 
                         role.attached_policies = attached_role_policies
                     except ClientError as error:
+                        role.attached_policies = None
                         if error.response["Error"]["Code"] == "NoSuchEntity":
                             logger.warning(
                                 f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -520,6 +525,7 @@ class IAM(AWSService):
                             )
 
                     except Exception as error:
+                        role.attached_policies = None
                         logger.error(
                             f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
@@ -573,6 +579,7 @@ class IAM(AWSService):
                             )
                 user.inline_policies = inline_user_policies
             except ClientError as error:
+                user.inline_policies = None
                 if error.response["Error"]["Code"] == "NoSuchEntity":
                     logger.warning(
                         f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -582,6 +589,7 @@ class IAM(AWSService):
                         f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
             except Exception as error:
+                user.inline_policies = None
                 logger.error(
                     f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
@@ -631,6 +639,7 @@ class IAM(AWSService):
                             )
                 group.inline_policies = inline_group_policies
             except ClientError as error:
+                group.inline_policies = None
                 if error.response["Error"]["Code"] == "NoSuchEntity":
                     logger.warning(
                         f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -641,6 +650,7 @@ class IAM(AWSService):
                     )
 
             except Exception as error:
+                group.inline_policies = None
                 logger.error(
                     f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
@@ -693,6 +703,7 @@ class IAM(AWSService):
                     role.inline_policies = inline_role_policies
 
                 except ClientError as error:
+                    role.inline_policies = None
                     if error.response["Error"]["Code"] == "NoSuchEntity":
                         logger.warning(
                             f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -703,6 +714,7 @@ class IAM(AWSService):
                         )
 
                 except Exception as error:
+                    role.inline_policies = None
                     logger.error(
                         f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -1185,8 +1197,9 @@ class User(BaseModel):
     mfa_devices: list[MFADevice] = []
     password_last_used: Optional[datetime]
     console_access: Optional[bool]
-    attached_policies: list[dict] = []
-    inline_policies: list[str] = []
+    # None when they could not be read
+    attached_policies: Optional[list[dict]] = []
+    inline_policies: Optional[list[str]] = []
     tags: Optional[list]
 
 
@@ -1195,8 +1208,9 @@ class Role(BaseModel):
     arn: str
     assume_role_policy: dict
     is_service_role: bool
-    attached_policies: list[dict] = []
-    inline_policies: list[str] = []
+    # None when they could not be read
+    attached_policies: Optional[list[dict]] = []
+    inline_policies: Optional[list[str]] = []
     permissions_boundary: Optional[dict] = None
     tags: Optional[list]
 
@@ -1217,9 +1231,11 @@ class ServiceSpecificCredential(BaseModel):
 class Group(BaseModel):
     name: str
     arn: str
-    attached_policies: list[dict] = []
-    inline_policies: list[str] = []
-    users: list[User] = []
+    # None when they could not be read
+    attached_policies: Optional[list[dict]] = []
+    inline_policies: Optional[list[str]] = []
+    # None when they could not be read
+    users: Optional[list[User]] = []
 
 
 class PasswordPolicy(BaseModel):
@@ -1250,6 +1266,7 @@ class Policy(BaseModel):
     version_id: str
     type: str
     attached: bool
+    # None when it could not be read
     document: Optional[dict]
     tags: Optional[list] = []
 

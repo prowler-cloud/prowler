@@ -10,6 +10,9 @@ class iam_role_cross_account_readonlyaccess_policy(Check):
                 if (
                     not role.is_service_role
                 ):  # Avoid service roles since they cannot be modified by the user
+                    if role.attached_policies is None:
+                        continue
+
                     report = Check_Report_AWS(metadata=self.metadata(), resource=role)
                     report.region = iam_client.region
                     report.status = "PASS"

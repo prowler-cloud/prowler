@@ -1304,3 +1304,56 @@ class Test_IAM_Service_Last_Accessed_Pages:
             service["ServiceNamespace"]
             for service in iam.role_last_accessed_services[("admin", role_arn)]
         ] == ["athena", "bedrock"]
+
+    @mock_aws
+    def test_policies_access_denied(self):
+        iam_client = client("iam")
+        iam_client.create_user(UserName="user")
+        iam_client.create_group(GroupName="group")
+        iam_client.create_role(RoleName="role", AssumeRolePolicyDocument="{}")
+        denied_operations = {
+            "ListAttachedUserPolicies",
+            "ListAttachedGroupPolicies",
+            "ListAttachedRolePolicies",
+            "ListUserPolicies",
+            "ListGroupPolicies",
+            "ListRolePolicies",
+            "GetGroup",
+        }
+
+        def mock_access_denied(self, operation_name, kwargs):
+            if operation_name in denied_operations:
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDenied", "Message": ""}}, operation_name
+                )
+            return mock_make_api_call(self, operation_name, kwargs)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_access_denied):
+            iam = IAM(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        for entity in (iam.users[0], iam.groups[0], iam.roles[0]):
+            assert entity.attached_policies is None
+            assert entity.inline_policies is None
+        assert iam.groups[0].users is None
+
+    @mock_aws
+    def test_get_group_users_access_denied_in_one_group(self):
+        iam_client = client("iam")
+        iam_client.create_user(UserName="user")
+        for group in ("a-denied", "b-readable"):
+            iam_client.create_group(GroupName=group)
+            iam_client.add_user_to_group(GroupName=group, UserName="user")
+
+        def mock_access_denied(self, operation_name, kwargs):
+            if operation_name == "GetGroup" and kwargs["GroupName"] == "a-denied":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDenied", "Message": ""}}, operation_name
+                )
+            return mock_make_api_call(self, operation_name, kwargs)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_access_denied):
+            iam = IAM(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        users = {group.name: group.users for group in iam.groups}
+        assert users["a-denied"] is None
+        assert [user.name for user in users["b-readable"]] == ["user"]

@@ -8,6 +8,17 @@ class iam_administrator_access_with_mfa(Check):
         response = iam_client.groups
 
         for group in response:
+            if group.attached_policies is None:
+                continue
+
+            # The members only matter for groups with administrator access
+            if group.users is None and any(
+                policy["PolicyArn"]
+                == f"arn:{iam_client.audited_partition}:iam::aws:policy/AdministratorAccess"
+                for policy in group.attached_policies
+            ):
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=group)
             report.region = iam_client.region
             report.status = "PASS"

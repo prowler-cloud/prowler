@@ -30,6 +30,9 @@ class sagemaker_full_access_policy_attached(Check):
         if iam_client.roles:
             for role in iam_client.roles:
                 if ":role/aws-service-role/" not in role.arn:
+                    if role.attached_policies is None:
+                        continue
+
                     report = Check_Report_AWS(metadata=self.metadata(), resource=role)
                     report.region = iam_client.region
                     report.status = "PASS"
