@@ -16,9 +16,8 @@ class ecs_service_fargate_latest_platform_version(Check):
                 )
                 report.status = "PASS"
                 report.status_extended = f"ECS Service {service.name} is using latest FARGATE {service.platform_family} version {fargate_latest_linux_version if service.platform_family == 'Linux' else fargate_latest_windows_version}."
-                if (
-                    service.platform_version != "LATEST"
-                    and (
+                if service.platform_version != "LATEST" and (
+                    (
                         service.platform_family == "Linux"
                         and service.platform_version != fargate_latest_linux_version
                     )
