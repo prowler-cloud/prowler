@@ -228,21 +228,36 @@ class Glue(AWSService):
     def _get_ml_transforms(self, regional_client):
         logger.info("Glue - Getting ML Transforms...")
         try:
-            transforms = regional_client.get_ml_transforms()["Transforms"]
-            for transform in transforms:
-                ml_transform_arn = f"arn:{self.audited_partition}:glue:{regional_client.region}:{self.audited_account}:mlTransform/{transform['TransformId']}"
-                if not self.audit_resources or is_resource_filtered(
-                    ml_transform_arn, self.audit_resources
-                ):
-                    self.ml_transforms[ml_transform_arn] = MLTransform(
-                        arn=ml_transform_arn,
-                        id=transform["TransformId"],
-                        name=transform["Name"],
-                        user_data_encryption=transform.get("TransformEncryption", {})
-                        .get("MlUserDataEncryption", {})
-                        .get("MlUserDataEncryptionMode", "DISABLED"),
-                        region=regional_client.region,
+            request = {}
+            seen_tokens = set()
+            while True:
+                response = regional_client.get_ml_transforms(**request)
+                for transform in response.get("Transforms", []):
+                    ml_transform_arn = f"arn:{self.audited_partition}:glue:{regional_client.region}:{self.audited_account}:mlTransform/{transform['TransformId']}"
+                    if not self.audit_resources or is_resource_filtered(
+                        ml_transform_arn, self.audit_resources
+                    ):
+                        self.ml_transforms[ml_transform_arn] = MLTransform(
+                            arn=ml_transform_arn,
+                            id=transform["TransformId"],
+                            name=transform["Name"],
+                            user_data_encryption=transform.get(
+                                "TransformEncryption", {}
+                            )
+                            .get("MlUserDataEncryption", {})
+                            .get("MlUserDataEncryptionMode", "DISABLED"),
+                            region=regional_client.region,
+                        )
+                next_token = response.get("NextToken")
+                if not next_token:
+                    break
+                if next_token in seen_tokens:
+                    logger.error(
+                        f"{regional_client.region} -- Glue GetMLTransforms returned a repeated pagination token"
                     )
+                    break
+                seen_tokens.add(next_token)
+                request["NextToken"] = next_token
 
         except Exception as error:
             logger.error(
