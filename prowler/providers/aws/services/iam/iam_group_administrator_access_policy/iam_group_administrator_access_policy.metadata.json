@@ -1,7 +1,7 @@
 {
   "Provider": "aws",
   "CheckID": "iam_group_administrator_access_policy",
-  "CheckTitle": "IAM group does not have AdministratorAccess policy attached",
+  "CheckTitle": "IAM group should not have AdministratorAccess policy attached",
   "CheckType": [
     "Software and Configuration Checks/AWS Security Best Practices",
     "Software and Configuration Checks/Industry and Regulatory Standards/AWS Foundational Security Best Practices",

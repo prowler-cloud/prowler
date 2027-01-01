@@ -1,7 +1,7 @@
 {
   "Provider": "aws",
   "CheckID": "iam_user_administrator_access_policy",
-  "CheckTitle": "IAM user does not have AdministratorAccess policy attached",
+  "CheckTitle": "IAM user should not have AdministratorAccess policy attached directly",
   "CheckType": [
     "Software and Configuration Checks/Industry and Regulatory Standards/AWS Foundational Security Best Practices",
     "Software and Configuration Checks/Industry and Regulatory Standards/CIS AWS Foundations Benchmark",
