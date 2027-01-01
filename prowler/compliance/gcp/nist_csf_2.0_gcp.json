@@ -1,0 +1,1644 @@
+{
+  "Framework": "NIST-CSF",
+  "Name": "National Institute of Standards and Technology (NIST) Cybersecurity Framework (CSF) v2.0",
+  "Version": "2.0",
+  "Provider": "GCP",
+  "Description": "The NIST Cybersecurity Framework (CSF) 2.0 offers a taxonomy of high-level cybersecurity outcomes that can be used by any organization regardless of its size, sector, or maturity to better understand, assess, prioritize, and communicate its cybersecurity efforts. The framework's core functions are organized into six key areas: Govern (new), Identify, Protect, Detect, Respond, and Recover. Together, these functions provide a comprehensive lifecycle approach to managing cybersecurity risk.",
+  "Requirements": [
+    {
+      "Id": "GV.OC-01",
+      "Name": "GV.OC-01",
+      "Description": "The organizational mission is understood and informs cybersecurity risk management",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-02",
+      "Name": "GV.OC-02",
+      "Description": "Internal and external stakeholders are understood, and their needs and expectations regarding cybersecurity risk management are understood and considered",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-03",
+      "Name": "GV.OC-03",
+      "Description": "Legal, regulatory, and contractual requirements regarding cybersecurity - including privacy and civil liberties obligations - are understood and managed",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-04",
+      "Name": "GV.OC-04",
+      "Description": "Critical objectives, capabilities, and services that external stakeholders depend on or expect from the organization are understood and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OC-05",
+      "Name": "GV.OC-05",
+      "Description": "Outcomes, capabilities, and services that the organization depends on are understood and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.OC-05",
+          "Section": "Govern (GV)",
+          "SubSection": "Organizational Context (GV.OC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-01",
+      "Name": "GV.RM-01",
+      "Description": "Risk management objectives are established and agreed to by organizational stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-02",
+      "Name": "GV.RM-02",
+      "Description": "Risk appetite and risk tolerance statements are established, communicated, and maintained",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-03",
+      "Name": "GV.RM-03",
+      "Description": "Cybersecurity risk management activities and outcomes are included in enterprise risk management processes",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-04",
+      "Name": "GV.RM-04",
+      "Description": "Strategic direction that describes appropriate risk response options is established and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-05",
+      "Name": "GV.RM-05",
+      "Description": "Lines of communication across the organization are established for cybersecurity risks, including risks from suppliers and other third parties",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-05",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-06",
+      "Name": "GV.RM-06",
+      "Description": "A standardized method for calculating, documenting, categorizing, and prioritizing cybersecurity risks is established and communicated",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-06",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RM-07",
+      "Name": "GV.RM-07",
+      "Description": "Strategic opportunities (i.e., positive risks) are characterized and are included in organizational cybersecurity risk discussions",
+      "Attributes": [
+        {
+          "ItemId": "GV.RM-07",
+          "Section": "Govern (GV)",
+          "SubSection": "Risk Management Strategy (GV.RM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-01",
+      "Name": "GV.RR-01",
+      "Description": "Organizational leadership is responsible and accountable for cybersecurity risk and fosters a culture that is risk-aware, ethical, and continually improving",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-02",
+      "Name": "GV.RR-02",
+      "Description": "Roles, responsibilities, and authorities related to cybersecurity risk management are established, communicated, understood, and enforced",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-03",
+      "Name": "GV.RR-03",
+      "Description": "Adequate resources are allocated commensurate with the cybersecurity risk strategy, roles, responsibilities, and policies",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.RR-04",
+      "Name": "GV.RR-04",
+      "Description": "Cybersecurity is included in human resources practices",
+      "Attributes": [
+        {
+          "ItemId": "GV.RR-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Roles, Responsibilities, and Authorities (GV.RR)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.PO-01",
+      "Name": "GV.PO-01",
+      "Description": "Policy for managing cybersecurity risks is established based on organizational context, cybersecurity strategy, and priorities and is communicated and enforced",
+      "Attributes": [
+        {
+          "ItemId": "GV.PO-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Policy (GV.PO)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.PO-02",
+      "Name": "GV.PO-02",
+      "Description": "Policy for managing cybersecurity risks is reviewed, updated, communicated, and enforced to reflect changes in requirements, threats, technology, and organizational mission",
+      "Attributes": [
+        {
+          "ItemId": "GV.PO-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Policy (GV.PO)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OV-01",
+      "Name": "GV.OV-01",
+      "Description": "Cybersecurity risk management strategy outcomes are reviewed to inform and adjust strategy and direction",
+      "Attributes": [
+        {
+          "ItemId": "GV.OV-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Oversight (GV.OV)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OV-02",
+      "Name": "GV.OV-02",
+      "Description": "The cybersecurity risk management strategy is reviewed and adjusted to ensure coverage of organizational requirements and risks",
+      "Attributes": [
+        {
+          "ItemId": "GV.OV-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Oversight (GV.OV)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.OV-03",
+      "Name": "GV.OV-03",
+      "Description": "Organizational cybersecurity risk management performance is evaluated and reviewed for adjustments needed",
+      "Attributes": [
+        {
+          "ItemId": "GV.OV-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Oversight (GV.OV)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-01",
+      "Name": "GV.SC-01",
+      "Description": "A cybersecurity supply chain risk management program, strategy, objectives, policies, and processes are established and agreed to by organizational stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-01",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-02",
+      "Name": "GV.SC-02",
+      "Description": "Cybersecurity roles and responsibilities for suppliers, customers, and partners are established, communicated, and coordinated internally and externally",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-02",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-03",
+      "Name": "GV.SC-03",
+      "Description": "Cybersecurity supply chain risk management is integrated into cybersecurity and enterprise risk management, risk assessment, and improvement processes",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-03",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-04",
+      "Name": "GV.SC-04",
+      "Description": "Suppliers are known and prioritized by criticality",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-04",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-05",
+      "Name": "GV.SC-05",
+      "Description": "Requirements to address cybersecurity risks in supply chains are established, prioritized, and integrated into contracts and other types of agreements with suppliers and other relevant third parties",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-05",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-06",
+      "Name": "GV.SC-06",
+      "Description": "Planning and due diligence are performed to reduce risks before entering into formal supplier or other third-party relationships",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-06",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-07",
+      "Name": "GV.SC-07",
+      "Description": "The risks posed by a supplier, their products and services, and other third parties are understood, recorded, prioritized, assessed, responded to, and monitored over the course of the relationship",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-07",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-08",
+      "Name": "GV.SC-08",
+      "Description": "Relevant suppliers and other third parties are included in incident planning, response, and recovery activities",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-08",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-09",
+      "Name": "GV.SC-09",
+      "Description": "Supply chain security practices are integrated into cybersecurity and enterprise risk management programs, and their performance is monitored throughout the technology product and service life cycle",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-09",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "GV.SC-10",
+      "Name": "GV.SC-10",
+      "Description": "Cybersecurity supply chain risk management plans include provisions for activities that occur after the conclusion of a partnership or service agreement",
+      "Attributes": [
+        {
+          "ItemId": "GV.SC-10",
+          "Section": "Govern (GV)",
+          "SubSection": "Cybersecurity Supply Chain Risk Management (GV.SC)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-01",
+      "Name": "ID.AM-01",
+      "Description": "Inventories of hardware managed by the organization are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-01",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-02",
+      "Name": "ID.AM-02",
+      "Description": "Inventories of software, services, and systems managed by the organization are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-02",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "iam_cloud_asset_inventory_enabled"
+      ]
+    },
+    {
+      "Id": "ID.AM-03",
+      "Name": "ID.AM-03",
+      "Description": "Representations of the organization's authorized network communication and internal and external network data flows are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-03",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-04",
+      "Name": "ID.AM-04",
+      "Description": "Inventories of services provided by suppliers are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-04",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-05",
+      "Name": "ID.AM-05",
+      "Description": "Assets are prioritized based on classification, criticality, resources, and impact on the mission",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-05",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-07",
+      "Name": "ID.AM-07",
+      "Description": "Inventories of data and corresponding metadata for designated data types are maintained",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-07",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.AM-08",
+      "Name": "ID.AM-08",
+      "Description": "Systems, hardware, software, services, and data are managed throughout their life cycles",
+      "Attributes": [
+        {
+          "ItemId": "ID.AM-08",
+          "Section": "Identify (ID)",
+          "SubSection": "Asset Management (ID.AM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-01",
+      "Name": "ID.RA-01",
+      "Description": "Vulnerabilities in assets are identified, validated, and recorded",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-01",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "artifacts_container_analysis_enabled",
+        "compute_instance_emerging_threat_image",
+        "compute_public_address_shodan",
+        "gcr_container_scanning_enabled"
+      ]
+    },
+    {
+      "Id": "ID.RA-02",
+      "Name": "ID.RA-02",
+      "Description": "Cyber threat intelligence is received from information sharing forums and sources",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-02",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-03",
+      "Name": "ID.RA-03",
+      "Description": "Internal and external threats to the organization are identified and recorded",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-03",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-04",
+      "Name": "ID.RA-04",
+      "Description": "Potential impacts and likelihoods of threats exploiting vulnerabilities are identified and recorded",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-04",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-05",
+      "Name": "ID.RA-05",
+      "Description": "Threats, vulnerabilities, likelihoods, and impacts are used to understand inherent risk and inform risk response prioritization",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-05",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-06",
+      "Name": "ID.RA-06",
+      "Description": "Risk responses are chosen, prioritized, planned, tracked, and communicated",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-06",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-07",
+      "Name": "ID.RA-07",
+      "Description": "Changes and exceptions are managed, assessed for risk impact, recorded, and tracked",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-07",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-08",
+      "Name": "ID.RA-08",
+      "Description": "Processes for receiving, analyzing, and responding to vulnerability disclosures are established",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-08",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-09",
+      "Name": "ID.RA-09",
+      "Description": "The authenticity and integrity of hardware and software are assessed prior to acquisition and use",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-09",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.RA-10",
+      "Name": "ID.RA-10",
+      "Description": "Critical suppliers are assessed prior to acquisition",
+      "Attributes": [
+        {
+          "ItemId": "ID.RA-10",
+          "Section": "Identify (ID)",
+          "SubSection": "Risk Assessment (ID.RA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-01",
+      "Name": "ID.IM-01",
+      "Description": "Improvements are identified from evaluations",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-01",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-02",
+      "Name": "ID.IM-02",
+      "Description": "Improvements are identified from security tests and exercises, including those done in coordination with suppliers and relevant third parties",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-02",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-03",
+      "Name": "ID.IM-03",
+      "Description": "Improvements are identified from execution of operational processes, procedures, and activities",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-03",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "ID.IM-04",
+      "Name": "ID.IM-04",
+      "Description": "Incident response plans and other cybersecurity plans that affect operations are established, communicated, maintained, and improved",
+      "Attributes": [
+        {
+          "ItemId": "ID.IM-04",
+          "Section": "Identify (ID)",
+          "SubSection": "Improvement (ID.IM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AA-01",
+      "Name": "PR.AA-01",
+      "Description": "Identities and credentials for authorized users, services, and hardware are managed by the organization",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "apikeys_key_exists",
+        "apikeys_key_rotated_in_90_days",
+        "compute_instance_default_service_account_in_use",
+        "gke_cluster_no_default_service_account",
+        "iam_sa_no_user_managed_keys",
+        "iam_sa_user_managed_key_rotate_90_days",
+        "iam_sa_user_managed_key_unused",
+        "iam_service_account_unused",
+        "secretmanager_secret_rotation_enabled"
+      ]
+    },
+    {
+      "Id": "PR.AA-02",
+      "Name": "PR.AA-02",
+      "Description": "Identities are proofed and bound to credentials based on the context of interactions",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AA-03",
+      "Name": "PR.AA-03",
+      "Description": "Users, services, and hardware are authenticated",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-03",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "cloudsql_instance_sqlserver_contained_database_authentication_flag",
+        "compute_instance_block_project_wide_ssh_keys_disabled",
+        "compute_project_os_login_2fa_enabled",
+        "compute_project_os_login_enabled",
+        "iam_workload_identity_pool_provider_attribute_condition"
+      ]
+    },
+    {
+      "Id": "PR.AA-04",
+      "Name": "PR.AA-04",
+      "Description": "Identity assertions are protected, conveyed, and verified",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-04",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AA-05",
+      "Name": "PR.AA-05",
+      "Description": "Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-05",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "apikeys_api_restricted_with_gemini_api",
+        "apikeys_api_restrictions_configured",
+        "bigquery_dataset_public_access",
+        "cloudfunction_function_not_publicly_accessible",
+        "cloudsql_instance_mysql_skip_show_database_flag",
+        "cloudsql_instance_sqlserver_cross_db_ownership_chaining_flag",
+        "cloudstorage_bucket_public_access",
+        "cloudstorage_bucket_uniform_bucket_level_access",
+        "compute_image_not_publicly_shared",
+        "compute_instance_default_service_account_in_use_with_full_api_access",
+        "iam_account_access_approval_enabled",
+        "iam_no_service_roles_at_project_level",
+        "iam_role_kms_enforce_separation_of_duties",
+        "iam_role_sa_enforce_separation_of_duties",
+        "iam_sa_no_administrative_privileges",
+        "kms_key_not_publicly_accessible",
+        "secretmanager_secret_not_publicly_accessible",
+        "vertexai_workbench_instance_file_download_disabled",
+        "vertexai_workbench_instance_root_access_disabled",
+        "vertexai_workbench_instance_terminal_access_disabled"
+      ]
+    },
+    {
+      "Id": "PR.AA-06",
+      "Name": "PR.AA-06",
+      "Description": "Physical access to assets is managed, monitored, and enforced commensurate with risk",
+      "Attributes": [
+        {
+          "ItemId": "PR.AA-06",
+          "Section": "Protect (PR)",
+          "SubSection": "Identity Management, Authentication, and Access Control (PR.AA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AT-01",
+      "Name": "PR.AT-01",
+      "Description": "Personnel are provided with awareness and training so that they possess the knowledge and skills to perform general tasks with cybersecurity risks in mind",
+      "Attributes": [
+        {
+          "ItemId": "PR.AT-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Awareness and Training (PR.AT)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.AT-02",
+      "Name": "PR.AT-02",
+      "Description": "Individuals in specialized roles are provided with awareness and training so that they possess the knowledge and skills to perform relevant tasks with cybersecurity risks in mind",
+      "Attributes": [
+        {
+          "ItemId": "PR.AT-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Awareness and Training (PR.AT)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.DS-01",
+      "Name": "PR.DS-01",
+      "Description": "The confidentiality, integrity, and availability of data-at-rest are protected",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "bigquery_dataset_cmk_encryption",
+        "bigquery_table_cmk_encryption",
+        "cloudsql_instance_cmek_encryption_enabled",
+        "cloudsql_instance_deletion_protection_enabled",
+        "cloudstorage_bucket_lifecycle_management_enabled",
+        "cloudstorage_bucket_log_retention_policy_lock",
+        "cloudstorage_bucket_soft_delete_enabled",
+        "cloudstorage_bucket_sufficient_retention_period",
+        "cloudstorage_bucket_versioning_enabled",
+        "compute_instance_deletion_protection_enabled",
+        "compute_instance_disk_auto_delete_disabled",
+        "compute_instance_encryption_with_csek_enabled",
+        "dataproc_encrypted_with_cmks_disabled",
+        "kms_key_rotation_enabled",
+        "kms_key_rotation_max_90_days"
+      ]
+    },
+    {
+      "Id": "PR.DS-02",
+      "Name": "PR.DS-02",
+      "Description": "The confidentiality, integrity, and availability of data-in-transit are protected",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "cloudsql_instance_ssl_connections",
+        "dns_dnssec_disabled",
+        "dns_rsasha1_in_use_to_key_sign_in_dnssec",
+        "dns_rsasha1_in_use_to_zone_sign_in_dnssec"
+      ]
+    },
+    {
+      "Id": "PR.DS-10",
+      "Name": "PR.DS-10",
+      "Description": "The confidentiality, integrity, and availability of data-in-use are protected",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-10",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "compute_instance_confidential_computing_enabled"
+      ]
+    },
+    {
+      "Id": "PR.DS-11",
+      "Name": "PR.DS-11",
+      "Description": "Backups of data are created, protected, maintained, and tested",
+      "Attributes": [
+        {
+          "ItemId": "PR.DS-11",
+          "Section": "Protect (PR)",
+          "SubSection": "Data Security (PR.DS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "cloudsql_instance_automated_backups",
+        "cloudstorage_bucket_soft_delete_enabled",
+        "cloudstorage_bucket_versioning_enabled",
+        "compute_snapshot_not_outdated"
+      ]
+    },
+    {
+      "Id": "PR.PS-01",
+      "Name": "PR.PS-01",
+      "Description": "Configuration management practices are established and applied",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "cloudsql_instance_mysql_local_infile_flag",
+        "cloudsql_instance_sqlserver_external_scripts_enabled_flag",
+        "cloudsql_instance_sqlserver_remote_access_flag",
+        "cloudsql_instance_sqlserver_trace_flag",
+        "cloudsql_instance_sqlserver_user_connections_flag",
+        "cloudsql_instance_sqlserver_user_options_flag",
+        "compute_instance_serial_ports_in_use",
+        "compute_instance_shielded_vm_enabled",
+        "gemini_api_disabled"
+      ]
+    },
+    {
+      "Id": "PR.PS-02",
+      "Name": "PR.PS-02",
+      "Description": "Software is maintained, replaced, and removed commensurate with risk",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "appengine_version_php_runtime_supported",
+        "vertexai_workbench_instance_auto_upgrade_enabled"
+      ]
+    },
+    {
+      "Id": "PR.PS-03",
+      "Name": "PR.PS-03",
+      "Description": "Hardware is maintained, replaced, and removed commensurate with risk",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-03",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.PS-04",
+      "Name": "PR.PS-04",
+      "Description": "Log records are generated and made available for continuous monitoring",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-04",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "cloudsql_instance_postgres_enable_pgaudit_flag",
+        "cloudsql_instance_postgres_log_connections_flag",
+        "cloudsql_instance_postgres_log_disconnections_flag",
+        "cloudsql_instance_postgres_log_error_verbosity_flag",
+        "cloudsql_instance_postgres_log_min_duration_statement_flag",
+        "cloudsql_instance_postgres_log_min_error_statement_flag",
+        "cloudsql_instance_postgres_log_min_messages_flag",
+        "cloudsql_instance_postgres_log_statement_flag",
+        "cloudstorage_audit_logs_enabled",
+        "cloudstorage_bucket_logging_enabled",
+        "compute_loadbalancer_logging_enabled",
+        "compute_network_dns_logging_enabled",
+        "compute_subnet_flow_logs_enabled",
+        "iam_audit_logs_enabled",
+        "logging_sink_created"
+      ]
+    },
+    {
+      "Id": "PR.PS-05",
+      "Name": "PR.PS-05",
+      "Description": "Installation and execution of unauthorized software are prevented",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-05",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.PS-06",
+      "Name": "PR.PS-06",
+      "Description": "Secure software development practices are integrated, and their performance is monitored throughout the software development life cycle",
+      "Attributes": [
+        {
+          "ItemId": "PR.PS-06",
+          "Section": "Protect (PR)",
+          "SubSection": "Platform Security (PR.PS)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.IR-01",
+      "Name": "PR.IR-01",
+      "Description": "Networks and environments are protected from unauthorized logical access and usage",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-01",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "cloudfunction_function_inside_vpc",
+        "cloudsql_instance_private_ip_assignment",
+        "cloudsql_instance_public_access",
+        "cloudsql_instance_public_ip",
+        "cloudstorage_uses_vpc_service_controls",
+        "compute_firewall_rdp_access_from_the_internet_allowed",
+        "compute_firewall_ssh_access_from_the_internet_allowed",
+        "compute_instance_ip_forwarding_is_enabled",
+        "compute_instance_public_ip",
+        "compute_instance_single_network_interface",
+        "compute_network_default_in_use",
+        "compute_network_not_legacy",
+        "vertexai_workbench_instance_public_ip_disabled"
+      ]
+    },
+    {
+      "Id": "PR.IR-02",
+      "Name": "PR.IR-02",
+      "Description": "The organization's technology assets are protected from environmental threats",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-02",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "PR.IR-03",
+      "Name": "PR.IR-03",
+      "Description": "Mechanisms are implemented to achieve resilience requirements in normal and adverse situations",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-03",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "cloudsql_instance_high_availability_enabled",
+        "compute_instance_automatic_restart_enabled",
+        "compute_instance_group_autohealing_enabled",
+        "compute_instance_group_load_balancer_attached",
+        "compute_instance_group_multiple_zones",
+        "compute_instance_on_host_maintenance_migrate",
+        "compute_instance_preemptible_vm_disabled"
+      ]
+    },
+    {
+      "Id": "PR.IR-04",
+      "Name": "PR.IR-04",
+      "Description": "Adequate resource capacity to ensure availability is maintained",
+      "Attributes": [
+        {
+          "ItemId": "PR.IR-04",
+          "Section": "Protect (PR)",
+          "SubSection": "Technology Infrastructure Resilience (PR.IR)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.CM-01",
+      "Name": "DE.CM-01",
+      "Description": "Networks and network services are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-01",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "compute_network_dns_logging_enabled",
+        "compute_subnet_flow_logs_enabled",
+        "logging_log_metric_filter_and_alert_for_vpc_firewall_rule_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_vpc_network_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_vpc_network_route_changes_enabled"
+      ]
+    },
+    {
+      "Id": "DE.CM-02",
+      "Name": "DE.CM-02",
+      "Description": "The physical environment is monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-02",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.CM-03",
+      "Name": "DE.CM-03",
+      "Description": "Personnel activity and technology usage are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-03",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "cloudstorage_audit_logs_enabled",
+        "iam_audit_logs_enabled",
+        "logging_log_metric_filter_and_alert_for_audit_configuration_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_bucket_permission_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_custom_role_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_project_ownership_changes_enabled"
+      ]
+    },
+    {
+      "Id": "DE.CM-06",
+      "Name": "DE.CM-06",
+      "Description": "External service provider activities and services are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-06",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.CM-09",
+      "Name": "DE.CM-09",
+      "Description": "Computing hardware and software, runtime environments, and their data are monitored to find potentially adverse events",
+      "Attributes": [
+        {
+          "ItemId": "DE.CM-09",
+          "Section": "Detect (DE)",
+          "SubSection": "Continuous Monitoring (DE.CM)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "cloudstorage_bucket_logging_enabled",
+        "compute_loadbalancer_logging_enabled",
+        "logging_log_metric_filter_and_alert_for_compute_configuration_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_sql_instance_configuration_changes_enabled"
+      ]
+    },
+    {
+      "Id": "DE.AE-02",
+      "Name": "DE.AE-02",
+      "Description": "Potentially adverse events are analyzed to better understand associated activities",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-02",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-03",
+      "Name": "DE.AE-03",
+      "Description": "Information is correlated from multiple sources",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-03",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-04",
+      "Name": "DE.AE-04",
+      "Description": "The estimated impact and scope of adverse events are understood",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-04",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-06",
+      "Name": "DE.AE-06",
+      "Description": "Information on adverse events is provided to authorized staff and tools",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-06",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": [
+        "logging_log_metric_filter_and_alert_for_audit_configuration_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_bucket_permission_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_compute_configuration_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_custom_role_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_project_ownership_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_sql_instance_configuration_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_vpc_firewall_rule_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_vpc_network_changes_enabled",
+        "logging_log_metric_filter_and_alert_for_vpc_network_route_changes_enabled"
+      ]
+    },
+    {
+      "Id": "DE.AE-07",
+      "Name": "DE.AE-07",
+      "Description": "Cyber threat intelligence and other contextual information are integrated into the analysis",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-07",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "DE.AE-08",
+      "Name": "DE.AE-08",
+      "Description": "Incidents are declared when adverse events meet the defined incident criteria",
+      "Attributes": [
+        {
+          "ItemId": "DE.AE-08",
+          "Section": "Detect (DE)",
+          "SubSection": "Adverse Event Analysis (DE.AE)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-01",
+      "Name": "RS.MA-01",
+      "Description": "The incident response plan is executed in coordination with relevant third parties once an incident is declared",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-01",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-02",
+      "Name": "RS.MA-02",
+      "Description": "Incident reports are triaged and validated",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-02",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-03",
+      "Name": "RS.MA-03",
+      "Description": "Incidents are categorized and prioritized",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-03",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-04",
+      "Name": "RS.MA-04",
+      "Description": "Incidents are escalated or elevated as needed",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-04",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MA-05",
+      "Name": "RS.MA-05",
+      "Description": "The criteria for initiating incident recovery are applied",
+      "Attributes": [
+        {
+          "ItemId": "RS.MA-05",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Management (RS.MA)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-03",
+      "Name": "RS.AN-03",
+      "Description": "Analysis is performed to establish what has taken place during an incident and the root cause of the incident",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-03",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-06",
+      "Name": "RS.AN-06",
+      "Description": "Actions performed during an investigation are recorded, and the records' integrity and provenance are preserved",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-06",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-07",
+      "Name": "RS.AN-07",
+      "Description": "Incident data and metadata are collected, and their integrity and provenance are preserved",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-07",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.AN-08",
+      "Name": "RS.AN-08",
+      "Description": "An incident's magnitude is estimated and validated",
+      "Attributes": [
+        {
+          "ItemId": "RS.AN-08",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Analysis (RS.AN)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.CO-02",
+      "Name": "RS.CO-02",
+      "Description": "Internal and external stakeholders are notified of incidents",
+      "Attributes": [
+        {
+          "ItemId": "RS.CO-02",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Response Reporting and Communication (RS.CO)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.CO-03",
+      "Name": "RS.CO-03",
+      "Description": "Information is shared with designated internal and external stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "RS.CO-03",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Response Reporting and Communication (RS.CO)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MI-01",
+      "Name": "RS.MI-01",
+      "Description": "Incidents are contained",
+      "Attributes": [
+        {
+          "ItemId": "RS.MI-01",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Mitigation (RS.MI)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RS.MI-02",
+      "Name": "RS.MI-02",
+      "Description": "Incidents are eradicated",
+      "Attributes": [
+        {
+          "ItemId": "RS.MI-02",
+          "Section": "Respond (RS)",
+          "SubSection": "Incident Mitigation (RS.MI)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-01",
+      "Name": "RC.RP-01",
+      "Description": "The recovery portion of the incident response plan is executed once initiated from the incident response process",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-01",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-02",
+      "Name": "RC.RP-02",
+      "Description": "Recovery actions are selected, scoped, prioritized, and performed",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-02",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-03",
+      "Name": "RC.RP-03",
+      "Description": "The integrity of backups and other restoration assets is verified before using them for restoration",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-03",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-04",
+      "Name": "RC.RP-04",
+      "Description": "Critical mission functions and cybersecurity risk management are considered to establish post-incident operational norms",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-04",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-05",
+      "Name": "RC.RP-05",
+      "Description": "The integrity of restored assets is verified, systems and services are restored, and normal operating status is confirmed",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-05",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.RP-06",
+      "Name": "RC.RP-06",
+      "Description": "The end of incident recovery is declared based on criteria, and incident-related documentation is completed",
+      "Attributes": [
+        {
+          "ItemId": "RC.RP-06",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Plan Execution (RC.RP)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.CO-03",
+      "Name": "RC.CO-03",
+      "Description": "Recovery activities and progress in restoring operational capabilities are communicated to designated internal and external stakeholders",
+      "Attributes": [
+        {
+          "ItemId": "RC.CO-03",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Communication (RC.CO)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    },
+    {
+      "Id": "RC.CO-04",
+      "Name": "RC.CO-04",
+      "Description": "Public updates on incident recovery are shared using approved methods and messaging",
+      "Attributes": [
+        {
+          "ItemId": "RC.CO-04",
+          "Section": "Recover (RC)",
+          "SubSection": "Incident Recovery Communication (RC.CO)",
+          "Service": "gcp"
+        }
+      ],
+      "Checks": []
+    }
+  ]
+}
