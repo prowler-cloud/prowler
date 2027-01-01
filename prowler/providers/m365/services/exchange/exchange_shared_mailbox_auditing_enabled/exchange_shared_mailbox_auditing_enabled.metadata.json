@@ -1,0 +1,42 @@
+{
+  "Provider": "m365",
+  "CheckID": "exchange_shared_mailbox_auditing_enabled",
+  "CheckTitle": "Shared mailbox auditing is enabled in Exchange Online",
+  "CheckType": [],
+  "ServiceName": "exchange",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "NotDefined",
+  "ResourceGroup": "collaboration",
+  "Description": "**Microsoft 365 Exchange Online shared mailboxes** are evaluated to verify that `AuditEnabled` is set to `true` in their mailbox audit properties.",
+  "Risk": "Shared mailboxes are commonly accessed by multiple delegates. Without mailbox auditing enabled, unauthorized **SendAs**, **SendOnBehalf**, folder permission changes, or deletions cannot be tracked, weakening accountability and hindering incident investigation.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/purview/audit-mailboxes?view=o365-worldwide",
+    "https://learn.microsoft.com/en-us/powershell/module/exchange/set-mailbox?view=exchange-ps"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "Get-EXOMailbox -RecipientTypeDetails SharedMailbox -ResultSize Unlimited | Set-Mailbox -AuditEnabled $true",
+      "NativeIaC": "",
+      "Other": "1. Connect to Exchange Online PowerShell\n2. Enable auditing on shared mailboxes using Set-Mailbox -Identity <mailbox> -AuditEnabled $true\n3. Verify with Get-EXOMailbox -RecipientTypeDetails SharedMailbox -PropertySets Audit | Select-Object DisplayName, AuditEnabled",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Ensure mailbox auditing is enabled on all Exchange Online shared mailboxes and avoid enabling audit bypass for accounts that access shared mailboxes.",
+      "Url": "https://hub.prowler.com/check/exchange_shared_mailbox_auditing_enabled"
+    }
+  },
+  "Categories": [
+    "logging",
+    "e3",
+    "e5"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "exchange_user_mailbox_auditing_enabled",
+    "exchange_organization_mailbox_auditing_enabled"
+  ],
+  "Notes": ""
+}

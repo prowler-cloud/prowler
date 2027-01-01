@@ -1,0 +1,40 @@
+{
+  "Provider": "m365",
+  "CheckID": "teams_external_access_domain_list_configured",
+  "CheckTitle": "Microsoft Teams external access is disabled or restricted by an allowed or blocked domain list",
+  "CheckType": [],
+  "ServiceName": "teams",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "NotDefined",
+  "ResourceGroup": "collaboration",
+  "Description": "**Microsoft Teams** tenant federation configuration is evaluated to ensure external access is either disabled (`AllowFederatedUsers: false`) or restricted via an explicit `AllowedDomains` or `BlockedDomains` list.",
+  "Risk": "Leaving external federation open to all domains without an allowlist or blocklist exposes users to unsolicited contact, phishing, social engineering, and unintended data sharing with untrusted external organizations.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/microsoftteams/trusted-organizations-external-meetings-chat",
+    "https://learn.microsoft.com/en-us/powershell/module/skype/set-cstenantfederationconfiguration"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "Set-CsTenantFederationConfiguration -AllowFederatedUsers $true -AllowedDomains (New-Object Microsoft.Rtc.Management.WritableConfig.Settings.Edge.AllowList -Property @{AllowedDomain=@((New-CsEdgeDomainPattern -Domain 'partner.example'))})",
+      "NativeIaC": "",
+      "Other": "1. Open the Microsoft Teams admin center\n2. Go to Users > External access\n3. Choose Allow only specific external domains (or Block only specific external domains / Block all external domains) and maintain the domain list",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Restrict Microsoft Teams external access by disabling federation or maintaining an explicit list of allowed or blocked external domains, and review the list periodically.",
+      "Url": "https://hub.prowler.com/check/teams_external_access_domain_list_configured"
+    }
+  },
+  "Categories": [
+    "identity-access",
+    "e3"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "teams_external_domains_restricted"
+  ],
+  "Notes": ""
+}

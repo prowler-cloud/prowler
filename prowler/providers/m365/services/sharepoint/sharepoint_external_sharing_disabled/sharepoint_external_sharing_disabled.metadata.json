@@ -1,0 +1,41 @@
+{
+  "Provider": "m365",
+  "CheckID": "sharepoint_external_sharing_disabled",
+  "CheckTitle": "Organization external sharing in SharePoint Online and OneDrive is disabled",
+  "CheckType": [],
+  "ServiceName": "sharepoint",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "NotDefined",
+  "ResourceGroup": "collaboration",
+  "Description": "**Microsoft 365 SharePoint Online and OneDrive** organization-level external sharing is evaluated to ensure `sharingCapability` is set to `Disabled` (*Only people in your organization*), disallowing sharing with any external guests or anonymous links.",
+  "Risk": "Allowing external or guest sharing expands the exposure surface of SharePoint Online and OneDrive libraries. Misconfigured links or compromised external accounts can lead to **unauthorized access** and **data exfiltration** of organizational content.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://learn.microsoft.com/en-us/sharepoint/turn-external-sharing-on-or-off",
+    "https://learn.microsoft.com/en-us/powershell/module/sharepoint-online/set-spotenant?view=sharepoint-ps"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "Set-SPOTenant -SharingCapability Disabled",
+      "NativeIaC": "",
+      "Other": "1. Go to the Microsoft 365 admin center > Admin centers > SharePoint\n2. Navigate to Policies > Sharing\n3. Under External sharing for SharePoint and OneDrive, select Only people in your organization\n4. Click Save",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Where business requirements permit, disable external sharing in SharePoint Online and OneDrive (`Disabled`) so that content can only be shared among members of the organization.",
+      "Url": "https://hub.prowler.com/check/sharepoint_external_sharing_disabled"
+    }
+  },
+  "Categories": [
+    "internet-exposed",
+    "identity-access",
+    "e3"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "sharepoint_external_sharing_restricted"
+  ],
+  "Notes": ""
+}
