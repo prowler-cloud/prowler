@@ -21,7 +21,11 @@ class ec2_launch_template_no_secrets(Check):
         validate = ec2_client.audit_config.get("secrets_validate", False)
 
         confidence = ec2_client.audit_config.get("secrets_confidence", "low")
-        templates = list(ec2_client.launch_templates)
+        templates = [
+            template
+            for template in ec2_client.launch_templates
+            if template.versions is not None
+        ]
 
         # Track versions whose User Data cannot be decoded so the template is
         # surfaced (MANUAL) instead of silently claiming no secrets were found.

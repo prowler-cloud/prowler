@@ -133,6 +133,9 @@ class cloudwatch_log_group_no_secrets_in_logs(Check):
 
         # Phase 4: assemble one report per log group.
         for log_group in logs_client.log_groups.values():
+            if log_group.log_streams is None:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=log_group)
             report.status = "PASS"
             report.status_extended = f"No secrets found in {log_group.name} log group."

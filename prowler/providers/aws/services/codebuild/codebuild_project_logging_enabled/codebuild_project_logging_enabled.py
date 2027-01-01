@@ -6,6 +6,9 @@ class codebuild_project_logging_enabled(Check):
     def execute(self):
         findings = []
         for project in codebuild_client.projects.values():
+            if not project.details_retrieved:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=project)
             report.status = "PASS"
 

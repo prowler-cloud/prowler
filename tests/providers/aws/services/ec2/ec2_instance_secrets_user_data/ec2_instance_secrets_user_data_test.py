@@ -2,7 +2,9 @@ from os import path
 from pathlib import Path
 from unittest import mock
 
-from boto3 import resource
+import botocore
+from boto3 import client, resource
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from tests.providers.aws.utils import (
@@ -15,6 +17,18 @@ EXAMPLE_AMI_ID = "ami-12c6146b"
 
 ACTUAL_DIRECTORY = Path(path.dirname(path.realpath(__file__)))
 FIXTURES_DIR_NAME = "fixtures"
+
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeInstanceAttribute":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_ec2_instance_secrets_user_data:
@@ -473,3 +487,38 @@ class Test_ec2_instance_secrets_user_data:
             assert result[0].status == "MANUAL"
             assert "Could not scan" in result[0].status_extended
             assert result[0].resource_id == instance.id
+
+    @mock_aws
+    def test_user_data_access_denied(self):
+        ec2_client = client("ec2", region_name=AWS_REGION_EU_WEST_1)
+        image_id = ec2_client.describe_images()["Images"][0]["ImageId"]
+        ec2_client.run_instances(
+            ImageId=image_id,
+            MinCount=1,
+            MaxCount=1,
+            UserData="DB_PASSWORD=foobar123",
+        )
+
+        from prowler.providers.aws.services.ec2.ec2_service import EC2
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.ec2.ec2_instance_secrets_user_data.ec2_instance_secrets_user_data.ec2_client",
+                new=EC2(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.ec2.ec2_instance_secrets_user_data.ec2_instance_secrets_user_data import (
+                ec2_instance_secrets_user_data,
+            )
+
+            assert service_client.instances
+            assert ec2_instance_secrets_user_data().execute() == []

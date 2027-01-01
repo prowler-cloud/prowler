@@ -21,7 +21,11 @@ class ec2_instance_secrets_user_data(Check):
         validate = ec2_client.audit_config.get("secrets_validate", False)
 
         confidence = ec2_client.audit_config.get("secrets_confidence", "low")
-        instances = list(ec2_client.instances)
+        instances = [
+            instance
+            for instance in ec2_client.instances
+            if instance.user_data_retrieved
+        ]
 
         # Collect the decoded User Data of each non-terminated instance and scan
         # it all in batched Kingfisher invocations instead of one subprocess each.
