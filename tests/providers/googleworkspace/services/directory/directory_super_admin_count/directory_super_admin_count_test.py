@@ -239,3 +239,82 @@ class TestDirectorySuperAdminCount:
             assert len(findings) == 1
             assert findings[0].status == "FAIL"
             assert "10 super administrator(s)" in findings[0].status_extended
+
+    def test_unread_role_assignments(self):
+        users = {
+            "user1-id": User(
+                id="user1-id",
+                email="admin1@test-company.com",
+                is_admin=True,
+            ),
+            "user2-id": User(
+                id="user2-id",
+                email="admin2@test-company.com",
+                is_admin=True,
+            ),
+            "user3-id": User(
+                id="user3-id",
+                email="user@test-company.com",
+                is_admin=False,
+            ),
+        }
+
+        mock_provider = set_mocked_googleworkspace_provider()
+
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=mock_provider,
+            ),
+            patch(
+                "prowler.providers.googleworkspace.services.directory.directory_super_admin_count.directory_super_admin_count.directory_client"
+            ) as mock_directory_client,
+        ):
+            from prowler.providers.googleworkspace.services.directory.directory_super_admin_count.directory_super_admin_count import (
+                directory_super_admin_count,
+            )
+
+            mock_directory_client.users = users
+            mock_directory_client.provider = mock_provider
+            mock_directory_client.admin_roles_retrieved = False
+
+            check = directory_super_admin_count()
+            result = check.execute()
+
+            assert result == []
+
+    def test_too_many_super_admins_with_unread_role_assignments(self):
+        users = {
+            f"user{i}-id": User(
+                id=f"user{i}-id",
+                email=f"admin{i}@test-company.com",
+                is_admin=True,
+            )
+            for i in range(5)
+        }
+
+        mock_provider = set_mocked_googleworkspace_provider()
+
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=mock_provider,
+            ),
+            patch(
+                "prowler.providers.googleworkspace.services.directory.directory_super_admin_count.directory_super_admin_count.directory_client"
+            ) as mock_directory_client,
+        ):
+            from prowler.providers.googleworkspace.services.directory.directory_super_admin_count.directory_super_admin_count import (
+                directory_super_admin_count,
+            )
+
+            mock_directory_client.users = users
+            mock_directory_client.provider = mock_provider
+            mock_directory_client.admin_roles_retrieved = False
+
+            check = directory_super_admin_count()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert "5 super administrator(s)" in result[0].status_extended

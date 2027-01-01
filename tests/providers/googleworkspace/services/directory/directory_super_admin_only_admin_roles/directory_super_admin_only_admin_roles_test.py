@@ -450,3 +450,78 @@ class TestDirectorySuperAdminOnlyAdminRoles:
             assert findings[0].status == "FAIL"
             assert "custom-helpdesk-role" in findings[0].status_extended
             assert findings[0].resource_name == "admin1@test-company.com"
+
+    def test_unread_role_assignments(self):
+        users = {
+            "admin1-id": User(
+                id="admin1-id",
+                email="admin1@test-company.com",
+                is_admin=True,
+                role_assignments=[
+                    Role(id="1", name="_SEED_ADMIN_ROLE", is_super_admin_role=True)
+                ],
+            ),
+        }
+
+        mock_provider = set_mocked_googleworkspace_provider()
+
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=mock_provider,
+            ),
+            patch(
+                "prowler.providers.googleworkspace.services.directory.directory_super_admin_only_admin_roles.directory_super_admin_only_admin_roles.directory_client"
+            ) as mock_directory_client,
+        ):
+            from prowler.providers.googleworkspace.services.directory.directory_super_admin_only_admin_roles.directory_super_admin_only_admin_roles import (
+                directory_super_admin_only_admin_roles,
+            )
+
+            mock_directory_client.users = users
+            mock_directory_client.provider = mock_provider
+            mock_directory_client.admin_roles_retrieved = False
+
+            check = directory_super_admin_only_admin_roles()
+            result = check.execute()
+
+            assert result == []
+
+    def test_extra_role_with_unread_role_assignments(self):
+        users = {
+            "admin1-id": User(
+                id="admin1-id",
+                email="admin1@test-company.com",
+                is_admin=True,
+                role_assignments=[
+                    Role(id="1", name="_SEED_ADMIN_ROLE", is_super_admin_role=True),
+                    Role(id="2", name="_GROUPS_ADMIN_ROLE"),
+                ],
+            ),
+        }
+
+        mock_provider = set_mocked_googleworkspace_provider()
+
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=mock_provider,
+            ),
+            patch(
+                "prowler.providers.googleworkspace.services.directory.directory_super_admin_only_admin_roles.directory_super_admin_only_admin_roles.directory_client"
+            ) as mock_directory_client,
+        ):
+            from prowler.providers.googleworkspace.services.directory.directory_super_admin_only_admin_roles.directory_super_admin_only_admin_roles import (
+                directory_super_admin_only_admin_roles,
+            )
+
+            mock_directory_client.users = users
+            mock_directory_client.provider = mock_provider
+            mock_directory_client.admin_roles_retrieved = False
+
+            check = directory_super_admin_only_admin_roles()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "FAIL"
+            assert "_GROUPS_ADMIN_ROLE" in result[0].status_extended

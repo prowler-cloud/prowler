@@ -1,0 +1,1 @@
+Google Workspace `directory_super_admin_only_admin_roles` and `directory_super_admin_count` no longer report `PASS` or too few super admins when the users, the admin roles or their assignments could not be read

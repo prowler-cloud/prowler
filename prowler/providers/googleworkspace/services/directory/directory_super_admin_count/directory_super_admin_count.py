@@ -21,6 +21,10 @@ class directory_super_admin_count(Check):
         ]
         admin_count = len(super_admins)
 
+        # With unread admin roles there may be more super admins than the ones found
+        if not directory_client.admin_roles_retrieved and admin_count <= 4:
+            return findings
+
         report = CheckReportGoogleWorkspace(
             metadata=self.metadata(),
             resource=directory_client.provider.domain_resource,

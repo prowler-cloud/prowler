@@ -43,7 +43,8 @@ class directory_super_admin_only_admin_roles(Check):
                         )
                         findings.append(report)
 
-            if not findings:
+            # An unread admin role may belong to a super admin
+            if not findings and directory_client.admin_roles_retrieved:
                 report = CheckReportGoogleWorkspace(
                     metadata=self.metadata(),
                     resource=directory_client.provider.domain_resource,

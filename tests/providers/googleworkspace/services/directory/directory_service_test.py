@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from tests.providers.googleworkspace.googleworkspace_fixtures import (
     CUSTOMER_ID,
     DOMAIN,
@@ -370,3 +372,43 @@ class TestDirectoryService:
             assert [r.name for r in user1.role_assignments] == ["_SEED_ADMIN_ROLE"]
             user2_role_names = {r.name for r in user2.role_assignments}
             assert user2_role_names == {"Super Admin", "_GROUPS_ADMIN_ROLE"}
+
+    @pytest.mark.parametrize("failing", ["users", "roles", "roleAssignments"])
+    def test_directory_unread_role_assignments(self, failing):
+        """An error on any page keeps the admin roles read and marks them as incomplete"""
+        mock_provider = set_mocked_googleworkspace_provider()
+        pages = {
+            "users": {"users": [USER_1]},
+            "roles": {"items": [ROLE_SUPER_ADMIN, ROLE_GROUPS_ADMIN]},
+            "roleAssignments": {
+                "items": [{"assignedTo": "user1-id", "roleId": SUPER_ADMIN_ROLE_ID}]
+            },
+        }
+        mock_service = MagicMock()
+        for name, page in pages.items():
+            resource = getattr(mock_service, name).return_value
+            resource.list.return_value.execute.return_value = page
+            resource.list_next.return_value = None
+        next_page = getattr(mock_service, failing).return_value.list_next
+        next_page.return_value = MagicMock()
+        next_page.return_value.execute.side_effect = Exception("403 Forbidden")
+
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=mock_provider,
+            ),
+            patch(
+                "prowler.providers.googleworkspace.services.directory.directory_service.GoogleWorkspaceService._build_service",
+                return_value=mock_service,
+            ),
+        ):
+            from prowler.providers.googleworkspace.services.directory.directory_service import (
+                Directory,
+            )
+
+            directory = Directory(mock_provider)
+
+        assert directory.admin_roles_retrieved is False
+        assert directory.users["user1-id"].is_admin is True
+        assert len(directory.users["user1-id"].role_assignments) == 1
