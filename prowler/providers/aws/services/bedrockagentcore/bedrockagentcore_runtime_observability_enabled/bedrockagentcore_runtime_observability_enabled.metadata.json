@@ -1,0 +1,42 @@
+{
+  "Provider": "aws",
+  "CheckID": "bedrockagentcore_runtime_observability_enabled",
+  "CheckTitle": "Amazon Bedrock AgentCore runtime has application log delivery and tracing enabled",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "bedrockagentcore",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "Other",
+  "ResourceGroup": "ai_ml",
+  "Description": "**Amazon Bedrock AgentCore runtimes** are evaluated for **application log delivery** and **tracing**. Each must be configured as a CloudWatch Logs delivery: a delivery source for the runtime with log type `APPLICATION_LOGS` or `TRACES`, linked to a delivery destination. The log group AgentCore creates for every runtime by default is not evidence that logging was configured.",
+  "Risk": "Without application logs and traces, agent activity is not **auditable**. Prompt injection, tool misuse, data exfiltration through tool calls, and unexpected spend can go unnoticed, and incident responders cannot reconstruct which requests, tools and downstream calls an agent made.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-configure.html",
+    "https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutDeliverySource.html",
+    "https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_DescribeDeliveries.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws logs put-delivery-source --name <example_logs_source_name> --resource-arn <example_runtime_arn> --log-type APPLICATION_LOGS && aws logs put-delivery-destination --name <example_logs_destination_name> --delivery-destination-configuration destinationResourceArn=<example_log_group_arn> && aws logs create-delivery --delivery-source-name <example_logs_source_name> --delivery-destination-arn <example_logs_destination_arn> && aws logs put-delivery-source --name <example_traces_source_name> --resource-arn <example_runtime_arn> --log-type TRACES && aws logs put-delivery-destination --name <example_traces_destination_name> --delivery-destination-type XRAY && aws logs create-delivery --delivery-source-name <example_traces_source_name> --delivery-destination-arn <example_traces_destination_arn>",
+      "NativeIaC": "```yaml\nResources:\n  LogsSource:\n    Type: AWS::Logs::DeliverySource\n    Properties:\n      Name: <example_logs_source_name>\n      ResourceArn: <example_runtime_arn>\n      LogType: APPLICATION_LOGS # Critical: application log delivery for the runtime\n  LogsDestination:\n    Type: AWS::Logs::DeliveryDestination\n    Properties:\n      Name: <example_logs_destination_name>\n      DestinationResourceArn: <example_log_group_arn>\n  LogsDelivery:\n    Type: AWS::Logs::Delivery\n    Properties:\n      DeliverySourceName: !Ref LogsSource\n      DeliveryDestinationArn: !GetAtt LogsDestination.Arn\n  TracesSource:\n    Type: AWS::Logs::DeliverySource\n    Properties:\n      Name: <example_traces_source_name>\n      ResourceArn: <example_runtime_arn>\n      LogType: TRACES # Critical: tracing for the runtime\n  TracesDestination:\n    Type: AWS::Logs::DeliveryDestination\n    Properties:\n      Name: <example_traces_destination_name>\n      DeliveryDestinationType: XRAY\n  TracesDelivery:\n    Type: AWS::Logs::Delivery\n    Properties:\n      DeliverySourceName: !Ref TracesSource\n      DeliveryDestinationArn: !GetAtt TracesDestination.Arn\n```",
+      "Other": "1. Open the Amazon Bedrock AgentCore console\n2. Open Agent Runtime and select the runtime\n3. In the Log delivery pane, choose Add and select a destination for application logs\n4. In the Tracing pane, choose Edit, enable tracing, and choose Save\n5. Turn on CloudWatch Transaction Search once per account so traces can be viewed",
+      "Terraform": "```hcl\nresource \"aws_cloudwatch_log_delivery_source\" \"logs\" {\n  name         = \"<example_logs_source_name>\"\n  resource_arn = \"<example_runtime_arn>\"\n  log_type     = \"APPLICATION_LOGS\" # Critical: application log delivery for the runtime\n}\n\nresource \"aws_cloudwatch_log_delivery_destination\" \"logs\" {\n  name = \"<example_logs_destination_name>\"\n  delivery_destination_configuration {\n    destination_resource_arn = \"<example_log_group_arn>\"\n  }\n}\n\nresource \"aws_cloudwatch_log_delivery\" \"logs\" {\n  delivery_source_name     = aws_cloudwatch_log_delivery_source.logs.name\n  delivery_destination_arn = aws_cloudwatch_log_delivery_destination.logs.arn\n}\n\nresource \"aws_cloudwatch_log_delivery_source\" \"traces\" {\n  name         = \"<example_traces_source_name>\"\n  resource_arn = \"<example_runtime_arn>\"\n  log_type     = \"TRACES\" # Critical: tracing for the runtime\n}\n\nresource \"aws_cloudwatch_log_delivery_destination\" \"traces\" {\n  name                      = \"<example_traces_destination_name>\"\n  delivery_destination_type = \"XRAY\"\n}\n\nresource \"aws_cloudwatch_log_delivery\" \"traces\" {\n  delivery_source_name     = aws_cloudwatch_log_delivery_source.traces.name\n  delivery_destination_arn = aws_cloudwatch_log_delivery_destination.traces.arn\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Enable **application log delivery** and **tracing** for every AgentCore runtime, and turn on **CloudWatch Transaction Search** so traces can be searched. Restrict access to the log and trace destinations, because agent logs can contain prompts and tool output.",
+      "Url": "https://hub.prowler.com/check/bedrockagentcore_runtime_observability_enabled"
+    }
+  },
+  "Categories": [
+    "logging",
+    "forensics-ready",
+    "gen-ai"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Evidence is read from CloudWatch Logs DescribeDeliverySources and DescribeDeliveries, because GetAgentRuntime does not return logging or tracing settings."
+}
