@@ -125,42 +125,38 @@ def get_prowler_threatscore_table(
                 if pillar not in pillars.keys() and pillar not in no_findings_pillars:
                     no_findings_pillars.append(pillar)
 
-    pillars = dict(sorted(pillars.items()))
-    for pillar in pillars:
+    for pillar in sorted([*pillars, *no_findings_pillars]):
         pillar_table["Provider"].append(provider)
         pillar_table["Pillar"].append(pillar)
-        if max_score_per_pillar[pillar] == 0:
-            pillar_score = 100.0
-            score_color = Fore.GREEN
-        else:
-            pillar_score = (
-                score_per_pillar[pillar] / max_score_per_pillar[pillar]
-            ) * 100
-            score_color = Fore.RED
-        pillar_table["Score"].append(
-            f"{Style.BRIGHT}{score_color}{pillar_score:.2f}%{Style.RESET_ALL}"
-        )
-        if pillars[pillar]["FAIL"] > 0:
-            pillar_table["Status"].append(
-                f"{Fore.RED}FAIL({pillars[pillar]['FAIL']}){Style.RESET_ALL}"
+        if pillar in pillars:
+            if max_score_per_pillar[pillar] == 0:
+                pillar_score = 100.0
+                score_color = Fore.GREEN
+            else:
+                pillar_score = (
+                    score_per_pillar[pillar] / max_score_per_pillar[pillar]
+                ) * 100
+                score_color = Fore.RED
+            pillar_table["Score"].append(
+                f"{Style.BRIGHT}{score_color}{pillar_score:.2f}%{Style.RESET_ALL}"
+            )
+            if pillars[pillar]["FAIL"] > 0:
+                pillar_table["Status"].append(
+                    f"{Fore.RED}FAIL({pillars[pillar]['FAIL']}){Style.RESET_ALL}"
+                )
+            else:
+                pillar_table["Status"].append(
+                    f"{Fore.GREEN}PASS({pillars[pillar]['PASS']}){Style.RESET_ALL}"
+                )
+            pillar_table["Muted"].append(
+                f"{orange_color}{pillars[pillar]['Muted']}{Style.RESET_ALL}"
             )
         else:
-            pillar_table["Status"].append(
-                f"{Fore.GREEN}PASS({pillars[pillar]['PASS']}){Style.RESET_ALL}"
+            pillar_table["Score"].append(
+                f"{Style.BRIGHT}{Fore.GREEN}100%{Style.RESET_ALL}"
             )
-        pillar_table["Muted"].append(
-            f"{orange_color}{pillars[pillar]['Muted']}{Style.RESET_ALL}"
-        )
-
-    for pillar in no_findings_pillars:
-        pillar_table["Provider"].append(provider)
-        pillar_table["Pillar"].append(pillar)
-        pillar_table["Score"].append(f"{Style.BRIGHT}{Fore.GREEN}100%{Style.RESET_ALL}")
-        pillar_table["Status"].append(f"{Fore.GREEN}PASS{Style.RESET_ALL}")
-        pillar_table["Muted"].append(f"{orange_color}0{Style.RESET_ALL}")
-
-    # Sort table by pillars
-    pillar_table["Pillar"] = sorted(pillar_table["Pillar"])
+            pillar_table["Status"].append(f"{Fore.GREEN}PASS{Style.RESET_ALL}")
+            pillar_table["Muted"].append(f"{orange_color}0{Style.RESET_ALL}")
 
     if (
         len(fail_count) + len(pass_count) + len(muted_count) > 1
