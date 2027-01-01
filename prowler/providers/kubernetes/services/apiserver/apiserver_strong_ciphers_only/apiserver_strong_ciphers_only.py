@@ -21,17 +21,23 @@ class apiserver_strong_ciphers_only(Check):
             for container in pod.containers.values():
                 strong_ciphers_set = False
                 # Check if strong ciphers are set in "--tls-cipher-suites"
-                for command in container.command:
-                    if command.startswith("--tls-cipher-suites"):
-                        configured_ciphers = set(command.split("=")[1].split(","))
-                        allowed_ciphers = set(
-                            apiserver_client.audit_config.get(
-                                "apiserver_strong_ciphers",
-                                default_apiserver_strong_ciphers,
-                            )
+                commands = container.command or []
+                for index, command in enumerate(commands):
+                    if command == "--tls-cipher-suites":
+                        value = commands[index + 1] if index + 1 < len(commands) else ""
+                    elif command.startswith("--tls-cipher-suites="):
+                        value = command.partition("=")[2]
+                    else:
+                        continue
+                    configured_ciphers = set(value.split(","))
+                    allowed_ciphers = set(
+                        apiserver_client.audit_config.get(
+                            "apiserver_strong_ciphers",
+                            default_apiserver_strong_ciphers,
                         )
-                        if configured_ciphers.issubset(allowed_ciphers):
-                            strong_ciphers_set = True
+                    )
+                    if configured_ciphers.issubset(allowed_ciphers):
+                        strong_ciphers_set = True
                 if not strong_ciphers_set:
                     break
 
