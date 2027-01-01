@@ -137,6 +137,13 @@
           "dns_record_proxied",
           "zone_firewall_blocking_rules_configured",
           "zone_waf_enabled"
+        ],
+        "aws": [
+          "ec2_securitygroup_allow_ingress_from_internet_to_any_port",
+          "ec2_securitygroup_allow_wide_open_public_ipv4",
+          "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22",
+          "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_3389",
+          "ec2_networkacl_allow_ingress_any_port"
         ]
       }
     },
@@ -153,7 +160,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -175,7 +183,11 @@
           "network_rdp_internet_access_restricted",
           "network_ssh_internet_access_restricted"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22",
+          "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_3389"
+        ]
       }
     },
     {
@@ -197,7 +209,12 @@
           "network_http_internet_access_restricted",
           "storage_account_public_network_access_disabled"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "ec2_securitygroup_default_restrict_traffic",
+          "ec2_securitygroup_allow_ingress_from_internet_to_any_port",
+          "ec2_networkacl_allow_ingress_any_port"
+        ]
       }
     },
     {
@@ -213,7 +230,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -229,7 +247,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -245,7 +264,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -264,7 +284,13 @@
           "entra_policy_guest_users_access_restrictions",
           "entra_policy_guest_invite_only_for_admin_roles"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "iam_user_console_access_unused",
+          "iam_user_accesskey_unused",
+          "iam_no_root_access_key",
+          "cognito_identity_pool_guest_access_disabled"
+        ]
       }
     },
     {
@@ -282,7 +308,12 @@
         "azure": [
           "entra_security_defaults_enabled"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "rds_instance_default_admin",
+          "rds_cluster_default_admin",
+          "redshift_cluster_non_default_username"
+        ]
       }
     },
     {
@@ -298,7 +329,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -314,7 +346,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -336,7 +369,20 @@
           "storage_ensure_minimum_tls_version_12",
           "keyvault_rbac_enabled"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "s3_bucket_public_access",
+          "s3_bucket_public_list_acl",
+          "s3_bucket_public_write_acl",
+          "s3_bucket_policy_public_write_access",
+          "s3_bucket_secure_transport_policy",
+          "kms_key_not_publicly_accessible",
+          "secretsmanager_not_publicly_accessible",
+          "apigateway_restapi_authorizers_enabled",
+          "apigateway_restapi_public_with_authorizer",
+          "apigatewayv2_api_authorizers_enabled",
+          "kafka_cluster_unrestricted_access_disabled"
+        ]
       }
     },
     {
@@ -352,7 +398,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -368,7 +415,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -384,7 +432,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -400,7 +449,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -419,7 +469,12 @@
           "defender_ensure_system_updates_are_applied",
           "defender_auto_provisioning_vulnerabilty_assessments_machines_on"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "ssm_managed_compliant_patching",
+          "inspector2_is_enabled",
+          "inspector2_active_findings_kev_within_due_date"
+        ]
       }
     },
     {
@@ -435,7 +490,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -454,7 +510,11 @@
           "entra_security_defaults_enabled",
           "storage_default_to_entra_authorization_enabled"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "iam_user_with_temporary_credentials",
+          "iam_user_two_active_access_key"
+        ]
       }
     },
     {
@@ -470,7 +530,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     },
     {
@@ -492,7 +553,13 @@
           "entra_conditional_access_policy_require_mfa_for_management_api",
           "entra_user_with_vm_access_has_mfa"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "iam_root_mfa_enabled",
+          "iam_user_mfa_enabled_console_access",
+          "iam_administrator_access_with_mfa",
+          "cognito_user_pool_mfa_enabled"
+        ]
       }
     },
     {
@@ -512,7 +579,12 @@
           "iam_role_user_access_admin_restricted",
           "iam_subscription_roles_owner_custom_not_created"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "iam_user_administrator_access_policy",
+          "iam_role_administratoraccess_policy",
+          "iam_group_administrator_access_policy"
+        ]
       }
     },
     {
@@ -531,7 +603,13 @@
           "entra_global_admin_in_less_than_five_users",
           "iam_role_user_access_admin_restricted"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "iam_user_access_not_stale_to_sagemaker",
+          "iam_user_access_not_stale_to_bedrock",
+          "iam_role_access_not_stale_to_bedrock",
+          "iam_user_accesskey_unused"
+        ]
       }
     },
     {
@@ -552,6 +630,14 @@
         ],
         "cloudflare": [
           "zone_rate_limiting_enabled"
+        ],
+        "aws": [
+          "iam_root_mfa_enabled",
+          "iam_user_mfa_enabled_console_access",
+          "iam_administrator_access_with_mfa",
+          "cognito_user_pool_advanced_security_enabled",
+          "cognito_user_pool_blocks_potential_malicious_sign_in_attempts",
+          "cognito_user_pool_blocks_compromised_credentials_sign_in_attempts"
         ]
       }
     },
@@ -572,7 +658,14 @@
           "entra_privileged_user_has_mfa",
           "entra_non_privileged_user_has_mfa"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "iam_password_policy_minimum_length_14",
+          "iam_password_policy_reuse_24",
+          "iam_root_mfa_enabled",
+          "iam_user_mfa_enabled_console_access",
+          "cognito_user_pool_password_policy_minimum_length_14"
+        ]
       }
     },
     {
@@ -592,8 +685,25 @@
           "defender_ensure_wdatp_is_enabled",
           "defender_ensure_defender_for_server_is_on"
         ],
-        "cloudflare": []
-      }
+        "cloudflare": [],
+        "aws": [
+          "guardduty_is_enabled",
+          "guardduty_ec2_malware_protection_enabled",
+          "guardduty_runtime_monitoring_enabled",
+          "guardduty_s3_protection_enabled",
+          "guardduty_lambda_protection_enabled",
+          "guardduty_eks_runtime_monitoring_enabled"
+        ]
+      },
+      "config_requirements": [
+        {
+          "Check": "guardduty_is_enabled",
+          "Provider": "aws",
+          "ConfigKey": "mute_non_default_regions",
+          "Operator": "eq",
+          "Value": false
+        }
+      ]
     },
     {
       "id": "CE-MP-02",
@@ -612,7 +722,13 @@
           "defender_ensure_defender_for_server_is_on",
           "defender_ensure_defender_for_storage_is_on"
         ],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": [
+          "guardduty_ec2_malware_protection_enabled",
+          "guardduty_s3_protection_enabled",
+          "guardduty_lambda_protection_enabled",
+          "guardduty_runtime_monitoring_enabled"
+        ]
       }
     },
     {
@@ -628,7 +744,8 @@
       },
       "checks": {
         "azure": [],
-        "cloudflare": []
+        "cloudflare": [],
+        "aws": []
       }
     }
   ]
