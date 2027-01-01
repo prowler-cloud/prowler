@@ -141,7 +141,7 @@ jobs:
               "kms": ["kafka"],
               "organizations": ["iam", "servicecatalog"],
               "route53": ["shield"],
-              "s3": ["bedrock", "cloudfront", "cloudtrail", "macie"],
+              "s3": ["bedrock", "bedrockagentcore", "cloudfront", "cloudtrail", "macie"],
               "ssm": ["ec2"],
               "vpc": ["awslambda", "ec2", "efs", "elasticache", "neptune", "networkfirewall", "rds", "redshift", "workspaces"],
               "waf": ["elbv2"],
