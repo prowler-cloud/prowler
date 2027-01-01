@@ -1,3 +1,4 @@
+import json
 import logging
 from os import environ
 
@@ -11,14 +12,40 @@ logging_levels = {
 }
 
 
+class JSONFormatter(logging.Formatter):
+    """Format each log record as a JSON object in a single line."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Return the record as JSON, with any traceback included in the message.
+
+        Args:
+            record: The log record to format.
+
+        Returns:
+            The JSON object as a single-line string.
+        """
+        line = json.dumps(
+            {
+                "timestamp": self.formatTime(record, self.datefmt),
+                "filename": f"{record.filename}:{record.lineno}",
+                "level": record.levelname,
+                "module": record.module,
+                "message": super().format(record),
+            },
+            ensure_ascii=False,
+        )
+        # json.dumps leaves these as they are, and str.splitlines() breaks on them
+        for separator in ("\x85", "\u2028", "\u2029"):
+            line = line.replace(separator, f"\\u{ord(separator):04x}")
+        return line
+
+
 def set_logging_config(log_level: str, log_file: str = None, only_logs: bool = False):
     # Logs formatter
     stream_formatter = logging.Formatter(
         "\n%(asctime)s [File: %(filename)s:%(lineno)d] \t[Module: %(module)s]\t %(levelname)s: %(message)s"
     )
-    log_file_formatter = logging.Formatter(
-        '{"timestamp": "%(asctime)s", "filename": "%(filename)s:%(lineno)d", "level": "%(levelname)s", "module": "%(module)s", "message": "%(message)s"}'
-    )
+    log_file_formatter = JSONFormatter()
 
     # Where to put logs
     logging_handlers = []
