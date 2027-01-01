@@ -174,7 +174,7 @@ class M365PowerShell(PowerShellSession):
 
             self.execute(f'$clientID = "{sanitized_client_id}"')
             self.execute(f'$tenantID = "{sanitized_tenant_id}"')
-            self.execute(f'$tenantDomain = "{credentials.tenant_domains[0]}"')
+            self.execute(f'$tenantDomain = "{credentials.tenant_domain}"')
 
         else:
             # Application Auth

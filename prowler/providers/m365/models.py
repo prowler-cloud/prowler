@@ -29,6 +29,7 @@ class M365Credentials(BaseModel):
     client_id: str = ""
     client_secret: Optional[str] = None
     tenant_id: str = ""
+    tenant_domain: str = ""
     tenant_domains: list[str] = []
     certificate_content: Optional[str] = None
 
