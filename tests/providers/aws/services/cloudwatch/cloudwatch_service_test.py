@@ -11,6 +11,7 @@ from prowler.providers.aws.services.cloudwatch.cloudwatch_service import (
     CloudWatch,
     LogGroup,
     Logs,
+    _watched_metric_ids,
 )
 from prowler.providers.aws.services.cloudwatch.lib.metric_filters import (
     build_metric_filter_pattern,
@@ -22,6 +23,44 @@ from tests.providers.aws.utils import (
 )
 
 make_api_call = botocore.client.BaseClient._make_api_call
+
+
+@pytest.mark.parametrize(
+    ("expression_queries", "expected"),
+    [
+        (
+            [
+                {"Id": "base", "Expression": "agent_calls", "ReturnData": False},
+                {"Id": "alarm", "Expression": "base * 2", "ReturnData": True},
+            ],
+            {"agent_calls"},
+        ),
+        (
+            [
+                {
+                    "Id": "alarm",
+                    "Expression": 'SUM(METRICS("agent"))',
+                    "ReturnData": True,
+                }
+            ],
+            {"agent_calls"},
+        ),
+        (
+            [
+                {"Id": "alarm", "Expression": "requests", "ReturnData": True},
+            ],
+            {"requests"},
+        ),
+    ],
+)
+def test_watched_metric_ids(expression_queries, expected):
+    """Only MetricStat entries that feed a returned expression are watched."""
+    metric_queries = [
+        {"Id": "agent_calls", "MetricStat": {}, "ReturnData": False},
+        {"Id": "requests", "MetricStat": {}, "ReturnData": False},
+    ]
+
+    assert _watched_metric_ids(metric_queries + expression_queries) == expected
 
 
 def _with_activated_data_protection(operation_name, response):
@@ -142,6 +181,7 @@ class Test_CloudWatch_Service:
         )
         cloudwatch = CloudWatch(aws_provider)
         assert len(cloudwatch.metric_alarms) == 1
+        assert len(cloudwatch.all_metric_alarms) == 1
         assert (
             cloudwatch.metric_alarms[0].arn
             == f"arn:aws:cloudwatch:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:alarm:test"
@@ -149,12 +189,114 @@ class Test_CloudWatch_Service:
         assert cloudwatch.metric_alarms[0].name == "test"
         assert cloudwatch.metric_alarms[0].metric == "test_metric"
         assert cloudwatch.metric_alarms[0].name_space == "test_namespace"
+        assert cloudwatch.metric_alarms[0].namespaces == ["test_namespace"]
         assert cloudwatch.metric_alarms[0].region == AWS_REGION_US_EAST_1
         assert cloudwatch.metric_alarms[0].tags == [
             {"Key": "key-1", "Value": "value-1"}
         ]
         assert cloudwatch.metric_alarms[0].alarm_actions == ["arn:alarm"]
         assert cloudwatch.metric_alarms[0].actions_enabled
+        assert [
+            (reference.namespace, reference.name)
+            for reference in cloudwatch.metric_alarms[0].metric_references
+        ] == [("test_namespace", "test_metric")]
+        assert cloudwatch.metric_alarms[0].metric_references[0].dimensions == {
+            "InstanceId": "i-0123457"
+        }
+        assert cloudwatch.metric_alarms[0].metric_references[0].account_id is None
+        assert cloudwatch.metric_alarms_scanned_regions == {AWS_REGION_US_EAST_1}
+        assert cloudwatch.metric_alarms_scan_errors == {}
+
+    # Test CloudWatch Alarms built with metric math
+    @mock_aws
+    def test_describe_alarms_metric_math(self):
+        cw_client = client("cloudwatch", region_name=AWS_REGION_US_EAST_1)
+        cw_client.put_metric_alarm(
+            AlarmActions=["arn:alarm"],
+            AlarmName="test-metric-math",
+            ComparisonOperator="GreaterThanThreshold",
+            EvaluationPeriods=1,
+            Metrics=[
+                {
+                    "Id": "throttles",
+                    "MetricStat": {
+                        "Metric": {
+                            "Namespace": "AWS/Bedrock/Agents",
+                            "MetricName": "InvocationThrottles",
+                            "Dimensions": [
+                                {"Name": "Operation", "Value": "InvokeAgent"}
+                            ],
+                        },
+                        "Period": 300,
+                        "Stat": "Sum",
+                    },
+                    "ReturnData": False,
+                },
+                {
+                    "Id": "unused",
+                    "MetricStat": {
+                        "Metric": {
+                            "Namespace": "Custom/App",
+                            "MetricName": "UnusedCount",
+                        },
+                        "Period": 300,
+                        "Stat": "Sum",
+                    },
+                    "ReturnData": False,
+                },
+                {
+                    "Id": "throttle_rate",
+                    "Expression": "throttles > 10",
+                    "ReturnData": True,
+                },
+            ],
+            ActionsEnabled=True,
+            Threshold=2,
+        )
+        aws_provider = set_mocked_aws_provider(
+            expected_checks=["cloudwatch_log_group_no_secrets_in_logs"]
+        )
+        cloudwatch = CloudWatch(aws_provider)
+        alarm = cloudwatch.metric_alarms[0]
+        # Metric-math alarms have no top-level metric, only Metrics entries.
+        assert alarm.metric is None
+        assert alarm.name_space is None
+        # Only the namespace of the operand the expression uses is retained.
+        assert alarm.namespaces == ["AWS/Bedrock/Agents"]
+        # Only the operand the expression uses is a reference.
+        assert [
+            (reference.namespace, reference.name)
+            for reference in alarm.metric_references
+        ] == [("AWS/Bedrock/Agents", "InvocationThrottles")]
+        assert alarm.metric_references[0].dimensions == {"Operation": "InvokeAgent"}
+        assert alarm.metric_references[0].account_id is None
+        assert alarm.actions_enabled
+
+    @mock_aws
+    def test_describe_alarms_access_denied(self):
+        def deny_describe_alarms(self, operation_name, kwargs):
+            if operation_name == "DescribeAlarms":
+                raise ClientError(
+                    {"Error": {"Code": "AccessDenied", "Message": "denied"}},
+                    operation_name,
+                )
+            return make_api_call(self, operation_name, kwargs)
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=deny_describe_alarms,
+        ):
+            cloudwatch = CloudWatch(aws_provider)
+
+        # Nothing could be listed, so the legacy unknown inventory is kept.
+        assert cloudwatch.metric_alarms is None
+        assert cloudwatch.all_metric_alarms == []
+        assert cloudwatch.metric_alarms_unavailable
+        assert cloudwatch.metric_alarms_scan_errors == {
+            AWS_REGION_US_EAST_1: "AccessDenied"
+        }
+        assert cloudwatch.metric_alarms_scanned_regions == set()
 
     # Test Logs Filters
     @mock_aws
