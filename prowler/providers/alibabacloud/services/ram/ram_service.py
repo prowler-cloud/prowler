@@ -362,7 +362,7 @@ class RAM(AlibabaCloudService):
                 logger.error(
                     f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
-                user.attached_policies = []
+                user.attached_policies = None
 
     def _list_groups_for_user(self):
         """List groups for each user."""
@@ -389,7 +389,8 @@ class RAM(AlibabaCloudService):
 
         Note: This only works when authenticated as the root account.
         If authenticated as a RAM user, this will return empty list as
-        RAM users cannot query root account access keys.
+        RAM users cannot query root account access keys. Returns None when
+        the root account access keys cannot be read.
         """
         logger.info("RAM - Getting Root Account Access Keys...")
         root_access_keys = []
@@ -424,6 +425,7 @@ class RAM(AlibabaCloudService):
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
+            return None
 
         return root_access_keys
 
@@ -444,7 +446,8 @@ class User(BaseModel):
     mfa_bind_required: bool = False
     mfa_devices: list = []
     access_keys: list = []
-    attached_policies: list = []
+    # None when the attached policies could not be listed
+    attached_policies: Optional[list] = []
     groups: list = []
 
 

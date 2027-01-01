@@ -134,3 +134,16 @@ class TestRDSService:
         )
 
         assert service._describe_db_instance_tde(regional_client, "rm-test") == expected
+
+    def test_describe_db_instance_ip_array_unreadable_is_none(self):
+        from prowler.providers.alibabacloud.services.rds.rds_service import RDS
+
+        service = RDS.__new__(RDS)
+        service._call_with_retries = MagicMock(side_effect=Exception("Forbidden"))
+
+        assert (
+            service._describe_db_instance_ip_array(
+                MagicMock(region="cn-hangzhou"), "db-1"
+            )
+            is None
+        )

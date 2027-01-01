@@ -14,6 +14,8 @@ class ecs_securitygroup_restrict_rdp_internet(Check):
         check_port = 3389  # RDP port
 
         for sg_arn, security_group in ecs_client.security_groups.items():
+            if security_group.ingress_rules is None:
+                continue
             report = CheckReportAlibabaCloud(
                 metadata=self.metadata(), resource=security_group
             )

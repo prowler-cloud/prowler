@@ -302,3 +302,37 @@ class TestEcsSecurityGroupRestrictSSHInternet:
             assert result[0].resource_id == "sg-all-ports-safe"
             assert result[0].resource_arn == "arn:sg/sg-all-ports-safe"
             assert result[0].region == "cn-hangzhou"
+
+    def test_security_group_unreadable_rules(self):
+        """A security group whose rules cannot be read gets no finding."""
+        ecs_client = mock.MagicMock()
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_alibabacloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.alibabacloud.services.ecs.ecs_securitygroup_restrict_ssh_internet.ecs_securitygroup_restrict_ssh_internet.ecs_client",
+                new=ecs_client,
+            ),
+        ):
+            from prowler.providers.alibabacloud.services.ecs.ecs_securitygroup_restrict_ssh_internet.ecs_securitygroup_restrict_ssh_internet import (
+                ecs_securitygroup_restrict_ssh_internet,
+            )
+            from prowler.providers.alibabacloud.services.ecs.ecs_service import (
+                SecurityGroup,
+            )
+
+            sg = SecurityGroup(
+                id="sg-1",
+                name="sg-unreadable",
+                region="cn-hangzhou",
+                arn="arn:sg/sg-1",
+                ingress_rules=None,
+            )
+            ecs_client.security_groups = {sg.arn: sg}
+
+            result = ecs_securitygroup_restrict_ssh_internet().execute()
+
+            assert len(result) == 0

@@ -63,3 +63,30 @@ class TestRamNoRootAccessKey:
 
             assert len(result) == 1
             assert result[0].status == "PASS"
+
+    def test_root_keys_unreadable(self):
+        """Root access keys that cannot be read give no finding."""
+        ram_client = mock.MagicMock()
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_alibabacloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.alibabacloud.services.ram.ram_no_root_access_key.ram_no_root_access_key.ram_client",
+                new=ram_client,
+            ),
+        ):
+            from prowler.providers.alibabacloud.services.ram.ram_no_root_access_key.ram_no_root_access_key import (
+                ram_no_root_access_key,
+            )
+
+            ram_client.region = "cn-hangzhou"
+            ram_client.audited_account = "1234567890"
+            ram_client.provider.identity.is_root = True
+            ram_client.root_access_keys = None
+
+            result = ram_no_root_access_key().execute()
+
+            assert len(result) == 0

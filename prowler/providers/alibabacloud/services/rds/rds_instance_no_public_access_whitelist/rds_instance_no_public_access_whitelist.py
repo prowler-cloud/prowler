@@ -12,6 +12,8 @@ class rds_instance_no_public_access_whitelist(Check):
         findings = []
 
         for instance in rds_client.instances:
+            if instance.security_ips is None:
+                continue
             report = CheckReportAlibabaCloud(
                 metadata=self.metadata(), resource=instance
             )

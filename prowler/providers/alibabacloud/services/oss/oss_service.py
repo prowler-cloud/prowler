@@ -205,8 +205,11 @@ class OSS(AlibabaCloudService):
                 if response.body:
                     try:
                         bucket.policy = json.loads(response.body)
-                    except json.JSONDecodeError:
-                        bucket.policy = {}
+                    except json.JSONDecodeError as error:
+                        logger.error(
+                            f"{bucket.region} -- Could not parse the policy of bucket {bucket.name}: {error}"
+                        )
+                        bucket.policy = None
                 else:
                     bucket.policy = {}
             else:
@@ -221,7 +224,7 @@ class OSS(AlibabaCloudService):
                 logger.error(
                     f"{bucket.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
-                bucket.policy = {}
+                bucket.policy = None
 
     def _get_bucket_logging(self, bucket):
         """Get bucket logging configuration."""
@@ -329,8 +332,10 @@ class Bucket(BaseModel):
     arn: str
     name: str
     region: str
-    acl: Optional[str] = None  # private, public-read, public-read-write
-    policy: dict = {}
+    # private, public-read or public-read-write. None when it could not be read
+    acl: Optional[str] = None
+    # None when it could not be read
+    policy: Optional[dict] = {}
     logging_enabled: bool = False
     logging_target_bucket: str = ""
     logging_target_prefix: str = ""

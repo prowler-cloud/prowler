@@ -137,3 +137,18 @@ class TestRAMService:
         )
 
         assert set(ram_client._list_policies()) == {"policy1", "policy2"}
+
+    def test_unreadable_policies_and_root_keys_are_none(self):
+        from prowler.providers.alibabacloud.services.ram.ram_service import User
+
+        ram_client = self._ram_client()
+        ram_client.provider = set_mocked_alibabacloud_provider()
+        ram_client.provider.identity.is_root = True
+        ram_client.users = [User(name="user", user_id="1")]
+        ram_client.client.list_policies_for_user.side_effect = Exception("NoPermission")
+        ram_client.client.list_access_keys.side_effect = Exception("NoPermission")
+
+        ram_client._list_policies_for_user()
+
+        assert ram_client.users[0].attached_policies is None
+        assert ram_client._get_root_access_keys() is None
