@@ -1,6 +1,8 @@
 from unittest import mock
 from uuid import uuid4
 
+import pytest
+
 from prowler.providers.m365.services.entra.entra_service import ServicePrincipal
 from tests.providers.m365.m365_fixtures import DOMAIN, set_mocked_m365_provider
 
@@ -297,3 +299,43 @@ class Test_entra_service_principal_privileged_role_no_owners:
             assert "1 owner(s)" in result[0].status_extended
             assert "1 on the service principal" in result[0].status_extended
             assert "1 on the parent app registration" in result[0].status_extended
+
+    @pytest.mark.parametrize(
+        "roles, sp_owners, app_owners, expected",
+        [
+            (None, [], [], []),
+            ([GLOBAL_ADMIN_ROLE], None, [], []),
+            ([GLOBAL_ADMIN_ROLE], [], None, []),
+            # One known owner is enough to FAIL.
+            ([GLOBAL_ADMIN_ROLE], None, ["owner"], ["FAIL"]),
+        ],
+    )
+    def test_unread_data(self, roles, sp_owners, app_owners, expected):
+        entra_client = mock.MagicMock()
+        entra_client.service_principals = {
+            "sp": ServicePrincipal(
+                id="sp",
+                name="App",
+                directory_role_template_ids=roles,
+                sp_owner_ids=sp_owners,
+                app_owner_ids=app_owners,
+            )
+        }
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_m365_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.m365.services.entra.entra_service_principal_privileged_role_no_owners.entra_service_principal_privileged_role_no_owners.entra_client",
+                new=entra_client,
+            ),
+        ):
+            from prowler.providers.m365.services.entra.entra_service_principal_privileged_role_no_owners.entra_service_principal_privileged_role_no_owners import (
+                entra_service_principal_privileged_role_no_owners,
+            )
+
+            result = entra_service_principal_privileged_role_no_owners().execute()
+
+        assert [report.status for report in result] == expected

@@ -1519,6 +1519,77 @@ class Test_Entra_Service:
         assert merged.password_credentials[0].display_name == "app-level-secret"
         assert merged.password_credentials[0].is_active()
 
+    @pytest.mark.parametrize(
+        "failing, credentials_read, roles_read, owners",
+        [
+            ("applications", False, False, []),
+            ("role_assignments", True, False, []),
+            ("owners", True, True, None),
+        ],
+    )
+    def test__get_service_principals_unread_data(
+        self, failing, credentials_read, roles_read, owners
+    ):
+        """Data that Graph fails to return must be None instead of empty."""
+        role = "62e90394-69f5-4237-9190-012177145e10"
+
+        def graph_get(name, *items):
+            if name == failing:
+                return SimpleNamespace(get=AsyncMock(side_effect=Exception("403")))
+            response = SimpleNamespace(value=list(items), odata_next_link=None)
+            return SimpleNamespace(get=AsyncMock(return_value=response))
+
+        service_principals = graph_get(
+            "service_principals",
+            SimpleNamespace(
+                id="sp", display_name="app", app_id="app", app_owner_organization_id="t"
+            ),
+        )
+        applications = graph_get(
+            "applications", SimpleNamespace(id="app-object", app_id="app")
+        )
+        item = SimpleNamespace(owners=graph_get("owners"))
+        service_principals.by_service_principal_id = lambda _: item
+        applications.by_application_id = lambda _: item
+
+        entra_client = Entra.__new__(Entra)
+        entra_client.tenant_id = "t"
+        entra_client.client = SimpleNamespace(
+            service_principals=service_principals,
+            applications=applications,
+            role_management=SimpleNamespace(
+                directory=SimpleNamespace(
+                    role_assignments=graph_get(
+                        "role_assignments",
+                        SimpleNamespace(principal_id="sp", role_definition_id=role),
+                    )
+                )
+            ),
+        )
+
+        sp = asyncio.run(entra_client._get_service_principals())["sp"]
+
+        assert sp.password_credentials == ([] if credentials_read else None)
+        assert sp.key_credentials == ([] if credentials_read else None)
+        assert sp.directory_role_template_ids == ([role] if roles_read else None)
+        assert sp.sp_owner_ids == owners
+        assert sp.app_owner_ids == owners
+
+    def test__get_conditional_access_policies_records_error(self):
+        entra_client = Entra.__new__(Entra)
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(
+                    policies=SimpleNamespace(
+                        get=AsyncMock(side_effect=Exception("Forbidden"))
+                    )
+                )
+            )
+        )
+
+        assert asyncio.run(entra_client._get_conditional_access_policies()) == {}
+        assert entra_client.conditional_access_policies_error == "Exception: Forbidden"
+
     def test__get_exchange_mailbox_permission_service_principals(self):
         """Service principals with Exchange Graph application roles are returned."""
         graph_sp_id = "graph-sp-id"

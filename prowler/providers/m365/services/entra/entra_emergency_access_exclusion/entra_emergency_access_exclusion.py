@@ -35,6 +35,10 @@ class entra_emergency_access_exclusion(Check):
         """
         findings = []
 
+        # Without all the policies there is no way to know if any blocks access
+        if getattr(entra_client, "conditional_access_policies_error", None):
+            return findings
+
         report = CheckReportM365(
             metadata=self.metadata(),
             resource={},
