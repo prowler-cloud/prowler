@@ -1,0 +1,44 @@
+{
+  "Provider": "aws",
+  "CheckID": "route53resolver_dns_firewall_fail_open_disabled",
+  "CheckTitle": "VPC with a directly associated DNS Firewall rule group has fail open disabled",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices/Network Security"
+  ],
+  "ServiceName": "route53resolver",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "AwsEc2Vpc",
+  "ResourceGroup": "network",
+  "Description": "A **VPC** with an active, directly associated DNS Firewall rule group and no Route 53 Profile association has its DNS Firewall failure mode set to closed (`DISABLED`). VPCs with unknown settings or Profile associations are not evaluated.",
+  "Risk": "When fail open is enabled, a DNS Firewall failure may allow DNS queries that the firewall cannot evaluate, weakening DNS filtering and potentially allowing resolution of otherwise blocked domains. Fail closed prioritizes **security** over **availability** and may interrupt DNS resolution during a firewall outage.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-vpc-configuration.html",
+    "https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53resolver_FirewallConfig.html",
+    "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/profiles.html",
+    "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/sharing-profiles.html",
+    "https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53profiles_ListProfileAssociations.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-route53resolver-firewallconfig.html",
+    "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_resolver_firewall_config"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws route53resolver update-firewall-config --resource-id <VPC_ID> --firewall-fail-open DISABLED --region <REGION>",
+      "NativeIaC": "```yaml\nResources:\n  FirewallConfig:\n    Type: AWS::Route53Resolver::FirewallConfig\n    Properties:\n      ResourceId: <example_resource_id>\n      FirewallFailOpen: DISABLED # Critical: fail closed\n```",
+      "Other": "1. In the Amazon Route 53 VPC Resolver console, choose VPCs under Resolvers.\n2. Select the correct Region and edit the target VPC.\n3. Change the DNS Firewall configuration to fail closed and save.",
+      "Terraform": "```hcl\nresource \"aws_route53_resolver_firewall_config\" \"example_resource\" {\n  resource_id        = var.vpc_id\n  firewall_fail_open = \"DISABLED\" # Critical: fail closed\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Prefer fail closed for defense in depth where DNS filtering must remain enforced during failures. Assess the availability impact, monitor DNS Firewall health, and document any intentional fail-open exceptions.",
+      "Url": "https://hub.prowler.com/check/route53resolver_dns_firewall_fail_open_disabled"
+    }
+  },
+  "Categories": [
+    "trust-boundaries"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Only VPCs owned by the audited account with a confirmed active direct firewall rule group association and no Route 53 Profile association are evaluated. Profile-only associations and effective Profile settings, including shared Profiles with unconfirmed visibility, are outside scope. Unknown settings, incomplete collection, and unverified VPC identity produce no finding. A result does not establish DNS Firewall rule effectiveness or whether individual queries are blocked."
+}
