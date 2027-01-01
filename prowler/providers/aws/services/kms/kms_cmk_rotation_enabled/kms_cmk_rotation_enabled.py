@@ -23,6 +23,7 @@ class kms_cmk_rotation_enabled(Check):
             if (
                 key.manager == "CUSTOMER"
                 and key.state == "Enabled"
+                and key.spec
                 and "SYMMETRIC" in key.spec
                 # An unreadable rotation status is not a disabled rotation
                 and not key.rotation_fetch_error
