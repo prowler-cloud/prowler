@@ -1,6 +1,7 @@
 from typing import Optional
 from unittest import mock
 
+import pytest
 from pydantic import BaseModel
 
 from prowler.providers.cloudflare.services.zone.zone_service import (
@@ -169,7 +170,15 @@ class Test_zone_record_caa_exists:
                 == f"CAA record with certificate issuance restrictions exists for zone {ZONE_NAME}: {ZONE_NAME}, {ZONE_NAME}."
             )
 
-    def test_zone_with_caa_record_only_iodef(self):
+    @pytest.mark.parametrize(
+        "content",
+        [
+            '0 iodef "mailto:security@example.com"',
+            '0 iodef "mailto:issue@example.com"',
+            '0 iodef "https://example.com/issuewild"',
+        ],
+    )
+    def test_zone_with_caa_record_only_iodef(self, content):
         zone_client = mock.MagicMock
         zone_client.zones = {
             ZONE_ID: CloudflareZone(
@@ -189,7 +198,7 @@ class Test_zone_record_caa_exists:
                 zone_name=ZONE_NAME,
                 name=ZONE_NAME,
                 type="CAA",
-                content='0 iodef "mailto:security@example.com"',
+                content=content,
             )
         ]
 
