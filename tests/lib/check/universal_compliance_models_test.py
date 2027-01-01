@@ -954,9 +954,10 @@ class TestCyberEssentialsFramework:
         assert fw is not None
         assert fw.framework == "Cyber-Essentials"
         assert fw.version == "3.3"
-        assert fw.get_providers() == ["azure", "cloudflare"]
+        assert fw.get_providers() == ["azure", "cloudflare", "m365"]
         assert fw.supports_provider("azure")
         assert fw.supports_provider("cloudflare")
+        assert fw.supports_provider("m365")
 
     def test_every_requirement_declares_cloudflare(self):
         # get_providers() unions provider keys across requirements, so it stays
@@ -981,6 +982,23 @@ class TestCyberEssentialsFramework:
         assert (
             referenced <= available
         ), f"unknown Cloudflare CheckIDs: {sorted(referenced - available)}"
+
+    def test_every_requirement_declares_m365(self):
+        fw = load_compliance_framework_universal(self._path())
+        missing = [req.id for req in fw.requirements if "m365" not in req.checks]
+        assert missing == []
+
+    def test_m365_check_ids_are_valid(self):
+        fw = load_compliance_framework_universal(self._path())
+        referenced = {
+            check for req in fw.requirements for check in req.checks.get("m365", [])
+        }
+        assert referenced, "expected at least one M365 check mapping"
+
+        available = set(CheckMetadata.get_bulk(provider="m365"))
+        assert (
+            referenced <= available
+        ), f"unknown M365 CheckIDs: {sorted(referenced - available)}"
 
     def test_covers_all_five_themes(self):
         fw = load_compliance_framework_universal(self._path())
