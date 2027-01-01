@@ -158,7 +158,7 @@
       "Id": "2.1.8",
       "Description": "Ensure critical data in Azure Databricks is encrypted with customer-managed keys (CMK)",
       "Checks": [
-        "storage_ensure_encryption_with_customer_managed_keys"
+        "databricks_workspace_cmk_encryption_enabled"
       ],
       "Attributes": [
         {
@@ -181,7 +181,7 @@
       "Id": "2.1.9",
       "Description": "Ensure 'No Public IP' is set to 'Enabled'",
       "Checks": [
-        "databricks_workspace_vnet_injection_enabled"
+        "databricks_workspace_no_public_ip_enabled"
       ],
       "Attributes": [
         {
