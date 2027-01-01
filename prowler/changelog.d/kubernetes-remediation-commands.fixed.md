@@ -1,0 +1,1 @@
+Remediation of `core_minimize_root_containers_admission` and `core_minimize_containers_capabilities_assigned` for Kubernetes no longer suggests `kubectl` commands that the API server rejects, and `kubelet_tls_cert_and_key` no longer suggests one that overwrites the whole kubelet configuration
