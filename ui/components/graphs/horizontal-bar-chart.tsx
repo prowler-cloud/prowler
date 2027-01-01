@@ -20,6 +20,8 @@ interface HorizontalBarChartProps {
    * that pre-populate a canonical category list (e.g. ThreatScore pillars).
    */
   useSeverityEmptyState?: boolean;
+  /** Gives the label column room for long names, such as compliance sections. */
+  wideLabels?: boolean;
 }
 
 export function HorizontalBarChart({
@@ -27,6 +29,7 @@ export function HorizontalBarChart({
   title,
   onBarClick,
   useSeverityEmptyState = true,
+  wideLabels = false,
 }: HorizontalBarChartProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
@@ -111,9 +114,17 @@ export function HorizontalBarChart({
               }}
             >
               {/* Label */}
-              <div className="w-16 shrink-0 @sm:w-20">
+              <div
+                className={cn(
+                  "shrink-0",
+                  wideLabels ? "w-28 @sm:w-40 @lg:w-64" : "w-16 @sm:w-20",
+                )}
+              >
                 <span
-                  className="text-text-neutral-secondary block truncate text-sm font-medium"
+                  className={cn(
+                    "text-text-neutral-secondary text-sm font-medium",
+                    wideLabels ? "line-clamp-2" : "block truncate",
+                  )}
                   style={{
                     opacity: isFaded ? 0.5 : 1,
                     transition: "opacity 0.2s",
