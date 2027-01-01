@@ -66,3 +66,40 @@ class TestECSService:
 
         # Errors are logged and swallowed; no partial/garbage resources.
         assert ecs.instances == {}
+
+    def test_list_servers_reads_every_page(self):
+        def server(index):
+            return SimpleNamespace(
+                id=f"ecs-{index}",
+                name=f"server-{index}",
+                status="ACTIVE",
+                flavor=None,
+                access_i_pv4="",
+                security_groups=[],
+                enterprise_project_id="",
+                created=None,
+                key_name="",
+                metadata=None,
+            )
+
+        pages = {
+            1: [server(index) for index in range(50)],
+            2: [server(50)],
+        }
+        requested_pages = []
+
+        def list_servers_details(request):
+            # The service reuses one request object, so read the page number now.
+            requested_pages.append(request.offset)
+            servers = pages.get(request.offset, [])
+            return SimpleNamespace(count=51, servers=servers)
+
+        regional_client = mock.MagicMock(region=REGION)
+        regional_client.list_servers_details.side_effect = list_servers_details
+
+        ecs = ECS(_provider_with_client(regional_client))
+
+        # `offset` is a page number in ListServersDetails, not a record offset.
+        assert requested_pages == [1, 2]
+        assert len(ecs.instances) == 51
+        assert "ecs-50" in ecs.instances
