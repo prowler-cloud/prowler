@@ -1,0 +1,39 @@
+{
+  "Provider": "aws",
+  "CheckID": "sqs_queues_dead_letter_queue_configured",
+  "CheckTitle": "SQS queue has a dead-letter queue configured",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "sqs",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "low",
+  "ResourceType": "AwsSqsQueue",
+  "ResourceGroup": "messaging",
+  "Description": "**Amazon SQS queues** have a **redrive policy** that moves messages to a **dead-letter queue (DLQ)** after a maximum number of receives.\n\nQueues that are themselves the DLQ of another queue are treated as the end of the redrive chain.",
+  "Risk": "Without a DLQ, a message that always fails is retried until its retention period expires and is then **silently deleted**. This harms **availability** (a poison message keeps consumers busy) and **integrity** (failed events, such as security alerts or audit records, are lost and cannot be inspected or replayed).",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+    "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws sqs set-queue-attributes --queue-url <queue-url> --attributes '{\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"<dlq-arn>\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}'",
+      "NativeIaC": "```yaml\nResources:\n  DeadLetterQueue:\n    Type: AWS::SQS::Queue\n  Queue:\n    Type: AWS::SQS::Queue\n    Properties:\n      RedrivePolicy: # Critical: send messages that keep failing to the DLQ\n        deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn\n        maxReceiveCount: 5\n```",
+      "Other": "1. Open the Amazon SQS console and select the queue\n2. Choose Edit\n3. Under Dead-letter queue, choose Enabled\n4. Select the queue to use as the DLQ and set Maximum receives\n5. Choose Save",
+      "Terraform": "```hcl\nresource \"aws_sqs_queue\" \"dlq\" {\n  name = \"<example_resource_name>-dlq\"\n}\n\nresource \"aws_sqs_queue\" \"example\" {\n  name = \"<example_resource_name>\"\n  # Critical: send messages that keep failing to the DLQ\n  redrive_policy = jsonencode({\n    deadLetterTargetArn = aws_sqs_queue.dlq.arn\n    maxReceiveCount     = 5\n  })\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Give every processing queue a **dead-letter queue** with a bounded `maxReceiveCount`, so failing messages are isolated instead of lost.\n- Keep the DLQ retention longer than the source queue\n- Alarm on DLQ depth and investigate before redriving\n- Restrict who can redrive or purge the DLQ",
+      "Url": "https://hub.prowler.com/check/sqs_queues_dead_letter_queue_configured"
+    }
+  },
+  "Categories": [
+    "resilience"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}

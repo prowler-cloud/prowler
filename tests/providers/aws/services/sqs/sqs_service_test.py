@@ -154,3 +154,103 @@ class Test_SQS_Service:
             sqs_service._get_queue_attributes()
 
         assert sqs_service.queues == []
+
+
+class Test_SQS_Service_RedrivePolicy:
+    @mock_aws
+    def test_get_queue_attributes_redrive_policy(self):
+        sqs_client = client("sqs", region_name=AWS_REGION_EU_WEST_1)
+        dlq_url = sqs_client.create_queue(QueueName=f"{test_queue}-dlq")["QueueUrl"]
+        dlq_arn = sqs_client.get_queue_attributes(
+            QueueUrl=dlq_url, AttributeNames=["QueueArn"]
+        )["Attributes"]["QueueArn"]
+        sqs_client.create_queue(
+            QueueName=test_queue,
+            Attributes={
+                "RedrivePolicy": dumps(
+                    {"deadLetterTargetArn": dlq_arn, "maxReceiveCount": "5"}
+                )
+            },
+        )
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        sqs = SQS(aws_provider)
+        queues = {q.name: q for q in sqs.queues}
+        assert queues[test_queue].attributes_retrieved is True
+        assert queues[test_queue].redrive_policy["deadLetterTargetArn"] == dlq_arn
+        assert str(queues[test_queue].redrive_policy["maxReceiveCount"]) == "5"
+        assert queues[f"{test_queue}-dlq"].redrive_policy is None
+        assert queues[f"{test_queue}-dlq"].attributes_retrieved is True
+
+
+def mock_make_api_call_redrive_denied(self, operation_name, kwarg):
+    if operation_name == "GetQueueAttributes" and kwarg.get("AttributeNames") == [
+        "RedrivePolicy"
+    ]:
+        raise ClientError(
+            {"Error": {"Code": "AccessDenied", "Message": "denied"}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
+
+
+class Test_SQS_Service_DeadLetterTargets:
+    @mock_aws
+    def test_filtered_out_queue_targets_are_collected(self):
+        sqs_client = client("sqs", region_name=AWS_REGION_EU_WEST_1)
+        dlq_url = sqs_client.create_queue(QueueName="dlq")["QueueUrl"]
+        dlq_arn = sqs_client.get_queue_attributes(
+            QueueUrl=dlq_url, AttributeNames=["QueueArn"]
+        )["Attributes"]["QueueArn"]
+        sqs_client.create_queue(
+            QueueName="source",
+            Attributes={
+                "RedrivePolicy": dumps(
+                    {"deadLetterTargetArn": dlq_arn, "maxReceiveCount": "2"}
+                )
+            },
+        )
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        aws_provider._audit_resources = [dlq_arn]
+        sqs = SQS(aws_provider)
+        assert [q.name for q in sqs.queues] == ["dlq"]
+        assert sqs.dead_letter_target_arns == {dlq_arn}
+        assert sqs.dead_letter_targets_complete is True
+
+    @mock_aws
+    def test_unreadable_filtered_out_queue_marks_targets_incomplete(self):
+        sqs_client = client("sqs", region_name=AWS_REGION_EU_WEST_1)
+        dlq_url = sqs_client.create_queue(QueueName="dlq")["QueueUrl"]
+        dlq_arn = sqs_client.get_queue_attributes(
+            QueueUrl=dlq_url, AttributeNames=["QueueArn"]
+        )["Attributes"]["QueueArn"]
+        sqs_client.create_queue(QueueName="source")
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        aws_provider._audit_resources = [dlq_arn]
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_redrive_denied,
+        ):
+            sqs = SQS(aws_provider)
+        assert sqs.dead_letter_targets_complete is False
+
+
+def mock_make_api_call_list_queues_fails(self, operation_name, kwarg):
+    if operation_name == "ListQueues":
+        raise ClientError(
+            {"Error": {"Code": "RequestThrottled", "Message": "throttled"}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
+
+
+class Test_SQS_Service_ListFailure:
+    @mock_aws
+    def test_failed_listing_marks_targets_incomplete(self):
+        client("sqs", region_name=AWS_REGION_EU_WEST_1).create_queue(QueueName="q")
+        with patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_make_api_call_list_queues_fails,
+        ):
+            sqs = SQS(set_mocked_aws_provider([AWS_REGION_EU_WEST_1]))
+        assert sqs.queues == []
+        assert sqs.dead_letter_targets_complete is False
