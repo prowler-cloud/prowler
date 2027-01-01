@@ -25,10 +25,10 @@ export default async function Invitations({
   return (
     <ContentLayout title="Invitations" icon={<Mail />}>
       <div className="flex flex-col gap-6">
-        <div className="flex flex-row items-end justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <InvitationsFilters />
 
-          <Button asChild>
+          <Button asChild className="ml-auto">
             <Link href="/invitations/new">Send Invitation</Link>
           </Button>
         </div>

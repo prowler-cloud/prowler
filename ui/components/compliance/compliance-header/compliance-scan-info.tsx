@@ -23,8 +23,8 @@ interface ComplianceScanInfoProps {
 
 export const ComplianceScanInfo = ({ scan }: ComplianceScanInfoProps) => {
   return (
-    <div className="flex w-full items-center gap-2">
-      <div className="flex min-w-0 basis-1/2 items-center overflow-hidden">
+    <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 items-center overflow-hidden sm:basis-1/2">
         <EntityInfo
           cloudProvider={scan.providerInfo.provider}
           entityAlias={scan.providerInfo.alias}
@@ -32,8 +32,11 @@ export const ComplianceScanInfo = ({ scan }: ComplianceScanInfoProps) => {
           showCopyAction={false}
         />
       </div>
-      <Separator orientation="vertical" className="h-8 shrink-0" />
-      <div className="flex min-w-0 basis-1/2 flex-col items-start overflow-hidden">
+      <Separator
+        orientation="vertical"
+        className="hidden h-8 shrink-0 sm:block"
+      />
+      <div className="flex min-w-0 flex-col items-start overflow-hidden sm:basis-1/2">
         <Tooltip>
           <TooltipTrigger asChild>
             <p className="text-text-neutral-tertiary truncate text-xs">
