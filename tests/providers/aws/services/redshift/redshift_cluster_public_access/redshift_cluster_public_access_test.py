@@ -1,7 +1,11 @@
 from unittest import mock
 from uuid import uuid4
 
+import botocore
 import pytest
+from boto3 import client
+from botocore.exceptions import ClientError
+from moto import mock_aws
 
 from prowler.providers.aws.services.redshift.redshift_service import Cluster
 from tests.providers.aws.utils import (
@@ -14,6 +18,18 @@ CLUSTER_ID = str(uuid4())
 CLUSTER_ARN = (
     f"arn:aws:redshift:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:cluster:{CLUSTER_ID}"
 )
+
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeClusterSubnetGroups":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_redshift_cluster_public_access:
@@ -358,3 +374,53 @@ class Test_redshift_cluster_public_access:
                 assert result[0].status_extended == expected_status_extended
                 assert result[0].resource_id == CLUSTER_ID
                 assert result[0].resource_arn == CLUSTER_ARN
+
+    @mock_aws
+    def test_subnet_groups_access_denied(self):
+        subnet_id = client("ec2", region_name=AWS_REGION_EU_WEST_1).describe_subnets()[
+            "Subnets"
+        ][0]["SubnetId"]
+        redshift_client = client("redshift", region_name=AWS_REGION_EU_WEST_1)
+        redshift_client.create_cluster_subnet_group(
+            ClusterSubnetGroupName="test", Description="test", SubnetIds=[subnet_id]
+        )
+        redshift_client.create_cluster(
+            ClusterIdentifier="test",
+            NodeType="ds2.xlarge",
+            MasterUsername="user",
+            MasterUserPassword="Password1234",
+            ClusterSubnetGroupName="test",
+            PubliclyAccessible=True,
+        )
+
+        from prowler.providers.aws.services.redshift.redshift_service import Redshift
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.redshift.redshift_cluster_public_access.redshift_cluster_public_access.redshift_client",
+                new=Redshift(aws_provider),
+            ) as service_client,
+            mock.patch(
+                "prowler.providers.aws.services.redshift.redshift_cluster_public_access.redshift_cluster_public_access.ec2_client",
+                new=mock.MagicMock(),
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.redshift.redshift_cluster_public_access.redshift_cluster_public_access.vpc_client",
+                new=mock.MagicMock(),
+            ),
+        ):
+            from prowler.providers.aws.services.redshift.redshift_cluster_public_access.redshift_cluster_public_access import (
+                redshift_cluster_public_access,
+            )
+
+            assert service_client.clusters
+            assert redshift_cluster_public_access().execute() == []

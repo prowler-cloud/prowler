@@ -94,3 +94,18 @@ class Test_FMS_Service:
         assert fms.fms_policies[0].compliance_status[0].status == "COMPLIANT"
         assert fms.fms_policies[0].compliance_status[0].account_id == "123456789012"
         assert fms.fms_policies[0].compliance_status[0].policy_id == POLICY_ID
+
+    def test_list_compliance_status_access_denied(self):
+        def mock_access_denied(self, operation_name, kwargs):
+            if operation_name == "ListComplianceStatus":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "Denied"}},
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwargs)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=mock_access_denied):
+            fms = FMS(set_mocked_aws_provider())
+        assert len(fms.fms_policies) == 1
+        assert fms.fms_policies[0].compliance_status == []
+        assert fms.fms_policies[0].compliance_status_retrieved is False

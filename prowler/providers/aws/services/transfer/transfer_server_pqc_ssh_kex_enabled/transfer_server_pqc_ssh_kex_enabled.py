@@ -31,6 +31,9 @@ class transfer_server_pqc_ssh_kex_enabled(Check):
             "transfer_pqc_ssh_allowed_policies", PQC_TRANSFER_POLICIES_DEFAULT
         )
         for server in transfer_client.servers.values():
+            if server.protocols is None:
+                continue
+
             report = Check_Report_AWS(metadata=self.metadata(), resource=server)
             policy = server.security_policy_name or "<none>"
             if server.security_policy_name in pqc_policies:

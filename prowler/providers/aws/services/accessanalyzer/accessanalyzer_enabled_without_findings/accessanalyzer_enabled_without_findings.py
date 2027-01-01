@@ -13,15 +13,19 @@ class accessanalyzer_enabled_without_findings(Check):
                 report.status = "PASS"
                 report.status_extended = f"IAM Access Analyzer {analyzer.name} does not have active findings."
 
-                if len(analyzer.findings) != 0:
-                    active_finding_counter = 0
-                    for finding in analyzer.findings:
-                        if finding.status == "ACTIVE":
-                            active_finding_counter += 1
+                active_finding_counter = 0
+                for finding in analyzer.findings:
+                    if finding.status == "ACTIVE":
+                        active_finding_counter += 1
 
-                    if active_finding_counter > 0:
-                        report.status = "FAIL"
-                        report.status_extended = f"IAM Access Analyzer {analyzer.name} has {active_finding_counter} active findings."
+                if active_finding_counter > 0:
+                    report.status = "FAIL"
+                    report.status_extended = f"IAM Access Analyzer {analyzer.name} has {active_finding_counter} active findings."
+                elif not analyzer.findings_retrieved or any(
+                    finding.status is None for finding in analyzer.findings
+                ):
+                    # An unread finding may be active
+                    continue
 
                 findings.append(report)
 

@@ -1,9 +1,25 @@
 from unittest import mock
 
+import botocore
 from boto3 import client, resource
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
-from tests.providers.aws.utils import AWS_REGION_US_EAST_1, set_mocked_aws_provider
+from tests.providers.aws.utils import (
+    AWS_REGION_US_EAST_1,
+    set_mocked_aws_provider,
+)
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeRouteTables":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_vpc_peering_routing_tables_with_least_privilege:
@@ -229,3 +245,34 @@ class Test_vpc_peering_routing_tables_with_least_privilege:
                 )
                 assert result[0].resource_id == vpc_pcx_id
                 assert result[0].region == AWS_REGION_US_EAST_1
+
+    @mock_aws
+    def test_route_tables_access_denied(self):
+        ec2_client = client("ec2", region_name=AWS_REGION_US_EAST_1)
+        vpc = ec2_client.create_vpc(CidrBlock="10.0.0.0/16")["Vpc"]["VpcId"]
+        peer_vpc = ec2_client.create_vpc(CidrBlock="11.0.0.0/16")["Vpc"]["VpcId"]
+        ec2_client.create_vpc_peering_connection(VpcId=vpc, PeerVpcId=peer_vpc)
+
+        from prowler.providers.aws.services.vpc.vpc_service import VPC
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.vpc.vpc_peering_routing_tables_with_least_privilege.vpc_peering_routing_tables_with_least_privilege.vpc_client",
+                new=VPC(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.vpc.vpc_peering_routing_tables_with_least_privilege.vpc_peering_routing_tables_with_least_privilege import (
+                vpc_peering_routing_tables_with_least_privilege,
+            )
+
+            assert service_client.vpc_peering_connections
+            assert vpc_peering_routing_tables_with_least_privilege().execute() == []

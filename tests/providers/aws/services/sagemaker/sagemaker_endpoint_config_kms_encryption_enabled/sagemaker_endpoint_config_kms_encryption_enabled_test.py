@@ -1,6 +1,8 @@
 from unittest import mock
 
+import botocore
 from boto3 import client
+from botocore.exceptions import ClientError
 from moto import mock_aws
 
 from tests.providers.aws.utils import (
@@ -8,6 +10,17 @@ from tests.providers.aws.utils import (
     AWS_REGION_US_EAST_1,
     set_mocked_aws_provider,
 )
+
+make_api_call = botocore.client.BaseClient._make_api_call
+
+
+def mock_make_api_call_access_denied(self, operation_name, kwarg):
+    if operation_name == "DescribeEndpointConfig":
+        raise ClientError(
+            {"Error": {"Code": "AccessDeniedException", "Message": ""}},
+            operation_name,
+        )
+    return make_api_call(self, operation_name, kwarg)
 
 
 class Test_sagemaker_endpoint_config_kms_encryption_enabled:
@@ -136,3 +149,46 @@ class Test_sagemaker_endpoint_config_kms_encryption_enabled:
             )
             assert result[0].resource_id == endpoint_config_name
             assert result[0].resource_arn == endpoint_config["EndpointConfigArn"]
+
+    @mock_aws
+    def test_describe_endpoint_config_access_denied(self):
+        sagemaker_client = client("sagemaker", region_name=AWS_REGION_EU_WEST_1)
+        sagemaker_client.create_model(
+            ModelName="test",
+            ExecutionRoleArn="arn:aws:iam::123456789012:role/test",
+        )
+        sagemaker_client.create_endpoint_config(
+            EndpointConfigName="test",
+            ProductionVariants=[
+                {
+                    "VariantName": "variant",
+                    "ModelName": "test",
+                    "InitialInstanceCount": 1,
+                    "InstanceType": "ml.t2.medium",
+                }
+            ],
+        )
+
+        from prowler.providers.aws.services.sagemaker.sagemaker_service import SageMaker
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        with (
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call_access_denied,
+            ),
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.sagemaker.sagemaker_endpoint_config_kms_encryption_enabled.sagemaker_endpoint_config_kms_encryption_enabled.sagemaker_client",
+                new=SageMaker(aws_provider),
+            ) as service_client,
+        ):
+            from prowler.providers.aws.services.sagemaker.sagemaker_endpoint_config_kms_encryption_enabled.sagemaker_endpoint_config_kms_encryption_enabled import (
+                sagemaker_endpoint_config_kms_encryption_enabled,
+            )
+
+            assert service_client.endpoint_configs
+            assert sagemaker_endpoint_config_kms_encryption_enabled().execute() == []

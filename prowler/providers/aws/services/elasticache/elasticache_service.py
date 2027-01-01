@@ -79,6 +79,7 @@ class ElastiCache(AWSService):
 
                             cluster.subnets = subnets
                     except Exception as error:
+                        cluster.subnets = None
                         logger.error(
                             f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
@@ -196,7 +197,8 @@ class Cluster(BaseModel):
     region: str
     engine: str
     cache_subnet_group_id: Optional[str]
-    subnets: list = []
+    # None when the subnet group could not be described
+    subnets: Optional[list] = []
     tags: Optional[list]
     auto_minor_version_upgrade: bool = False
     engine_version: Optional[str]

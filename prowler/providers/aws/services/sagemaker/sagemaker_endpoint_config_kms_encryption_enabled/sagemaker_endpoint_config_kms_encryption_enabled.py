@@ -11,6 +11,9 @@ class sagemaker_endpoint_config_kms_encryption_enabled(Check):
         """Return PASS/FAIL findings for each SageMaker endpoint configuration."""
         findings = []
         for endpoint_config in sagemaker_client.endpoint_configs.values():
+            if endpoint_config.production_variants is None:
+                continue
+
             report = Check_Report_AWS(
                 metadata=self.metadata(), resource=endpoint_config
             )

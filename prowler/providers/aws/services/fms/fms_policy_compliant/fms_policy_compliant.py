@@ -30,6 +30,12 @@ class fms_policy_compliant(Check):
                             break
                     if non_compliant_policy:
                         break
+                # A policy with unread compliance status cannot prove a PASS
+                if not non_compliant_policy and any(
+                    not policy.compliance_status_retrieved
+                    for policy in fms_client.fms_policies
+                ):
+                    return findings
             else:
                 report.status = "FAIL"
                 report.status_extended = f"FMS without any compliant policy for account {fms_client.audited_account}."

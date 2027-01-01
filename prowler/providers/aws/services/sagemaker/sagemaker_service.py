@@ -545,6 +545,7 @@ class SageMaker(AWSService):
             if "KmsKeyId" in describe_endpoint_config:
                 endpoint_config.kms_key_id = describe_endpoint_config["KmsKeyId"]
         except Exception as error:
+            endpoint_config.production_variants = None
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
@@ -711,7 +712,8 @@ class EndpointConfig(BaseModel):
     name: str
     region: str
     arn: str
-    production_variants: list[ProductionVariant] = []
+    # None when the endpoint config could not be described
+    production_variants: Optional[list[ProductionVariant]] = []
     kms_key_id: Optional[str] = None
     tags: Optional[list] = []
 

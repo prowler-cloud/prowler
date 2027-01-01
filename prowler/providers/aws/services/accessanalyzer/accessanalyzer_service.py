@@ -79,7 +79,16 @@ class AccessAnalyzer(AWSService):
                                     f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                                 )
                                 finding.status = ""
-                            continue
+                            else:
+                                logger.error(
+                                    f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                                )
+                                finding.status = None
+                        except Exception as error:
+                            logger.error(
+                                f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                            )
+                            finding.status = None
 
         except Exception as error:
             logger.error(
@@ -104,6 +113,7 @@ class AccessAnalyzer(AWSService):
                             for finding in page["findings"]:
                                 analyzer.findings.append(Finding(id=finding["id"]))
                 except ClientError as error:
+                    analyzer.findings_retrieved = False
                     if error.response["Error"]["Code"] == "ValidationException":
                         logger.warning(
                             f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -113,6 +123,7 @@ class AccessAnalyzer(AWSService):
                             f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
                 except Exception as error:
+                    analyzer.findings_retrieved = False
                     logger.error(
                         f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -124,7 +135,8 @@ class AccessAnalyzer(AWSService):
 
 class Finding(BaseModel):
     id: str
-    status: str = ""
+    # None when the finding could not be read
+    status: Optional[str] = ""
 
 
 class Analyzer(BaseModel):
@@ -132,6 +144,8 @@ class Analyzer(BaseModel):
     name: str
     status: str
     findings: list[Finding] = []
+    # False when the findings could not be listed or the list is incomplete
+    findings_retrieved: bool = True
     tags: Optional[list] = []
     type: str
     region: str

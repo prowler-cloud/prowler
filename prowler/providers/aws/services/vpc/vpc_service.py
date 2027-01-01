@@ -107,8 +107,8 @@ class VPC(AWSService):
 
     def _describe_peering_route_tables(self):
         logger.info("VPC - Describing Peering Route Tables...")
-        try:
-            for conn in self.vpc_peering_connections:
+        for conn in self.vpc_peering_connections:
+            try:
                 regional_client = self.regional_clients[conn.region]
                 for route_table in regional_client.describe_route_tables(
                     Filters=[
@@ -143,10 +143,11 @@ class VPC(AWSService):
                         logger.error(
                             f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                         )
-        except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
-            )
+            except Exception as error:
+                conn.route_tables = None
+                logger.error(
+                    f"{error.__class__.__name__}:{error.__traceback__.tb_lineno} -- {error}"
+                )
 
     def _describe_flow_logs(self):
         logger.info("VPC - Describing flow logs...")
@@ -508,7 +509,8 @@ class VpcPeeringConnection(BaseModel):
     accepter_cidr: Optional[str]
     requester_vpc: str
     requester_cidr: Optional[str]
-    route_tables: list[Route] = []
+    # None when the route tables could not be read
+    route_tables: Optional[list[Route]] = []
     region: str
     tags: Optional[list] = []
 

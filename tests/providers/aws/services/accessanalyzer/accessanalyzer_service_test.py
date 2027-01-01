@@ -113,3 +113,59 @@ class Test_AccessAnalyzer_Service:
         assert len(access_analyzer.analyzers[0].findings) == 1
         assert access_analyzer.analyzers[0].findings[0].status == "ARCHIVED"
         assert access_analyzer.analyzers[0].findings[0].id == "test_id1"
+
+    def test_findings_access_denied(self):
+        for denied_operation in ("ListFindings", "GetFinding"):
+
+            def mock_access_denied(self, operation_name, kwarg):
+                if operation_name == denied_operation:
+                    raise botocore.exceptions.ClientError(
+                        {
+                            "Error": {
+                                "Code": "AccessDeniedException",
+                                "Message": "Denied",
+                            }
+                        },
+                        operation_name,
+                    )
+                return mock_make_api_call(self, operation_name, kwarg)
+
+            with patch(
+                "botocore.client.BaseClient._make_api_call", new=mock_access_denied
+            ):
+                access_analyzer = AccessAnalyzer(
+                    set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+                )
+            assert len(access_analyzer.analyzers) == 1
+            findings = access_analyzer.analyzers[0].findings
+            if denied_operation == "ListFindings":
+                assert findings == []
+                assert access_analyzer.analyzers[0].findings_retrieved is False
+            else:
+                assert access_analyzer.analyzers[0].findings_retrieved is True
+                assert len(findings) == 1
+                assert findings[0].status is None
+
+    def test_list_findings_error_on_second_page(self):
+        def mock_second_page_error(self, operation_name, kwarg):
+            if operation_name == "ListFindings":
+                if "nextToken" in kwarg:
+                    raise botocore.exceptions.ClientError(
+                        {"Error": {"Code": "ThrottlingException", "Message": "Rate"}},
+                        operation_name,
+                    )
+                return {"findings": [{"id": "test_id1"}], "nextToken": "page-2"}
+            if operation_name == "GetFinding":
+                return {"finding": {"id": "test_id1", "status": "ACTIVE"}}
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=mock_second_page_error
+        ):
+            access_analyzer = AccessAnalyzer(
+                set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            )
+        analyzer = access_analyzer.analyzers[0]
+        assert analyzer.findings_retrieved is False
+        assert len(analyzer.findings) == 1
+        assert analyzer.findings[0].status == "ACTIVE"
