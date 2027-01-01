@@ -258,16 +258,23 @@ class Entra(M365Service):
             # more policies than one page, so follow every page or the
             # policies past page one never reach any check.
             policies_builder = self.client.identity.conditional_access.policies
-            response = await policies_builder.get()
             sdk_policies = []
             seen_next_links = set()
-            while response:
-                sdk_policies.extend(getattr(response, "value", []) or [])
-                next_link = getattr(response, "odata_next_link", None)
-                if not next_link or next_link in seen_next_links:
-                    break
-                seen_next_links.add(next_link)
-                response = await policies_builder.with_url(next_link).get()
+            try:
+                response = await policies_builder.get()
+                while response:
+                    sdk_policies.extend(getattr(response, "value", []) or [])
+                    next_link = getattr(response, "odata_next_link", None)
+                    if not next_link or next_link in seen_next_links:
+                        break
+                    seen_next_links.add(next_link)
+                    response = await policies_builder.with_url(next_link).get()
+            except Exception as error:
+                # Keep the policies from pages already fetched. A failure
+                # on a later page must not drop them from the inventory.
+                logger.error(
+                    f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                )
 
             # TODO: Remove this workaround once microsoft/kiota-python#515 is
             # fixed and a new version of microsoft-kiota-serialization-json is

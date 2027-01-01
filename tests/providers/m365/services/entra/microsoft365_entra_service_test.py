@@ -867,8 +867,21 @@ class Test_Entra_Service:
                 "state": "enabled",
                 "conditions": {
                     "clientAppTypes": ["all"],
-                    "applications": {"includeApplications": ["All"]},
-                    "users": {"includeUsers": ["All"]},
+                    "userRiskLevels": [],
+                    "signInRiskLevels": [],
+                    "applications": {
+                        "includeApplications": ["All"],
+                        "excludeApplications": [],
+                        "includeUserActions": [],
+                    },
+                    "users": {
+                        "includeUsers": ["All"],
+                        "excludeUsers": [],
+                        "includeGroups": [],
+                        "excludeGroups": [],
+                        "includeRoles": [],
+                        "excludeRoles": [],
+                    },
                 },
                 "grantControls": {"operator": "OR", "builtInControls": ["mfa"]},
             }
@@ -906,6 +919,59 @@ class Test_Entra_Service:
             call("next-link-1"),
             call("next-link-2"),
         ]
+
+    def test__get_conditional_access_policies_keeps_page_one_when_later_page_fails(
+        self,
+    ):
+        payload = {
+            "id": "id-1",
+            "displayName": "Policy id-1",
+            "state": "enabled",
+            "conditions": {
+                "clientAppTypes": ["all"],
+                "userRiskLevels": [],
+                "signInRiskLevels": [],
+                "applications": {
+                    "includeApplications": ["All"],
+                    "excludeApplications": [],
+                    "includeUserActions": [],
+                },
+                "users": {
+                    "includeUsers": ["All"],
+                    "excludeUsers": [],
+                    "includeGroups": [],
+                    "excludeGroups": [],
+                    "includeRoles": [],
+                    "excludeRoles": [],
+                },
+            },
+            "grantControls": {"operator": "OR", "builtInControls": ["mfa"]},
+        }
+        policy = (
+            JsonParseNodeFactory()
+            .get_root_parse_node("application/json", json.dumps(payload).encode())
+            .get_object_value(GraphConditionalAccessPolicy)
+        )
+        entra_client = Entra.__new__(Entra)
+        page_one = SimpleNamespace(value=[policy], odata_next_link="next-link-1")
+        policies_builder = MagicMock()
+        policies_builder.get = AsyncMock(return_value=page_one)
+        policies_builder.with_url = MagicMock(
+            return_value=SimpleNamespace(
+                get=AsyncMock(side_effect=RuntimeError("page two failed"))
+            )
+        )
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(policies=policies_builder)
+            )
+        )
+        entra_client._get_raw_authentication_flows = AsyncMock(return_value={})
+
+        policies = asyncio.run(entra_client._get_conditional_access_policies())
+
+        assert sorted(policies) == ["id-1"]
+        policies_builder.with_url.assert_called_once_with("next-link-1")
 
     def test__get_raw_authentication_flows_paginates_through_next_links(self):
         entra_client = Entra.__new__(Entra)
@@ -962,6 +1028,42 @@ class Test_Entra_Service:
             request_info.headers.try_add.assert_called_once_with(
                 "Prefer", "include-unknown-enum-members"
             )
+
+    def test__get_raw_authentication_flows_keeps_page_one_when_later_page_fails(self):
+        entra_client = Entra.__new__(Entra)
+        page_one = json.dumps(
+            {
+                "value": [
+                    {
+                        "id": "id-1",
+                        "conditions": {
+                            "authenticationFlows": {"transferMethods": "deviceCodeFlow"}
+                        },
+                    }
+                ],
+                "@odata.nextLink": "next-link",
+            }
+        )
+        policies_builder = SimpleNamespace(
+            to_get_request_information=MagicMock(return_value=MagicMock()),
+            with_url=MagicMock(
+                return_value=SimpleNamespace(
+                    to_get_request_information=MagicMock(return_value=MagicMock())
+                )
+            ),
+        )
+        send_mock = AsyncMock(side_effect=[page_one, RuntimeError("page two failed")])
+        entra_client.client = SimpleNamespace(
+            identity=SimpleNamespace(
+                conditional_access=SimpleNamespace(policies=policies_builder)
+            ),
+            request_adapter=SimpleNamespace(send_primitive_async=send_mock),
+        )
+
+        auth_flows = asyncio.run(entra_client._get_raw_authentication_flows())
+
+        assert sorted(auth_flows) == ["id-1"]
+        assert send_mock.await_count == 2
 
     @patch(
         "prowler.providers.m365.services.entra.entra_service.Entra._get_groups",
