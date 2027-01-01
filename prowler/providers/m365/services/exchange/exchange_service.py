@@ -225,12 +225,19 @@ class Exchange(M365Service):
                     if redirect_message_to is None:
                         redirect_message_to = []
 
+                    raw_state = rule.get("State", "Enabled")
+                    if isinstance(raw_state, int):
+                        state = "Disabled" if raw_state == 1 else "Enabled"
+                    else:
+                        state = str(raw_state) if raw_state is not None else "Enabled"
+
                     transport_rules.append(
                         TransportRule(
                             name=rule.get("Name", ""),
                             scl=rule.get("SetSCL", None),
                             sender_domain_is=sender_domain_is,
                             redirect_message_to=redirect_message_to,
+                            state=state,
                         )
                     )
         except Exception as error:
@@ -542,9 +549,10 @@ class ExternalMailConfig(BaseModel):
 
 class TransportRule(BaseModel):
     name: str
-    scl: Optional[int]
-    sender_domain_is: Optional[list[str]]
-    redirect_message_to: Optional[list[str]]
+    scl: Optional[int] = None
+    sender_domain_is: Optional[list[str]] = None
+    redirect_message_to: Optional[list[str]] = None
+    state: str = "Enabled"
 
 
 class TransportConfig(BaseModel):

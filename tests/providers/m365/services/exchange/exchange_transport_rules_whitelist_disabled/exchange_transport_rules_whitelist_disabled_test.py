@@ -133,3 +133,50 @@ class Test_exchange_transport_rules_whitelist_disabled:
             result = check.execute()
 
             assert len(result) == 0
+
+    def test_disabled_whitelist_rule_passes(self):
+        exchange_client = mock.MagicMock()
+        exchange_client.audited_tenant = "audited_tenant"
+        exchange_client.audited_domain = DOMAIN
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_m365_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.m365.lib.powershell.m365_powershell.M365PowerShell.connect_exchange_online"
+            ),
+            mock.patch(
+                "prowler.providers.m365.services.exchange.exchange_transport_rules_whitelist_disabled.exchange_transport_rules_whitelist_disabled.exchange_client",
+                new=exchange_client,
+            ),
+        ):
+            from prowler.providers.m365.services.exchange.exchange_service import (
+                TransportRule,
+            )
+            from prowler.providers.m365.services.exchange.exchange_transport_rules_whitelist_disabled.exchange_transport_rules_whitelist_disabled import (
+                exchange_transport_rules_whitelist_disabled,
+            )
+
+            exchange_client.transport_rules = [
+                TransportRule(
+                    name="DisabledWhitelistRule",
+                    scl=-1,
+                    sender_domain_is=["whitelist.com"],
+                    state="Disabled",
+                ),
+            ]
+
+            check = exchange_transport_rules_whitelist_disabled()
+            result = check.execute()
+
+            assert len(result) == 1
+            assert result[0].status == "PASS"
+            assert (
+                result[0].status_extended
+                == "Transport rule DisabledWhitelistRule is disabled and does not whitelist any domains."
+            )
+            assert result[0].resource_name == "DisabledWhitelistRule"
+            assert result[0].resource_id == "ExchangeTransportRule"
+            assert result[0].location == "global"

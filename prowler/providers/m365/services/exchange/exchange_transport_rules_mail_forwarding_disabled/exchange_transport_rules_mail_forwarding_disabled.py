@@ -34,7 +34,10 @@ class exchange_transport_rules_mail_forwarding_disabled(Check):
             report.status = "PASS"
             report.status_extended = f"Transport rule {rule.name} does not allow forwarding mail to external domains."
 
-            if rule.redirect_message_to:
+            if rule.state.lower() == "disabled":
+                report.status = "PASS"
+                report.status_extended = f"Transport rule {rule.name} is disabled and does not allow forwarding mail to external domains."
+            elif rule.redirect_message_to:
                 report.status = "FAIL"
                 report.status_extended = f"Transport rule {rule.name} allows forwarding mail to external domains: {', '.join(rule.redirect_message_to)}."
 

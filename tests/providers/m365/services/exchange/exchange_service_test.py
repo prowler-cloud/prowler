@@ -1,6 +1,8 @@
 from unittest import mock
 from unittest.mock import patch
 
+import pytest
+
 from prowler.providers.m365.models import M365IdentityInfo
 from prowler.providers.m365.services.exchange.exchange_service import (
     Exchange,
@@ -711,3 +713,28 @@ class Test_Exchange_Service:
             )
             assert exchange_client.organization_config.total_paid_licenses is None
             exchange_client.powershell.close()
+
+    @pytest.mark.parametrize(
+        "rule_payload,expected_state",
+        [
+            ({"Name": "RuleEnabledStr", "SetSCL": -1, "State": "Enabled"}, "Enabled"),
+            (
+                {"Name": "RuleDisabledStr", "SetSCL": -1, "State": "Disabled"},
+                "Disabled",
+            ),
+            ({"Name": "RuleEnabledInt", "SetSCL": -1, "State": 0}, "Enabled"),
+            ({"Name": "RuleDisabledInt", "SetSCL": -1, "State": 1}, "Disabled"),
+            ({"Name": "RuleNullState", "SetSCL": -1, "State": None}, "Enabled"),
+            ({"Name": "RuleMissingState", "SetSCL": -1}, "Enabled"),
+        ],
+    )
+    def test_get_transport_rules_parses_state(self, rule_payload, expected_state):
+        exchange_service = Exchange.__new__(Exchange)
+        exchange_service.powershell = mock.MagicMock()
+        exchange_service.powershell.get_transport_rules.return_value = [rule_payload]
+
+        transport_rules = exchange_service._get_transport_rules()
+
+        assert len(transport_rules) == 1
+        assert transport_rules[0].name == rule_payload["Name"]
+        assert transport_rules[0].state == expected_state
