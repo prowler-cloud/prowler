@@ -1,12 +1,14 @@
 from unittest.mock import patch
 
 import botocore
+import pytest
 from boto3 import client
 from moto import mock_aws
 
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
     AWS_REGION_EU_WEST_1,
+    AWS_REGION_US_EAST_1,
     mocked_api_response,
     set_mocked_aws_provider,
 )
@@ -61,6 +63,29 @@ def mock_make_api_call_org_admin_no_auto_enable(self, operation_name, api_params
             },
         )
     return orig(self, operation_name, api_params)
+
+
+def mock_make_api_call_org_config_access_denied(self, operation_name, api_params):
+    """Deny the organization configuration lookup in one region only."""
+    if operation_name == "DescribeOrganizationConfiguration":
+        if self.meta.region_name == AWS_REGION_EU_WEST_1:
+            raise botocore.exceptions.ClientError(
+                {
+                    "Error": {
+                        "Code": "AccessDeniedException",
+                        "Message": "Not authorized to read the organization configuration",
+                    }
+                },
+                operation_name,
+            )
+        return mocked_response(
+            operation_name,
+            {
+                "AutoEnableOrganizationMembers": "NEW",
+                "MemberAccountLimitReached": False,
+            },
+        )
+    return mock_make_api_call_org_admin_and_config(self, operation_name, api_params)
 
 
 def mock_make_api_call_no_org_admin(self, operation_name, api_params):
@@ -289,6 +314,58 @@ class Test_guardduty_delegated_admin_enabled_all_regions:
                 eu_west_1_result.resource_arn
                 == f"arn:aws:guardduty:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:detector/{detector_id}"
             )
+
+    @pytest.mark.parametrize(
+        ("detector_enabled", "expected_status", "expected_detail"),
+        [
+            (True, "MANUAL", "organization auto-enable status"),
+            (False, "FAIL", "detector not enabled"),
+        ],
+    )
+    @patch(
+        "botocore.client.BaseClient._make_api_call",
+        new=mock_make_api_call_org_config_access_denied,
+    )
+    @mock_aws
+    def test_org_config_access_denied_is_regional(
+        self, detector_enabled, expected_status, expected_detail
+    ):
+        client("guardduty", region_name=AWS_REGION_EU_WEST_1).create_detector(
+            Enable=detector_enabled
+        )
+        client("guardduty", region_name=AWS_REGION_US_EAST_1).create_detector(
+            Enable=True
+        )
+        aws_provider = set_mocked_aws_provider(
+            [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1]
+        )
+
+        from prowler.providers.aws.services.guardduty.guardduty_service import GuardDuty
+
+        service = GuardDuty(aws_provider)
+        with (
+            patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            patch(
+                "prowler.providers.aws.services.guardduty.guardduty_delegated_admin_enabled_all_regions.guardduty_delegated_admin_enabled_all_regions.guardduty_client",
+                new=service,
+            ),
+        ):
+            from prowler.providers.aws.services.guardduty.guardduty_delegated_admin_enabled_all_regions.guardduty_delegated_admin_enabled_all_regions import (
+                guardduty_delegated_admin_enabled_all_regions,
+            )
+
+            findings = {
+                finding.region: finding
+                for finding in guardduty_delegated_admin_enabled_all_regions().execute()
+            }
+
+        assert findings[AWS_REGION_EU_WEST_1].status == expected_status
+        assert expected_detail in findings[AWS_REGION_EU_WEST_1].status_extended
+        assert findings[AWS_REGION_US_EAST_1].status == "PASS"
+        assert "auto-enable active" in findings[AWS_REGION_US_EAST_1].status_extended
 
     @patch(
         "botocore.client.BaseClient._make_api_call",
