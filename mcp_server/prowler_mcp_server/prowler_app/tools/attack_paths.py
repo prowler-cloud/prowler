@@ -114,7 +114,7 @@ class AttackPathsTools(BaseTool):
     async def list_attack_paths_queries(
         self,
         scan_id: NonBlankStr = Field(
-            description="UUID of a COMPLETED attack paths scan, as returned by `prowler_list_attack_paths_scans` with state=['completed']. This is NOT a regular scan ID: an ID from `prowler_search_scans` or `prowler_get_scan` names a different resource and is rejected here"
+            description="UUID of a COMPLETED attack paths scan, as returned by `prowler_list_attack_paths_scans` with state=['completed']. This is NOT a regular scan ID: an ID from `prowler_list_scans` or `prowler_get_scan` names a different resource and is rejected here"
         ),
     ) -> list[dict[str, Any]]:
         """Discover available Attack Paths queries for a completed scan.
@@ -331,7 +331,7 @@ class AttackPathsTools(BaseTool):
         return ToolError(
             f"Prowler has no Attack Paths scan with ID {scan_id}. These are a "
             "different resource from regular scans and only exist for AWS "
-            "providers, so an ID from prowler_search_scans or prowler_get_scan "
+            "providers, so an ID from prowler_list_scans or prowler_get_scan "
             "never resolves here. Use prowler_list_attack_paths_scans to get an "
             "ID these tools take."
         )

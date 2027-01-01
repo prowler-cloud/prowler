@@ -5,8 +5,14 @@ Reference for later branches: open the client inline with
 a fixture because it causes hard-to-diagnose event-loop problems.
 """
 
+import ast
+import re
+from pathlib import Path
+
+import pytest
 from fastmcp import Client
 
+import prowler_mcp_server
 from tests.helpers.assertions import (
     assert_namespaced,
     assert_tool_contract,
@@ -49,6 +55,65 @@ async def test_every_tool_and_parameter_is_described(mcp_root_server):
 
     for tool in tools:
         assert_tool_contract(tool)
+
+
+def unregistered_tools(text: str, registered: set[str]) -> set[str]:
+    """Return the tool names in ``text`` that are not registered.
+
+    The verbs come from the registered tools, so a new one is covered too.
+    """
+    namespace = r"prowler_(?:hub_|docs_)?"
+    verbs = {re.sub(f"^{namespace}", "", name).split("_")[0] for name in registered}
+    tool_name = re.compile(
+        rf"\b{namespace}(?:{'|'.join(sorted(verbs))})(?:_[a-z0-9_]+)?\b"
+    )
+    return set(tool_name.findall(text)) - registered
+
+
+def strings_in(path: Path) -> str:
+    """Return the strings of a module, leaving out the names of its variables."""
+    return "\n".join(
+        node.value
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    )
+
+
+async def test_every_tool_mentioned_in_the_code_exists(mcp_root_server):
+    """Descriptions and errors send the model to other tools by name.
+
+    A name that is not registered makes it call a tool that does not exist.
+    """
+    async with Client(mcp_root_server) as client:
+        registered = {tool.name for tool in await client.list_tools()}
+
+    package = Path(prowler_mcp_server.__file__).parent
+    unknown = {
+        f"{path.relative_to(package)}: {name}"
+        for path in package.rglob("*.py")
+        for name in unregistered_tools(strings_in(path), registered)
+    }
+
+    assert not unknown
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "prowler_search_scans",
+        "prowler_trigger_missing_scan",
+        "prowler_create_missing_rule",
+        "prowler_delete_missing_rule",
+        "prowler_hub_search_checks",
+        "prowler_docs_get_missing_document",
+    ],
+)
+async def test_a_tool_that_does_not_exist_is_detected(mcp_root_server, name):
+    """Every namespace and action verb must be covered by the check above."""
+    async with Client(mcp_root_server) as client:
+        registered = {tool.name for tool in await client.list_tools()}
+
+    assert unregistered_tools(f"Use `{name}` first", registered) == {name}
 
 
 async def test_every_tool_says_whether_it_is_read_only_or_destructive(mcp_root_server):
