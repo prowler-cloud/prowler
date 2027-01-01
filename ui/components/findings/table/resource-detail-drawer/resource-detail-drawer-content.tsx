@@ -769,7 +769,7 @@ export function ResourceDetailDrawerContent({
           className="mt-2 flex min-h-fit w-full flex-1 flex-col md:min-h-0"
         >
           <div className="mb-4 flex items-center justify-between">
-            <TabsList>
+            <TabsList className="no-scrollbar overflow-x-auto *:shrink-0">
               <TabsTrigger value="overview" tooltip="Overview">
                 Overview
               </TabsTrigger>

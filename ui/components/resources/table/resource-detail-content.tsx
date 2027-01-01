@@ -352,7 +352,7 @@ export const ResourceDetailContent = ({
           className="mt-2 flex min-h-0 w-full flex-1 flex-col"
         >
           <div className="mb-4 flex shrink-0 items-center justify-between">
-            <TabsList>
+            <TabsList className="no-scrollbar overflow-x-auto *:shrink-0">
               <TabsTrigger value="findings">
                 <span className="flex items-center gap-1">
                   Findings {totalFindings > 0 && `(${totalFindings})`}
