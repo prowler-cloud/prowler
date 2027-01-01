@@ -34,12 +34,16 @@ class zone_record_spf_exists(Check):
                 resource=zone,
             )
 
-            # SPF records are TXT records starting with "v=spf1"
+            # SPF records are TXT records starting with "v=spf1". Those of a
+            # subdomain do not apply to the zone's domain. They have more labels:
+            # every record name ends with the zone name, which may be written
+            # differently there (Punycode)
             spf_records = [
                 record
                 for record in dns_client.records
                 if record.zone_id == zone.id
                 and record.type == "TXT"
+                and (record.name or "").count(".") == zone.name.count(".")
                 and record.content.strip('"').startswith("v=spf1")
             ]
 

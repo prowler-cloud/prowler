@@ -313,3 +313,105 @@ class Test_zone_record_spf_exists:
                 result[0].status_extended
                 == f"No SPF record found for zone {ZONE_NAME}."
             )
+
+    def test_zone_with_spf_record_only_in_subdomain(self):
+        zone_client = mock.MagicMock
+        zone_client.zones = {
+            ZONE_ID: CloudflareZone(
+                id=ZONE_ID,
+                name=ZONE_NAME,
+                status="active",
+                paused=False,
+                settings=CloudflareZoneSettings(),
+            )
+        }
+
+        dns_client = mock.MagicMock
+        dns_client.records = [
+            CloudflareDNSRecord(
+                id="record-1",
+                zone_id=ZONE_ID,
+                zone_name=ZONE_NAME,
+                name=f"mail.{ZONE_NAME}",
+                type="TXT",
+                content="v=spf1 include:_spf.google.com -all",
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_cloudflare_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_spf_exists.zone_record_spf_exists.zone_client",
+                new=zone_client,
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_spf_exists.zone_record_spf_exists.dns_client",
+                new=dns_client,
+            ),
+        ):
+            from prowler.providers.cloudflare.services.zone.zone_record_spf_exists.zone_record_spf_exists import (
+                zone_record_spf_exists,
+            )
+
+            check = zone_record_spf_exists()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].resource_id == ZONE_ID
+            assert result[0].resource_name == ZONE_NAME
+            assert result[0].status == "FAIL"
+            assert (
+                result[0].status_extended
+                == f"No SPF record found for zone {ZONE_NAME}."
+            )
+
+    def test_internationalized_zone_with_spf_record(self):
+        zone_client = mock.MagicMock
+        zone_client.zones = {
+            ZONE_ID: CloudflareZone(
+                id=ZONE_ID,
+                name="bücher.example",
+                status="active",
+                paused=False,
+                settings=CloudflareZoneSettings(),
+            )
+        }
+
+        dns_client = mock.MagicMock
+        dns_client.records = [
+            CloudflareDNSRecord(
+                id="record-1",
+                zone_id=ZONE_ID,
+                zone_name=ZONE_NAME,
+                name="xn--bcher-kva.example",
+                type="TXT",
+                content="v=spf1 include:_spf.google.com -all",
+            )
+        ]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_cloudflare_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_spf_exists.zone_record_spf_exists.zone_client",
+                new=zone_client,
+            ),
+            mock.patch(
+                "prowler.providers.cloudflare.services.zone.zone_record_spf_exists.zone_record_spf_exists.dns_client",
+                new=dns_client,
+            ),
+        ):
+            from prowler.providers.cloudflare.services.zone.zone_record_spf_exists.zone_record_spf_exists import (
+                zone_record_spf_exists,
+            )
+
+            check = zone_record_spf_exists()
+            result = check.execute()
+            assert len(result) == 1
+            assert result[0].resource_id == ZONE_ID
+            assert result[0].resource_name == "bücher.example"
+            assert result[0].status == "PASS"

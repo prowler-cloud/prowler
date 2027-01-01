@@ -37,14 +37,18 @@ class zone_record_dmarc_exists(Check):
                 resource=zone,
             )
 
-            # DMARC records are TXT records at _dmarc subdomain starting with "v=DMARC1"
+            # DMARC records are TXT records at _dmarc subdomain starting with "v=DMARC1".
+            # Those of a subdomain do not replace the one of the zone's domain. They have
+            # more labels: every record name ends with the zone name, which may be written
+            # differently there (Punycode)
             dmarc_records = [
                 record
                 for record in dns_client.records
                 if record.zone_id == zone.id
                 and record.type == "TXT"
                 and record.name
-                and record.name.startswith("_dmarc")
+                and record.name.startswith("_dmarc.")
+                and record.name.count(".") == zone.name.count(".") + 1
                 and "V=DMARC1" in record.content.strip('"').upper()
             ]
 
