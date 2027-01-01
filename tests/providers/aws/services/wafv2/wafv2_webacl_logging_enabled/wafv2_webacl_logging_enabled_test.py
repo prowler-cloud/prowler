@@ -491,3 +491,39 @@ class Test_wafv2_webacl_rule_logging_enabled:
             assert result[0].resource_arn == waf_arn
             assert result[0].region == AWS_REGION_US_EAST_1
             assert result[0].resource_tags == [{"Key": "Name", "Value": waf_name}]
+
+    def test_web_acl_logging_not_retrieved(self):
+        from prowler.providers.aws.services.wafv2.wafv2_service import WebAclv2
+
+        # GetLoggingConfiguration failed (e.g. throttled): logging is unknown, not a FAIL.
+        web_acl_arn = f"arn:aws:wafv2:{AWS_REGION_US_EAST_1}:123456789012:regional/webacl/test/abc"
+        wafv2_client = mock.MagicMock()
+        wafv2_client.web_acls = {
+            web_acl_arn: WebAclv2(
+                arn=web_acl_arn,
+                name="test",
+                id="abc",
+                albs=[],
+                user_pools=[],
+                region=AWS_REGION_US_EAST_1,
+                tags=[],
+                logging_enabled=None,
+                rules_retrieved=True,
+            )
+        }
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_aws_provider([AWS_REGION_US_EAST_1]),
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.wafv2.wafv2_webacl_logging_enabled.wafv2_webacl_logging_enabled.wafv2_client",
+                new=wafv2_client,
+            ),
+        ):
+            from prowler.providers.aws.services.wafv2.wafv2_webacl_logging_enabled.wafv2_webacl_logging_enabled import (
+                wafv2_webacl_logging_enabled,
+            )
+
+            assert wafv2_webacl_logging_enabled().execute() == []

@@ -112,6 +112,44 @@ def mock_make_api_call_list_web_acls_infinite_loop(self, operation_name, kwarg):
     return orig(self, operation_name, kwarg)
 
 
+THROTTLED_ACL_NAME = "throttled-web-acl"
+THROTTLED_ACL_ARN = (
+    "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/throttled-web-acl"
+)
+
+
+def _throttling_error(operation_name):
+    return botocore.exceptions.ClientError(
+        {"Error": {"Code": "ThrottlingException", "Message": "Rate exceeded"}},
+        operation_name,
+    )
+
+
+def mock_make_api_call_web_acl_details_throttled(self, operation_name, kwarg):
+    """List one Web ACL, then throttle every call that reads its details."""
+    if operation_name == "ListWebACLs":
+        return {
+            "WebACLs": (
+                [
+                    {
+                        "Name": THROTTLED_ACL_NAME,
+                        "Id": THROTTLED_ACL_NAME,
+                        "ARN": THROTTLED_ACL_ARN,
+                    }
+                ]
+                if kwarg.get("Scope") == "REGIONAL"
+                else []
+            )
+        }
+    if operation_name in ("GetWebACL", "GetLoggingConfiguration"):
+        raise _throttling_error(operation_name)
+    if operation_name == "ListResourcesForWebACL":
+        return {"ResourceArns": []}
+    if operation_name == "ListTagsForResource":
+        return {"TagInfoForResource": {"TagList": []}}
+    return orig(self, operation_name, kwarg)
+
+
 class Test_WAFv2_Service:
     # Test WAFv2 Service
     @mock_aws
@@ -462,3 +500,40 @@ class Test_WAFv2_Service:
         assert [rule.name for rule in acl.rules] == ["rule-on"]
         assert acl.tags == [{"Key": "Name", "Value": "my-web-acl"}]
         assert acl.logging_enabled
+
+    @mock_aws
+    def test_get_web_acl_and_logging_without_logging_configuration(self):
+        wafv2 = client("wafv2", region_name=AWS_REGION_US_EAST_1)
+        waf = wafv2.create_web_acl(
+            Scope="REGIONAL",
+            Name="my-web-acl",
+            DefaultAction={"Allow": {}},
+            VisibilityConfig={
+                "SampledRequestsEnabled": False,
+                "CloudWatchMetricsEnabled": False,
+                "MetricName": "idk",
+            },
+        )["Summary"]
+
+        acl = WAFv2(set_mocked_aws_provider([AWS_REGION_US_EAST_1])).web_acls[
+            waf["ARN"]
+        ]
+
+        # Both reads succeeded: no rules and no logging configuration are known facts.
+        assert acl.rules_retrieved
+        assert acl.rules == []
+        assert acl.logging_enabled is False
+
+    @patch(
+        "botocore.client.BaseClient._make_api_call",
+        new=mock_make_api_call_web_acl_details_throttled,
+    )
+    def test_web_acl_details_unknown_when_throttled(self):
+        acl = WAFv2(set_mocked_aws_provider([AWS_REGION_US_EAST_1])).web_acls[
+            THROTTLED_ACL_ARN
+        ]
+
+        assert not acl.rules_retrieved
+        assert acl.rules == []
+        assert acl.rule_groups == []
+        assert acl.logging_enabled is None

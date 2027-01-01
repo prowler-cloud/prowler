@@ -112,6 +112,8 @@ class WAFv2(AWSService):
 
         except ClientError as error:
             if error.response["Error"]["Code"] == "WAFNonexistentItemException":
+                # No logging configuration exists: logging is disabled, not unknown.
+                acl.logging_enabled = False
                 logger.warning(
                     f"{acl.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
@@ -204,6 +206,8 @@ class WAFv2(AWSService):
                         )
                     )
 
+                acl.rules_retrieved = True
+
             except Exception as error:
                 logger.error(
                     f"{acl.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -261,8 +265,11 @@ class WebAclv2(BaseModel):
     albs: list[str]
     user_pools: list[str]
     region: str
-    logging_enabled: bool = False
+    # None when GetLoggingConfiguration failed (e.g. throttling): the state is unknown.
+    logging_enabled: Optional[bool] = None
     tags: Optional[list]
     scope: Scope = Scope.REGIONAL
     rules: list[Rule] = []
     rule_groups: list[Rule] = []
+    # False until GetWebACL succeeds; empty rules on an unread ACL do not mean "no rules".
+    rules_retrieved: bool = False

@@ -15,7 +15,7 @@ CHECK_PATH = "prowler.providers.aws.services.wafv2.wafv2_webacl_managed_rule_gro
 WEB_ACL_ARN = f"arn:aws:wafv2:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:regional/webacl/test-acl/abc"
 
 
-def _web_acl(rules):
+def _web_acl(rules, rules_retrieved=True):
     return WebAclv2(
         arn=WEB_ACL_ARN,
         name="test-acl",
@@ -25,6 +25,7 @@ def _web_acl(rules):
         region=AWS_REGION_US_EAST_1,
         tags=[],
         rules=rules,
+        rules_retrieved=rules_retrieved,
     )
 
 
@@ -87,3 +88,7 @@ class Test_wafv2_webacl_managed_rule_groups_enabled:
             result[0].status_extended
             == "AWS WAFv2 Web ACL test-acl uses managed rule groups: AWS/AWSManagedRulesCommonRuleSet, AWS/AWSManagedRulesPHPRuleSet."
         )
+
+    def test_web_acl_rules_not_retrieved(self):
+        # GetWebACL failed (e.g. throttled): the empty rule list is unknown, not a FAIL.
+        assert len(_run_check({WEB_ACL_ARN: _web_acl([], rules_retrieved=False)})) == 0
