@@ -210,12 +210,13 @@ class VercelService:
         Returns:
             List of (team ID, item) tuples; the team ID is None in the default scope.
         """
-        if self._team_id:
-            items = self._paginate(path, key, dict(params or {}))
-            return [(self._team_id, item) for item in items]
-
+        # An explicit team is the only scope; otherwise every discovered
+        # team plus the default scope. Both go through the same error
+        # handling so a listing that fails partway keeps the pages read
+        # before the failure in either mode.
+        team_ids = [self._team_id] if self._team_id else [*self._all_team_ids, None]
         scoped_items = []
-        for team_id in [*self._all_team_ids, None]:
+        for team_id in team_ids:
             scope_params = dict(params or {})
             if team_id:
                 scope_params["teamId"] = team_id

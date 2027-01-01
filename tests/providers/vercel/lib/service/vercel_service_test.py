@@ -81,3 +81,21 @@ class TestVercelService:
         # is incomplete, so callers must not treat it as a full listing.
         assert raised.value.partial_items == [{"id": "one"}, {"id": "two"}]
         assert service._get.call_count == 2
+
+    def test_paginate_scopes_explicit_team_keeps_items_before_repeated_cursor(self):
+        service = VercelService.__new__(VercelService)
+        service.service = "project"
+        service._team_id = "team_1"
+        service._get = mock.MagicMock(
+            side_effect=[
+                {"items": [{"id": "one"}], "pagination": {"next": 111}},
+                {"items": [{"id": "two"}], "pagination": {"next": 111}},
+            ]
+        )
+
+        # The explicit-team branch must keep the pages read before the
+        # failure, like the auto-scope branch, instead of dropping them.
+        assert service._paginate_scopes("/v1/items", "items") == [
+            ("team_1", {"id": "one"}),
+            ("team_1", {"id": "two"}),
+        ]
