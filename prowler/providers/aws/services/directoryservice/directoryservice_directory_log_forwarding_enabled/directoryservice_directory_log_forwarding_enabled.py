@@ -5,9 +5,14 @@ from prowler.providers.aws.services.directoryservice.directoryservice_client imp
 
 
 class directoryservice_directory_log_forwarding_enabled(Check):
-    def execute(self):
+    """Check CloudWatch log forwarding only when subscriptions were retrieved."""
+
+    def execute(self) -> list[Check_Report_AWS]:
+        """Return findings for directories with known log forwarding settings."""
         findings = []
         for directory in directoryservice_client.directories.values():
+            if directory.log_subscriptions is None:
+                continue
             report = Check_Report_AWS(metadata=self.metadata(), resource=directory)
             if directory.log_subscriptions:
                 report.status = "PASS"

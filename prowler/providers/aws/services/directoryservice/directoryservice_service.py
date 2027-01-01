@@ -71,6 +71,7 @@ class DirectoryService(AWSService):
             )
 
     def _list_log_subscriptions(self, regional_client):
+        """Collect complete subscription lists, leaving failed lookups unknown."""
         logger.info("DirectoryService - Listing Log Subscriptions...")
         for directory in self.directories.values():
             if directory.region == regional_client.region:
@@ -96,6 +97,7 @@ class DirectoryService(AWSService):
                             )
                     self.directories[directory.id].log_subscriptions = log_subscriptions
                 except Exception as error:
+                    directory.log_subscriptions = None
                     logger.error(
                         f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                     )
@@ -339,7 +341,7 @@ class Directory(BaseModel):
     id: str
     arn: str
     type: DirectoryType
-    log_subscriptions: list[LogSubscriptions] = []
+    log_subscriptions: Optional[list[LogSubscriptions]] = None
     event_topics: list[EventTopics] = []
     certificates: list[Certificate] = []
     snapshots_limits: SnapshotLimit = None
