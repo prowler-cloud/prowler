@@ -162,7 +162,7 @@ class ResourcesTools(BaseTool):
 
         # Return only LLM-relevant fields
         params["fields[resources]"] = (
-            "uid,name,region,service,type,failed_findings_count,tags"
+            "uid,name,region,service,type,failed_findings_count,tags,provider"
         )
         params["sort"] = "service,region,name"
 

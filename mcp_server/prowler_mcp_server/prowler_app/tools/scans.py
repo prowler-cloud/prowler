@@ -163,7 +163,7 @@ class ScansTools(BaseTool):
         """
         # Fetch scan with all fields
         params = {
-            "fields[scans]": "name,trigger,state,progress,duration,unique_resource_count,started_at,completed_at,scheduled_at,next_scan_at,inserted_at"
+            "fields[scans]": "name,trigger,state,progress,duration,unique_resource_count,started_at,completed_at,scheduled_at,next_scan_at,inserted_at,provider"
         }
 
         api_response = await self.api_client.get(f"/scans/{scan_id}", params=params)
