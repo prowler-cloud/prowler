@@ -75,7 +75,7 @@ def test_docker_node_image_matches_nvmrc():
     dockerfile = (REPOSITORY_ROOT / "ui/Dockerfile").read_text()
 
     assert re.search(
-        rf"^FROM node:{re.escape(node_version)}-alpine@sha256:[0-9a-f]{{64}} AS base$",
+        rf"^FROM node:{re.escape(node_version)}-alpine(?:[0-9.]+)?@sha256:[0-9a-f]{{64}} AS base$",
         dockerfile,
         re.MULTILINE,
     )

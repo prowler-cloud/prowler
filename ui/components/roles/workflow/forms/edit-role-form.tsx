@@ -84,7 +84,8 @@ export const EditRoleForm = ({
 
       Object.entries(updatedFields).forEach(([key, value]) => {
         if (key === "groups" && Array.isArray(value)) {
-          value.forEach((group) => {
+          // FormData cannot hold an empty list, so an empty value stands for it
+          (value.length > 0 ? value : [""]).forEach((group) => {
             formData.append("groups[]", group);
           });
         } else {

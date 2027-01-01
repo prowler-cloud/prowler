@@ -193,6 +193,19 @@ jobs:
               errors=1
               continue
             fi
+            # A patch of an older line can carry a newer MCP Server version to
+            # master without being its first heading. Never use that one again.
+            if [ "$component" = "mcp_server" ]; then
+              packaged=$(sed -nE 's/^version = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' "$component/pyproject.toml")
+              if [ -z "$packaged" ]; then
+                echo "::error::${component}: could not read the version from ${component}/pyproject.toml"
+                errors=1
+                continue
+              fi
+              if [[ "$(version_key "$packaged")" > "$(version_key "$current")" ]]; then
+                current="$packaged"
+              fi
+            fi
 
             if [ -n "$input" ]; then
               effective="$input"
@@ -295,6 +308,10 @@ jobs:
             exit 1
           fi
 
+          # Taken from the commit of this workflow: a v5.X branch can be older
+          # than the script, and the forward-sync checks out master.
+          git show "${GITHUB_SHA}:.github/scripts/bump_mcp_version.py" > "${RUNNER_TEMP}/bump_mcp_version.py"
+
           body_file="${RUNNER_TEMP}/compile-changelogs-pr-body.md"
           {
             echo "### Description"
@@ -331,6 +348,12 @@ jobs:
             # first dotted segment of each filename as the PR number.
             python .github/scripts/changelog_attribution.py "$component"
             towncrier build --config "$component/towncrier.toml" --version "$version" --name "Prowler v${PROWLER_VERSION}" --yes
+
+            # The MCP Server has its own version, and mcp-pypi-release.yml
+            # publishes the one in these files.
+            if [ "$component" = "mcp_server" ]; then
+              python "${RUNNER_TEMP}/bump_mcp_version.py" "$component" "$version"
+            fi
 
             # The build only inserts lines right after the marker, so the new
             # stamped block is exactly the added lines following it. Captured
@@ -499,6 +522,11 @@ jobs:
             done < "$consumed_file"
 
             insert_changelog_block_ordered "$component" "$block_file"
+
+            if [ "$component" = "mcp_server" ]; then
+              read -r version _ < "${RUNNER_TEMP}/version-${component}.txt"
+              python "${RUNNER_TEMP}/bump_mcp_version.py" "$component" "$version"
+            fi
 
             echo "| \`${component}\` | ${deleted} | ${skipped} |" >> "$sync_body"
           done

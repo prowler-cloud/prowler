@@ -265,8 +265,9 @@ class Mutelist(ABC):
                     )
                     and check_match
                 ):
-                    # Break loop and return default value since is excepted
-                    break
+                    # The exception only applies to this check entry, so skip
+                    # it and keep evaluating the remaining entries
+                    continue
 
                 muted_regions = muted_check_info.get("Regions")
                 muted_resources = muted_check_info.get("Resources")

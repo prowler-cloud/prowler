@@ -61,9 +61,7 @@ class events_rule_user_changes(Check):
                 compartment_id=events_client.audited_tenancy,
             )
             report.status = "FAIL"
-            report.status_extended = (
-                "No event rules configured to monitor user changes."
-            )
+            report.status_extended = "No event rule monitors all user changes."
             findings.append(report)
 
         return findings

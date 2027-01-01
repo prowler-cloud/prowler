@@ -69,7 +69,8 @@ Only the UI has team rules in this file so far. For other components, review aga
 ### Hygiene
 
 - Comments describe behavior for future readers in one line, two at most. Flag comments that narrate the change or the review ("changed X to Y", "per review", "now also handles") or describe code that no longer exists.
-- No internal ticket keys, Slack ids, emails or other personal identifiers in code, comments, commit messages, changelog fragments or PR text. This repository is public.
+- No Slack ids, emails or other personal identifiers in code, comments, commit messages, changelog fragments or PR text.
+- No internal ticket keys in code, comments, commit messages, changelog fragments or PR text. The only exception is the Jira key at the end of the PR title, which becomes the commit title, such as `fix(api): what it does [PROWLER-123]`. Never add it to a security fix that is not public yet: `prowler-cloud/prowler` is a public repository.
 - Flag unrelated side fixes bundled into the PR.
 - A new `eslint-disable` comment, lint config override, entry in `ui/eslint-suppressions.json` or higher `lint:knip` budget needs explicit human approval for that exact rule and scope.
 

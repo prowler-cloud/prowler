@@ -629,6 +629,26 @@ describe("auto-fitting the viewport", () => {
     expect(graph.viewportTransform).not.toBe(before);
   });
 
+  test("the fit button frames the graph the same when it renders again before the fit", async ({
+    mountWith,
+  }) => {
+    const graph = await mountWith();
+    await graph.executeQuery();
+    await graph.waitForGraphStable(3);
+    const initial = await graph.waitForViewportSettled();
+    await graph.fit();
+    await graph.waitForViewportChange(initial);
+    const fitted = await graph.waitForViewportSettled();
+
+    await graph.zoomIn();
+    await graph.waitForViewportChange(fitted);
+    const zoomed = await graph.waitForViewportSettled();
+    await graph.fitWhilePointerLeavesNode("s3-1");
+    await graph.waitForViewportChange(zoomed);
+
+    expect(await graph.waitForViewportSettled()).toBe(fitted);
+  });
+
   test("clicking a finding re-fits the viewport for the filtered subgraph", async ({
     mountWith,
   }) => {

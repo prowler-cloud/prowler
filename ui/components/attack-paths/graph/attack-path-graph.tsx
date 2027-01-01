@@ -249,6 +249,13 @@ const GraphCanvas = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const hasInitialized = useRef(false);
 
+  // Keep one object: React Flow copies a new `fitViewOptions` over the options
+  // of a queued fit, and the compiler skips this component.
+  const [initialFitOptions] = useState(() => ({
+    ...fitOptionsFor(minFitZoom),
+    includeHiddenNodes: true,
+  }));
+
   const minimapColors =
     resolvedTheme === "dark" ? MINIMAP_COLORS.dark : MINIMAP_COLORS.light;
 
@@ -603,10 +610,7 @@ const GraphCanvas = ({
         onNodeMouseEnter={handleNodeMouseEnter}
         onNodeMouseLeave={handleNodeMouseLeave}
         fitView
-        fitViewOptions={{
-          ...fitOptionsFor(minFitZoom),
-          includeHiddenNodes: true,
-        }}
+        fitViewOptions={initialFitOptions}
         // Supported React Flow behavior: wheel over the graph zooms the
         // viewport. The surrounding UX avoids using node details as inline
         // content, so this no longer fights a below-graph details section.

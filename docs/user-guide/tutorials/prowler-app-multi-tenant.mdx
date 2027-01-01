@@ -155,7 +155,7 @@ Invitations expire after 7 days. If an invitation has expired, contact the organ
 
 ## Expelling a User From an Organization
 
-Organization owners can expel a member from the organization. Expelling removes the membership immediately, revoking access to all providers, scans, and findings scoped to that organization. Owners expelling themselves are blocked if they are the last remaining owner of the organization.
+Organization owners can expel a member from the organization. Expelling removes the membership immediately, revoking access to all providers, scans, and findings scoped to that organization. Owners expelling themselves are blocked if they are the last remaining owner of the organization. Users removing their own membership are also blocked if they are the last user with the **Manage Account** permission while other members remain.
 
 To expel a user:
 
@@ -190,4 +190,4 @@ If the expelled organization was the user's **only** organization, the account i
 | Switch organizations | Any authenticated user; not available from SAML SSO sessions or with API keys |
 | Edit organization name | Membership role `owner` **and** a role with **Manage Account** permission |
 | Delete an organization | Membership role `owner` **and** a role with **Manage Account** permission; must belong to more than one organization |
-| Expel a user from an organization | Organization owner (no additional permission required); last remaining owner cannot expel themselves |
+| Expel a user from an organization | Organization owner (no additional permission required); the last remaining owner, and the last user with **Manage Account** while other members remain, cannot expel themselves |
