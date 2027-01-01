@@ -96,7 +96,7 @@ Before installing the Helm chart, you must create a Kubernetes Secret containing
 
 ### Step 2: Configure Values
 
-Create a `values.yaml` file to customize your installation. At minimum, you need to configure the UI access method.
+Create a `my-values.yaml` file to customize your installation. At minimum, you need to configure the UI access method.
 
 **Option A: Using Ingress (Recommended for production)**
 
@@ -115,7 +115,7 @@ ui:
 
 ```yaml
 ui:
-  authUrl: prowler.example.com
+  authUrl: https://prowler.example.com
 ```
 
 > **Note:** See the [minimal installation example](./examples/minimal-installation/values.yaml) for a complete reference.
@@ -125,8 +125,14 @@ ui:
 Install Prowler App using Helm:
 
 ```bash
+helm install prowler oci://ghcr.io/prowler-cloud/charts/prowler -f my-values.yaml
+```
+
+To install it from a local copy of the chart, run from this directory:
+
+```bash
 helm dependency update
-helm install prowler prowler/prowler-app -f values.yaml
+helm install prowler . -f my-values.yaml
 ```
 
 ### Using Existing PostgreSQL and Valkey Instances

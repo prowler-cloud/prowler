@@ -8,21 +8,21 @@ To install Prowler using this example:
 
 1. First, create the required secret:
 ```bash
-# Edit secret.yaml and set secure values before applying
-kubectl apply -f secret.yaml
+# Edit secrets.yaml and set secure values before applying
+kubectl apply -f secrets.yaml
 ```
 
 1. Install the chart using the base values file:
 ```bash
 # Basic installation
-helm install prowler prowler/prowler-app -f values.yaml
+helm install prowler oci://ghcr.io/prowler-cloud/charts/prowler -f values.yaml
 ```
 
 ## Configuration
 
 The example contains the following configuration files:
 
-### `secret.yaml`
+### `secrets.yaml`
 Contains all required secrets for the Prowler installation. **Must be applied before installing the Helm chart**. Make sure to replace all placeholder values with secure values before applying.
 
 ### `values.yaml`
@@ -31,7 +31,7 @@ ui:
   # Note: You should set either `authUrl` if you use prowler behind a proxy or enable `ingress`.
 
   # Example with authUrl:
-  # authUrl: example.prowler.com
+  # authUrl: https://example.prowler.com
 
   # Example with ingress:
   ingress:

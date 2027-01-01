@@ -7,5 +7,5 @@ ui:
           - path: /
             pathType: ImplementationSpecific
 
-# or use authUrl if you use prowler behind a proxy
-# authUrl: 127.0.0.1.nip.io
+  # or use authUrl if you use prowler behind a proxy
+  # authUrl: https://127.0.0.1.nip.io
