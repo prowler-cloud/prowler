@@ -1,0 +1,40 @@
+{
+  "Provider": "aws",
+  "CheckID": "ec2_ebs_volume_restore_testing_validated",
+  "CheckTitle": "EBS volume has a successfully validated AWS Backup restore test within the configured period",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "ec2",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "AwsEc2Volume",
+  "ResourceGroup": "compute",
+  "Description": "An **AWS Backup restore test** for this EBS volume completed with successful validation within the configured period (35 days by default). This opt-in check reports positive evidence only. It omits volumes with missing or inconclusive evidence.",
+  "Risk": "An untested recovery process can delay recovery or leave data unavailable during an outage. An earlier successful test can coexist with a more recent restore or validation error.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_ListRestoreJobs.html",
+    "https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_ListRestoreJobsByProtectedResource.html",
+    "https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing-validation.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "",
+      "Other": "1. Open Restore testing in AWS Backup and locate the affected plan and job.\n2. Review restore permissions, recovery point availability and validation logs.\n3. Correct the issue and verify successful validation in the next test.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Schedule regular restore tests with validation. Monitor each run for errors and retain independent records, such as AWS Backup Audit Manager reports, for historical audits.",
+      "Url": "https://hub.prowler.com/check/ec2_ebs_volume_restore_testing_validated"
+    }
+  },
+  "Categories": [
+    "resilience"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}

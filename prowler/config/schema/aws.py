@@ -119,6 +119,19 @@ ResourceScanLimit = Annotated[
 
 
 class AWSProviderConfig(ProviderConfigBase):
+    aws_backup_ebs_restore_testing_enabled: Optional[bool] = Field(
+        default=None,
+        strict=True,
+        description="Evaluate observed EBS restore testing and validation results.",
+    )
+    aws_backup_ebs_restore_testing_days: Optional[int] = Field(
+        default=None,
+        strict=True,
+        ge=1,
+        le=365,
+        description="Lookback in days for observed EBS restore tests. Range: 1..365.",
+    )
+
     # --- Resource scan limits ---------------------------------------------
     max_scanned_resources_per_service: ResourceScanLimit = Field(
         default=None,

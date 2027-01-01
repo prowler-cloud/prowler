@@ -3760,3 +3760,12 @@ aws:
 
         assert len(session_token) == 356
         assert search(r"^FQoGZXIvYXdzE.*$", session_token)
+
+
+@mock_aws
+def test_resource_filter_requested_with_no_matches():
+    with mock.patch.object(AwsProvider, "get_tagged_resources", return_value=[]):
+        provider = AwsProvider(resource_tags=["match=none"])
+    assert provider.resource_filter_requested
+    assert provider.audit_resources == []
+    assert not AwsProvider().resource_filter_requested

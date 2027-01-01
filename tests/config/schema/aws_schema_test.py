@@ -311,6 +311,18 @@ class Test_AWS_Booleans:
         assert out["verify_premium_support_plans"] is True
 
 
+@pytest.mark.parametrize("value", [0, 366, True, "35", 1.5])
+def test_ebs_restore_window_requires_bounded_integer(value):
+    assert _validate({"aws_backup_ebs_restore_testing_days": value}) == {}
+
+
+def test_ebs_restore_testing_requires_explicit_boolean():
+    assert _validate({"aws_backup_ebs_restore_testing_enabled": "true"}) == {}
+    assert _validate({"aws_backup_ebs_restore_testing_enabled": True}) == {
+        "aws_backup_ebs_restore_testing_enabled": True
+    }
+
+
 class Test_AWS_Full_Default_Config_Round_Trips:
     """Loading the real shipped defaults through the schema must produce
     exactly the same dict. This is the regression sentinel for backwards
