@@ -1,13 +1,20 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
+import type { ComponentProps } from "react";
 
 import { Badge } from "@/components/shadcn/badge/badge";
 import { cn } from "@/lib/utils";
 import type { ScanState } from "@/types/attack-paths";
 import { SCAN_STATES } from "@/types/attack-paths";
 
-const BADGE_CONFIG: Record<ScanState, { className: string; label: string }> = {
+interface BadgeConfig {
+  label: string;
+  variant?: ComponentProps<typeof Badge>["variant"];
+  className?: string;
+}
+
+const BADGE_CONFIG: Record<ScanState, BadgeConfig> = {
   [SCAN_STATES.SCHEDULED]: {
     className: "bg-bg-neutral-tertiary text-text-neutral-primary",
     label: "Scheduled",
@@ -17,15 +24,15 @@ const BADGE_CONFIG: Record<ScanState, { className: string; label: string }> = {
     label: "Queued",
   },
   [SCAN_STATES.EXECUTING]: {
-    className: "bg-bg-info-secondary text-text-info",
+    variant: "info",
     label: "In Progress",
   },
   [SCAN_STATES.COMPLETED]: {
-    className: "bg-bg-pass-secondary text-text-success-primary",
+    variant: "success",
     label: "Completed",
   },
   [SCAN_STATES.FAILED]: {
-    className: "bg-bg-fail-secondary text-text-error-primary",
+    variant: "error",
     label: "Failed",
   },
 };
@@ -47,7 +54,7 @@ export const ScanStatusBadge = ({
       : config.label;
 
   return (
-    <Badge className={cn(config.className, "gap-2")}>
+    <Badge variant={config.variant} className={cn(config.className, "gap-2")}>
       {status === SCAN_STATES.EXECUTING && (
         <Loader2 size={14} className="animate-spin" />
       )}

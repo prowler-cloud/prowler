@@ -26,7 +26,7 @@ const badgeVariants = cva(
           "border-transparent bg-bg-fail-secondary text-text-error-primary",
         "error-outline":
           "border-border-error bg-bg-fail-secondary text-text-error-primary",
-        info: "border-transparent bg-bg-data-info/15 text-bg-data-info",
+        info: "border-transparent bg-bg-data-info/15 text-text-neutral-primary",
         cloud:
           "bg-feature-cloud h-6 rounded-lg border-0 px-2 py-0 text-xs leading-5 font-bold text-black",
         new: "bg-bg-feature-new text-text-feature-new border-0 font-bold",

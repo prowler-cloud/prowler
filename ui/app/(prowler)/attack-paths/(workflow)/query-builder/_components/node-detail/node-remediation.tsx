@@ -71,7 +71,7 @@ export const NodeRemediation = ({
               onClick={() => onViewFinding?.(finding.id)}
               disabled={viewFindingLoading}
               aria-label={`View full finding for ${finding.title}`}
-              className="text-text-info dark:text-text-info h-auto p-0 text-sm transition-all hover:opacity-80 dark:hover:opacity-80"
+              className="h-auto p-0 text-sm transition-all hover:opacity-80 dark:hover:opacity-80"
             >
               {viewFindingLoading ? (
                 <Spinner className="size-4" />

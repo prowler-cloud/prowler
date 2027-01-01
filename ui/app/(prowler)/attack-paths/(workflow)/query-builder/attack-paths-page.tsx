@@ -592,7 +592,7 @@ export default function AttackPathsPage({ sample }: AttackPathsPageProps) {
                           Back to Full View
                         </Button>
                         <div
-                          className="bg-bg-info-secondary text-text-info inline-flex cursor-default items-center gap-2 rounded-md px-3 py-2 text-xs font-medium shadow-sm sm:px-4 sm:text-sm"
+                          className="bg-bg-data-info/15 text-text-neutral-primary inline-flex cursor-default items-center gap-2 rounded-md px-3 py-2 text-xs font-medium shadow-sm sm:px-4 sm:text-sm"
                           role="status"
                           aria-label="Filtered view active"
                         >
@@ -611,7 +611,7 @@ export default function AttackPathsPage({ sample }: AttackPathsPageProps) {
                       </div>
                     ) : (
                       <div
-                        className="bg-bg-info-secondary text-text-info inline-flex cursor-default items-center gap-2 rounded-md px-3 py-2 text-xs font-medium shadow-sm sm:px-4 sm:text-sm"
+                        className="bg-bg-data-info/15 text-text-neutral-primary inline-flex cursor-default items-center gap-2 rounded-md px-3 py-2 text-xs font-medium shadow-sm sm:px-4 sm:text-sm"
                         role="status"
                         aria-label="Graph interaction instructions"
                       >

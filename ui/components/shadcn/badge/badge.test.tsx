@@ -15,7 +15,7 @@ describe("Badge", () => {
     // The info variant is built from the existing design-system blue token
     // (bg-data-info) rather than a bespoke palette.
     expect(badge?.className).toContain("bg-bg-data-info/15");
-    expect(badge?.className).toContain("text-bg-data-info");
+    expect(badge?.className).toContain("text-text-neutral-primary");
   });
 
   it("applies the Cloud variant and compact size", () => {
