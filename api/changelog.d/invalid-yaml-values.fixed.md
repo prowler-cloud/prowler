@@ -1,0 +1,1 @@
+Kubernetes provider secrets and processors no longer return a 500 error when their YAML has values that the parser cannot convert, such as a date that does not exist or a tag that does not match its value, or too many nested lists
