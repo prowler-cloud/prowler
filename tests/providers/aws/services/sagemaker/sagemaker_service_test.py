@@ -35,6 +35,8 @@ lifecycle_on_start_b64 = "ZWNobyBPblN0YXJ0"
 endpoint_config_name = "endpoint-config-test"
 feature_group_name = "feature-group-test"
 feature_group_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:feature-group/{feature_group_name}"
+compilation_job_name = "compilation-job-test"
+compilation_job_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:compilation-job/{compilation_job_name}"
 endpoint_config_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:endpoint-config/{endpoint_config_name}"
 prod_variant_name = "Variant1"
 test_domain_name = "test-domain"
@@ -44,6 +46,8 @@ test_sso_instance_id = "app-test-instance-id"
 test_sso_application_arn = (
     f"arn:aws:sso::{AWS_ACCOUNT_NUMBER}:application/sagemaker/apl-test"
 )
+processing_job_name = "test-processing-job"
+processing_job_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:processing-job/{processing_job_name}"
 
 make_api_call = botocore.client.BaseClient._make_api_call
 
@@ -130,6 +134,15 @@ def mock_make_api_call(self, operation_name, kwarg):
                 },
             ]
         }
+    if operation_name == "ListProcessingJobs":
+        return {
+            "ProcessingJobSummaries": [
+                {
+                    "ProcessingJobName": processing_job_name,
+                    "ProcessingJobArn": processing_job_arn,
+                },
+            ]
+        }
     if operation_name == "ListTags":
         return {
             "Tags": [
@@ -178,6 +191,27 @@ def mock_make_api_call(self, operation_name, kwarg):
                 },
             },
         }
+    if operation_name == "ListCompilationJobs":
+        return {
+            "CompilationJobSummaries": [
+                {
+                    "CompilationJobName": compilation_job_name,
+                    "CompilationJobArn": compilation_job_arn,
+                    "CompilationJobStatus": "COMPLETED",
+                },
+            ],
+        }
+    if operation_name == "DescribeCompilationJob":
+        return {
+            "CompilationJobName": compilation_job_name,
+            "CompilationJobArn": compilation_job_arn,
+            "OutputConfig": {
+                "S3OutputLocation": "s3://bucket/prefix",
+                "KmsKeyId": kms_key_id,
+            },
+        }
+    if operation_name == "DescribeKey":
+        return {"KeyMetadata": {"KeyId": kwarg["KeyId"], "KeyManager": "CUSTOMER"}}
     if operation_name == "ListDomains":
         return {
             "Domains": [
@@ -419,6 +453,206 @@ class Test_SageMaker_Service:
         assert not feature_group.offline_store_enabled
         assert feature_group.offline_store_kms_key_id is None
 
+    # Test SageMaker list and describe compilation jobs
+    def test_list_and_describe_compilation_jobs(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        sagemaker = SageMaker(aws_provider)
+        assert len(sagemaker.compilation_jobs) == 1
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert compilation_job.name == compilation_job_name
+        assert compilation_job.region == AWS_REGION_EU_WEST_1
+        assert compilation_job.describe_succeeded
+        assert compilation_job.output_kms_key_id == kms_key_id
+        assert compilation_job.output_kms_key_account == AWS_ACCOUNT_NUMBER
+        assert compilation_job.output_kms_key_manager == "CUSTOMER"
+        assert not compilation_job.output_kms_key_lookup_failed
+        assert compilation_job.tags == [{"Key": "test", "Value": "test"}]
+        assert sagemaker.compilation_jobs_scanned_regions == {AWS_REGION_EU_WEST_1}
+
+    def test_list_compilation_jobs_first_page_error_is_recorded(self):
+        def list_fails(self, operation_name, kwarg):
+            if operation_name == "ListCompilationJobs":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=list_fails):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        assert sagemaker.compilation_jobs == {}
+        assert sagemaker.compilation_jobs_scanned_regions == set()
+
+    def test_list_compilation_jobs_empty_region_is_scanned(self):
+        def list_empty(self, operation_name, kwarg):
+            if operation_name == "ListCompilationJobs":
+                return {"CompilationJobSummaries": []}
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=list_empty):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        assert sagemaker.compilation_jobs == {}
+        assert sagemaker.compilation_jobs_scanned_regions == {AWS_REGION_EU_WEST_1}
+
+    def test_list_compilation_jobs_later_page_error_is_recorded(self):
+        list_calls = []
+
+        def second_page_fails(self, operation_name, kwarg):
+            if operation_name == "ListCompilationJobs":
+                list_calls.append(kwarg.get("NextToken"))
+                if kwarg.get("NextToken"):
+                    raise botocore.exceptions.ClientError(
+                        {
+                            "Error": {
+                                "Code": "ThrottlingException",
+                                "Message": "slow down",
+                            }
+                        },
+                        operation_name,
+                    )
+                return {
+                    "CompilationJobSummaries": [
+                        {
+                            "CompilationJobName": compilation_job_name,
+                            "CompilationJobArn": compilation_job_arn,
+                            "CompilationJobStatus": "COMPLETED",
+                        },
+                    ],
+                    "NextToken": "page-2",
+                }
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=second_page_fails):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        assert list_calls == [None, "page-2"]
+        assert sagemaker.compilation_jobs_scanned_regions == set()
+        # The job listed on the first page is still evaluated on its own data.
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert compilation_job.describe_succeeded
+        assert compilation_job.output_kms_key_manager == "CUSTOMER"
+
+    def test_describe_compilation_job_without_output_key(self):
+        def describe_without_key(self, operation_name, kwarg):
+            if operation_name == "DescribeCompilationJob":
+                return {
+                    "CompilationJobName": compilation_job_name,
+                    "OutputConfig": {"S3OutputLocation": "s3://bucket/prefix"},
+                }
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=describe_without_key
+        ):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert compilation_job.describe_succeeded
+        assert compilation_job.output_kms_key_id is None
+
+    def test_describe_compilation_job_error_leaves_it_undescribed(self):
+        def describe_fails(self, operation_name, kwarg):
+            if operation_name == "DescribeCompilationJob":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=describe_fails):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert not compilation_job.describe_succeeded
+        assert compilation_job.output_kms_key_id is None
+
+    def test_compilation_job_output_key_resolved_with_resource_filter(self):
+        # --resource-arn naming only the job must not hide its output key.
+        described_keys = []
+
+        def record_describe_key(self, operation_name, kwarg):
+            if operation_name == "DescribeKey":
+                described_keys.append(kwarg["KeyId"])
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=record_describe_key
+        ):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            aws_provider._audit_resources = [compilation_job_arn]
+            sagemaker = SageMaker(aws_provider)
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert described_keys == [kms_key_id]
+        assert compilation_job.output_kms_key_manager == "CUSTOMER"
+
+    def test_compilation_job_output_aws_managed_key(self):
+        def describe_aws_managed_key(self, operation_name, kwarg):
+            if operation_name == "DescribeKey":
+                return {"KeyMetadata": {"KeyId": kwarg["KeyId"], "KeyManager": "AWS"}}
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=describe_aws_managed_key
+        ):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert compilation_job.output_kms_key_manager == "AWS"
+        assert not compilation_job.output_kms_key_lookup_failed
+
+    def test_compilation_job_output_key_lookup_failure_is_recorded(self):
+        def describe_key_denied(self, operation_name, kwarg):
+            if operation_name == "DescribeKey":
+                raise botocore.exceptions.ClientError(
+                    {"Error": {"Code": "AccessDeniedException", "Message": "denied"}},
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch(
+            "botocore.client.BaseClient._make_api_call", new=describe_key_denied
+        ):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+        compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+        assert compilation_job.output_kms_key_lookup_failed
+        assert compilation_job.output_kms_key_manager is None
+
+    def test_compilation_job_output_key_not_described_when_decided_by_reference(
+        self,
+    ):
+        other_account_key = (
+            f"arn:aws:kms:{AWS_REGION_EU_WEST_1}:111122223333:key/{kms_key_id}"
+        )
+        for key_reference, account in (
+            ("alias/aws/s3", AWS_ACCOUNT_NUMBER),
+            (other_account_key, "111122223333"),
+        ):
+            described_keys = []
+
+            def describe_with_key(self, operation_name, kwarg):
+                if operation_name == "DescribeCompilationJob":
+                    return {
+                        "CompilationJobName": compilation_job_name,
+                        "OutputConfig": {"KmsKeyId": key_reference},
+                    }
+                if operation_name == "DescribeKey":
+                    described_keys.append(kwarg["KeyId"])
+                return mock_make_api_call(self, operation_name, kwarg)
+
+            with patch(
+                "botocore.client.BaseClient._make_api_call", new=describe_with_key
+            ):
+                aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+                sagemaker = SageMaker(aws_provider)
+            compilation_job = sagemaker.compilation_jobs[compilation_job_arn]
+            assert described_keys == []
+            assert compilation_job.output_kms_key_account == account
+            assert compilation_job.output_kms_key_manager is None
+            assert not compilation_job.output_kms_key_lookup_failed
+
     # Test SageMaker list domains
     def test_list_domains(self):
         aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
@@ -484,45 +718,26 @@ class Test_SageMaker_Service:
         assert resource.tags[0]["Key"] == "foo"
         assert resource.tags[0]["Value"] == "bar"
 
-    # Test SageMaker parallel tag listing
-    def test_init_calls_threading_for_tags(self):
-        """Test that __init__ calls __threading_call__ for tag listing for each resource type."""
-        audit_info = MagicMock()
-        audit_info.audited_partition = "aws"
-        audit_info.audited_account = AWS_ACCOUNT_NUMBER
-
-        # We mock __threading_call__ to verify it is called with the right arguments
-        with patch(
-            "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker.__threading_call__"
-        ) as mock_threading_call:
-            # We also need to mock the other methods called in init to avoid errors
-            with (
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_notebook_instances"
-                ),
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_models"
-                ),
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_training_jobs"
-                ),
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_endpoint_configs"
-                ),
-                patch(
-                    "prowler.providers.aws.services.sagemaker.sagemaker_service.SageMaker._list_domains"
-                ),
-            ):
-                sagemaker_service = SageMaker(audit_info)
-
-                # Check that __threading_call__ was called for _list_tags_for_resource
-                # (one for each resource type: models, notebooks, training jobs, processing jobs, endpoint configs, domains, feature groups)
-                tag_calls = [
-                    c
-                    for c in mock_threading_call.call_args_list
-                    if c[0][0] == sagemaker_service._list_tags_for_resource
-                ]
-                assert len(tag_calls) == 7
+    # Test SageMaker tag listing for every resource collection
+    def test_tags_listed_for_each_resource_collection(self):
+        aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+        sagemaker = SageMaker(aws_provider)
+        resource_collections = {
+            "models": sagemaker.sagemaker_models,
+            "notebook instances": sagemaker.sagemaker_notebook_instances,
+            "training jobs": sagemaker.sagemaker_training_jobs,
+            "processing jobs": sagemaker.sagemaker_processing_jobs,
+            "endpoint configs": list(sagemaker.endpoint_configs.values()),
+            "domains": sagemaker.sagemaker_domains,
+            "feature groups": list(sagemaker.feature_groups.values()),
+            "compilation jobs": list(sagemaker.compilation_jobs.values()),
+        }
+        for collection_name, resources in resource_collections.items():
+            assert resources, f"no {collection_name} were listed"
+            for resource in resources:
+                assert resource.tags == [
+                    {"Key": "test", "Value": "test"}
+                ], f"{collection_name} tags were not listed"
 
     # Test SageMaker list model package groups
     def test_list_model_package_groups(self):
