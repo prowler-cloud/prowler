@@ -52,7 +52,7 @@ spec:
           {{- end }}
           ports:
             - name: http
-              containerPort: {{ .Values.api.service.port }}
+              containerPort: {{ .Values.api.djangoConfig.DJANGO_PORT | default 8080 }}
               protocol: TCP
           envFrom:
             - configMapRef:

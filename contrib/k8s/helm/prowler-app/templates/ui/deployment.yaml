@@ -44,7 +44,7 @@ spec:
           imagePullPolicy: {{ .Values.ui.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.ui.service.port }}
+              containerPort: 3000
               protocol: TCP
           env:
             - name: AUTH_SECRET
