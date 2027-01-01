@@ -1,5 +1,7 @@
 from unittest import mock
 
+import pytest
+
 from tests.providers.oraclecloud.oci_fixtures import (
     OCI_COMPARTMENT_ID,
     OCI_REGION,
@@ -142,6 +144,64 @@ class Test_identity_service_level_admins_exist:
                         == "identity_service_level_admins_exist"
                     )
                     assert pass_results[0].check_metadata.ServiceName == "identity"
+
+    @pytest.mark.parametrize(
+        "statement, expected_status",
+        [
+            ("Allow group Devs to manage all-resources in compartment Dev", "FAIL"),
+            (
+                "Allow dynamic-group Vms to manage all-resources in compartment Dev",
+                "FAIL",
+            ),
+            ("Allow any-user to manage all-resources in compartment Dev", "FAIL"),
+            ("allow any-group to manage all-resources in compartment Dev", "FAIL"),
+            (
+                "Allow any-user to manage all-resources in compartment Dev where request.user.name = /__PSM*/",
+                "PASS",
+            ),
+            (
+                "Allow any-user to manage all-resources in compartment team-where-prod",
+                "FAIL",
+            ),
+            (
+                "Allow any-user to manage all-resources in compartment Dev where request.principal.group.tag.Access.Role = 'allow dynamic-group'",
+                "PASS",
+            ),
+            ("Allow service PSM to manage all-resources in compartment Dev", "PASS"),
+            ("Allow any-user to inspect users in tenancy", "PASS"),
+        ],
+    )
+    def test_policy_statement_subjects(self, statement, expected_status):
+        """identity_service_level_admins_exist: Every broad subject is evaluated"""
+        policy = mock.MagicMock()
+        policy.id = "ocid1.policy.oc1..aaaaaaaexample"
+        policy.name = "custom-policy"
+        policy.region = OCI_REGION
+        policy.compartment_id = OCI_TENANCY_ID
+        policy.lifecycle_state = "ACTIVE"
+        policy.statements = [statement]
+        identity_client = mock.MagicMock()
+        identity_client.policies = [policy]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.identity.identity_service_level_admins_exist.identity_service_level_admins_exist.identity_client",
+                new=identity_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_service_level_admins_exist.identity_service_level_admins_exist import (
+                identity_service_level_admins_exist,
+            )
+
+            result = identity_service_level_admins_exist().execute()
+
+            assert len(result) == 1
+            assert result[0].status == expected_status
+            assert result[0].resource_id == policy.id
 
     def test_resource_non_compliant(self):
         """identity_service_level_admins_exist: Resource fails the check (FAIL)"""
