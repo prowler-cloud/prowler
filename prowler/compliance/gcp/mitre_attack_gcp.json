@@ -469,7 +469,7 @@
       ],
       "SubTechniques": [
         "T1098.001 - Additional Cloud Credentials",
-        "T1098.002 - Exchange Email Delegate Permissions",
+        "T1098.002 - Additional Email Delegate Permissions",
         "T1098.003 - Additional Cloud Roles",
         "T1098.004 - SSH Authorized Keys"
       ],
@@ -764,8 +764,7 @@
       "Name": "Cloud Administration Command",
       "Id": "T1651",
       "Tactics": [
-        "Privilege Escalation",
-        "Persistence"
+        "Execution"
       ],
       "SubTechniques": [],
       "Platforms": [
@@ -919,7 +918,7 @@
       "SubTechniques": [
         "T1562.001 - Disable or Modify Tools",
         "T1562.002 - Disable Windows Event Logging",
-        "T1562.006 - Disable or Modify Tools",
+        "T1562.006 - Indicator Blocking",
         "T1562.007 - Disable or Modify Cloud Firewall",
         "T1562.008 - Disable Cloud Logs",
         "T1562.004 - Disable or Modify System Firewall"
@@ -1821,7 +1820,7 @@
       ]
     },
     {
-      "Name": "Data from Cloud Storage",
+      "Name": "Data Staged",
       "Id": "T1074",
       "Tactics": [
         "Collection"
