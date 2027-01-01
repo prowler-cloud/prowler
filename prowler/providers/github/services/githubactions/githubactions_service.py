@@ -60,24 +60,20 @@ class GithubActions(GithubService):
 
                 repo_findings = []
                 for finding in raw_findings:
-                    for location in finding.get("locations", []):
-                        workflow_file = self._extract_workflow_file_from_location(
-                            location
-                        )
-                        if not workflow_file:
-                            continue
-                        if workflow_file.startswith(temp_dir):
-                            workflow_file = workflow_file[len(temp_dir) :].lstrip("/")
-                        if self._should_exclude_workflow(
-                            workflow_file, exclude_workflows
-                        ):
-                            continue
+                    location = self._get_primary_location(finding)
+                    if not location:
+                        continue
+                    workflow_file = self._extract_workflow_file_from_location(location)
+                    if not workflow_file:
+                        continue
+                    if workflow_file.startswith(temp_dir):
+                        workflow_file = workflow_file[len(temp_dir) :].lstrip("/")
+                    if self._should_exclude_workflow(workflow_file, exclude_workflows):
+                        continue
 
-                        parsed = self._parse_finding(
-                            finding, workflow_file, location, repo
-                        )
-                        if parsed:
-                            repo_findings.append(parsed)
+                    parsed = self._parse_finding(finding, workflow_file, location, repo)
+                    if parsed:
+                        repo_findings.append(parsed)
 
                 self.findings[repo_id] = repo_findings
 
@@ -172,6 +168,26 @@ class GithubActions(GithubService):
         return False
 
     @staticmethod
+    def _get_primary_location(finding: dict) -> Optional[dict]:
+        """Return the location that points at the issue of a zizmor finding.
+
+        zizmor tags each location with ``symbolic.kind``: ``Primary`` is the
+        issue itself, while ``Related`` and ``Hidden`` locations only add context.
+
+        Args:
+            finding: A finding entry from zizmor's JSON output.
+
+        Returns:
+            The ``Primary`` location, the first location when none is tagged as
+            ``Primary``, or None when the finding has no locations.
+        """
+        locations = finding.get("locations") or []
+        for location in locations:
+            if location.get("symbolic", {}).get("kind") == "Primary":
+                return location
+        return locations[0] if locations else None
+
+    @staticmethod
     def _extract_workflow_file_from_location(location: dict) -> Optional[str]:
         """Extract the workflow file path from a zizmor finding location.
 
@@ -217,12 +233,20 @@ class GithubActions(GithubService):
             concrete_location = location.get("concrete", {}).get("location", {})
             start = concrete_location.get("start_point", {})
             end = concrete_location.get("end_point", {})
+            start_row = start.get("row")
+            end_row = end.get("row")
 
-            if start and end:
-                if start.get("row") == end.get("row"):
-                    line_range = f"line {start.get('row', 'unknown')}"
+            if isinstance(start_row, int) and isinstance(end_row, int):
+                # zizmor rows are 0-based and end_point is exclusive, so a span
+                # ending at column 0 ends on the previous line.
+                first_line = start_row + 1
+                last_line = end_row + 1
+                if end.get("column") == 0 and end_row > start_row:
+                    last_line = end_row
+                if last_line <= first_line:
+                    line_range = f"line {first_line}"
                 else:
-                    line_range = f"lines {start.get('row', 'unknown')}-{end.get('row', 'unknown')}"
+                    line_range = f"lines {first_line}-{last_line}"
             else:
                 line_range = "location unknown"
 
