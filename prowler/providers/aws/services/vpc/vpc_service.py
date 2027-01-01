@@ -92,6 +92,18 @@ class VPC(AWSService):
                                     requester_cidr=conn["RequesterVpcInfo"].get(
                                         "CidrBlock"
                                     ),
+                                    accepter_ipv6_cidrs=[
+                                        cidr["Ipv6CidrBlock"]
+                                        for cidr in conn["AccepterVpcInfo"].get(
+                                            "Ipv6CidrBlockSet", []
+                                        )
+                                    ],
+                                    requester_ipv6_cidrs=[
+                                        cidr["Ipv6CidrBlock"]
+                                        for cidr in conn["RequesterVpcInfo"].get(
+                                            "Ipv6CidrBlockSet", []
+                                        )
+                                    ],
                                     region=regional_client.region,
                                     tags=conn.get("Tags"),
                                 )
@@ -126,13 +138,14 @@ class VPC(AWSService):
                             if (
                                 route["Origin"] != "CreateRouteTable"
                             ):  # avoid default route table
+                                destination_cidr = route.get(
+                                    "DestinationCidrBlock"
+                                ) or route.get("DestinationIpv6CidrBlock")
                                 if (
-                                    "DestinationCidrBlock" in route
-                                    and "VpcPeeringConnectionId" in route
+                                    destination_cidr
+                                    and route.get("VpcPeeringConnectionId") == conn.id
                                 ):
-                                    destination_cidrs.append(
-                                        route["DestinationCidrBlock"]
-                                    )
+                                    destination_cidrs.append(destination_cidr)
                         conn.route_tables.append(
                             Route(
                                 id=route_table["RouteTableId"],
@@ -508,6 +521,8 @@ class VpcPeeringConnection(BaseModel):
     accepter_cidr: Optional[str]
     requester_vpc: str
     requester_cidr: Optional[str]
+    accepter_ipv6_cidrs: list[str] = []
+    requester_ipv6_cidrs: list[str] = []
     route_tables: list[Route] = []
     region: str
     tags: Optional[list] = []

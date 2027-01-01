@@ -16,9 +16,11 @@ class vpc_peering_routing_tables_with_least_privilege(Check):
             for route_table in peer.route_tables:
                 for cidr in route_table.destination_cidrs:
                     if (
-                        cidr == "0.0.0.0/0"
+                        cidr in ("0.0.0.0/0", "::/0")
                         or cidr == peer.requester_cidr
                         or cidr == peer.accepter_cidr
+                        or cidr in peer.requester_ipv6_cidrs
+                        or cidr in peer.accepter_ipv6_cidrs
                     ):  # Check if cidr does not accept whole requester/accepter VPC CIDR
                         comply = False
             if not comply:

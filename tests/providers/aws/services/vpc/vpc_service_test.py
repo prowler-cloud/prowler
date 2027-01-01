@@ -398,6 +398,72 @@ class Test_VPC_Service:
         assert len(vpc.vpc_peering_connections[0].route_tables) == 1
         assert vpc.vpc_peering_connections[0].id == vpc_pcx_id
 
+    # Test that IPv6 CIDRs and routes of VPC Peering connections are read
+    @mock_aws
+    def test_vpc_peering_connection_ipv6(self):
+        ec2_client = client("ec2", region_name=AWS_REGION_US_EAST_1)
+        vpc_id = ec2_client.create_vpc(CidrBlock="10.0.0.0/16")["Vpc"]["VpcId"]
+        peer_vpc_id = ec2_client.create_vpc(CidrBlock="11.0.0.0/16")["Vpc"]["VpcId"]
+        pcx_id = ec2_client.create_vpc_peering_connection(
+            VpcId=vpc_id, PeerVpcId=peer_vpc_id
+        )["VpcPeeringConnection"]["VpcPeeringConnectionId"]
+
+        def mock_make_api_call(self, operation_name, kwarg):
+            response = make_api_call(self, operation_name, kwarg)
+            if operation_name == "DescribeVpcPeeringConnections":
+                connection = response["VpcPeeringConnections"][0]
+                connection["RequesterVpcInfo"]["Ipv6CidrBlockSet"] = [
+                    {"Ipv6CidrBlock": "2600:1f18:aaaa:aa00::/56"}
+                ]
+                connection["AccepterVpcInfo"]["Ipv6CidrBlockSet"] = [
+                    {"Ipv6CidrBlock": "2600:1f18:bbbb:bb00::/56"}
+                ]
+            if operation_name == "DescribeRouteTables":
+                response["RouteTables"] = [
+                    {
+                        "RouteTableId": "rtb-1",
+                        "Routes": [
+                            {
+                                "DestinationCidrBlock": "11.0.1.0/24",
+                                "Origin": "CreateRoute",
+                                "VpcPeeringConnectionId": pcx_id,
+                            },
+                            {
+                                "DestinationIpv6CidrBlock": "::/0",
+                                "Origin": "CreateRoute",
+                                "VpcPeeringConnectionId": pcx_id,
+                            },
+                            # Routes of another peering connection in the same table
+                            {
+                                "DestinationCidrBlock": "0.0.0.0/0",
+                                "Origin": "CreateRoute",
+                                "VpcPeeringConnectionId": "pcx-other",
+                            },
+                            {
+                                "DestinationIpv6CidrBlock": "2600:1f18:dddd::/56",
+                                "Origin": "CreateRoute",
+                                "VpcPeeringConnectionId": "pcx-other",
+                            },
+                            {
+                                "DestinationIpv6CidrBlock": "2600:1f18:cccc::/64",
+                                "Origin": "CreateRoute",
+                                "GatewayId": "igw-1",
+                            },
+                        ],
+                    }
+                ]
+            return response
+
+        with mock.patch(
+            "botocore.client.BaseClient._make_api_call", new=mock_make_api_call
+        ):
+            vpc = VPC(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        peering = vpc.vpc_peering_connections[0]
+        assert peering.requester_ipv6_cidrs == ["2600:1f18:aaaa:aa00::/56"]
+        assert peering.accepter_ipv6_cidrs == ["2600:1f18:bbbb:bb00::/56"]
+        assert peering.route_tables[0].destination_cidrs == ["11.0.1.0/24", "::/0"]
+
     # Test VPC Describe VPC Endpoints
     @mock_aws
     def test_describe_vpc_endpoints(self):
