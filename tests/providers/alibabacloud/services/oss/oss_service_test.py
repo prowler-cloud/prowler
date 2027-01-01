@@ -190,6 +190,35 @@ def test_list_buckets_keeps_first_page_when_later_page_fails():
     assert "incomplete" in logger_error.call_args.args[0]
 
 
+def test_list_buckets_later_page_transport_failure_logs_incomplete_inventory():
+    import requests
+
+    oss = _build_oss_service()
+    pages = [
+        MagicMock(
+            status_code=200,
+            text=_fake_oss_list_page(
+                ["bucket-a"], is_truncated=True, next_marker="bucket-a"
+            ),
+        ),
+        requests.exceptions.Timeout("Read timed out"),
+        requests.exceptions.Timeout("Read timed out"),
+    ]
+
+    with (
+        patch("requests.get", side_effect=pages) as get_mock,
+        patch(
+            "prowler.providers.alibabacloud.services.oss.oss_service.logger.error"
+        ) as logger_error,
+    ):
+        oss._list_buckets()
+
+    assert [bucket.name for bucket in oss.buckets.values()] == ["bucket-a"]
+    assert get_mock.call_count == 3
+    logger_error.assert_called_once()
+    assert "bucket inventory is incomplete" in logger_error.call_args.args[0]
+
+
 def test_list_buckets_truncated_without_next_marker_stops_and_logs():
     oss = _build_oss_service()
 

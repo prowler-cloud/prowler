@@ -45,6 +45,7 @@ class OSS(AlibabaCloudService):
 
     def _list_buckets(self, regional_client=None):
         region = "unknown"
+        marker = None
         try:
             with self._bucket_inventory_lock:
                 if self._bucket_inventory_loaded:
@@ -64,7 +65,6 @@ class OSS(AlibabaCloudService):
             # listing is complete. Buckets already collected are kept if
             # a later page fails, and the failure is logged so the
             # partial inventory is never silent.
-            marker = None
             while True:
                 date_str = formatdate(usegmt=True)
                 headers = {
@@ -171,8 +171,11 @@ class OSS(AlibabaCloudService):
                     return
                 marker = next_marker
         except Exception as error:
+            incomplete = (
+                ", bucket inventory is incomplete" if marker is not None else ""
+            )
             logger.error(
-                f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+                f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}{incomplete}"
             )
             return
 
