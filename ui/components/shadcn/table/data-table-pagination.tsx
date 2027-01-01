@@ -166,7 +166,7 @@ export function DataTablePagination({
   const isLastPage = currentPage === totalPages;
 
   return (
-    <div className="flex w-full items-center justify-end gap-6 py-1.5">
+    <div className="flex w-full flex-wrap items-center justify-end gap-x-6 gap-y-3 py-1.5">
       {/* Rows per page selector */}
       {showPageSizeSelector && lock && (
         <div className="flex items-center gap-3">
@@ -246,11 +246,11 @@ export function DataTablePagination({
       )}
       {/* Page info and navigation */}
       {showPageNavigation && (
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
           <span className="text-text-neutral-secondary hidden text-xs font-medium sm:inline">
             Page {currentPage} of {totalPages}
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
             {lock ? (
               // Every arrow looks enabled on purpose: the click is the upsell.
               LOCKED_NAV_CONTROLS.map(({ label, Icon }) => (
