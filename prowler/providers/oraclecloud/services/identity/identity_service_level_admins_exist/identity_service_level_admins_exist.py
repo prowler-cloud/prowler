@@ -58,7 +58,7 @@ class identity_service_level_admins_exist(Check):
             findings.append(report)
 
         # If no policies found, that's also a finding
-        if not findings:
+        if not findings and not identity_client.policies_lookup_failed:
             region = (
                 identity_client.audited_regions[0].key
                 if identity_client.audited_regions

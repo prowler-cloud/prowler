@@ -227,3 +227,30 @@ class Test_identity_user_api_keys_rotated_90_days:
                         == "identity_user_api_keys_rotated_90_days"
                     )
                     assert fail_results[0].check_metadata.ServiceName == "identity"
+
+    def test_unread_data(self):
+        identity_client = mock.MagicMock()
+        identity_client.audited_tenancy = OCI_TENANCY_ID
+        group = mock.MagicMock(id="group-id")
+        group.name = "Administrators"
+        identity_client.groups = [group]
+        user = mock.MagicMock(id="user-id", region=OCI_REGION, groups=["group-id"])
+        user.name = "admin"
+        user.api_keys = None
+        identity_client.users = [user]
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.identity.identity_user_api_keys_rotated_90_days.identity_user_api_keys_rotated_90_days.identity_client",
+                new=identity_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_user_api_keys_rotated_90_days.identity_user_api_keys_rotated_90_days import (
+                identity_user_api_keys_rotated_90_days,
+            )
+
+            assert identity_user_api_keys_rotated_90_days().execute() == []

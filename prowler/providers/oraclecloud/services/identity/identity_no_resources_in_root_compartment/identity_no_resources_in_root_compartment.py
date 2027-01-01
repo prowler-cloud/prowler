@@ -18,6 +18,9 @@ class identity_no_resources_in_root_compartment(Check):
 
         # Get resources found in root compartment via search
         resources_in_root = identity_client.root_compartment_resources
+        if resources_in_root is None:
+            return findings
+
         resource_count = len(resources_in_root)
 
         # Create finding

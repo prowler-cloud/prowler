@@ -12,6 +12,7 @@ class Test_identity_tenancy_admin_permissions_limited:
     def test_no_resources(self):
         """identity_tenancy_admin_permissions_limited: No resources to check"""
         identity_client = mock.MagicMock()
+        identity_client.policies_lookup_failed = False
         identity_client.audited_compartments = {OCI_COMPARTMENT_ID: mock.MagicMock()}
         identity_client.audited_tenancy = OCI_TENANCY_ID
 
@@ -61,6 +62,7 @@ class Test_identity_tenancy_admin_permissions_limited:
     def test_resource_compliant(self):
         """identity_tenancy_admin_permissions_limited: Resource passes the check (PASS)"""
         identity_client = mock.MagicMock()
+        identity_client.policies_lookup_failed = False
         identity_client.audited_compartments = {OCI_COMPARTMENT_ID: mock.MagicMock()}
         identity_client.audited_tenancy = OCI_TENANCY_ID
 
@@ -146,6 +148,7 @@ class Test_identity_tenancy_admin_permissions_limited:
     def test_resource_non_compliant(self):
         """identity_tenancy_admin_permissions_limited: Resource fails the check (FAIL)"""
         identity_client = mock.MagicMock()
+        identity_client.policies_lookup_failed = False
         identity_client.audited_compartments = {OCI_COMPARTMENT_ID: mock.MagicMock()}
         identity_client.audited_tenancy = OCI_TENANCY_ID
 
@@ -227,3 +230,25 @@ class Test_identity_tenancy_admin_permissions_limited:
                         == "identity_tenancy_admin_permissions_limited"
                     )
                     assert fail_results[0].check_metadata.ServiceName == "identity"
+
+    def test_unread_data(self):
+        identity_client = mock.MagicMock()
+        identity_client.audited_tenancy = OCI_TENANCY_ID
+        identity_client.policies = []
+        identity_client.policies_lookup_failed = True
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=set_mocked_oraclecloud_provider(),
+            ),
+            mock.patch(
+                "prowler.providers.oraclecloud.services.identity.identity_tenancy_admin_permissions_limited.identity_tenancy_admin_permissions_limited.identity_client",
+                new=identity_client,
+            ),
+        ):
+            from prowler.providers.oraclecloud.services.identity.identity_tenancy_admin_permissions_limited.identity_tenancy_admin_permissions_limited import (
+                identity_tenancy_admin_permissions_limited,
+            )
+
+            assert identity_tenancy_admin_permissions_limited().execute() == []

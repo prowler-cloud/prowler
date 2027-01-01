@@ -60,7 +60,7 @@ class identity_tenancy_admin_permissions_limited(Check):
             findings.append(report)
 
         # If no policies found, that's a PASS (no violations)
-        if not findings:
+        if not findings and not identity_client.policies_lookup_failed:
             region = (
                 identity_client.audited_regions[0].key
                 if identity_client.audited_regions

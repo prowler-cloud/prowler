@@ -15,6 +15,9 @@ class identity_tenancy_admin_users_no_api_keys(Check):
 
         # Check tenancy admin users for API keys
         for user in identity_client.users:
+            if user.api_keys is None:
+                continue
+
             # Check if user is in Administrators group
             is_admin = False
             for group_id in user.groups:
