@@ -43,7 +43,7 @@ class LlmProvider(Provider):
             self.config_path = default_redteam_config_file_path
 
         # Read config file and extract model
-        with open(self.config_path, "r") as config_file:
+        with open(self.config_path, "r", encoding="utf-8") as config_file:
             config = yaml.safe_load(config_file)
             self.model = config.get("targets", [])[0].get("id", "No model available.")
             # Extract only the plugin IDs

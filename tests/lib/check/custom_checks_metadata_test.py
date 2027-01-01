@@ -1,5 +1,6 @@
 import logging
 import os
+from functools import partial
 
 import pytest
 
@@ -204,6 +205,35 @@ class TestCustomChecksMetadata:
         assert error.type == SystemExit
         assert error.value.code == 1
         assert "'Checks' is a required property" in caplog.text
+
+    def test_parse_custom_checks_metadata_file_reads_utf8(self, tmp_path, monkeypatch):
+        # open() defaults to the locale encoding, cp1252 on Windows, which has no
+        # character for 0x9D, the last byte of "”" in UTF-8. Mimic that default so
+        # the test also fails on a POSIX runner when the file is not read as UTF-8.
+        monkeypatch.setattr(
+            "prowler.lib.check.custom_checks_metadata.open",
+            partial(open, encoding="cp1252"),
+            raising=False,
+        )
+        custom_checks_metadata_file = tmp_path / "custom_checks_metadata.yaml"
+        custom_checks_metadata_file.write_text(
+            "CustomChecksMetadata:\n"
+            "  aws:\n"
+            "    Checks:\n"
+            "      s3_bucket_level_public_access_block:\n"
+            "        CheckTitle: Bloqueo de acceso público “S3”\n",
+            encoding="utf-8",
+        )
+
+        assert parse_custom_checks_metadata_file(
+            AWS_PROVIDER, str(custom_checks_metadata_file)
+        ) == {
+            "Checks": {
+                "s3_bucket_level_public_access_block": {
+                    "CheckTitle": "Bloqueo de acceso público “S3”"
+                }
+            }
+        }
 
     def test_update_checks_metadata(self):
         updated_severity = "high"
