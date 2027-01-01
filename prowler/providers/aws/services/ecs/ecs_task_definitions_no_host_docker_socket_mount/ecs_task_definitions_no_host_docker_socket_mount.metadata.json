@@ -1,0 +1,41 @@
+{
+  "Provider": "aws",
+  "CheckID": "ecs_task_definitions_no_host_docker_socket_mount",
+  "CheckTitle": "ECS task definition does not mount the host Docker socket",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices",
+    "TTPs/Privilege Escalation"
+  ],
+  "ServiceName": "ecs",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "AwsEcsTaskDefinition",
+  "ResourceGroup": "container",
+  "Description": "**Amazon ECS task definitions** are evaluated for a bind-mount volume whose host source path is the Docker daemon socket (`/var/run/docker.sock` or `/run/docker.sock`).\n\nThe outcome indicates whether any task definition exposes the host Docker socket to its containers.",
+  "Risk": "Mounting the host **Docker socket** gives a container full control of the Docker daemon, which runs as root on the host. A foothold in such a container is equivalent to root on the host: attackers can start privileged containers, read host files and secrets, and move to other workloads-a direct **container escape** impacting confidentiality, integrity, and availability.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/bind-mounts.html",
+    "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+    "https://docs.docker.com/engine/security/#docker-daemon-attack-surface"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "```yaml\n# CloudFormation: ECS task definition without a host Docker socket bind mount\nResources:\n  <example_resource_name>:\n    Type: AWS::ECS::TaskDefinition\n    Properties:\n      Family: <example_resource_name>\n      ContainerDefinitions:\n        - Name: <example_resource_name>\n          Image: <image>\n      # Critical: do not define a volume with Host.SourcePath set to the Docker socket\n      Volumes: []\n```",
+      "Other": "1. Open the Amazon ECS console and go to Task definitions\n2. Select the failing task definition family and open the failing revision\n3. Click Create new revision\n4. Remove the volume whose host source path is /var/run/docker.sock (or /run/docker.sock) and any container mount point that references it\n5. Click Create to register the new revision\n6. Update each service that uses the failing revision to the new revision and wait for the deployment to complete\n7. Stop any standalone tasks still running the failing revision and run them again with the new revision\n8. Select the failing revision and click Actions > Deregister",
+      "Terraform": "```hcl\n# ECS task definition without a host Docker socket bind mount\nresource \"aws_ecs_task_definition\" \"<example_resource_name>\" {\n  family                = \"<example_resource_name>\"\n  container_definitions = jsonencode([\n    {\n      name  = \"<example_resource_name>\"\n      image = \"<image>\"\n    }\n  ])\n  # Critical: do not declare a volume whose host_path is the Docker socket\n}\n```"
+    },
+    "Recommendation": {
+      "Text": "Do not bind-mount the host Docker socket into ECS tasks. If a workload needs to build images or manage containers, use a rootless or daemonless alternative (for example a sidecar builder) and apply least privilege: run containers as non-root, prefer a read-only root filesystem, and drop unneeded Linux capabilities.",
+      "Url": "https://hub.prowler.com/check/ecs_task_definitions_no_host_docker_socket_mount"
+    }
+  },
+  "Categories": [
+    "container-security"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}

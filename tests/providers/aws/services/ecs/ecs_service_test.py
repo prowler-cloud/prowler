@@ -41,6 +41,9 @@ def mock_make_api_call(self, operation_name, kwarg):
                 ],
                 "networkMode": "host",
                 "pidMode": "host",
+                "volumes": [
+                    {"name": "data-volume", "host": {"sourcePath": "/ecs/data"}},
+                ],
                 "tags": [],
             }
         }
@@ -320,6 +323,9 @@ class Test_ECS_Service:
             == "non-blocking"
         )
         assert ecs.task_definitions[task_arn].pid_mode == "host"
+        assert len(ecs.task_definitions[task_arn].volumes) == 1
+        assert ecs.task_definitions[task_arn].volumes[0].name == "data-volume"
+        assert ecs.task_definitions[task_arn].volumes[0].host_path == "/ecs/data"
         assert (
             not ecs.task_definitions[task_arn]
             .container_definitions[0]
