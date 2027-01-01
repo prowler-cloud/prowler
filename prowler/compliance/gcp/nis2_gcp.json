@@ -1000,7 +1000,7 @@
       ]
     },
     {
-      "Id": "9.2.c.vi",
+      "Id": "9.2.c.ix",
       "Description": "backing up or archiving keys;",
       "Checks": [
         "kms_key_not_publicly_accessible",
@@ -1018,7 +1018,7 @@
       ]
     },
     {
-      "Id": "9.2.c.vii",
+      "Id": "9.2.c.xi",
       "Description": "logging and auditing of key management-related activities;",
       "Checks": [
         "apikeys_api_restrictions_configured",
