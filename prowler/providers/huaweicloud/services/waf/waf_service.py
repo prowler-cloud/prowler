@@ -28,10 +28,17 @@ class WAF(HuaweiCloudService):
         try:
             from huaweicloudsdkwaf.v1 import ListInstanceRequest
 
-            request = ListInstanceRequest()
-            response = self._call_with_retries(regional_client.list_instance, request)
+            # The API returns 10 instances per page by default
+            page = 1
+            read = 0
+            while True:
+                request = ListInstanceRequest(page=page)
+                response = self._call_with_retries(
+                    regional_client.list_instance, request
+                )
+                if not response or not response.items:
+                    break
 
-            if response and response.items:
                 for inst_data in response.items:
                     name = (
                         getattr(inst_data, "instancename", "")
@@ -46,6 +53,11 @@ class WAF(HuaweiCloudService):
                             region=region,
                         )
                     )
+
+                read += len(response.items)
+                if read >= (getattr(response, "total", None) or 0):
+                    break
+                page += 1
 
         except Exception as error:
             logger.error(
