@@ -1,6 +1,7 @@
 from json import dumps
 from unittest import mock
 
+import pytest
 from boto3 import client
 from moto import mock_aws
 from tests.providers.aws.utils import AWS_REGION_US_EAST_1, set_mocked_aws_provider
@@ -198,6 +199,40 @@ def test_owner_allowlist_matching_is_case_insensitive():
         audit_config={"iam_github_oidc_allowed_owners": ["Acme"]},
     )
     assert_report(results, role_arn, "PASS", PASS_MESSAGE)
+
+
+@pytest.mark.parametrize(
+    "allowed_owner, repository, status",
+    [
+        ("acme", "acme@123456/infra@456789", "PASS"),
+        ("Acme", "acme@123456/infra@456789", "PASS"),
+        ("acme@123456", "acme@123456/infra@456789", "PASS"),
+        # Same name, different account: the name was released and registered again.
+        ("acme@123456", "acme@999999/infra@456789", "FAIL"),
+        ("acme@123456", "other@123456/infra@456789", "FAIL"),
+        # A subject without IDs does not guarantee the account ID.
+        ("acme@123456", "acme/infra", "FAIL"),
+        ("acme", "other@123456/infra@456789", "FAIL"),
+        ("acme", "acme-labs@123456/infra@456789", "FAIL"),
+        # Not account IDs.
+        ("acme", "acme@/infra@456789", "FAIL"),
+        ("acme", "acme@id/infra@456789", "FAIL"),
+        ("acme", "acme@1@2/infra@456789", "FAIL"),
+        ("acme", "acme@*/infra@456789", "FAIL"),
+    ],
+)
+@mock_aws
+def test_owner_allowlist_with_immutable_subject(allowed_owner, repository, status):
+    subject = f"repo:{repository}:environment:production"
+    results, role_arn = run_check(
+        {
+            "Version": "2012-10-17",
+            "Statement": [github_statement({"StringLike": {SUB_KEY: subject}})],
+        },
+        audit_config={"iam_github_oidc_allowed_owners": [allowed_owner]},
+    )
+    message = PASS_MESSAGE if status == "PASS" else FAIL_MESSAGE
+    assert_report(results, role_arn, status, message)
 
 
 @mock_aws

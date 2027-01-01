@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterable
 from fnmatch import fnmatchcase
 
@@ -79,11 +80,13 @@ def _subject_is_restricted(
             or (len(parts) > 1 and not parts[1])
         ):
             return False
-        owner, repository = owner_repo
+        owner = owner_repo[0].casefold()
+        # Immutable subjects append the numeric account ID to the owner name (owner@id).
+        owner_name = re.sub(r"@[0-9]+$", "", owner)
         if (
             "*" in owner
             or "?" in owner
-            or (allowed_owners and owner.casefold() not in allowed_owners)
+            or (allowed_owners and allowed_owners.isdisjoint({owner, owner_name}))
         ):
             return False
     return True

@@ -58,6 +58,7 @@ aws:
   max_unused_sagemaker_access_days: 90
   # aws.iam_role_github_oidc_trust_subject_restricted
   # Set GitHub repository owners allowed by GitHub Actions OIDC trust policies.
+  # An owner name also matches immutable subjects (owner@id); use owner@id to require that account ID.
   # Leave empty to accept any non-wildcard owner.
   iam_github_oidc_allowed_owners: []
 
