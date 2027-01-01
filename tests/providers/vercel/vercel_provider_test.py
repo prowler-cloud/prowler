@@ -132,6 +132,69 @@ class TestVercelProviderSetupIdentity:
         assert identity.team is None
         assert identity.user_id == USER_ID
 
+    def test_setup_identity_discovers_teams_across_pages(self):
+        mock_session = VercelSession(
+            token=API_TOKEN,
+            http_session=MagicMock(),
+        )
+
+        def make_response(payload):
+            response = MagicMock()
+            response.status_code = 200
+            response.json.return_value = payload
+            response.raise_for_status = MagicMock()
+            return response
+
+        team_calls = []
+
+        def mock_get(url, params=None, timeout=None):
+            params = params or {}
+            if url.endswith("/v2/user"):
+                return make_response(
+                    {
+                        "user": {
+                            "id": USER_ID,
+                            "username": USERNAME,
+                            "email": USER_EMAIL,
+                        }
+                    }
+                )
+            if url.endswith("/v2/teams"):
+                team_calls.append(dict(params))
+                if params.get("until") == 222:
+                    return make_response(
+                        {
+                            "teams": [
+                                {
+                                    "id": "team_page2",
+                                    "name": "Page Two",
+                                    "slug": "page-two",
+                                }
+                            ],
+                            "pagination": {"count": 1, "next": None},
+                        }
+                    )
+                return make_response(
+                    {
+                        "teams": [
+                            {
+                                "id": TEAM_ID,
+                                "name": TEAM_NAME,
+                                "slug": TEAM_SLUG,
+                            }
+                        ],
+                        "pagination": {"count": 1, "next": 222},
+                    }
+                )
+            raise AssertionError(url)
+
+        mock_session.http_session.get = mock_get
+
+        identity = VercelProvider.setup_identity(mock_session)
+
+        assert [team.id for team in identity.teams] == [TEAM_ID, "team_page2"]
+        assert team_calls == [{"limit": 100}, {"limit": 100, "until": 222}]
+
 
 class TestVercelProviderValidateCredentials:
     def test_valid_credentials(self):

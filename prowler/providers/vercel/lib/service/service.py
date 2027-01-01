@@ -143,6 +143,7 @@ class VercelService:
 
         params["limit"] = params.get("limit", 100)
         all_items = []
+        seen_cursors = set()
 
         while True:
             data = self._get(path, params)
@@ -158,12 +159,14 @@ class VercelService:
             items = data.get(key, [])
             all_items.extend(items)
 
-            # Check for next page cursor
-            pagination = data.get("pagination", {})
+            # Check for next page cursor. A cursor that repeats would page
+            # forever, so stop instead of looping on it.
+            pagination = data.get("pagination") or {}
             next_cursor = pagination.get("next")
-            if not next_cursor:
+            if not next_cursor or next_cursor in seen_cursors:
                 break
 
+            seen_cursors.add(next_cursor)
             params["until"] = next_cursor
 
         return all_items
