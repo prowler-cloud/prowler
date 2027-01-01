@@ -1,6 +1,5 @@
 "use client";
 
-import { useSession } from "next-auth/react";
 import { Dispatch, SetStateAction, useActionState, useEffect } from "react";
 
 import { switchTenant } from "@/actions/users/tenants";
@@ -16,39 +15,17 @@ export const SwitchTenantForm = ({
   setIsOpen: Dispatch<SetStateAction<boolean>>;
 }) => {
   const [state, formAction] = useActionState(switchTenant, null);
-  const { update } = useSession();
   const { toast } = useToast();
   useEffect(() => {
     if (!state) return;
 
     const handleSwitch = async () => {
       if ("success" in state) {
-        try {
-          const updatedSession = await update({
-            accessToken: state.accessToken,
-            refreshToken: state.refreshToken,
-          });
-
-          if (
-            !updatedSession ||
-            ("error" in updatedSession && updatedSession.error)
-          ) {
-            throw new Error("Session update failed");
-          }
-
-          toast({
-            title: "Organization switched",
-            description: "The page will reload to apply the change.",
-          });
-          reloadPage();
-        } catch {
-          toast({
-            variant: "destructive",
-            title: "Oops! Something went wrong",
-            description: "Unable to switch organization. Please try again.",
-          });
-          setIsOpen(false);
-        }
+        toast({
+          title: "Organization switched",
+          description: "The page will reload to apply the change.",
+        });
+        reloadPage();
       } else {
         toast({
           variant: "destructive",

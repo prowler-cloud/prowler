@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { signOut } from "@/auth.config";
+import { signOut, updateSessionTokens } from "@/auth.config";
 import { apiBaseUrl, getAuthHeaders } from "@/lib/helper";
 import { handleApiError, handleApiResponse } from "@/lib/server-actions-helper";
 
@@ -93,14 +93,14 @@ export async function updateTenantName(
   }
 }
 
+const SESSION_UPDATE_ERROR = "Unable to switch organization. Please try again.";
+
 const switchTenantSchema = z.object({
   tenantId: z.uuid(),
 });
 
 interface SwitchTenantSuccess {
   success: true;
-  accessToken: string;
-  refreshToken: string;
 }
 
 interface SwitchTenantError {
@@ -156,7 +156,13 @@ export async function switchTenant(
       throw new Error("Missing tokens in switch tenant response");
     }
 
-    return { success: true, accessToken, refreshToken };
+    // Store the new tokens in the session cookie here so they never reach the browser
+    const session = await updateSessionTokens({ accessToken, refreshToken });
+    if (!session || session.error) {
+      return { error: SESSION_UPDATE_ERROR };
+    }
+
+    return { success: true };
   } catch (error) {
     return handleApiError(error);
   }
@@ -331,14 +337,12 @@ export async function deleteTenantThenSignOut(
 
 interface SwitchThenDeleteSuccess {
   success: true;
-  accessToken: string;
-  refreshToken: string;
 }
 
 interface SwitchThenDeleteError {
   error: string;
-  accessToken?: string;
-  refreshToken?: string;
+  /** The session moved to the target tenant even though the delete failed. */
+  switched?: boolean;
 }
 
 export type SwitchThenDeleteTenantState =
@@ -395,6 +399,15 @@ export async function switchThenDeleteTenant(
     if (!newAccessToken || !newRefreshToken) {
       throw new Error("Missing tokens in switch tenant response");
     }
+
+    // Move the session before deleting, so it never points at a deleted tenant
+    const session = await updateSessionTokens({
+      accessToken: newAccessToken,
+      refreshToken: newRefreshToken,
+    });
+    if (!session || session.error) {
+      return { error: SESSION_UPDATE_ERROR };
+    }
   } catch (error) {
     return handleApiError(error);
   }
@@ -417,27 +430,12 @@ export async function switchThenDeleteTenant(
       const errorDetail =
         errorData?.errors?.[0]?.detail ||
         `Failed to delete tenant: ${deleteResponse.statusText}`;
-      // Switch succeeded but delete failed — return tokens so client can still update session
-      return {
-        error: errorDetail,
-        accessToken: newAccessToken,
-        refreshToken: newRefreshToken,
-      };
+      return { error: errorDetail, switched: true };
     }
 
     revalidatePath("/profile");
-    return {
-      success: true,
-      accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
-    };
+    return { success: true };
   } catch (error) {
-    // Switch succeeded but delete threw — return tokens so client can still update session
-    const errorResult = handleApiError(error);
-    return {
-      ...errorResult,
-      accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
-    };
+    return { ...handleApiError(error), switched: true };
   }
 }

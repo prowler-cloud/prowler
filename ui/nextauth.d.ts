@@ -22,7 +22,6 @@ declare module "next-auth" {
     userId?: string;
     tenantId?: string;
     accessToken?: string;
-    refreshToken?: string;
     error?: string;
   }
 }

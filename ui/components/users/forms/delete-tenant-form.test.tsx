@@ -2,14 +2,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { deleteTenantThenSignOut } from "@/actions/users/tenants";
+import {
+  deleteTenantThenSignOut,
+  switchThenDeleteTenant,
+} from "@/actions/users/tenants";
 
 import { DeleteTenantForm } from "./delete-tenant-form";
-
-const mockUpdate = vi.fn();
-vi.mock("next-auth/react", () => ({
-  useSession: () => ({ update: mockUpdate }),
-}));
 
 vi.mock("@/auth.config", () => ({
   auth: vi.fn(),
@@ -20,6 +18,13 @@ vi.mock("@/actions/users/tenants", () => ({
   deleteTenantThenSignOut: vi.fn(),
   switchTenant: vi.fn(),
   switchThenDeleteTenant: vi.fn(),
+}));
+
+const { reloadPageMock } = vi.hoisted(() => ({
+  reloadPageMock: vi.fn(),
+}));
+vi.mock("@/lib/navigation", () => ({
+  reloadPage: reloadPageMock,
 }));
 
 const mockToast = vi.fn();
@@ -206,5 +211,40 @@ describe("DeleteTenantForm", () => {
       );
     });
     expect(screen.getByRole("button", { name: /delete/i })).toBeEnabled();
+  });
+
+  it("active-tenant submit reports a failed delete and reloads when the switch succeeded", async () => {
+    const user = userEvent.setup();
+    vi.mocked(switchThenDeleteTenant).mockResolvedValue({
+      error: "Delete failed",
+      switched: true,
+    });
+
+    render(<DeleteTenantForm {...baseProps} isActiveTenant={true} />);
+
+    await user.type(
+      screen.getByPlaceholderText("My Organization"),
+      "My Organization",
+    );
+    // jsdom lacks scrollIntoView and pointer capture, which Radix Select uses:
+    // stub the first and avoid the second by driving it with the keyboard.
+    Element.prototype.scrollIntoView = vi.fn();
+    screen.getByRole("combobox").focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "Other Org" });
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("button", { name: /delete/i }));
+
+    await waitFor(() => expect(reloadPageMock).toHaveBeenCalledOnce());
+    const formData = vi.mocked(switchThenDeleteTenant).mock.calls[0][1];
+    expect(formData.get("tenantId")).toBe("tenant-1");
+    expect(formData.get("targetTenantId")).toBe("tenant-2");
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: "destructive",
+        title: "Switch succeeded but delete failed",
+        description: "Delete failed",
+      }),
+    );
   });
 });

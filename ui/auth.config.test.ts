@@ -1,3 +1,4 @@
+import type { JWT } from "next-auth/jwt";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { authConfig } from "./auth.config";
@@ -241,13 +242,50 @@ describe("authConfig JWT callback", () => {
     expect(session).toMatchObject({
       error: "TenantSwitchError",
       accessToken: "current-access-token",
-      refreshToken: "current-refresh-token",
       tenantId: "tenant-1",
       user: {
         permissions: RESTRICTED_PERMISSIONS,
       },
     });
+    expect(result.refreshToken).toBe("current-refresh-token");
     expect(result.error).toBeUndefined();
+  });
+
+  it("should keep the refresh token out of the session sent to the browser", async () => {
+    // Given
+    const sessionCallback = authConfig.callbacks?.session;
+    if (!sessionCallback) throw new Error("Session callback is not configured");
+    const accessToken = accessTokenFor("tenant-1", 4_102_444_800);
+    const token: JWT = {
+      accessToken,
+      refreshToken: "server-only-refresh-token",
+      user_id: "user-1",
+      tenant_id: "tenant-1",
+      user: {
+        name: "Tenant User",
+        email: "tenant@example.com",
+        dateJoined: "2026-01-01",
+        permissions: RESTRICTED_PERMISSIONS,
+      },
+    };
+
+    // When
+    const session = await sessionCallback({
+      session: {
+        expires: "2026-12-31T23:59:59.999Z",
+        user: { name: "Tenant User" },
+      },
+      token,
+    } as Parameters<typeof sessionCallback>[0]);
+
+    // Then
+    expect(session).toMatchObject({
+      accessToken,
+      userId: "user-1",
+      tenantId: "tenant-1",
+    });
+    expect(session).not.toHaveProperty("refreshToken");
+    expect(JSON.stringify(session)).not.toContain("server-only-refresh-token");
   });
 
   it("should replace restricted permissions after access token refresh", async () => {
@@ -375,9 +413,9 @@ describe("authConfig JWT callback", () => {
     } as Parameters<typeof sessionCallback>[0]);
 
     // Then
+    expect(result.refreshToken).toBe("new-refresh-token");
     expect(session).toMatchObject({
       accessToken: newAccessToken,
-      refreshToken: "new-refresh-token",
       tenantId: "tenant-1",
       user: cachedUser,
     });
@@ -492,7 +530,7 @@ describe("authConfig JWT callback", () => {
       expect(result.error).toBe("RefreshAccessTokenError");
       expect(session.user).toBeUndefined();
       expect(session.accessToken).toBeUndefined();
-      expect(session.refreshToken).toBeUndefined();
+      expect(session).not.toHaveProperty("refreshToken");
     },
   );
 
@@ -544,7 +582,7 @@ describe("authConfig JWT callback", () => {
     expect(session.error).toBe("RefreshAccessTokenError");
     expect(session.user).toBeUndefined();
     expect(session.accessToken).toBeUndefined();
-    expect(session.refreshToken).toBeUndefined();
+    expect(session).not.toHaveProperty("refreshToken");
     expect(session.tenantId).toBeUndefined();
   });
 

@@ -70,7 +70,7 @@ export async function verifySessionValid(page: Page) {
   expect(session).toBeTruthy();
   expect(session.user).toBeTruthy();
   expect(session.accessToken).toBeTruthy();
-  expect(session.refreshToken).toBeTruthy();
+  expect(session.refreshToken).toBeUndefined();
   return session;
 }
 

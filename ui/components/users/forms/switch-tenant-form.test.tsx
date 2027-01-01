@@ -4,17 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SwitchTenantForm } from "./switch-tenant-form";
 
-const { mockReloadPage, mockSwitchTenant, mockToast, mockUpdate } = vi.hoisted(
-  () => ({
-    mockReloadPage: vi.fn(),
-    mockSwitchTenant: vi.fn(),
-    mockToast: vi.fn(),
-    mockUpdate: vi.fn(),
-  }),
-);
-
-vi.mock("next-auth/react", () => ({
-  useSession: () => ({ update: mockUpdate }),
+const { mockReloadPage, mockSwitchTenant, mockToast } = vi.hoisted(() => ({
+  mockReloadPage: vi.fn(),
+  mockSwitchTenant: vi.fn(),
+  mockToast: vi.fn(),
 }));
 
 vi.mock("@/actions/users/tenants", () => ({
@@ -64,15 +57,12 @@ describe("SwitchTenantForm", () => {
     expect(setIsOpen).toHaveBeenCalledWith(false);
   });
 
-  it("shows an error when the session cannot apply the tenant switch", async () => {
+  it("shows the error when the tenant switch fails", async () => {
     // Given
     const user = userEvent.setup();
     mockSwitchTenant.mockResolvedValue({
-      success: true,
-      accessToken: "switched-access-token",
-      refreshToken: "switched-refresh-token",
+      error: "Unable to switch organization. Please try again.",
     });
-    mockUpdate.mockResolvedValue({ error: "TenantSwitchError" });
     render(<SwitchTenantForm tenantId="test-uuid" setIsOpen={setIsOpen} />);
 
     // When
@@ -89,17 +79,10 @@ describe("SwitchTenantForm", () => {
     expect(mockReloadPage).not.toHaveBeenCalled();
   });
 
-  it("reloads after the session applies the tenant switch", async () => {
+  it("reloads after the tenant switch succeeds", async () => {
     // Given
     const user = userEvent.setup();
-    mockSwitchTenant.mockResolvedValue({
-      success: true,
-      accessToken: "switched-access-token",
-      refreshToken: "switched-refresh-token",
-    });
-    mockUpdate.mockResolvedValue({
-      expires: "2026-12-31T23:59:59.999Z",
-    });
+    mockSwitchTenant.mockResolvedValue({ success: true });
     render(<SwitchTenantForm tenantId="test-uuid" setIsOpen={setIsOpen} />);
 
     // When
