@@ -954,9 +954,10 @@ class TestCyberEssentialsFramework:
         assert fw is not None
         assert fw.framework == "Cyber-Essentials"
         assert fw.version == "3.3"
-        assert fw.get_providers() == ["azure", "cloudflare"]
+        assert fw.get_providers() == ["azure", "cloudflare", "gcp"]
         assert fw.supports_provider("azure")
         assert fw.supports_provider("cloudflare")
+        assert fw.supports_provider("gcp")
 
     def test_every_requirement_declares_cloudflare(self):
         # get_providers() unions provider keys across requirements, so it stays
@@ -966,6 +967,11 @@ class TestCyberEssentialsFramework:
         # whereas a missing key is an unreviewed gap.
         fw = load_compliance_framework_universal(self._path())
         missing = [req.id for req in fw.requirements if "cloudflare" not in req.checks]
+        assert missing == []
+
+    def test_every_requirement_declares_gcp(self):
+        fw = load_compliance_framework_universal(self._path())
+        missing = [req.id for req in fw.requirements if "gcp" not in req.checks]
         assert missing == []
 
     def test_cloudflare_check_ids_are_valid(self):
@@ -981,6 +987,18 @@ class TestCyberEssentialsFramework:
         assert (
             referenced <= available
         ), f"unknown Cloudflare CheckIDs: {sorted(referenced - available)}"
+
+    def test_gcp_check_ids_are_valid(self):
+        fw = load_compliance_framework_universal(self._path())
+        referenced = {
+            check for req in fw.requirements for check in req.checks.get("gcp", [])
+        }
+        assert referenced, "expected at least one GCP check mapping"
+
+        available = set(CheckMetadata.get_bulk(provider="gcp"))
+        assert (
+            referenced <= available
+        ), f"unknown GCP CheckIDs: {sorted(referenced - available)}"
 
     def test_covers_all_five_themes(self):
         fw = load_compliance_framework_universal(self._path())
