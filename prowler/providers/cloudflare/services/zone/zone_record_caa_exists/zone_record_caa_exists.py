@@ -21,7 +21,7 @@ class zone_record_caa_exists(Check):
 
         Iterates through all Cloudflare zones and verifies CAA configuration.
         The check validates two conditions:
-        1. CAA records exist for the zone
+        1. CAA records exist at the zone apex
         2. At least one record has an "issue" or "issuewild" tag specifying authorized CAs
 
         Returns:
@@ -37,11 +37,16 @@ class zone_record_caa_exists(Check):
                 resource=zone,
             )
 
-            # CAA records restrict which CAs can issue certificates
+            # CAA records restrict which CAs can issue certificates. A record on a
+            # subdomain does not apply to the zone itself. Labels are compared
+            # because internationalized names can be Punycode or Unicode
             caa_records = [
                 record
                 for record in dns_client.records
-                if record.zone_id == zone.id and record.type == "CAA"
+                if record.zone_id == zone.id
+                and record.type == "CAA"
+                and record.name
+                and record.name.count(".") == zone.name.count(".")
             ]
 
             if not caa_records:
