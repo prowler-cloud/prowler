@@ -139,9 +139,10 @@ class VercelService:
             Combined list of all items across pages.
 
         Raises:
-            VercelAPIError, VercelRateLimitError: If a page request fails,
-                with the items read so far in the error's partial_items, so
-                callers can still use the pages that succeeded.
+            VercelAPIError, VercelRateLimitError: If a page request fails or
+                the pagination cursor repeats, with the items read so far in
+                the error's partial_items, so callers can still use the pages
+                that succeeded without treating them as a complete listing.
         """
         if params is None:
             params = {}
@@ -168,12 +169,25 @@ class VercelService:
             items = data.get(key, [])
             all_items.extend(items)
 
-            # Check for next page cursor. A cursor that repeats would page
-            # forever, so stop instead of looping on it.
+            # Check for next page cursor. No cursor means the listing is
+            # complete. A repeated cursor would page forever and the listing
+            # is incomplete, so raise with the items read so far instead of
+            # returning them as if they were the full listing: callers keep
+            # the partial items but must not report PASS on them.
             pagination = data.get("pagination") or {}
             next_cursor = pagination.get("next")
-            if not next_cursor or next_cursor in seen_cursors:
+            if not next_cursor:
                 break
+            if next_cursor in seen_cursors:
+                repeated = VercelAPIError(
+                    file=__file__,
+                    message=(
+                        f"Pagination cursor repeated for {path}; "
+                        "the listing is incomplete."
+                    ),
+                )
+                repeated.partial_items = all_items
+                raise repeated
 
             seen_cursors.add(next_cursor)
             params["until"] = next_cursor

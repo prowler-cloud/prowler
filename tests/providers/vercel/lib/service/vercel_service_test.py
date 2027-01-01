@@ -50,3 +50,34 @@ class TestVercelService:
             service._paginate("/v1/items", "items")
 
         assert raised.value.partial_items == [{"id": "one"}]
+
+    def test_paginate_returns_items_when_cursor_is_exhausted(self):
+        service = VercelService.__new__(VercelService)
+        service._get = mock.MagicMock(
+            side_effect=[
+                {"items": [{"id": "one"}], "pagination": {"next": 111}},
+                {"items": [{"id": "two"}], "pagination": {"next": None}},
+            ]
+        )
+
+        assert service._paginate("/v1/items", "items") == [
+            {"id": "one"},
+            {"id": "two"},
+        ]
+
+    def test_paginate_raises_with_partial_items_on_repeated_cursor(self):
+        service = VercelService.__new__(VercelService)
+        service._get = mock.MagicMock(
+            side_effect=[
+                {"items": [{"id": "one"}], "pagination": {"next": 111}},
+                {"items": [{"id": "two"}], "pagination": {"next": 111}},
+            ]
+        )
+
+        with pytest.raises(VercelAPIError) as raised:
+            service._paginate("/v1/items", "items")
+
+        # Both pages read before the repetition are retained, but the fetch
+        # is incomplete, so callers must not treat it as a full listing.
+        assert raised.value.partial_items == [{"id": "one"}, {"id": "two"}]
+        assert service._get.call_count == 2
