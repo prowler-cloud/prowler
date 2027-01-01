@@ -2300,6 +2300,140 @@ class Test_Policy:
             not_allowed_actions=["elasticfilesystem:ClientMount"],
         )
 
+    @pytest.mark.parametrize(
+        "actions, expected",
+        [
+            # Action patterns that grant s3:PutObject or s3:DeleteObject
+            ({"Action": "*"}, True),
+            ({"Action": "s3:*"}, True),
+            ({"Action": "s3:Put*"}, True),
+            ({"Action": "s3:PutObjec*"}, True),
+            ({"Action": "s3:P*"}, True),
+            ({"Action": "s3:*Object"}, True),
+            ({"Action": "s3:PutObjec?"}, True),
+            ({"Action": "S3:putobject"}, True),
+            ({"Action": ["s3:GetObject", "s3:Del*"]}, True),
+            # Action patterns that do not
+            ({"Action": "s3:Get*"}, False),
+            ({"Action": "s3:PutObject?"}, False),
+            ({"Action": ["s3:GetObject", "s3:List*"]}, False),
+            ({"Action": "sqs:*"}, False),
+            # NotAction grants every action it does not match
+            ({"NotAction": "s3:GetObject"}, True),
+            ({"NotAction": ["s3:GetObject", "s3:PutObject"]}, True),
+            ({"NotAction": "iam:*"}, True),
+            ({"NotAction": ["s3:PutObject", "s3:DeleteObject"]}, False),
+            ({"NotAction": ["s3:put*", "s3:Delete*"]}, False),
+            ({"NotAction": "s3:*"}, False),
+            ({"NotAction": "*"}, False),
+            # Without Action or NotAction nothing is granted
+            ({}, False),
+            ({"Action": []}, False),
+            ({"NotAction": []}, False),
+        ],
+    )
+    def test_is_policy_public_not_allowed_actions_patterns(self, actions, expected):
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": "*",
+                    "Resource": "arn:aws:s3:::example_bucket/*",
+                    **actions,
+                }
+            ]
+        }
+        assert (
+            is_policy_public(
+                policy,
+                TRUSTED_AWS_ACCOUNT_NUMBER,
+                not_allowed_actions=[
+                    "s3:PutObject",
+                    "s3:DeleteObject",
+                    "s3:*",
+                    "s3:Put*",
+                    "s3:Delete*",
+                ],
+            )
+            is expected
+        )
+
+    @pytest.mark.parametrize(
+        "not_action, expected",
+        [("s3:GetObject", True), ("iam:*", True), ("s3:*", False)],
+    )
+    def test_is_policy_public_not_action_with_only_wildcard_not_allowed_actions(
+        self, not_action, expected
+    ):
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": "*",
+                    "NotAction": not_action,
+                    "Resource": "arn:aws:s3:::example_bucket/*",
+                }
+            ]
+        }
+        assert (
+            is_policy_public(
+                policy, TRUSTED_AWS_ACCOUNT_NUMBER, not_allowed_actions=["s3:*"]
+            )
+            is expected
+        )
+
+    def test_is_policy_public_not_action_with_restrictive_condition(self):
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": "*",
+                    "NotAction": "s3:GetObject",
+                    "Resource": "arn:aws:s3:::example_bucket/*",
+                    "Condition": {
+                        "StringEquals": {
+                            "aws:SourceAccount": TRUSTED_AWS_ACCOUNT_NUMBER
+                        }
+                    },
+                }
+            ]
+        }
+        assert not is_policy_public(
+            policy,
+            TRUSTED_AWS_ACCOUNT_NUMBER,
+            not_allowed_actions=["s3:PutObject"],
+        )
+
+    @pytest.mark.parametrize(
+        "actions, expected",
+        [
+            ({"Action": "sts:Assume*"}, True),
+            ({"Action": "sts:assumerole"}, True),
+            ({"Action": "sts:TagSession"}, False),
+        ],
+    )
+    def test_is_policy_public_cross_service_trust_policy_patterns(
+        self, actions, expected
+    ):
+        policy = {
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": {"Service": "ec2.amazonaws.com"},
+                    **actions,
+                }
+            ]
+        }
+        assert (
+            is_policy_public(
+                policy,
+                TRUSTED_AWS_ACCOUNT_NUMBER,
+                check_cross_service_confused_deputy=True,
+                not_allowed_actions=["sts:AssumeRole", "sts:*"],
+            )
+            is expected
+        )
+
     def test_is_policy_public_with_single_statement_object(self):
         # IAM allows "Statement" to be a single object instead of a list
         policy = {

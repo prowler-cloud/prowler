@@ -83,6 +83,60 @@ class Test_s3_bucket_policy_public_write_access_fixer:
                 s3_client_us_east_1.get_bucket_policy(Bucket=bucket_name_us)
             assert error.value.response["Error"]["Code"] == "NoSuchBucketPolicy"
 
+    @pytest.mark.parametrize(
+        "actions",
+        [{"Action": "S3:putobject"}, {"Action": "s3:PutObjec*"}],
+        ids=["letter_case", "partial_wildcard"],
+    )
+    @mock_aws
+    def test_bucket_public_write_policy_action_patterns(self, actions):
+        s3_client_us_east_1 = client("s3", region_name=AWS_REGION_US_EAST_1)
+        bucket_name_us = "bucket_test_us"
+        s3_client_us_east_1.create_bucket(
+            Bucket=bucket_name_us, ObjectOwnership="BucketOwnerEnforced"
+        )
+        public_write_policy = dumps(
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Effect": "Allow",
+                        "Principal": "*",
+                        "Resource": f"arn:aws:s3:::{bucket_name_us}/*",
+                        **actions,
+                    }
+                ],
+            }
+        )
+        s3_client_us_east_1.put_bucket_policy(
+            Bucket=bucket_name_us,
+            Policy=public_write_policy,
+        )
+
+        from prowler.providers.aws.services.s3.s3_service import S3
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.s3.s3_bucket_policy_public_write_access.s3_bucket_policy_public_write_access_fixer.s3_client",
+                new=S3(aws_provider),
+            ),
+        ):
+            # Test Fixer
+            from prowler.providers.aws.services.s3.s3_bucket_policy_public_write_access.s3_bucket_policy_public_write_access_fixer import (
+                fixer,
+            )
+
+            assert fixer(bucket_name_us, AWS_REGION_US_EAST_1)
+            with pytest.raises(s3_client_us_east_1.exceptions.ClientError) as error:
+                s3_client_us_east_1.get_bucket_policy(Bucket=bucket_name_us)
+            assert error.value.response["Error"]["Code"] == "NoSuchBucketPolicy"
+
     @mock_aws
     def test_bucket_public_write_policy_error(self):
         s3_client_us_east_1 = client("s3", region_name=AWS_REGION_US_EAST_1)
@@ -386,3 +440,139 @@ class Test_s3_bucket_policy_public_write_access_fixer:
             )
             assert policy["Id"] == "PutObjPolicy"
             assert policy["Statement"] == [cloudfront_statement]
+
+    @pytest.mark.parametrize(
+        "removed_sids, block_public_policy, expected_sids, expected_writes",
+        [
+            ([], False, ["PublicNotAction", "DenyInsecureTransport"], 0),
+            (
+                ["PublicWritePolicy"],
+                False,
+                ["PublicNotAction", "DenyInsecureTransport"],
+                1,
+            ),
+            # S3 rejects both the first policy and the retry, because the NotAction statement is still public
+            (
+                ["PublicWritePolicy", "PublicRead"],
+                True,
+                [
+                    "PublicWritePolicy",
+                    "PublicRead",
+                    "PublicNotAction",
+                    "DenyInsecureTransport",
+                ],
+                2,
+            ),
+        ],
+        ids=["only_not_action", "with_public_write", "block_public_policy"],
+    )
+    @mock_aws
+    def test_bucket_public_write_policy_keeps_not_action_statements(
+        self, removed_sids, block_public_policy, expected_sids, expected_writes
+    ):
+        s3_client_us_east_1 = client("s3", region_name=AWS_REGION_US_EAST_1)
+        bucket_name_us = "bucket_test_us"
+        s3_client_us_east_1.create_bucket(
+            Bucket=bucket_name_us, ObjectOwnership="BucketOwnerEnforced"
+        )
+        resource = f"arn:aws:s3:::{bucket_name_us}/*"
+        statements = {
+            "PublicWritePolicy": {
+                "Sid": "PublicWritePolicy",
+                "Effect": "Allow",
+                "Principal": "*",
+                "Action": "s3:PutObject",
+                "Resource": resource,
+            },
+            "PublicRead": {
+                "Sid": "PublicRead",
+                "Effect": "Allow",
+                "Principal": "*",
+                "Action": "s3:GetObject",
+                "Resource": resource,
+            },
+            "PublicNotAction": {
+                "Sid": "PublicNotAction",
+                "Effect": "Allow",
+                "Principal": "*",
+                "NotAction": "s3:DeleteObject",
+                "Resource": resource,
+            },
+            "DenyInsecureTransport": {
+                "Sid": "DenyInsecureTransport",
+                "Effect": "Deny",
+                "Principal": "*",
+                "Action": "s3:*",
+                "Resource": resource,
+                "Condition": {"Bool": {"aws:SecureTransport": "false"}},
+            },
+        }
+        s3_client_us_east_1.put_bucket_policy(
+            Bucket=bucket_name_us,
+            Policy=dumps(
+                {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        statements[sid]
+                        for sid in (
+                            *removed_sids,
+                            "PublicNotAction",
+                            "DenyInsecureTransport",
+                        )
+                    ],
+                }
+            ),
+        )
+
+        written_policies = []
+
+        def mock_make_api_call(self, operation_name, kwarg):
+            if operation_name in ("PutBucketPolicy", "DeleteBucketPolicy"):
+                written_policies.append(loads(kwarg.get("Policy", "{}")))
+            if block_public_policy:
+                return mock_make_api_call_block_public_policy(
+                    self, operation_name, kwarg
+                )
+            return _orig_make_api_call(self, operation_name, kwarg)
+
+        from prowler.providers.aws.services.s3.s3_service import S3
+
+        aws_provider = set_mocked_aws_provider([AWS_REGION_US_EAST_1])
+
+        with (
+            mock.patch(
+                "prowler.providers.common.provider.Provider.get_global_provider",
+                return_value=aws_provider,
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.s3.s3_bucket_policy_public_write_access.s3_bucket_policy_public_write_access_fixer.s3_client",
+                new=S3(aws_provider),
+            ),
+            mock.patch(
+                "prowler.providers.aws.services.s3.s3_bucket_policy_public_write_access.s3_bucket_policy_public_write_access_fixer.logger",
+            ) as mock_logger,
+            mock.patch(
+                "botocore.client.BaseClient._make_api_call",
+                new=mock_make_api_call,
+            ),
+        ):
+            # Test Fixer
+            from prowler.providers.aws.services.s3.s3_bucket_policy_public_write_access.s3_bucket_policy_public_write_access_fixer import (
+                fixer,
+            )
+
+            assert fixer(bucket_name_us, AWS_REGION_US_EAST_1) is False
+
+        policy = loads(
+            s3_client_us_east_1.get_bucket_policy(Bucket=bucket_name_us)["Policy"]
+        )
+        assert policy["Statement"] == [statements[sid] for sid in expected_sids]
+
+        # Every policy sent to S3 keeps the NotAction statement
+        assert len(written_policies) == expected_writes
+        for written_policy in written_policies:
+            assert statements["PublicNotAction"] in written_policy["Statement"]
+
+        manual_review_warning = mock_logger.warning.call_args_list[0].args[0]
+        assert "manual review" in manual_review_warning
+        assert "['PublicNotAction']" in manual_review_warning

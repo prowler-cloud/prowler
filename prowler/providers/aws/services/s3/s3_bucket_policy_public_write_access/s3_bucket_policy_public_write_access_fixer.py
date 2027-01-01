@@ -68,6 +68,21 @@ def _apply_statements(
         regional_client.delete_bucket_policy(Bucket=bucket_name)
 
 
+def _warn_manual_review(region: str, bucket_name: str, statements: list) -> None:
+    """
+    Log the public write NotAction statements that the fixer keeps in the bucket policy.
+    Args:
+        region (str): AWS region where the S3 bucket exists.
+        bucket_name (str): The S3 bucket name.
+        statements (list): The public write NotAction statements kept in the policy.
+    """
+    logger.warning(
+        f"{region} -- The policy of bucket {bucket_name} grants public write access through NotAction. "
+        f"These statements can also grant read access, so they are not removed and need a manual review: "
+        f"{[statement.get('Sid', '<no Sid>') for statement in statements]}"
+    )
+
+
 def fixer(resource_id: str, region: str) -> bool:
     """
     Modify the S3 bucket's policy to remove public write access.
@@ -75,6 +90,8 @@ def fixer(resource_id: str, region: str) -> bool:
     such as service principal grants or Deny statements that enforce TLS. If no statement is left, the policy is deleted.
     If S3 rejects the new policy because it is still public (Block Public Access "BlockPublicPolicy" is enabled),
     the remaining public statements are removed as well and a warning lists them.
+    Statements that use NotAction are never removed, because they can grant read and write access together.
+    If any of them grants public write access, a warning lists it for manual review and the fixer returns False.
     Requires the s3:GetBucketPolicy, s3:PutBucketPolicy and s3:DeleteBucketPolicy permissions.
     Permissions:
     {
@@ -95,7 +112,8 @@ def fixer(resource_id: str, region: str) -> bool:
         resource_id (str): The S3 bucket name.
         region (str): AWS region where the S3 bucket exists.
     Returns:
-        bool: True if the operation is successful (policy updated), False otherwise.
+        bool: True if the operation is successful (policy updated), False if it fails or if a public write
+            NotAction statement is left for manual review.
     """
     try:
         regional_client = s3_client.regional_clients[region]
@@ -106,11 +124,23 @@ def fixer(resource_id: str, region: str) -> bool:
         if isinstance(statements, dict):
             statements = [statements]
 
+        manual_review_statements = [
+            statement
+            for statement in statements
+            if statement.get("NotAction")
+            and _grants_public_write(statement, s3_client.audited_account)
+        ]
         remaining_statements = [
             statement
             for statement in statements
-            if not _grants_public_write(statement, s3_client.audited_account)
+            if statement.get("NotAction")
+            or not _grants_public_write(statement, s3_client.audited_account)
         ]
+
+        if manual_review_statements:
+            _warn_manual_review(region, resource_id, manual_review_statements)
+            if len(remaining_statements) == len(statements):
+                return False
 
         try:
             _apply_statements(
@@ -120,10 +150,12 @@ def fixer(resource_id: str, region: str) -> bool:
             # With S3 Block Public Access "BlockPublicPolicy" enabled, S3 rejects any new policy that is
             # still public (e.g. a public read statement kept from the original policy). The bucket owner
             # does not allow public policies, so remove the remaining public statements too and retry.
+            # Public NotAction statements are kept here as well, so S3 can also reject the retry.
             public_statements = [
                 statement
                 for statement in remaining_statements
-                if is_policy_public(
+                if not statement.get("NotAction")
+                and is_policy_public(
                     {"Statement": [statement]}, s3_client.audited_account
                 )
             ]
@@ -150,4 +182,4 @@ def fixer(resource_id: str, region: str) -> bool:
         )
         return False
     else:
-        return True
+        return not manual_review_statements
