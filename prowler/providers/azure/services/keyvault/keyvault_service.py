@@ -9,7 +9,7 @@ from azure.mgmt.keyvault import KeyVaultManagementClient
 
 from prowler.lib.logger import logger
 from prowler.providers.azure.azure_provider import AzureProvider
-from prowler.providers.azure.lib.service.service import AzureService
+from prowler.providers.azure.lib.service.service import MAX_WORKERS, AzureService
 from prowler.providers.azure.services.monitor.monitor_client import monitor_client
 from prowler.providers.azure.services.monitor.monitor_service import DiagnosticSetting
 
@@ -212,9 +212,12 @@ class KeyVault(AzureService):
                 items = [
                     {"key_client": key_client, "prop": prop} for prop in properties
                 ]
-                rotation_results = self.__threading_call__(
-                    self._get_single_rotation_policy, items
-                )
+                # The vaults already fill the service thread pool, so waiting there
+                # for more tasks would block forever.
+                with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+                    rotation_results = list(
+                        executor.map(self._get_single_rotation_policy, items)
+                    )
 
                 for name, policy in rotation_results:
                     if policy and name in keys_dict:
