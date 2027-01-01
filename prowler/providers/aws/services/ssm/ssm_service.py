@@ -1,14 +1,17 @@
 import json
 import time
 from enum import Enum
-from typing import ClassVar, Optional
+from typing import ClassVar, Literal, Optional
 
-from botocore.client import ClientError
+from botocore.client import BaseClient
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic.v1 import BaseModel
 
 from prowler.lib.logger import logger
 from prowler.lib.scan_filters.scan_filters import is_resource_filtered
 from prowler.providers.aws.lib.service.service import AWSService
+
+DOCUMENT_PUBLIC_SHARING_SETTING_ID = "/ssm/documents/console/public-sharing-permission"
 
 
 class SSM(AWSService):
@@ -23,6 +26,61 @@ class SSM(AWSService):
         self.__threading_call__(self._describe_document_permission)
         self.__threading_call__(self._list_resource_compliance_summaries)
         self.__threading_call__(self._describe_instance_information)
+
+    def get_document_public_sharing_settings(
+        self,
+    ) -> list["DocumentPublicSharingSetting"]:
+        """Read the account's SSM document public sharing settings on demand."""
+        settings = self.thread_pool.map(
+            self._get_document_public_sharing_setting, self.regional_clients.values()
+        )
+        return [setting for setting in settings if setting is not None]
+
+    def _get_document_public_sharing_setting(
+        self, regional_client: BaseClient
+    ) -> Optional["DocumentPublicSharingSetting"]:
+        """Return a confirmed account-level setting from one audited Region."""
+        region = regional_client.meta.region_name
+        setting_arn = (
+            f"arn:{self.audited_partition}:ssm:{region}:{self.audited_account}:"
+            f"servicesetting{DOCUMENT_PUBLIC_SHARING_SETTING_ID}"
+        )
+        if self.audit_resources and not is_resource_filtered(
+            setting_arn, self.audit_resources
+        ):
+            return None
+
+        try:
+            response = regional_client.get_service_setting(
+                SettingId=DOCUMENT_PUBLIC_SHARING_SETTING_ID
+            )
+        except (BotoCoreError, ClientError) as error:
+            logger.error(
+                f"{region} -- ssm:GetServiceSetting could not retrieve the SSM "
+                f"document public sharing setting: {error}"
+            )
+            return None
+
+        setting = response.get("ServiceSetting") or {}
+        status = setting.get("Status")
+        setting_value = setting.get("SettingValue")
+        if status not in {"Default", "Customized"} or setting_value not in {
+            "Enable",
+            "Disable",
+        }:
+            logger.warning(
+                f"{region} -- Cannot evaluate the SSM document public sharing "
+                f"setting from ssm:GetServiceSetting (Status={status!r}, "
+                f"SettingValue={setting_value!r})."
+            )
+            return None
+
+        return DocumentPublicSharingSetting(
+            id=self.audited_account,
+            arn=setting.get("ARN") or setting_arn,
+            region=region,
+            setting_value=setting_value,
+        )
 
     def _list_documents(self, regional_client):
         logger.info("SSM - Listing Documents...")
@@ -181,6 +239,15 @@ class SSM(AWSService):
 class ResourceStatus(Enum):
     COMPLIANT = "COMPLIANT"
     NON_COMPLIANT = "NON_COMPLIANT"
+
+
+class DocumentPublicSharingSetting(BaseModel):
+    """The account-level document public sharing setting for one AWS Region."""
+
+    id: str
+    arn: str
+    region: str
+    setting_value: Literal["Enable", "Disable"]
 
 
 class ComplianceResource(BaseModel):

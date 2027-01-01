@@ -1,0 +1,42 @@
+{
+  "Provider": "aws",
+  "CheckID": "ssm_account_document_block_public_sharing_enabled",
+  "CheckTitle": "SSM documents are protected from new public sharing at the account level",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices",
+    "Effects/Data Exposure"
+  ],
+  "ServiceName": "ssm",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "critical",
+  "ResourceType": "Other",
+  "ResourceGroup": "devops",
+  "Description": "The account-level block public sharing setting for SSM documents is evaluated in each AWS Region. When enabled, this setting blocks new public shares of SSM documents.",
+  "Risk": "Allowing public sharing can expose operational scripts and configuration details if a user with document sharing permissions makes an SSM document public.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/securityhub/latest/userguide/ssm-controls.html#ssm-7",
+    "https://docs.aws.amazon.com/systems-manager/latest/userguide/documents-ssm-sharing.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws ssm update-service-setting --setting-id /ssm/documents/console/public-sharing-permission --setting-value Disable --region <region>",
+      "NativeIaC": "",
+      "Other": "1. In the AWS console, select the affected Region.\n2. Open Systems Manager > Documents > Preferences.\n3. Edit Block public sharing, select the Block public sharing check box, and save.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Enable block public sharing for SSM documents in each AWS Region. Review existing public documents and restrict their sharing permissions to the accounts that need access.",
+      "Url": "https://hub.prowler.com/check/ssm_account_document_block_public_sharing_enabled"
+    }
+  },
+  "Categories": [
+    "internet-exposed"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "ssm_documents_set_as_public"
+  ],
+  "Notes": "The setting applies to new public shares. Documents that are already public retain their sharing permissions."
+}
