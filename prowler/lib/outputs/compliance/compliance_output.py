@@ -1,4 +1,4 @@
-from csv import DictWriter
+from csv import writer
 from functools import wraps
 from pathlib import Path
 from typing import Callable, List, Optional
@@ -151,22 +151,17 @@ class ComplianceOutput(Output):
                 and not self._file_descriptor.closed
             ):
                 if self._data:
-                    csv_writer = DictWriter(
-                        self._file_descriptor,
-                        fieldnames=[
-                            field.upper() for field in self._data[0].dict().keys()
-                        ],
-                        delimiter=";",
-                    )
+                    # The rows are flat models, so their values are read directly:
+                    # converting each row to a dictionary and matching its keys to
+                    # the header takes longer than writing it.
+                    fields = list(self._data[0].__fields__)
+                    csv_writer = writer(self._file_descriptor, delimiter=";")
                     if self._file_descriptor.tell() == 0:
-                        csv_writer.writeheader()
-                    for finding in self._data:
-                        csv_writer.writerow(
-                            {
-                                k.upper(): sanitize_csv_value(v)
-                                for k, v in finding.dict().items()
-                            }
-                        )
+                        csv_writer.writerow([field.upper() for field in fields])
+                    csv_writer.writerows(
+                        [sanitize_csv_value(getattr(row, field)) for field in fields]
+                        for row in self._data
+                    )
                 if self.close_file or self._from_cli:
                     self._file_descriptor.close()
         except Exception as error:

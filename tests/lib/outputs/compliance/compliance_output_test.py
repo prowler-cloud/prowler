@@ -14,8 +14,10 @@ per call with ``include_manual``, the flag the universal exporters use.
 import importlib
 import pkgutil
 from csv import DictReader
+from typing import Optional
 
 import pytest
+from pydantic.v1 import BaseModel
 
 import prowler.lib.outputs.compliance as compliance_outputs
 from prowler.lib.outputs.compliance.compliance_output import ComplianceOutput
@@ -195,3 +197,37 @@ def test_streamed_csv_holds_each_manual_requirement_once(tmp_path):
     assert [row["STATUS"] for row in rows].count("MANUAL") == 1
     assert [row["RESOURCEID"] for row in rows].count(_MANUAL_RESOURCE_ID) == 1
     assert len(rows) == 4
+
+
+class _Row(BaseModel):
+    Provider: str
+    Requirements_Attributes_Section: Optional[str] = None
+    Muted: bool = False
+
+
+def test_csv_header_and_values(tmp_path):
+    file_path = tmp_path / "rows.csv"
+    writer = AWSENS(
+        findings=[_finding_for(ENS_RD2022_AWS)],
+        compliance=ENS_RD2022_AWS,
+        file_path=str(file_path),
+        from_cli=False,
+    )
+
+    writer._data = [
+        _Row(Provider="aws", Requirements_Attributes_Section='one; "two"\nthree'),
+        _Row(Provider="=cmd()", Muted=True),
+    ]
+    writer.batch_write_data_to_file()
+    writer._data = [_Row(Provider="last")]
+    writer.close_file = True
+    writer.batch_write_data_to_file()
+
+    # The header is written once, empty values stay empty and formulas are escaped.
+    with open(file_path, newline="") as csv_file:
+        assert csv_file.read() == (
+            "PROVIDER;REQUIREMENTS_ATTRIBUTES_SECTION;MUTED\r\n"
+            'aws;"one; ""two""\nthree";False\r\n'
+            "'=cmd();;True\r\n"
+            "last;;False\r\n"
+        )
