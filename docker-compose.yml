@@ -16,6 +16,8 @@ services:
     hostname: "prowler-api"
     image: prowlercloud/prowler-api:${PROWLER_API_VERSION:-stable}
     restart: unless-stopped
+    environment:
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
     env_file:
       - path: .env
         required: false
@@ -71,6 +73,8 @@ services:
       - POSTGRES_USER=${POSTGRES_ADMIN_USER}
       - POSTGRES_PASSWORD=${POSTGRES_ADMIN_PASSWORD}
       - POSTGRES_DB=${POSTGRES_DB}
+      # Listen on the port the API connects to
+      - PGPORT=${POSTGRES_PORT:-5432}
     env_file:
       - path: .env
         required: false
@@ -137,6 +141,8 @@ services:
     restart: unless-stopped
     # Give Celery soft shutdown time to drain/re-queue in-flight tasks on stop.
     stop_grace_period: 120s
+    environment:
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
     env_file:
       - path: .env
         required: false
@@ -162,6 +168,8 @@ services:
   worker-beat:
     image: prowlercloud/prowler-api:${PROWLER_API_VERSION:-stable}
     restart: unless-stopped
+    environment:
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
     env_file:
       - path: ./.env
         required: false
