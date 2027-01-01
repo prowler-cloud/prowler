@@ -18,6 +18,7 @@ import pytest
 from api.attack_paths.queries import get_query_by_id
 from api.attack_paths.queries.aws import (
     AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_IAM_ADMIN_USERS_WITHOUT_MFA,
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_QUERIES,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
@@ -36,7 +37,11 @@ PATHFINDING_CLOUD_QUERIES = [
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
 ]
-NEW_PATHFINDING_QUERIES = [*PATHFINDING_CLOUD_QUERIES, AWS_EKS_PUBLIC_CLUSTER_ADMIN]
+NEW_PATHFINDING_QUERIES = [
+    *PATHFINDING_CLOUD_QUERIES,
+    AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_IAM_ADMIN_USERS_WITHOUT_MFA,
+]
 
 # Cypher keywords that indicate a mutating query (not allowed; queries are read-only).
 MUTATING_KEYWORDS = re.compile(
@@ -233,6 +238,21 @@ class TestNewPathfindingQueriesAccuracy:
             )
             assert resource_match in query.cypher
             assert f"WHERE res{suffix}.value = '*'" in query.cypher
+
+
+def test_iam_admin_users_without_mfa_paths():
+    query = get_query_by_id("aws-iam-admin-users-without-mfa")
+    assert query is AWS_IAM_ADMIN_USERS_WITHOUT_MFA
+    assert query.outcome is AttackPathsQueryOutcome.RESOURCE_INVENTORY
+    cypher = query.cypher
+    assert "(aws:AWSAccount {id: $provider_uid})-[:RESOURCE]->(user:AWSUser)" in cypher
+    assert "(user)-[:HAS_FINDING]-(mfa:ProwlerFinding {status: 'FAIL'})" in cypher
+    assert "mfa.check_id = 'iam_user_mfa_enabled_console_access'" in cypher
+    assert "(user)-[:MEMBER_AWS_GROUP*0..1]->(holder)" in cypher
+    assert "(holder)-[:POLICY]->(policy:AWSManagedPolicy)" in cypher
+    for partition in ("aws", "aws-cn", "aws-us-gov"):
+        assert f"'arn:{partition}:iam::aws:policy/AdministratorAccess'" in cypher
+    assert "policy.name" not in cypher
 
 
 def test_eks_public_cluster_admin_path():
