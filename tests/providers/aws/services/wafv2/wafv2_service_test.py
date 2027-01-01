@@ -1,10 +1,12 @@
 from unittest.mock import patch
 
 import botocore
+import pytest
 from boto3 import client, resource
+from botocore.stub import Stubber
 from moto import mock_aws
 
-from prowler.providers.aws.services.wafv2.wafv2_service import WAFv2
+from prowler.providers.aws.services.wafv2.wafv2_service import Scope, WAFv2, WebAclv2
 from tests.providers.aws.utils import (
     AWS_REGION_EU_WEST_1,
     AWS_REGION_US_EAST_1,
@@ -21,6 +23,10 @@ PAGED_ACL_FIRST_ARN = (
 )
 PAGED_ACL_SECOND_ARN = (
     "arn:aws:wafv2:us-east-1:123456789012:regional/webacl/paged-web-acl-2"
+)
+ASSOCIATED_ALB_ARN = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/test-alb/1234567890123456"
+ASSOCIATED_USER_POOL_ARN = (
+    "arn:aws:cognito-idp:eu-west-1:123456789012:userpool/eu-west-1_testpool"
 )
 
 
@@ -331,6 +337,114 @@ class Test_WAFv2_Service:
         assert len(wafv2.web_acls) == 1
         assert len(wafv2.web_acls[waf_arn].user_pools) == 1
         assert user_pool["Arn"] in wafv2.web_acls[waf_arn].user_pools
+
+    @pytest.mark.parametrize(
+        "failed_resource_types, expected_albs, expected_user_pools",
+        [
+            ([], [ASSOCIATED_ALB_ARN], [ASSOCIATED_USER_POOL_ARN]),
+            (["APPLICATION_LOAD_BALANCER"], [], [ASSOCIATED_USER_POOL_ARN]),
+            (["COGNITO_USER_POOL"], [ASSOCIATED_ALB_ARN], []),
+            (["APPLICATION_LOAD_BALANCER", "COGNITO_USER_POOL"], [], []),
+        ],
+    )
+    @mock_aws
+    def test_resource_lookup_errors_are_isolated(
+        self, failed_resource_types, expected_albs, expected_user_pools
+    ):
+        """A failed resource type does not discard another type's associations."""
+        wafv2 = WAFv2(set_mocked_aws_provider([AWS_REGION_EU_WEST_1]))
+        acl = WebAclv2(
+            arn="arn:aws:wafv2:eu-west-1:123456789012:regional/webacl/test/12345678",
+            name="test",
+            id="12345678",
+            albs=[],
+            user_pools=[],
+            region=AWS_REGION_EU_WEST_1,
+        )
+        with (
+            Stubber(wafv2.regional_clients[acl.region]) as stubber,
+            patch(
+                "prowler.providers.aws.services.wafv2.wafv2_service.logger"
+            ) as logger,
+        ):
+            for resource_type, arn in (
+                ("APPLICATION_LOAD_BALANCER", ASSOCIATED_ALB_ARN),
+                ("COGNITO_USER_POOL", ASSOCIATED_USER_POOL_ARN),
+            ):
+                parameters = {"WebACLArn": acl.arn, "ResourceType": resource_type}
+                if resource_type in failed_resource_types:
+                    stubber.add_client_error(
+                        "list_resources_for_web_acl",
+                        service_error_code="AccessDeniedException",
+                        service_message="Association lookup denied",
+                        expected_params=parameters,
+                    )
+                else:
+                    stubber.add_response(
+                        "list_resources_for_web_acl",
+                        {"ResourceArns": [arn]},
+                        parameters,
+                    )
+
+            wafv2._list_resources_for_web_acl(acl)
+            stubber.assert_no_pending_responses()
+
+        assert acl.albs == expected_albs
+        assert acl.user_pools == expected_user_pools
+        assert logger.error.call_count == len(failed_resource_types)
+        for resource_type, logged_call in zip(
+            failed_resource_types, logger.error.call_args_list
+        ):
+            assert resource_type in logged_call.args[0]
+            assert "AccessDeniedException" in logged_call.args[0]
+
+    @mock_aws
+    def test_resource_lookups_with_no_associations(self):
+        """Successful empty responses keep both association lists empty."""
+        wafv2 = WAFv2(set_mocked_aws_provider([AWS_REGION_EU_WEST_1]))
+        acl = WebAclv2(
+            arn="arn:aws:wafv2:eu-west-1:123456789012:regional/webacl/test/12345678",
+            name="test",
+            id="12345678",
+            albs=[],
+            user_pools=[],
+            region=AWS_REGION_EU_WEST_1,
+        )
+        with Stubber(wafv2.regional_clients[acl.region]) as stubber:
+            for resource_type in ("APPLICATION_LOAD_BALANCER", "COGNITO_USER_POOL"):
+                stubber.add_response(
+                    "list_resources_for_web_acl",
+                    {"ResourceArns": []},
+                    {"WebACLArn": acl.arn, "ResourceType": resource_type},
+                )
+
+            wafv2._list_resources_for_web_acl(acl)
+            stubber.assert_no_pending_responses()
+
+        assert acl.albs == []
+        assert acl.user_pools == []
+
+    @mock_aws
+    def test_cloudfront_acl_does_not_list_regional_resources(self):
+        """CloudFront associations must not use ListResourcesForWebACL."""
+        wafv2 = WAFv2(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+        acl = WebAclv2(
+            arn="arn:aws:wafv2:us-east-1:123456789012:global/webacl/test/12345678",
+            name="test",
+            id="12345678",
+            albs=[],
+            user_pools=[],
+            region=AWS_REGION_US_EAST_1,
+            scope=Scope.CLOUDFRONT,
+        )
+        with patch.object(
+            wafv2.regional_clients[acl.region], "list_resources_for_web_acl"
+        ) as list_resources:
+            wafv2._list_resources_for_web_acl(acl)
+
+        list_resources.assert_not_called()
+        assert acl.albs == []
+        assert acl.user_pools == []
 
     @mock_aws
     def test_list_tags(self):
