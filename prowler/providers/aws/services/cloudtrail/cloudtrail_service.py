@@ -99,8 +99,8 @@ class Cloudtrail(AWSService):
     def _get_trail_status(self):
         """Retrieve the logging status of every named trail, one ``GetTrailStatus`` call per trail.
 
-        Sets ``is_logging`` from the response, and ``latest_cloudwatch_delivery_time``
-        when the trail reports a ``LatestCloudWatchLogsDeliveryTime``.
+        Records logging status, whether CloudTrail reports an S3 log delivery
+        error, and the latest CloudWatch Logs delivery time when available.
 
         A trail whose status cannot be read keeps its ``is_logging`` default of ``False``
         and records the exception class name in ``status_error``, so a check can report an
@@ -117,6 +117,9 @@ class Cloudtrail(AWSService):
                     try:
                         status = client.get_trail_status(Name=trail.arn)
                         trail.is_logging = status["IsLogging"]
+                        trail.has_s3_delivery_error = bool(
+                            (status.get("LatestDeliveryError") or "").strip()
+                        )
                         if "LatestCloudWatchLogsDeliveryTime" in status:
                             trail.latest_cloudwatch_delivery_time = status[
                                 "LatestCloudWatchLogsDeliveryTime"
@@ -313,6 +316,7 @@ class Trail(BaseModel):
     # Region holds the region where the trail is audited
     region: str
     is_logging: bool = None
+    has_s3_delivery_error: Optional[bool] = None
     log_file_validation_enabled: bool = None
     latest_cloudwatch_delivery_time: datetime = None
     s3_bucket: str = None

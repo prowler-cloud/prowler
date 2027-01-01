@@ -1,0 +1,40 @@
+{
+  "Provider": "aws",
+  "CheckID": "cloudtrail_s3_log_delivery_no_errors",
+  "CheckTitle": "CloudTrail trail reports no S3 log delivery error in the queried Region",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "cloudtrail",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "AwsCloudTrailTrail",
+  "ResourceGroup": "monitoring",
+  "Description": "**AWS CloudTrail** reports errors delivering log files to Amazon S3 in `LatestDeliveryError`. This check evaluates the status of each actively logging trail in one queried Region, including for multi-Region trails. Request timeouts are excluded from this field, so an empty value does not guarantee that all log files arrived.",
+  "Risk": "A trail can continue recording events while **audit logs** fail to reach Amazon S3. Gaps in the central archive can delay detection and leave incident responders without the evidence needed to reconstruct account activity.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/awscloudtrail/latest/APIReference/API_GetTrailStatus.html",
+    "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-s3-bucket-policy-for-cloudtrail.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "",
+      "Other": "1. In CloudTrail, open Trails and select the affected trail. Review the S3 delivery error and the destination bucket and prefix.\n2. Confirm the bucket exists and Requester Pays is disabled.\n3. Correct the bucket policy to allow CloudTrail to check the bucket ACL and write to the configured log prefix. Restrict access to the trail ARN.\n4. Confirm that new log files arrive in S3 and the delivery error clears in the affected Region.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Grant **CloudTrail** least-privilege access to the destination bucket. Scope `s3:GetBucketAcl` and `s3:PutObject` to the appropriate resources and restrict access with `aws:SourceArn`. Monitor log arrivals after changes to the bucket or trail.",
+      "Url": "https://hub.prowler.com/check/cloudtrail_s3_log_delivery_no_errors"
+    }
+  },
+  "Categories": [
+    "logging",
+    "forensics-ready"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": ""
+}
