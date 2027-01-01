@@ -63,6 +63,11 @@ The Prowler sync task enriches the Cartography graph with the following labels a
 | `HAS_FINDING`          | `(resource)-[:HAS_FINDING]->(:ProwlerFinding)` finding link |
 | `TRUSTS_AWS_PRINCIPAL` | Role trust relationship                                     |
 | `STS_ASSUMEROLE_ALLOW` | Principal can assume a role                                 |
+| `EKSAccessEntry`       | `STANDARD` EKS access entry for a same-account IAM user     |
+| `EKSAccessPolicy`      | EKS cluster admin policy (`AmazonEKSClusterAdminPolicy`)    |
+| `HAS_ACCESS_ENTRY`     | `(:EKSCluster)-[:HAS_ACCESS_ENTRY]->(:EKSAccessEntry)`      |
+| `PRINCIPAL`            | `(:EKSAccessEntry)-[:PRINCIPAL]->(:AWSUser)`                |
+| `ASSOCIATED_POLICY`    | `(:EKSAccessEntry)-[:ASSOCIATED_POLICY {scope: 'cluster'}]->(:EKSAccessPolicy)` |
 
 ### Internal Isolation Labels
 
