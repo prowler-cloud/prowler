@@ -1,0 +1,1 @@
+`organizations_scp_check_deny_regions` check for AWS provider no longer passes when the region-restricting SCP is not attached to any target, when an unconditional Allow SCP applies to the same target as an Allow-based restriction, or when no regions are configured, and reports unverified attachment when policy targets cannot be listed
