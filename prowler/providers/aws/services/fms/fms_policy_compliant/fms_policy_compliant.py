@@ -25,7 +25,7 @@ class fms_policy_compliant(Check):
                             )
                             report.status = "FAIL"
                             report.status_extended = f"FMS with non-compliant policy {policy.name} for account {policy_to_account.account_id}."
-                            report.region = fms_client.region
+                            report.region = policy.region
                             non_compliant_policy = True
                             break
                     if non_compliant_policy:
