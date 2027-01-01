@@ -87,6 +87,21 @@ def _is_unconditional_all_resources_statement(statement: dict) -> bool:
     return "*" in resources
 
 
+def _deny_can_apply_to_service(statement: dict, service: str) -> bool:
+    """Return False when every Resource of a Deny is an ARN of another service."""
+    resources = statement.get("Resource", "*")
+    if isinstance(resources, str):
+        resources = [resources]
+    if service == "*" or not isinstance(resources, list) or not resources:
+        return True
+    for resource in resources:
+        arn = resource.split(":", 5) if isinstance(resource, str) else []
+        # Anything that is not a complete ARN (e.g. "*") may cover the service
+        if len(arn) < 6 or iam_pattern_matches(arn[2], service):
+            return True
+    return False
+
+
 def get_effective_actions(
     policy: dict, include_scoped_denies: bool = False
 ) -> set[str]:
@@ -242,18 +257,25 @@ def check_full_service_access(service: str, policy: dict) -> bool:
         )
     )
 
+    statements = policy.get("Statement", [])
+    if not isinstance(statements, list):
+        statements = [statements]
+
+    # A Deny on another service's resources cannot restrict this service
+    applicable_statements = [
+        statement
+        for statement in statements
+        if str(statement.get("Effect", "")).strip().lower() != "deny"
+        or _deny_can_apply_to_service(statement, service)
+    ]
     effective_allowed_actions = get_effective_actions(
-        policy, include_scoped_denies=True
+        {**policy, "Statement": applicable_statements}, include_scoped_denies=True
     )
 
     if not all_target_service_actions.issubset(effective_allowed_actions):
         return False
 
     actions_allowed_on_all_resources = set()
-    statements = policy.get("Statement", [])
-    if not isinstance(statements, list):
-        statements = [statements]
-
     all_aws_actions_for_inversion = None
 
     for statement in statements:

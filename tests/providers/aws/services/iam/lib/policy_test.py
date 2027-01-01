@@ -322,6 +322,56 @@ class Test_Policy:
             assert check_full_service_access("kms", policy) is False
             assert "kms:Decrypt" in get_effective_actions(policy)
 
+    def test_check_full_service_access_denies_on_other_services(self):
+        allow = {"Effect": "Allow", "Action": "kms:*", "Resource": "*"}
+        not_action_denies = [
+            {
+                "Effect": "Deny",
+                "NotAction": "kms:*",
+                "Resource": "arn:aws:s3:::bucket-a/*",
+            },
+            {
+                "Effect": "Deny",
+                "NotAction": "iam:*",
+                "Resource": "arn:aws:s3:::bucket-b/*",
+            },
+        ]
+        policy = {"Version": "2012-10-17", "Statement": [allow, *not_action_denies]}
+        assert check_full_service_access("kms", policy) is True
+
+    @pytest.mark.parametrize(
+        "resource, expected",
+        [
+            (["arn:aws:s3:::bucket/*", "arn:aws:sns:*:*:topic"], True),
+            (["arn:aws:s3:::bucket/*", "arn:aws:kms:*:*:key/*"], False),
+            ("arn:aws:k?s:*:*:key/*", False),
+            ("arn:aws:*:*:*:*", False),
+            ("arn:aws:*", False),
+            ("*", False),
+            ([], False),
+        ],
+    )
+    def test_check_full_service_access_deny_resource_service(self, resource, expected):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "kms:*", "Resource": "*"},
+                {"Effect": "Deny", "Action": "kms:Decrypt", "Resource": resource},
+            ],
+        }
+        assert check_full_service_access("kms", policy) is expected
+
+    def test_check_full_service_access_admin_keeps_scoped_denies(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {"Effect": "Deny", "Action": "s3:*", "Resource": "arn:aws:s3:::bucket"},
+            ],
+        }
+        assert check_full_service_access("*", policy) is False
+        assert check_full_service_access("kms", policy) is True
+
     def test_check_full_service_access_multiple_allow_not_action(self):
         disjoint = {
             "Version": "2012-10-17",
