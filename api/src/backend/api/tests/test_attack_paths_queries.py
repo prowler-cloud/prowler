@@ -17,6 +17,7 @@ import re
 import pytest
 from api.attack_paths.queries import get_query_by_id
 from api.attack_paths.queries.aws import (
+    AWS_CLOUDFRONT_PUBLIC_WRITE_S3_ORIGINS,
     AWS_EKS_PUBLIC_CLUSTER_ADMIN,
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_QUERIES,
@@ -36,7 +37,11 @@ PATHFINDING_CLOUD_QUERIES = [
     AWS_IAM_PRIVESC_DELETE_USER_PERMISSIONS_BOUNDARY,
     AWS_SSO_PRIVESC_PERMISSION_SET_ESCALATION,
 ]
-NEW_PATHFINDING_QUERIES = [*PATHFINDING_CLOUD_QUERIES, AWS_EKS_PUBLIC_CLUSTER_ADMIN]
+NEW_PATHFINDING_QUERIES = [
+    *PATHFINDING_CLOUD_QUERIES,
+    AWS_EKS_PUBLIC_CLUSTER_ADMIN,
+    AWS_CLOUDFRONT_PUBLIC_WRITE_S3_ORIGINS,
+]
 
 # Cypher keywords that indicate a mutating query (not allowed; queries are read-only).
 MUTATING_KEYWORDS = re.compile(
@@ -233,6 +238,31 @@ class TestNewPathfindingQueriesAccuracy:
             )
             assert resource_match in query.cypher
             assert f"WHERE res{suffix}.value = '*'" in query.cypher
+
+
+def test_cloudfront_public_write_s3_origins():
+    query = get_query_by_id("aws-cloudfront-public-write-s3-origins")
+    assert query is AWS_CLOUDFRONT_PUBLIC_WRITE_S3_ORIGINS
+    assert query.outcome is AttackPathsQueryOutcome.PUBLIC_EXPOSURE
+    assert (
+        "(aws:AWSAccount {id: $provider_uid})-[:RESOURCE]->"
+        "(dist:CloudFrontDistribution)-[:SERVES_FROM]->(bucket:S3Bucket)"
+        in query.cypher
+    )
+    assert "dist.enabled = true" in query.cypher
+    assert "MATCH (aws)-[:RESOURCE]->(bucket)" in query.cypher
+    assert (
+        "MATCH (bucket)-[:HAS_FINDING]-(evidence:ProwlerFinding {status: 'FAIL'})"
+        in query.cypher
+    )
+    assert "evidence.check_id = 's3_bucket_policy_public_write_access'" in query.cypher
+    assert "s3_bucket_public_write_acl" not in query.cypher
+
+
+def test_cloudfront_public_write_groups_by_distribution_and_bucket():
+    cypher = AWS_CLOUDFRONT_PUBLIC_WRITE_S3_ORIGINS.cypher
+    assert "WITH dist, bucket, head(collect(path)) AS origin_path" in cypher
+    assert "WITH collect(origin_path) AS paths" in cypher
 
 
 def test_eks_public_cluster_admin_path():
