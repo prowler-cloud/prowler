@@ -8,7 +8,8 @@ class autoscaling_group_capacity_rebalance_enabled(Check):
     def execute(self):
         findings = []
         for group in autoscaling_client.groups:
-            if group.load_balancers and group.target_groups:
+            # Capacity Rebalancing only acts on Spot Instances
+            if group.uses_spot:
                 report = Check_Report_AWS(metadata=self.metadata(), resource=group)
 
                 report.status = "FAIL"

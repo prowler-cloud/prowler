@@ -15,6 +15,8 @@ class AutoScaling(AWSService):
         self.__threading_call__(self._describe_launch_configurations)
         self.groups = []
         self.__threading_call__(self._describe_auto_scaling_groups)
+        self.ec2_regional_clients = provider.generate_regional_clients("ec2") or {}
+        self.__threading_call__(self._describe_spot_usage, self.groups)
 
     def _describe_launch_configurations(self, regional_client):
         logger.info("AutoScaling - Describing Launch Configurations...")
@@ -96,6 +98,11 @@ class AutoScaling(AWSService):
                                 )
                                 .get("LaunchTemplate", {})
                                 .get("LaunchTemplateSpecification", {}),
+                                on_demand_percentage=group.get(
+                                    "MixedInstancesPolicy", {}
+                                )
+                                .get("InstancesDistribution", {})
+                                .get("OnDemandPercentageAboveBaseCapacity", 100),
                                 health_check_type=group.get("HealthCheckType", ""),
                                 load_balancers=group.get("LoadBalancerNames", []),
                                 target_groups=group.get("TargetGroupARNs", []),
@@ -108,6 +115,45 @@ class AutoScaling(AWSService):
         except Exception as error:
             logger.error(
                 f"{regional_client.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
+    def _describe_spot_usage(self, group):
+        """Set whether the instances the group launches can be Spot Instances."""
+        logger.info("AutoScaling - Describing Spot Usage...")
+        try:
+            if group.mixed_instances_policy_launch_template:
+                # A launch template that requests Spot is not valid in these groups
+                group.uses_spot = group.on_demand_percentage < 100
+            elif group.launch_template:
+                versions = self.ec2_regional_clients[
+                    group.region
+                ].describe_launch_template_versions(
+                    LaunchTemplateId=group.launch_template["LaunchTemplateId"],
+                    Versions=[group.launch_template.get("Version") or "$Default"],
+                )[
+                    "LaunchTemplateVersions"
+                ]
+                group.uses_spot = any(
+                    version["LaunchTemplateData"]
+                    .get("InstanceMarketOptions", {})
+                    .get("MarketType")
+                    == "spot"
+                    for version in versions
+                )
+            elif group.launch_configuration_name:
+                configurations = self.regional_clients[
+                    group.region
+                ].describe_launch_configurations(
+                    LaunchConfigurationNames=[group.launch_configuration_name]
+                )[
+                    "LaunchConfigurations"
+                ]
+                group.uses_spot = any(
+                    configuration.get("SpotPrice") for configuration in configurations
+                )
+        except Exception as error:
+            logger.error(
+                f"{group.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
 
@@ -177,6 +223,8 @@ class Group(BaseModel):
     capacity_rebalance: bool
     launch_template: dict = {}
     mixed_instances_policy_launch_template: dict = {}
+    on_demand_percentage: int = 100
+    uses_spot: bool = False
     health_check_type: str
     load_balancers: list = []
     target_groups: list = []
