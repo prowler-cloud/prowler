@@ -1096,8 +1096,8 @@ class AwsProvider(Provider):
             resource_tags_values = []
             tagged_resources = []
             for tag in resource_tags:
-                key = tag.split("=")[0]
-                value = tag.split("=")[1]
+                # Tag values can contain "="
+                key, value = tag.split("=", 1)
                 resource_tags_values.append({"Key": key, "Values": [value]})
             # Get Resources with resource_tags for all regions
             for regional_client in self.generate_regional_clients(

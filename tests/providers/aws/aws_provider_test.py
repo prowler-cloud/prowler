@@ -1464,6 +1464,32 @@ aws:
         assert instance_arn in tagged_resources
 
     @mock_aws
+    def test_get_tagged_resources_value_with_equals_sign(self):
+        ec2_client = client("ec2", region_name=AWS_REGION_EU_CENTRAL_1)
+        instance_ids = [
+            ec2_client.run_instances(
+                ImageId=EXAMPLE_AMI_ID,
+                MinCount=1,
+                MaxCount=1,
+                TagSpecifications=[
+                    {
+                        "ResourceType": "instance",
+                        "Tags": [{"Key": "filter", "Value": value}],
+                    }
+                ],
+            )["Instances"][0]["InstanceId"]
+            for value in ("team=security", "team")
+        ]
+
+        aws_provider = AwsProvider(
+            regions=[AWS_REGION_EU_CENTRAL_1],
+            resource_tags=["filter=team=security"],
+        )
+
+        assert len(aws_provider.audit_resources) == 1
+        assert aws_provider.audit_resources[0].endswith(instance_ids[0])
+
+    @mock_aws
     def test_aws_provider_resource_tags(self):
         resource_arn = [AWS_ACCOUNT_ARN]
         aws_provider = AwsProvider(
