@@ -8,6 +8,13 @@ from prowler.lib.logger import logger
 from prowler.providers.kubernetes.kubernetes_provider import KubernetesProvider
 from prowler.providers.kubernetes.lib.service.service import KubernetesService
 
+CONTROL_PLANE_CONTAINERS = (
+    "etcd",
+    "kube-apiserver",
+    "kube-controller-manager",
+    "kube-scheduler",
+)
+
 
 class Core(KubernetesService):
     def __init__(self, provider: KubernetesProvider):
@@ -27,7 +34,9 @@ class Core(KubernetesService):
             for namespace in self.namespaces:
                 pods = self.client.list_namespaced_pod(namespace)
                 for pod in pods.items:
-                    containers = self._build_containers(pod.spec.containers)
+                    containers = self._build_containers(
+                        pod.spec.containers, pod.metadata.namespace
+                    )
                     init_containers = self._build_containers(pod.spec.init_containers)
                     ephemeral_containers = self._build_containers(
                         pod.spec.ephemeral_containers
@@ -64,14 +73,25 @@ class Core(KubernetesService):
             )
 
     @staticmethod
-    def _build_containers(containers) -> dict:
-        """Build container models while preserving container and host port values."""
+    def _build_containers(containers, namespace: str = None) -> dict:
+        """Build container models while preserving container and host port values.
+
+        The args of the control plane containers are added to their command, because
+        some distributions, such as RKE2, set the flags there. The args of any other
+        container are left out, since they can hold secrets and findings include them.
+        """
         pod_containers = {}
         for container in containers or []:
+            command = container.command or []
+            if (
+                namespace == "kube-system"
+                and container.name in CONTROL_PLANE_CONTAINERS
+            ):
+                command = [*command, *(container.args or [])]
             pod_containers[container.name] = Container(
                 name=container.name,
                 image=container.image,
-                command=container.command if container.command else None,
+                command=command or None,
                 ports=(
                     [
                         {

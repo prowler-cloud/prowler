@@ -135,3 +135,63 @@ def test_build_containers_preserves_hostport(host_port):
     )
 
     assert containers["app"].ports == [{"containerPort": 80, "hostPort": host_port}]
+
+
+@pytest.mark.parametrize(
+    "namespace, name, command, args, expected",
+    [
+        pytest.param(
+            "kube-system",
+            "kube-apiserver",
+            ["kube-apiserver", "--profiling=false"],
+            None,
+            ["kube-apiserver", "--profiling=false"],
+            id="command-only",
+        ),
+        pytest.param(
+            "kube-system",
+            "kube-apiserver",
+            ["kube-apiserver"],
+            ["--profiling=false"],
+            ["kube-apiserver", "--profiling=false"],
+            id="command-and-args",
+        ),
+        pytest.param(
+            "kube-system",
+            "kube-apiserver",
+            None,
+            ["--profiling=false"],
+            ["--profiling=false"],
+            id="args-only",
+        ),
+        pytest.param("kube-system", "kube-apiserver", None, None, None, id="neither"),
+        pytest.param(
+            "kube-system",
+            "sidecar",
+            ["sidecar"],
+            ["--password=example"],
+            ["sidecar"],
+            id="other-container",
+        ),
+        pytest.param(
+            "default",
+            "etcd",
+            ["etcd"],
+            ["--password=example"],
+            ["etcd"],
+            id="other-namespace",
+        ),
+    ],
+)
+def test_build_containers_args(namespace, name, command, args, expected):
+    """Add the args to the command only for the control plane containers."""
+    containers = Core._build_containers(
+        [
+            client.V1Container(
+                name=name, image="example:1.0", command=command, args=args
+            )
+        ],
+        namespace,
+    )
+
+    assert containers[name].command == expected
