@@ -262,8 +262,80 @@ class Test_Bedrock_Service:
         bedrock = Bedrock(aws_provider)
         assert bedrock.guardrails[GUARDRAIL_ARN].sensitive_information_filter
         assert bedrock.guardrails[GUARDRAIL_ARN].prompt_attack_filter_strength == "HIGH"
+        assert len(bedrock.guardrails[GUARDRAIL_ARN].content_filters) == 1
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].type == "PROMPT_ATTACK"
+        )
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].input_strength
+            == "HIGH"
+        )
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].output_strength
+            == "NONE"
+        )
+        assert bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].input_action is None
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].output_action is None
+        )
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].input_enabled is None
+        )
+        assert (
+            bedrock.guardrails[GUARDRAIL_ARN].content_filters[0].output_enabled is None
+        )
+        assert bedrock.guardrails[GUARDRAIL_ARN].has_blocked_input_messaging is True
+        assert bedrock.guardrails[GUARDRAIL_ARN].has_blocked_outputs_messaging is True
         assert bedrock.guardrails[GUARDRAIL_ARN].detail_retrieved is True
         assert bedrock.guardrails[GUARDRAIL_ARN].detail_error is None
+
+    @mock_aws
+    def test_get_guardrail_content_filter_actions_and_enabled_flags(self):
+        """Explicit inputAction/outputAction and inputEnabled/outputEnabled must be preserved."""
+
+        def _mock(self, operation_name, kwarg):
+            if operation_name == "ListGuardrails":
+                return {
+                    "guardrails": [
+                        {
+                            "id": "test-id",
+                            "name": "test",
+                            "arn": GUARDRAIL_ARN,
+                            "status": "READY",
+                        }
+                    ]
+                }
+            if operation_name == "GetGuardrail":
+                return {
+                    "guardrailId": "test-id",
+                    "guardrailArn": GUARDRAIL_ARN,
+                    "name": "test",
+                    "status": "READY",
+                    "contentPolicy": {
+                        "filters": [
+                            {
+                                "type": "HATE",
+                                "inputStrength": "HIGH",
+                                "outputStrength": "MEDIUM",
+                                "inputAction": "BLOCK",
+                                "outputAction": "NONE",
+                                "inputEnabled": True,
+                                "outputEnabled": False,
+                            }
+                        ]
+                    },
+                }
+            return {}
+
+        aws_provider = set_mocked_aws_provider(audited_regions=[AWS_REGION_US_EAST_1])
+        with mock.patch("botocore.client.BaseClient._make_api_call", new=_mock):
+            bedrock = Bedrock(aws_provider)
+
+        cf = bedrock.guardrails[GUARDRAIL_ARN].content_filters[0]
+        assert cf.input_action == "BLOCK"
+        assert cf.output_action == "NONE"
+        assert cf.input_enabled is True
+        assert cf.output_enabled is False
 
     @mock.patch("botocore.client.BaseClient._make_api_call", new=mock_make_api_call)
     @mock_aws
