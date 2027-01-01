@@ -48,6 +48,7 @@ class Defender(M365Service):
         """
         super().__init__(provider)
         self.malware_policies = []
+        self.malware_rules = {}
         self.outbound_spam_policies = {}
         self.outbound_spam_rules = {}
         self.antiphishing_policies = {}

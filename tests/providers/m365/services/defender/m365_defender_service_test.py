@@ -800,3 +800,23 @@ def test_defender__get_domain_dmarc_configurations_marks_discovery_failure():
     # An empty result caused by a discovery failure must be distinguishable.
     assert domain_dmarc_configurations == {}
     assert defender_service.domain_discovery_failed is True
+
+
+def test_defender_initializes_malware_rules_when_exchange_connection_fails():
+    mock_powershell = MagicMock()
+    mock_powershell.connect_exchange_online.return_value = False
+
+    with (
+        patch(
+            "prowler.providers.m365.lib.service.service.M365PowerShell",
+            return_value=mock_powershell,
+        ),
+        patch(
+            "prowler.providers.m365.services.defender.defender_service.Defender._get_domain_dmarc_configurations",
+            new=AsyncMock(return_value={}),
+        ),
+    ):
+        defender = Defender(set_mocked_m365_provider())
+
+    assert defender.malware_policies == []
+    assert defender.malware_rules == {}
