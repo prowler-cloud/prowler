@@ -1,0 +1,1 @@
+`ec2_launch_template_imdsv2_required` no longer passes launch templates that do not require IMDSv2: it now evaluates the default version and takes unset options from the account default, so some templates move from PASS to FAIL

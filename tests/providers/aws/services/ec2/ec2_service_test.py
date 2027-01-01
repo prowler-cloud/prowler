@@ -21,6 +21,7 @@ from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
     AWS_REGION_EU_WEST_1,
     AWS_REGION_US_EAST_1,
+    mocked_api_response,
     set_mocked_aws_provider,
 )
 
@@ -929,6 +930,42 @@ class Test_EC2_Service:
         ):
             assert ec2_client.instance_metadata_defaults[0].http_tokens == "required"
 
+    # Test _get_instance_metadata_defaults, which moto does not support
+    @mock_aws
+    def test_get_instance_metadata_defaults_by_region(self):
+        def mock_get_instance_metadata_defaults(self, operation_name, kwarg):
+            if operation_name == "GetInstanceMetadataDefaults":
+                if self.meta.region_name == AWS_REGION_EU_WEST_1:
+                    raise ClientError(
+                        {"Error": {"Code": "UnauthorizedOperation", "Message": ""}},
+                        operation_name,
+                    )
+                return mocked_api_response(
+                    "ec2",
+                    operation_name,
+                    {
+                        "AccountLevel": {
+                            "HttpTokens": "required",
+                            "HttpEndpoint": "disabled",
+                        }
+                    },
+                )
+            return make_api_call(self, operation_name, kwarg)
+
+        with mock.patch(
+            "botocore.client.BaseClient._make_api_call",
+            new=mock_get_instance_metadata_defaults,
+        ):
+            ec2 = EC2(
+                set_mocked_aws_provider([AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1])
+            )
+
+        # The region where the read fails has no entry
+        assert len(ec2.instance_metadata_defaults) == 1
+        assert ec2.instance_metadata_defaults[0].region == AWS_REGION_US_EAST_1
+        assert ec2.instance_metadata_defaults[0].http_tokens == "required"
+        assert ec2.instance_metadata_defaults[0].http_endpoint == "disabled"
+
     # Test EC2 Describe Addresses
     @mock_aws
     def test__describe_addresses__(self):
@@ -1145,6 +1182,13 @@ class Test_EC2_Service:
                 }
             ],
         )
+        ec2_client.create_launch_template_version(
+            LaunchTemplateName=TEMPLATE_NAME,
+            LaunchTemplateData={"InstanceType": TEMPLATE_INSTANCE_TYPE},
+        )
+        ec2_client.modify_launch_template(
+            LaunchTemplateName=TEMPLATE_NAME, DefaultVersion="2"
+        )
 
         # EC2 client for this test class
         aws_provider = set_mocked_aws_provider(
@@ -1159,6 +1203,7 @@ class Test_EC2_Service:
             ec2.launch_templates[0].arn
             == f"arn:aws:ec2:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:launch-template/{ec2.launch_templates[0].id}"
         )
+        assert ec2.launch_templates[0].default_version_number == 2
         assert ec2.launch_templates[0].tags == [
             {"Key": "test", "Value": "test"},
         ]

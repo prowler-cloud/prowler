@@ -694,6 +694,7 @@ class EC2(AWSService):
             self.instance_metadata_defaults.append(
                 InstanceMetadataDefaults(
                     http_tokens=account_level.get("HttpTokens", None),
+                    http_endpoint=account_level.get("HttpEndpoint", None),
                     instances=instances_in_region,
                     region=regional_client.region,
                 )
@@ -750,6 +751,9 @@ class EC2(AWSService):
                                 region=regional_client.region,
                                 versions=[],
                                 tags=template.get("Tags"),
+                                default_version_number=template.get(
+                                    "DefaultVersionNumber"
+                                ),
                             )
                         )
 
@@ -1010,6 +1014,7 @@ class AmiBlockPublicAccess(BaseModel):
 
 class InstanceMetadataDefaults(BaseModel):
     http_tokens: Optional[str]
+    http_endpoint: Optional[str] = None
     instances: bool
     region: str
 
@@ -1035,6 +1040,7 @@ class LaunchTemplate(BaseModel):
     region: str
     versions: list[LaunchTemplateVersion] = []
     tags: Optional[list] = []
+    default_version_number: Optional[int] = None
 
 
 class VpnEndpoint(BaseModel):
