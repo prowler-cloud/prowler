@@ -62,3 +62,20 @@ async def test_a_refused_deletion_is_an_error(
     async with Client(mcp_root_server) as client:
         with pytest.raises(Exception, match="Not found"):
             await client.call_tool("prowler_delete_mute_rule", {"rule_id": "m1"})
+
+
+async def test_a_rule_id_cannot_walk_the_request_onto_another_endpoint(
+    mcp_root_server, mock_api_client, mock_router
+):
+    """An id of ``../providers/p1`` once deleted the provider and reported a mute rule gone."""
+    mock_router.add("DELETE", "/api/v1/mute-rules/../providers/p1", status=204)
+
+    async with Client(mcp_root_server) as client:
+        await client.call_tool(
+            "prowler_delete_mute_rule", {"rule_id": "../providers/p1"}
+        )
+
+    assert (
+        mock_router.requests[-1].url.raw_path
+        == b"/api/v1/mute-rules/..%2Fproviders%2Fp1"
+    )

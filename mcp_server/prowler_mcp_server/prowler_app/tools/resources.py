@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import Field
 
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.resources import (
     DetailedResource,
     ResourceEventsResponse,
@@ -209,7 +210,7 @@ class ResourcesTools(BaseTool):
 
         # Get API response and transform to detailed format
         api_response = await self.api_client.get(
-            f"/resources/{resource_id}", params=params
+            url_path("resources", resource_id), params=params
         )
         detailed_resource = DetailedResource.from_api_response(
             api_response.get("data", {})
@@ -399,7 +400,7 @@ class ResourcesTools(BaseTool):
         clean_params = self.api_client.build_filter_params(params)
 
         api_response = await self.api_client.get(
-            f"/resources/{resource_id}/events", params=clean_params
+            url_path("resources", resource_id, "events"), params=clean_params
         )
         events_response = ResourceEventsResponse.from_api_response(api_response)
 

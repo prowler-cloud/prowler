@@ -11,6 +11,7 @@ from pydantic import Field
 
 from prowler_mcp_server.lib.errors import InvalidArgument
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.providers import (
     ProviderConnectionStatus,
     ProviderDeletionResult,
@@ -320,7 +321,7 @@ class ProvidersTools(BaseTool):
 
         # A failure of the request itself is left to the shared classifier: the
         # deletion never started, so there is no partial state to describe.
-        task_response = await self.api_client.delete(f"/providers/{provider_id}")
+        task_response = await self.api_client.delete(url_path("providers", provider_id))
         task_id = task_response.get("data", {}).get("id")
 
         if not task_id:
@@ -374,7 +375,7 @@ class ProvidersTools(BaseTool):
         """
         state = None
         try:
-            task = await self.api_client.get(f"/tasks/{task_id}")
+            task = await self.api_client.get(url_path("tasks", task_id))
             state = task.get("data", {}).get("attributes", {}).get("state")
         except Exception as e:
             self.logger.error(f"Could not read the state of task {task_id}: {e}")
@@ -510,7 +511,7 @@ class ProvidersTools(BaseTool):
             }
         }
         result = await self.api_client.patch(
-            f"/providers/{prowler_provider_id}", json_data=update_body
+            url_path("providers", prowler_provider_id), json_data=update_body
         )
         if result.get("data", {}).get("attributes", {}).get("alias") != alias:
             raise ToolError(
@@ -579,7 +580,7 @@ class ProvidersTools(BaseTool):
         """
         try:
             response = await self.api_client.get(
-                f"/providers/secrets/{secret_id}",
+                url_path("providers", "secrets", secret_id),
                 params={"fields[provider-secrets]": "secret_type"},
             )
             secret_type = (
@@ -634,7 +635,7 @@ class ProvidersTools(BaseTool):
             }
             try:
                 response = await self.api_client.patch(
-                    f"/providers/secrets/{existing_secret_id}",
+                    url_path("providers", "secrets", existing_secret_id),
                     json_data=update_body,
                 )
                 self.logger.info("Credentials updated successfully")
@@ -697,7 +698,7 @@ class ProvidersTools(BaseTool):
         try:
             # Initiate the connection test task
             task_response = await self.api_client.post(
-                f"/providers/{prowler_provider_id}/connection", json_data={}
+                url_path("providers", prowler_provider_id, "connection"), json_data={}
             )
             task_id = task_response.get("data", {}).get("id")
 
@@ -746,5 +747,5 @@ class ProvidersTools(BaseTool):
             Provider data dictionary
         """
         return await self.api_client.get(
-            f"/providers/{prowler_provider_id}",
+            url_path("providers", prowler_provider_id),
         )

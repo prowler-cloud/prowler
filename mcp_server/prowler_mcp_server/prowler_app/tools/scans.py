@@ -9,6 +9,7 @@ from fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.scans import (
     DetailedScan,
     ScanCreationResult,
@@ -166,7 +167,9 @@ class ScansTools(BaseTool):
             "fields[scans]": "name,trigger,state,progress,duration,unique_resource_count,started_at,completed_at,scheduled_at,next_scan_at,inserted_at"
         }
 
-        api_response = await self.api_client.get(f"/scans/{scan_id}", params=params)
+        api_response = await self.api_client.get(
+            url_path("scans", scan_id), params=params
+        )
         detailed_scan = DetailedScan.from_api_response(api_response["data"])
 
         return detailed_scan.model_dump()
@@ -237,7 +240,7 @@ class ScansTools(BaseTool):
         # The scan exists from here on, so a failure to read it back must name
         # the ID rather than read as "the scan was not created".
         try:
-            scan_response = await self.api_client.get(f"/scans/{scan_id}")
+            scan_response = await self.api_client.get(url_path("scans", scan_id))
             scan_info = DetailedScan.from_api_response(scan_response["data"])
         except Exception as e:
             # The failure itself is logged, not relayed: what it says is the
@@ -348,7 +351,7 @@ class ScansTools(BaseTool):
         2. Use this tool with the scan 'id' and new name
         """
         api_response = await self.api_client.patch(
-            f"/scans/{scan_id}",
+            url_path("scans", scan_id),
             json_data={
                 "data": {
                     "type": "scans",

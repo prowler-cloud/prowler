@@ -16,6 +16,7 @@ from pydantic import Field
 
 from prowler_mcp_server.lib.errors import ProwlerAPIError
 from prowler_mcp_server.lib.types import NonBlankStr
+from prowler_mcp_server.lib.urls import url_path
 from prowler_mcp_server.prowler_app.models.roles import (
     DetailedRole,
     RolesListResponse,
@@ -96,7 +97,7 @@ class RolesTools(BaseTool):
         1. Use `prowler_list_roles` to browse roles and find the target role 'id'
         2. Use this tool with that 'id' to inspect exactly what the role grants
         """
-        api_response = await self.api_client.get(f"/roles/{role_id}")
+        api_response = await self.api_client.get(url_path("roles", role_id))
         detailed_role = DetailedRole.from_api_response(api_response["data"])
 
         return detailed_role.model_dump()
@@ -170,7 +171,7 @@ class RolesTools(BaseTool):
         # drops role IDs that do not exist in this tenant, which would leave the
         # user with no role at all. Confirm the role exists before replacing.
         try:
-            await self.api_client.get(f"/roles/{role_id}")
+            await self.api_client.get(url_path("roles", role_id))
         except ProwlerAPIError as e:
             if e.status_code != 404:
                 # Only a not-found says anything about the role ID. A permission
@@ -189,7 +190,7 @@ class RolesTools(BaseTool):
         # PATCH replaces the user's whole role set with this single role, the
         # same call the Prowler UI makes when changing a user's role.
         await self.api_client.patch(
-            f"/users/{user_id}/relationships/roles",
+            url_path("users", user_id, "relationships", "roles"),
             json_data={"data": [{"type": "roles", "id": role_id}]},
         )
 
@@ -225,7 +226,7 @@ class RolesTools(BaseTool):
             The user's roles as DetailedRole instances (empty list if none)
         """
         response = await self.api_client.get(
-            f"/users/{user_id}", params={"include": "roles"}
+            url_path("users", user_id), params={"include": "roles"}
         )
         included = response.get("included", []) or []
 
