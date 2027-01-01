@@ -5,7 +5,11 @@ import yaml
 from boto3 import client
 from moto import mock_aws
 
-from prowler.providers.aws.services.ssm.ssm_service import SSM, ResourceStatus
+from prowler.providers.aws.services.ssm.ssm_service import (
+    SSM,
+    Document,
+    ResourceStatus,
+)
 from tests.providers.aws.utils import (
     AWS_ACCOUNT_NUMBER,
     AWS_REGION_US_EAST_1,
@@ -202,3 +206,67 @@ class Test_SSM_Service:
         )
         assert ssm.compliance_resources[instance_id].region == AWS_REGION_US_EAST_1
         assert ssm.compliance_resources[instance_id].status == ResourceStatus.COMPLIANT
+
+
+def _ssm_with_documents(names):
+    ssm = SSM.__new__(SSM)
+    ssm.documents = {
+        f"arn:aws:ssm:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:document/{name}": Document(
+            arn=f"arn:aws:ssm:{AWS_REGION_US_EAST_1}:{AWS_ACCOUNT_NUMBER}:document/{name}",
+            name=name,
+            region=AWS_REGION_US_EAST_1,
+        )
+        for name in names
+    }
+    return ssm
+
+
+class Test_SSM_Document_Permission_Collection:
+    def test_error_on_one_document_does_not_skip_later_documents(self):
+        class ErrorThenPublicClient:
+            region = AWS_REGION_US_EAST_1
+
+            def describe_document_permission(self, Name, PermissionType, **kwargs):
+                assert PermissionType == "Share"
+                if Name == "broken-doc":
+                    raise botocore.exceptions.ClientError(
+                        {
+                            "Error": {
+                                "Code": "InvalidDocumentOperation",
+                                "Message": "boom",
+                            }
+                        },
+                        "DescribeDocumentPermission",
+                    )
+                return {"AccountIds": ["all"]}
+
+        ssm = _ssm_with_documents(["broken-doc", "public-doc"])
+        ssm._describe_document_permission(ErrorThenPublicClient())
+
+        documents = {doc.name: doc for doc in ssm.documents.values()}
+        # The failed document stays unknown (None), it is not marked private.
+        assert documents["broken-doc"].account_owners is None
+        # The later public document is still collected.
+        assert documents["public-doc"].account_owners == ["all"]
+
+    def test_document_permission_follows_next_token(self):
+        class PagedClient:
+            region = AWS_REGION_US_EAST_1
+
+            def __init__(self):
+                self.calls = []
+
+            def describe_document_permission(self, Name, PermissionType, **kwargs):
+                assert PermissionType == "Share"
+                self.calls.append(kwargs.get("NextToken"))
+                if kwargs.get("NextToken") == "page-2":
+                    return {"AccountIds": ["999999999999"]}
+                return {"AccountIds": [AWS_ACCOUNT_NUMBER], "NextToken": "page-2"}
+
+        client = PagedClient()
+        ssm = _ssm_with_documents(["shared-doc"])
+        ssm._describe_document_permission(client)
+
+        document = next(iter(ssm.documents.values()))
+        assert document.account_owners == [AWS_ACCOUNT_NUMBER, "999999999999"]
+        assert client.calls == [None, "page-2"]

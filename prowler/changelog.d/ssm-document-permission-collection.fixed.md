@@ -1,0 +1,1 @@
+SSM document permission collection no longer aborts on the first failing document or drops shares beyond the first DescribeDocumentPermission page, so `ssm_documents_set_as_public` stops passing public or untrusted-shared documents
