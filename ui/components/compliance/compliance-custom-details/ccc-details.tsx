@@ -63,7 +63,7 @@ export const CCCCustomDetails = ({ requirement }: CCCDetailsProps) => {
           <div className="flex flex-col gap-3">
             {section.data.map((mapping, index) => (
               <div key={index} className="flex flex-col gap-1">
-                <span className="text-muted-foreground text-xs font-medium">
+                <span className="text-text-neutral-tertiary text-xs font-medium">
                   {mapping.ReferenceId}
                 </span>
                 <div className="flex flex-wrap gap-2">

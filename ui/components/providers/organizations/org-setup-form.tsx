@@ -341,7 +341,7 @@ export function OrgSetupForm({
               />
             )}
 
-            <p className="text-muted-foreground text-sm">
+            <p className="text-text-neutral-tertiary text-sm">
               Enter the Organization ID for the accounts you want to add to
               Prowler.
             </p>
@@ -425,7 +425,7 @@ export function OrgSetupForm({
               isRequired={false}
             />
 
-            <p className="text-muted-foreground text-sm">
+            <p className="text-text-neutral-tertiary text-sm">
               {organizationNameFallbackHint(ORGANIZATION_TYPE.AWS)}
             </p>
           </div>

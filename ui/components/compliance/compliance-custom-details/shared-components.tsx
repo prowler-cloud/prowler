@@ -25,7 +25,7 @@ export const ComplianceDetailSection = ({
 }) => {
   return (
     <div>
-      <h4 className="text-muted-foreground mb-2 text-sm font-medium">
+      <h4 className="text-text-neutral-tertiary mb-2 text-sm font-medium">
         {title}
       </h4>
       {children}
@@ -69,7 +69,7 @@ export const ComplianceBadge = ({
 
   return (
     <div className="flex items-center gap-2">
-      <span className="text-muted-foreground text-sm font-medium">
+      <span className="text-text-neutral-tertiary text-sm font-medium">
         {label}:
       </span>
       <Badge variant={actualVariant}>{value}</Badge>
@@ -91,7 +91,7 @@ export const ComplianceBulletList = ({
       <div className="flex flex-col gap-2">
         {items.map((item: string, index: number) => (
           <div key={index} className="flex items-start gap-2">
-            <span className="text-muted-foreground mt-1 text-xs">•</span>
+            <span className="text-text-neutral-tertiary mt-1 text-xs">•</span>
             <ComplianceDetailText>{item}</ComplianceDetailText>
           </div>
         ))}

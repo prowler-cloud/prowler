@@ -27,7 +27,7 @@ export const OktaIDaaSStigCustomDetails = ({
       <ComplianceBadgeContainer>
         {severity && (
           <div className="flex items-center gap-2">
-            <span className="text-muted-foreground text-sm font-medium">
+            <span className="text-text-neutral-tertiary text-sm font-medium">
               Severity:
             </span>
             <SeverityBadge severity={severity.toLowerCase() as Severity} />

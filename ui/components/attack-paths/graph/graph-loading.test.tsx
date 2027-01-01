@@ -20,7 +20,7 @@ describe("GraphLoading", () => {
       "animate-spin",
     );
     expect(screen.getByText("Loading Attack Paths graph...")).toHaveClass(
-      "text-muted-foreground",
+      "text-text-neutral-tertiary",
       "text-sm",
     );
   });

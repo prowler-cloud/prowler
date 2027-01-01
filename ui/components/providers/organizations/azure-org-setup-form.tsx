@@ -247,7 +247,7 @@ export function AzureOrgSetupForm({
               />
             )}
 
-            <p className="text-muted-foreground text-sm">
+            <p className="text-text-neutral-tertiary text-sm">
               Enter the Microsoft Entra tenant ID for the subscriptions you want
               to add to Prowler.
             </p>
@@ -327,7 +327,7 @@ export function AzureOrgSetupForm({
               isRequired={false}
             />
 
-            <p className="text-muted-foreground text-sm">
+            <p className="text-text-neutral-tertiary text-sm">
               {organizationNameFallbackHint(ORGANIZATION_TYPE.AZURE)}
             </p>
           </div>

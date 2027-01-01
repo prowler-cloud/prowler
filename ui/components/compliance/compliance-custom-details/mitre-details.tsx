@@ -96,7 +96,7 @@ export const MITRECustomDetails = ({
                 </div>
                 {service.comment && (
                   <div>
-                    <h5 className="text-muted-foreground mb-1 text-xs font-medium">
+                    <h5 className="text-text-neutral-tertiary mb-1 text-xs font-medium">
                       Details
                     </h5>
                     <ComplianceDetailText className="text-xs">

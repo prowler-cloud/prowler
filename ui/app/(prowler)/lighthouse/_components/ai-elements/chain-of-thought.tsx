@@ -85,7 +85,7 @@ export function ChainOfThoughtHeader({
   return (
     <CollapsibleTrigger
       className={cn(
-        "text-muted-foreground hover:text-foreground flex w-full items-center gap-2 text-sm transition-colors",
+        "text-text-neutral-tertiary hover:text-foreground flex w-full items-center gap-2 text-sm transition-colors",
         className,
       )}
       {...props}
@@ -129,9 +129,9 @@ export function ChainOfThoughtStep({
   ...props
 }: ChainOfThoughtStepProps) {
   const statusStyles = {
-    complete: "text-muted-foreground",
+    complete: "text-text-neutral-tertiary",
     active: "text-foreground",
-    pending: "text-muted-foreground/50",
+    pending: "text-text-neutral-tertiary/50",
   };
 
   return (
@@ -151,7 +151,9 @@ export function ChainOfThoughtStep({
       <div className="flex-1 space-y-2 overflow-hidden">
         <div>{label}</div>
         {description && (
-          <div className="text-muted-foreground text-xs">{description}</div>
+          <div className="text-text-neutral-tertiary text-xs">
+            {description}
+          </div>
         )}
         {children}
       </div>
@@ -226,10 +228,12 @@ export function ChainOfThoughtImage({
 }: ChainOfThoughtImageProps) {
   return (
     <div className={cn("mt-2 space-y-2", className)} {...props}>
-      <div className="bg-muted relative flex max-h-[22rem] items-center justify-center overflow-hidden rounded-lg p-3">
+      <div className="bg-bg-neutral-tertiary relative flex max-h-[22rem] items-center justify-center overflow-hidden rounded-lg p-3">
         {children}
       </div>
-      {caption && <p className="text-muted-foreground text-xs">{caption}</p>}
+      {caption && (
+        <p className="text-text-neutral-tertiary text-xs">{caption}</p>
+      )}
     </div>
   );
 }

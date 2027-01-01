@@ -13,7 +13,7 @@ export const GraphLoading = () => {
       className="flex min-h-[320px] flex-col items-center justify-center gap-4 text-center"
     >
       <Spinner className="size-6" />
-      <p className="text-muted-foreground text-sm">
+      <p className="text-text-neutral-tertiary text-sm">
         Loading Attack Paths graph...
       </p>
     </div>

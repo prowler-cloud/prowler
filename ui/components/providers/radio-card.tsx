@@ -47,7 +47,9 @@ export function RadioCard({
         <Icon
           className={cn(
             "size-[18px] shrink-0",
-            disabled ? "text-text-neutral-tertiary" : "text-muted-foreground",
+            disabled
+              ? "text-text-neutral-tertiary"
+              : "text-text-neutral-tertiary",
           )}
         />
         <span

@@ -35,7 +35,7 @@ function Calendar({
         month_grid: "w-full border-collapse space-y-1",
         weekdays: "flex",
         weekday:
-          "text-muted-foreground rounded-md w-8 font-normal text-[0.8rem]",
+          "text-text-neutral-tertiary rounded-md w-8 font-normal text-[0.8rem]",
         week: "flex w-full mt-2",
         day: cn(
           "relative p-0 text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-button-primary [&:has([aria-selected])]:rounded-full [&:has([aria-selected].day-outside)]:bg-button-primary/50 [&:has([aria-selected].day-range-end)]:rounded-r-full",
@@ -53,8 +53,8 @@ function Calendar({
           "rounded-full bg-button-primary text-zinc-950 hover:bg-button-primary hover:text-zinc-950 focus:bg-button-primary focus:text-zinc-950",
         today: "bg-bg-neutral-tertiary text-text-neutral-primary rounded-full",
         outside:
-          "day-outside text-muted-foreground aria-selected:bg-accent/50 aria-selected:text-muted-foreground",
-        disabled: "text-muted-foreground opacity-50",
+          "day-outside text-text-neutral-tertiary aria-selected:bg-accent/50 aria-selected:text-text-neutral-tertiary",
+        disabled: "text-text-neutral-tertiary opacity-50",
         range_middle:
           "aria-selected:bg-accent aria-selected:text-accent-foreground",
         hidden: "invisible",

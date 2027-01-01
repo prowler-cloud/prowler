@@ -166,7 +166,7 @@ export const RoleForm = ({
                     <TooltipTrigger asChild>
                       <div className="flex w-fit items-center justify-center">
                         <InfoIcon
-                          className="text-muted-foreground cursor-pointer"
+                          className="text-text-neutral-tertiary cursor-pointer"
                           aria-hidden="true"
                           width={16}
                         />

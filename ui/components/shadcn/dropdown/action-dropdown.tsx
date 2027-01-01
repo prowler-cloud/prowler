@@ -173,7 +173,7 @@ export function ActionDropdownItem({
       {icon && (
         <span
           className={cn(
-            "text-muted-foreground mt-0.5 shrink-0 [&>svg]:size-4",
+            "text-text-neutral-tertiary mt-0.5 shrink-0 [&>svg]:size-4",
             destructive && "text-text-error-primary",
           )}
         >
@@ -185,7 +185,7 @@ export function ActionDropdownItem({
         {description && (
           <span
             className={cn(
-              "text-muted-foreground text-xs",
+              "text-text-neutral-tertiary text-xs",
               destructive && "text-text-error-primary/70",
             )}
           >
