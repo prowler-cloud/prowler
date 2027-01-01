@@ -1,3 +1,5 @@
+from itertools import chain
+
 from prowler.lib.check.models import Check, Check_Report_Kubernetes
 from prowler.providers.kubernetes.services.core.core_client import core_client
 
@@ -12,7 +14,12 @@ class core_minimize_containers_capabilities_assigned(Check):
                 f"Pod {pod.name} without capabilities issues found."
             )
 
-            for container in pod.containers.values():
+            containers = chain(
+                (pod.containers or {}).values(),
+                (pod.init_containers or {}).values(),
+                (pod.ephemeral_containers or {}).values(),
+            )
+            for container in containers:
                 if (
                     container.security_context
                     and container.security_context["capabilities"]
