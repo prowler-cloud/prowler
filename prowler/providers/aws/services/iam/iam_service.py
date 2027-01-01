@@ -82,6 +82,14 @@ class IAM(AWSService):
         self.policies.update(self._list_policies("AWS"))
         self.policies.update(self._list_policies("Local"))
         self._list_policies_version(self.policies)
+        self.__threading_call__(
+            self._list_policy_entities,
+            [
+                policy
+                for policy in self.policies.values()
+                if policy.type == "Custom" and policy.attached
+            ],
+        )
         self._list_inline_user_policies()
         self._list_inline_group_policies()
         self._list_inline_role_policies()
@@ -765,6 +773,10 @@ class IAM(AWSService):
             )
         return entities
 
+    def _list_policy_entities(self, policy):
+        """Store the users, groups and roles a customer-managed policy is attached to."""
+        policy.entities = self._list_entities_for_policy(policy.arn)
+
     def _list_policies(self, scope):
         logger.info("IAM - List Policies...")
         policies = {}
@@ -1251,6 +1263,7 @@ class Policy(BaseModel):
     type: str
     attached: bool
     document: Optional[dict]
+    entities: Optional[dict[str, list[str]]] = None
     tags: Optional[list] = []
 
 
