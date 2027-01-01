@@ -137,6 +137,12 @@ export const buildGCPSecret = (
       formData,
       ProviderCredentialFields.REFRESH_TOKEN,
     ),
+    [ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT]: (
+      getFormValue(
+        formData,
+        ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT,
+      ) as string | null
+    )?.trim(),
   };
   return filterEmptyValues(secret);
 };

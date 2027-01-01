@@ -34,6 +34,7 @@ export const ProviderCredentialFields = {
 
   // GCP fields
   REFRESH_TOKEN: "refresh_token",
+  IMPERSONATE_SERVICE_ACCOUNT: "impersonate_service_account",
   SERVICE_ACCOUNT_KEY: "service_account_key",
 
   // Kubernetes fields
@@ -114,6 +115,8 @@ export const ErrorPointers = {
   TENANT_ID: "/data/attributes/secret/tenant_id",
   KUBECONFIG_CONTENT: "/data/attributes/secret/kubeconfig_content",
   REFRESH_TOKEN: "/data/attributes/secret/refresh_token",
+  IMPERSONATE_SERVICE_ACCOUNT:
+    "/data/attributes/secret/impersonate_service_account",
   ROLE_ARN: "/data/attributes/secret/role_arn",
   EXTERNAL_ID: "/data/attributes/secret/external_id",
   SESSION_DURATION: "/data/attributes/secret/session_duration",

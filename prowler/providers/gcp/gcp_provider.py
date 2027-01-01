@@ -396,7 +396,6 @@ class GcpProvider(Provider):
                     credentials, default_project_id = load_credentials_from_dict(
                         info=gcp_credentials
                     )
-                    return credentials, default_project_id
                 except Exception as error:
                     logger.critical(
                         f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -404,6 +403,12 @@ class GcpProvider(Provider):
                     raise GCPLoadADCFromDictError(
                         file=__file__, original_exception=error
                     )
+                return (
+                    GcpProvider.impersonate_credentials(
+                        credentials, service_account, scopes
+                    ),
+                    default_project_id,
+                )
 
             if service_account_key is not None:
                 logger.info(
@@ -416,7 +421,6 @@ class GcpProvider(Provider):
                             service_account_key, scopes=scopes
                         )
                     )
-                    return credentials, service_account_key.get("project_id")
                 except Exception as error:
                     logger.critical(
                         f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
@@ -424,6 +428,12 @@ class GcpProvider(Provider):
                     raise GCPLoadServiceAccountKeyFromDictError(
                         file=__file__, original_exception=error
                     )
+                return (
+                    GcpProvider.impersonate_credentials(
+                        credentials, service_account, scopes
+                    ),
+                    service_account_key.get("project_id"),
+                )
 
             if credentials_file:
                 logger.info(f"Using credentials file: {credentials_file}")
@@ -446,21 +456,41 @@ class GcpProvider(Provider):
             # Refresh the credentials to ensure they are valid
             credentials.refresh(Request())
 
-            if service_account:
-                # Create the impersonated credentials
-                credentials = impersonated_credentials.Credentials(
-                    source_credentials=credentials,
-                    target_principal=service_account,
-                    target_scopes=scopes,
-                )
-                logger.info(f"Impersonating service account: {service_account}")
-
-            return credentials, default_project_id
+            return (
+                GcpProvider.impersonate_credentials(
+                    credentials, service_account, scopes
+                ),
+                default_project_id,
+            )
         except Exception as error:
             logger.critical(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
             raise GCPSetUpSessionError(file=__file__, original_exception=error)
+
+    @staticmethod
+    def impersonate_credentials(
+        credentials: Credentials, service_account: str, scopes: list
+    ) -> Credentials:
+        """
+        Return credentials that act as the given service account, or the credentials unchanged if there is none.
+
+        Args:
+            credentials: Credentials -> The source credentials, which need the Service Account Token Creator role on the service account
+            service_account: str -> The email of the service account to impersonate
+            scopes: list -> The scopes requested for the impersonated credentials
+
+        Returns:
+            Credentials object
+        """
+        if not service_account:
+            return credentials
+        logger.info(f"Impersonating service account: {service_account}")
+        return impersonated_credentials.Credentials(
+            source_credentials=credentials,
+            target_principal=service_account,
+            target_scopes=scopes,
+        )
 
     @staticmethod
     def test_connection(

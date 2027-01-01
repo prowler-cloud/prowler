@@ -189,6 +189,10 @@ prowler gcp --impersonate-service-account <service-account-email>
 
 This command leverages the default credentials to impersonate the specified service account.
 
+### Using with Prowler Cloud
+
+When adding a GCP provider with [application default credentials](#application-default-credentials-user-credentials), enter the service account email in the optional **Service Account to Impersonate** field. Prowler then uses the `client_id`, `client_secret` and `refresh_token` to impersonate that service account, so no service account key is needed.
+
 ### Prerequisites for Impersonation
 
 The identity running Prowler must have the following permission on the target service account:

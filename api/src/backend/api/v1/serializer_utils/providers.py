@@ -177,6 +177,12 @@ from rest_framework_json_api import serializers
                         "description": "A refresh token that allows the application to obtain new access tokens for "
                         "extended use.",
                     },
+                    "impersonate_service_account": {
+                        "type": "string",
+                        "format": "email",
+                        "description": "Optional email of a service account to impersonate with these credentials. "
+                        "They need the Service Account Token Creator role on it.",
+                    },
                 },
                 "required": ["client_id", "client_secret", "refresh_token"],
             },

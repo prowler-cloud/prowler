@@ -179,6 +179,58 @@ describe("addCredentialsFormSchema - okta", () => {
   });
 });
 
+describe("addCredentialsFormSchema - gcp", () => {
+  const BASE_GCP_VALUES = {
+    [ProviderCredentialFields.PROVIDER_ID]: "provider-gcp-1",
+    [ProviderCredentialFields.PROVIDER_TYPE]: "gcp",
+    [ProviderCredentialFields.CLIENT_ID]: "client-id",
+    [ProviderCredentialFields.CLIENT_SECRET]: "client-secret",
+    [ProviderCredentialFields.REFRESH_TOKEN]: "refresh-token",
+  } as const;
+
+  it.each([
+    ["without a service account to impersonate", {}],
+    [
+      "with an empty service account to impersonate",
+      { [ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT]: "" },
+    ],
+    [
+      "with a service account to impersonate",
+      {
+        [ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT]:
+          "prowler@my-project.iam.gserviceaccount.com",
+      },
+    ],
+  ])("accepts static credentials %s", (_, extra) => {
+    const schema = addCredentialsFormSchema("gcp");
+
+    const result = schema.safeParse({ ...BASE_GCP_VALUES, ...extra });
+
+    expect(result.success).toBe(true);
+  });
+
+  it.each(["admin@example.com", "not-an-email"])(
+    "reports %s on the impersonate_service_account field",
+    (value) => {
+      const schema = addCredentialsFormSchema("gcp");
+
+      const result = schema.safeParse({
+        ...BASE_GCP_VALUES,
+        [ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT]: value,
+      });
+
+      expect(result.success).toBe(false);
+      if (result.success) return;
+
+      expect(result.error.issues).toContainEqual(
+        expect.objectContaining({
+          path: [ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT],
+        }),
+      );
+    },
+  );
+});
+
 describe("addCredentialsFormSchema - kubernetes", () => {
   const BASE_KUBERNETES_VALUES = {
     [ProviderCredentialFields.PROVIDER_ID]: "provider-kubernetes-1",

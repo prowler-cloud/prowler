@@ -22,6 +22,8 @@ export const PROVIDER_CREDENTIALS_ERROR_MAPPING: Record<string, string> = {
   [ErrorPointers.KUBECONFIG_CONTENT]:
     ProviderCredentialFields.KUBECONFIG_CONTENT,
   [ErrorPointers.REFRESH_TOKEN]: ProviderCredentialFields.REFRESH_TOKEN,
+  [ErrorPointers.IMPERSONATE_SERVICE_ACCOUNT]:
+    ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT,
   [ErrorPointers.ROLE_ARN]: ProviderCredentialFields.ROLE_ARN,
   [ErrorPointers.EXTERNAL_ID]: ProviderCredentialFields.EXTERNAL_ID,
   [ErrorPointers.SESSION_DURATION]: ProviderCredentialFields.SESSION_DURATION,

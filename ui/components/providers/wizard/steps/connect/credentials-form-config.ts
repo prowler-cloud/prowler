@@ -120,6 +120,7 @@ export function getCredentialsFormDefaults(
         [ProviderCredentialFields.CLIENT_ID]: "",
         [ProviderCredentialFields.CLIENT_SECRET]: "",
         [ProviderCredentialFields.REFRESH_TOKEN]: "",
+        [ProviderCredentialFields.IMPERSONATE_SERVICE_ACCOUNT]: "",
       };
     case "kubernetes":
       return {

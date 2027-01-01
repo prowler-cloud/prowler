@@ -472,6 +472,152 @@ class TestGCPProvider:
         assert credentials is mocked_credentials
         assert project_id == "test-project"
 
+    def test_setup_session_with_static_credentials_and_impersonate(self):
+        gcp_credentials = {
+            "client_id": "test-client-id",
+            "client_secret": "test-client-secret",
+            "refresh_token": "test-refresh-token",
+            "type": "authorized_user",
+        }
+        source_credentials = MagicMock()
+        impersonated = MagicMock()
+
+        with (
+            patch(
+                "prowler.providers.gcp.gcp_provider.load_credentials_from_dict",
+                return_value=(source_credentials, None),
+            ) as mocked_loader,
+            patch(
+                "prowler.providers.gcp.gcp_provider.impersonated_credentials.Credentials",
+                return_value=impersonated,
+            ) as mocked_impersonated,
+        ):
+            credentials, project_id = GcpProvider.setup_session(
+                credentials_file=None,
+                service_account="prowler@test-project.iam.gserviceaccount.com",
+                gcp_credentials=gcp_credentials,
+            )
+
+        mocked_loader.assert_called_once_with(info=gcp_credentials)
+        mocked_impersonated.assert_called_once_with(
+            source_credentials=source_credentials,
+            target_principal="prowler@test-project.iam.gserviceaccount.com",
+            target_scopes=["https://www.googleapis.com/auth/cloud-platform"],
+        )
+        assert credentials is impersonated
+        assert project_id is None
+
+    def test_setup_session_with_static_credentials_no_impersonate(self):
+        source_credentials = MagicMock()
+
+        with (
+            patch(
+                "prowler.providers.gcp.gcp_provider.load_credentials_from_dict",
+                return_value=(source_credentials, "test-project"),
+            ),
+            patch(
+                "prowler.providers.gcp.gcp_provider.impersonated_credentials.Credentials"
+            ) as mocked_impersonated,
+        ):
+            credentials, project_id = GcpProvider.setup_session(
+                credentials_file=None,
+                service_account=None,
+                gcp_credentials={
+                    "client_id": "test-client-id",
+                    "client_secret": "test-client-secret",
+                    "refresh_token": "test-refresh-token",
+                    "type": "authorized_user",
+                },
+            )
+
+        mocked_impersonated.assert_not_called()
+        assert credentials is source_credentials
+        assert project_id == "test-project"
+
+    def test_setup_session_with_service_account_key_and_impersonate(self):
+        source_credentials = MagicMock()
+        impersonated = MagicMock()
+
+        with (
+            patch(
+                "prowler.providers.gcp.gcp_provider.google_service_account.Credentials.from_service_account_info",
+                return_value=source_credentials,
+            ),
+            patch(
+                "prowler.providers.gcp.gcp_provider.impersonated_credentials.Credentials",
+                return_value=impersonated,
+            ) as mocked_impersonated,
+        ):
+            credentials, project_id = GcpProvider.setup_session(
+                credentials_file=None,
+                service_account="target@other-project.iam.gserviceaccount.com",
+                service_account_key=COMPLETE_SERVICE_ACCOUNT_KEY,
+            )
+
+        mocked_impersonated.assert_called_once_with(
+            source_credentials=source_credentials,
+            target_principal="target@other-project.iam.gserviceaccount.com",
+            target_scopes=["https://www.googleapis.com/auth/cloud-platform"],
+        )
+        assert credentials is impersonated
+        assert project_id == "test-project"
+
+    def test_init_static_credentials_with_impersonate(self):
+        mocked_credentials = MagicMock()
+        mocked_credentials.refresh.return_value = None
+        mocked_credentials._service_account_email = "test-service-account-email"
+        projects = {
+            "test-project": GCPProject(
+                number="55555555",
+                id="project/55555555",
+                name="test-project",
+                labels={},
+                lifecycle_state="ACTIVE",
+            )
+        }
+
+        with (
+            patch(
+                "prowler.providers.gcp.gcp_provider.GcpProvider.setup_session",
+                return_value=(mocked_credentials, None),
+            ) as mocked_setup_session,
+            patch(
+                "prowler.providers.gcp.gcp_provider.GcpProvider.get_projects",
+                return_value=projects,
+            ),
+            patch(
+                "prowler.providers.gcp.gcp_provider.GcpProvider.update_projects_with_organizations",
+                return_value=None,
+            ),
+            patch(
+                "prowler.providers.gcp.gcp_provider.discovery.build",
+                return_value=MagicMock(),
+            ),
+        ):
+            gcp_provider = GcpProvider(
+                project_ids=["test-project"],
+                client_id="test-client-id",
+                client_secret="test-client-secret",
+                refresh_token="test-refresh-token",
+                impersonate_service_account="prowler@test-project.iam.gserviceaccount.com",
+            )
+
+        mocked_setup_session.assert_called_once_with(
+            credentials_file=None,
+            service_account="prowler@test-project.iam.gserviceaccount.com",
+            gcp_credentials={
+                "client_id": "test-client-id",
+                "client_secret": "test-client-secret",
+                "refresh_token": "test-refresh-token",
+                "type": "authorized_user",
+            },
+            service_account_key=None,
+        )
+        assert (
+            gcp_provider.impersonated_service_account
+            == "prowler@test-project.iam.gserviceaccount.com"
+        )
+
     def test_setup_session_with_organization_id(self):
         mocked_credentials = MagicMock()
 

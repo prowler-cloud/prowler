@@ -540,6 +540,19 @@ def prowler_provider_connection_test(provider: Provider) -> Connection:
             provider_id=provider.uid,
             raise_on_exception=False,
         )
+    elif provider.provider == Provider.ProviderChoices.GCP.value:
+        gcp_kwargs = dict(prowler_provider_kwargs)
+        # test_connection names the service account to impersonate service_account
+        impersonate_service_account = gcp_kwargs.pop(
+            "impersonate_service_account", None
+        )
+        if impersonate_service_account:
+            gcp_kwargs["service_account"] = impersonate_service_account
+        return prowler_provider.test_connection(
+            **gcp_kwargs,
+            provider_id=provider.uid,
+            raise_on_exception=False,
+        )
     elif provider.provider == Provider.ProviderChoices.GOOGLEWORKSPACE.value:
         return prowler_provider.test_connection(
             **_googleworkspace_credentials(prowler_provider_kwargs),
