@@ -138,6 +138,7 @@ from prowler.lib.outputs.outputs import extract_findings_statistics, report
 from prowler.lib.outputs.sarif.sarif import SARIF
 from prowler.lib.outputs.slack.slack import Slack
 from prowler.lib.outputs.summary_table import display_summary_table
+from prowler.lib.scan_filters.excluded_tags import build_excluded_resources_filter
 from prowler.providers.alibabacloud.models import AlibabaCloudOutputOptions
 from prowler.providers.aws.lib.s3.s3 import S3
 from prowler.providers.aws.lib.security_hub.security_hub import SecurityHub
@@ -398,6 +399,25 @@ def prowler():
     # --registry-list: listing already printed during provider init, exit
     if getattr(global_provider, "_listing_only", False):
         sys.exit()
+
+    # Look up the resources to exclude with --excluded-tags
+    excluded_tags = getattr(args, "excluded_tags", None)
+    if excluded_tags:
+        try:
+            global_provider.excluded_resources_filter = build_excluded_resources_filter(
+                global_provider, excluded_tags
+            )
+        except Exception as error:
+            logger.critical(
+                f"Could not resolve --excluded-tags: {error.__class__.__name__}: {error}"
+            )
+            sys.exit(1)
+        if not args.only_logs:
+            print(
+                f"{Style.BRIGHT}Excluded tags {Fore.YELLOW}{[str(tag) for tag in excluded_tags]}{Style.RESET_ALL}"
+                f": findings for resources carrying them will not be reported"
+                f" ({Fore.YELLOW}{global_provider.excluded_resources_filter.resource_count}{Style.RESET_ALL} tagged resources found by the lookup)\n"
+            )
 
     # Skip service and check loading for external-tool providers
     if not Provider.is_tool_wrapper_provider(provider):

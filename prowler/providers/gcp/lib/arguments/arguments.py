@@ -1,3 +1,6 @@
+from prowler.lib.scan_filters.excluded_tags import add_excluded_tags_argument
+
+
 def init_parser(self):
     """Init the GCP Provider CLI parser"""
     gcp_parser = self.subparsers.add_parser(
@@ -64,3 +67,5 @@ def init_parser(self):
         default=False,
         help="Assume all APIs are active and skip the active API check for each service",
     )
+    # Excluded Labels
+    add_excluded_tags_argument(gcp_parser, tag_name="GCP labels")
