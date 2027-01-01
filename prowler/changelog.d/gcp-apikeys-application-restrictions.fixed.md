@@ -1,0 +1,1 @@
+GCP `apikeys_api_restrictions_configured` check now fails for API keys that only have application restrictions, such as allowed IPs or referrers, since they can still call every API that accepts API keys

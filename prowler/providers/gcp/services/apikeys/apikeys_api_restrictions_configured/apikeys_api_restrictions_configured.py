@@ -13,15 +13,17 @@ class apikeys_api_restrictions_configured(Check):
             )
             report.status = "PASS"
             report.status_extended = f"API key {key.name} has restrictions configured."
-            if key.restrictions == {} or any(
+            # Application restrictions (IPs, referrers, apps) don't limit the APIs
+            api_targets = key.restrictions.get("apiTargets", [])
+            if not api_targets or any(
                 [
                     target.get("service") == "cloudapis.googleapis.com"
-                    for target in key.restrictions.get("apiTargets", [])
+                    for target in api_targets
                 ]
             ):
                 report.status = "FAIL"
                 report.status_extended = (
-                    f"API key {key.name} does not have restrictions configured."
+                    f"API key {key.name} does not have API restrictions configured."
                 )
             findings.append(report)
 
