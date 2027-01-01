@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 from botocore.client import ClientError
@@ -7,6 +8,9 @@ from pydantic.v1 import BaseModel, Field
 from prowler.lib.logger import logger
 from prowler.lib.scan_filters.scan_filters import is_resource_filtered
 from prowler.providers.aws.lib.service.service import AWSService
+
+# Amazon S3 encrypts every new object by default since January 5, 2023.
+S3_DEFAULT_ENCRYPTION_DATE = datetime(2023, 1, 5, tzinfo=timezone.utc)
 
 
 class S3(AWSService):
@@ -40,6 +44,12 @@ class S3(AWSService):
         # the s3_bucket_object_public check is explicitly enabled in the config.
         if self.audit_config.get("s3_bucket_object_public_enabled", False):
             self.__threading_call__(self._get_public_objects, self.buckets.values())
+        # Listing and heading objects is expensive and opt-in, so only run it when
+        # the s3_pre2023_objects_not_encrypted check is explicitly enabled.
+        if self.audit_config.get("s3_pre2023_objects_not_encrypted_enabled", False):
+            self.__threading_call__(
+                self._get_pre2023_unencrypted_object, self.buckets.values()
+            )
 
     def _list_buckets(self, provider):
         logger.info("S3 - Listing buckets...")
@@ -558,6 +568,55 @@ class S3(AWSService):
                 f"{region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
+    def _get_pre2023_unencrypted_object(self, bucket):
+        """Look for an unencrypted object last modified before January 5, 2023.
+
+        The scan stops at the first unencrypted object, at the configured limit of
+        listed objects, or at the first error. ``completed`` is only set once the
+        whole bucket has been read, so an interrupted scan is never seen as clean.
+        """
+        logger.info("S3 - Looking for unencrypted objects older than 2023-01-05...")
+        max_objects = self.audit_config.get("s3_pre2023_max_objects", 1000)
+        # bool is a subclass of int, so it has to be rejected explicitly
+        if (
+            isinstance(max_objects, bool)
+            or not isinstance(max_objects, int)
+            or max_objects <= 0
+        ):
+            max_objects = 1000
+        scan = BucketPre2023ObjectScan()
+        bucket.pre2023_object_scan = scan
+        try:
+            regional_client = self.regional_clients[bucket.region]
+            paginator = regional_client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=bucket.name):
+                for obj in page.get("Contents", []):
+                    # There is at least one more object than allowed
+                    if scan.scanned_objects >= max_objects:
+                        scan.limit_reached = True
+                        return
+                    if obj["LastModified"] < S3_DEFAULT_ENCRYPTION_DATE:
+                        head = regional_client.head_object(
+                            Bucket=bucket.name, Key=obj["Key"]
+                        )
+                        if not head.get("ServerSideEncryption"):
+                            scan.unencrypted_object = obj["Key"]
+                            return
+                    scan.scanned_objects += 1
+            scan.completed = True
+        except ClientError as error:
+            scan.error_code = error.response["Error"]["Code"]
+            scan.error_message = str(error)
+            logger.warning(
+                f"{bucket.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+        except Exception as error:
+            scan.error_code = error.__class__.__name__
+            scan.error_message = str(error)
+            logger.error(
+                f"{bucket.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
+            )
+
     def _head_bucket(self, bucket_name):
         logger.info("S3 - Checking if bucket exists...")
         try:
@@ -760,6 +819,16 @@ class BucketObjectSampling(BaseModel):
     error_message: Optional[str] = None
 
 
+class BucketPre2023ObjectScan(BaseModel):
+    # True only when every object in the bucket was read without errors
+    completed: bool = False
+    limit_reached: bool = False
+    scanned_objects: int = 0
+    unencrypted_object: Optional[str] = None
+    error_code: Optional[str] = None
+    error_message: Optional[str] = None
+
+
 class AccessPoint(BaseModel):
     arn: str
     account_id: str
@@ -814,3 +883,4 @@ class Bucket(BaseModel):
     replication_retrieved: bool = True
     notification_config: Dict = Field(default_factory=dict)
     object_sampling: Optional[BucketObjectSampling] = None
+    pre2023_object_scan: Optional[BucketPre2023ObjectScan] = None

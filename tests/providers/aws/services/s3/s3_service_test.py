@@ -4,6 +4,7 @@ from unittest.mock import patch
 import botocore
 import botocore.exceptions
 from boto3 import client
+from freezegun import freeze_time
 from moto import mock_aws
 
 from prowler.providers.aws.services.s3.s3_service import S3, S3Control
@@ -807,3 +808,40 @@ class Test_S3_Service:
             and grantee.URI == "http://acs.amazonaws.com/groups/global/AllUsers"
             for grantee in sampling.objects[0].grantees
         )
+
+    # Test the pre-2023 object scan is skipped unless the check is enabled
+    @mock_aws
+    def test_get_pre2023_unencrypted_object_disabled_by_default(self):
+        s3_client = client("s3", region_name=AWS_REGION_US_EAST_1)
+        s3_client.create_bucket(Bucket="test-bucket")
+
+        s3 = S3(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        assert s3.buckets["arn:aws:s3:::test-bucket"].pre2023_object_scan is None
+
+    # Test the pre-2023 object scan against moto objects
+    @mock_aws
+    def test_get_pre2023_unencrypted_object(self):
+        s3_client = client("s3", region_name=AWS_REGION_US_EAST_1)
+        s3_client.create_bucket(Bucket="test-bucket")
+        with freeze_time("2022-06-01"):
+            s3_client.put_object(
+                Bucket="test-bucket",
+                Key="encrypted.txt",
+                Body=b"x",
+                ServerSideEncryption="AES256",
+            )
+            s3_client.put_object(Bucket="test-bucket", Key="plain.txt", Body=b"x")
+
+        s3 = S3(
+            set_mocked_aws_provider(
+                [AWS_REGION_US_EAST_1],
+                audit_config={"s3_pre2023_objects_not_encrypted_enabled": True},
+            )
+        )
+
+        scan = s3.buckets["arn:aws:s3:::test-bucket"].pre2023_object_scan
+        assert scan.unencrypted_object == "plain.txt"
+        assert scan.scanned_objects == 1
+        assert scan.completed is False
+        assert scan.error_code is None

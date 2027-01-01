@@ -571,6 +571,14 @@ aws:
   s3_bucket_object_public_max_objects: 100
   # Number of objects to randomly sample from the listed pool and inspect ACLs for
   s3_bucket_object_public_sample_size: 3
+  # aws.s3_pre2023_objects_not_encrypted
+  # This check lists the objects of every bucket and reads the metadata of those last
+  # modified before January 5, 2023, so it is disabled by default.
+  # Set s3_pre2023_objects_not_encrypted_enabled to True to opt in.
+  s3_pre2023_objects_not_encrypted_enabled: False
+  # Maximum number of objects to scan per bucket. Buckets with more objects are reported
+  # as MANUAL unless an unencrypted object is found before reaching the limit
+  s3_pre2023_max_objects: 1000
 
   # AWS CodeBuild Configuration
   # aws.codebuild_project_uses_allowed_github_organizations

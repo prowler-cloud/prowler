@@ -579,3 +579,20 @@ class AWSProviderConfig(ProviderConfigBase):
             "Range: 1..1000. Must be positive to avoid a no-op or invalid sample."
         ),
     )
+    s3_pre2023_objects_not_encrypted_enabled: Optional[bool] = Field(
+        default=None,
+        description=(
+            "Enable the s3_pre2023_objects_not_encrypted check, which looks for "
+            "unencrypted objects last modified before January 5, 2023. Disabled by "
+            "default because it lists objects and reads their metadata, which is "
+            "expensive on large buckets."
+        ),
+    )
+    s3_pre2023_max_objects: ResourceScanLimit = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Max objects to scan per bucket when looking for unencrypted objects "
+            "last modified before January 5, 2023. Must be at least 1."
+        ),
+    )

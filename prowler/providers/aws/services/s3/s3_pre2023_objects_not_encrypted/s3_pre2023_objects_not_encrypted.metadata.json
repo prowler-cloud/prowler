@@ -1,0 +1,40 @@
+{
+  "Provider": "aws",
+  "CheckID": "s3_pre2023_objects_not_encrypted",
+  "CheckTitle": "S3 bucket has no unencrypted objects last modified before January 5, 2023",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices",
+    "Effects/Data Exposure"
+  ],
+  "ServiceName": "s3",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "AwsS3Bucket",
+  "ResourceGroup": "storage",
+  "Description": "**Amazon S3 buckets** are scanned for objects last modified before **January 5, 2023** that have no **server-side encryption**. Amazon S3 encrypts new objects by default since that date, but objects uploaded earlier keep their original encryption state.",
+  "Risk": "Objects stored without **encryption at rest** weaken **confidentiality**: data has no cryptographic protection at the storage layer. Teams may wrongly assume that default encryption covers older data, leaving sensitive files outside encryption policies and regulatory requirements.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-encryption-faq.html",
+    "https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws s3api copy-object --bucket <BUCKET_NAME> --key <OBJECT_KEY> --copy-source <BUCKET_NAME>/<OBJECT_KEY> --server-side-encryption AES256",
+      "NativeIaC": "",
+      "Other": "1. Copying an object in place does not preserve its ACL. If the bucket has ACLs enabled, record the grants first: aws s3api get-object-acl --bucket <BUCKET_NAME> --key <OBJECT_KEY>\n2. In the AWS Console, go to S3 > Buckets and select the bucket\n3. Select the unencrypted object and open its Properties tab\n4. Under Server-side encryption settings, click Edit\n5. Choose an encryption type and click Save changes\n6. For many objects, use S3 Inventory to list the unencrypted ones and an S3 Batch Operations Copy job to encrypt them\n7. copy-object and S3 Batch Operations Copy handle objects up to 5 GB. For larger objects, use a multipart copy, which the AWS CLI runs automatically: aws s3 cp s3://<BUCKET_NAME>/<OBJECT_KEY> s3://<BUCKET_NAME>/<OBJECT_KEY> --sse AES256\n8. Restore the required grants on the new copies with aws s3api put-object-acl",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Encrypt older objects by copying them in place with **SSE-S3** or **SSE-KMS**. Use **S3 Inventory** and **S3 Batch Operations** at scale (up to 5 GB per object) and multipart copy for larger objects. Copies do not preserve **object ACLs**: record and restore required grants. In versioned buckets, review noncurrent versions too, since copying keeps the unencrypted version.",
+      "Url": "https://hub.prowler.com/check/s3_pre2023_objects_not_encrypted"
+    }
+  },
+  "Categories": [
+    "encryption"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "Disabled by default. Configure s3_pre2023_objects_not_encrypted_enabled and s3_pre2023_max_objects in the Prowler configuration. Requires s3:ListBucket and s3:GetObject. Only current object versions are scanned, and the scan stops at the first unencrypted object. Buckets that cannot be fully scanned are reported as MANUAL, including those with older SSE-C objects, whose metadata cannot be read without the customer key."
+}
