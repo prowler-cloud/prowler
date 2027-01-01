@@ -277,6 +277,25 @@ The following list includes all the Kubernetes checks with configurable variable
 | `apiserver_strong_ciphers_only`     | `apiserver_strong_ciphers` | List of Strings | `["TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"]` |
 | `kubelet_strong_ciphers_only`       | `kubelet_strong_ciphers`   | List of Strings | See `config.yaml`                                                                      |
 
+### NetworkPolicy Coverage
+
+<VersionBadge version="5.56.0" />
+
+The `kubernetes.network_policy_coverage` block configures the opt-in NetworkPolicy checks. Set `enabled: true`, list at least one namespace within the provider's scan scope, and activate at least one direction for each selected check.
+
+| Setting | Type | Default | Purpose |
+| --- | --- | --- | --- |
+| `enabled` | Boolean | `false` | Enables NetworkPolicy coverage collection. |
+| `namespaces` | List of strings | `[]` | Unique namespaces to audit. |
+| `require_ingress` | Boolean | `false` | Requires an applicable policy for ingress. |
+| `require_egress` | Boolean | `false` | Requires an applicable policy for egress. |
+| `disallow_unrestricted_ingress` | Boolean | `false` | Flags explicitly unrestricted ingress rules. |
+| `disallow_unrestricted_egress` | Boolean | `false` | Flags explicitly unrestricted egress rules. |
+| `exclude_pods` | Map of strings to lists of strings | `{}` | Maps configured namespaces to exact Pod names to exclude. |
+| `page_size` | Integer | `200` | Limits each requested page to 1–500 items. |
+| `collection_timeout_seconds` | Integer | `300` | Sets a collection budget of 30–1,800 seconds per enabled check across all configured namespaces. |
+
+Prowler ignores the entire NetworkPolicy block if it contains an invalid field or an unknown key. The NetworkPolicy checks remain disabled and issue zero LIST requests. The warning includes the error type and names the setting when the error applies to a known field. For an unknown key or a block-level error, the warning uses `configuration`. Other valid Kubernetes settings remain in effect. For examples and required permissions, see [Kubernetes NetworkPolicy Checks](/user-guide/providers/kubernetes/getting-started-k8s#kubernetes-networkpolicy-checks).
 
 ## M365
 
