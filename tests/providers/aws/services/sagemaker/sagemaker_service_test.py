@@ -1,3 +1,4 @@
+from datetime import datetime
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -17,6 +18,10 @@ test_model_package_group_name = "test-model-package-group"
 test_model_package_group_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:model-package-group/{test_model_package_group_name}"
 test_model_package_name = "test-model-package"
 test_model_package_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:model-package/{test_model_package_name}/1"
+test_model_package_creation_time = datetime(2026, 1, 1, 10, 0, 0)
+test_model_package_modified_time = datetime(2026, 1, 2, 9, 30, 0)
+test_model_package_created_by = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/ml-pipeline"
+test_model_package_modified_by = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/ml-approver"
 
 test_notebook_instance = "test-notebook-instance"
 notebook_instance_arn = f"arn:aws:sagemaker:{AWS_REGION_EU_WEST_1}:{AWS_ACCOUNT_NUMBER}:notebook-instance/{test_notebook_instance}"
@@ -126,9 +131,25 @@ def mock_make_api_call(self, operation_name, kwarg):
                 {
                     "ModelPackageName": test_model_package_name,
                     "ModelPackageArn": test_model_package_arn,
+                    "ModelPackageGroupName": test_model_package_group_name,
+                    "ModelPackageVersion": 1,
                     "ModelApprovalStatus": "Approved",
+                    "CreationTime": test_model_package_creation_time,
                 },
             ]
+        }
+    if operation_name == "DescribeModelPackage":
+        return {
+            "ModelPackageName": test_model_package_name,
+            "ModelPackageArn": test_model_package_arn,
+            "ModelPackageGroupName": test_model_package_group_name,
+            "ModelPackageVersion": 1,
+            "ModelApprovalStatus": "Approved",
+            "ApprovalDescription": "Approved after review",
+            "CreationTime": test_model_package_creation_time,
+            "LastModifiedTime": test_model_package_modified_time,
+            "CreatedBy": test_model_package_created_by,
+            "LastModifiedBy": test_model_package_modified_by,
         }
     if operation_name == "ListTags":
         return {
@@ -533,6 +554,22 @@ class Test_SageMaker_Service:
         assert registry.region == AWS_REGION_EU_WEST_1
         assert registry.has_groups is True
         assert registry.has_approved_packages is True
+        assert len(registry.model_package_groups) == 1
+        group = registry.model_package_groups[0]
+        assert group.name == test_model_package_group_name
+        assert group.arn == test_model_package_group_arn
+        assert group.region == AWS_REGION_EU_WEST_1
+        assert group.latest_model_package_name == test_model_package_name
+        assert group.latest_model_package_arn == test_model_package_arn
+        assert group.latest_model_package_version == 1
+        assert group.latest_model_approval_status == "Approved"
+        assert group.latest_model_approval_description == "Approved after review"
+        assert group.latest_model_creation_time == test_model_package_creation_time
+        assert group.latest_model_last_modified_time == test_model_package_modified_time
+        assert group.latest_model_created_by == test_model_package_created_by
+        assert group.latest_model_last_modified_by == test_model_package_modified_by
+        assert group.list_failed is False
+        assert group.describe_failed is False
 
     def test_list_model_package_groups_access_denied(self):
         aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
@@ -553,3 +590,52 @@ class Test_SageMaker_Service:
         with patch("botocore.client.BaseClient._make_api_call", new=mock_access_denied):
             sagemaker = SageMaker(aws_provider)
             assert sagemaker.sagemaker_model_registries == []
+
+    def test_describe_model_package_error_leaves_history_unreadable(self):
+        def describe_fails(self, operation_name, kwarg):
+            if operation_name == "DescribeModelPackage":
+                raise botocore.exceptions.ClientError(
+                    {
+                        "Error": {
+                            "Code": "AccessDeniedException",
+                            "Message": "User is not authorized to perform sagemaker:DescribeModelPackage",
+                        }
+                    },
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=describe_fails):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+
+        group = sagemaker.sagemaker_model_registries[0].model_package_groups[0]
+        assert group.describe_failed is True
+        # The summary still provides the status, but the approval history is unknown.
+        assert group.latest_model_approval_status == "Approved"
+        assert group.latest_model_last_modified_time is None
+
+    def test_list_model_packages_error_marks_group(self):
+        def list_fails(self, operation_name, kwarg):
+            if operation_name == "ListModelPackages":
+                raise botocore.exceptions.ClientError(
+                    {
+                        "Error": {
+                            "Code": "ValidationException",
+                            "Message": "The request is invalid",
+                        }
+                    },
+                    operation_name,
+                )
+            return mock_make_api_call(self, operation_name, kwarg)
+
+        with patch("botocore.client.BaseClient._make_api_call", new=list_fails):
+            aws_provider = set_mocked_aws_provider([AWS_REGION_EU_WEST_1])
+            sagemaker = SageMaker(aws_provider)
+
+        registry = sagemaker.sagemaker_model_registries[0]
+        assert registry.has_groups is True
+        assert registry.has_approved_packages is False
+        group = registry.model_package_groups[0]
+        assert group.list_failed is True
+        assert group.latest_model_package_arn is None

@@ -1,0 +1,43 @@
+{
+  "Provider": "aws",
+  "CheckID": "sagemaker_model_package_manual_approval_required",
+  "CheckTitle": "SageMaker model package group latest version requires manual approval",
+  "CheckType": [
+    "Software and Configuration Checks/AWS Security Best Practices"
+  ],
+  "ServiceName": "sagemaker",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "medium",
+  "ResourceType": "Other",
+  "ResourceGroup": "ai_ml",
+  "Description": "**SageMaker model package groups** are evaluated on the approval state of their newest model package version. `ModelApprovalStatus`, `ApprovalDescription`, `CreatedBy` and `LastModifiedBy` from `ListModelPackages` and `DescribeModelPackage` show whether the version waited for a manual decision or was approved at registration.",
+  "Risk": "A model version approved at registration reaches deployment without review. An unvetted artifact, a poisoned training dataset or a model that failed evaluation can be served by an inference endpoint, and the approval record no longer proves that a person accepted the model.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://docs.aws.amazon.com/sagemaker/latest/dg/model-registry-approve.html",
+    "https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DescribeModelPackage.html",
+    "https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_ListModelPackages.html"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "aws sagemaker update-model-package --model-package-arn <model-package-arn> --model-approval-status PendingManualApproval",
+      "NativeIaC": "",
+      "Other": "1. Open the SageMaker console and go to Models > Model Registry.\n2. Select the model package group and its newest version.\n3. Set the approval status back to Pending Approval until the model has been reviewed.\n4. In the registration pipeline, stop passing ModelApprovalStatus=Approved to RegisterModel. Leave the default PendingManualApproval and approve the version in a separate step.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Register model versions with `ModelApprovalStatus=PendingManualApproval` and approve them only after review. Restrict `sagemaker:UpdateModelPackage` to the approver role, and make the registration pipeline stop at the pending state instead of approving its own output.",
+      "Url": "https://hub.prowler.com/check/sagemaker_model_package_manual_approval_required"
+    }
+  },
+  "Categories": [
+    "gen-ai",
+    "software-supply-chain"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [
+    "sagemaker_models_registry_in_use"
+  ],
+  "Notes": "One finding is emitted per Model Package Group for its newest version. The SageMaker API does not expose an approval history: a version that is still PendingManualApproval passes, a version whose approval or rejection shows a separate decision (a recorded ApprovalDescription or a last modifier different from the creator) passes, and a version approved with no such evidence fails. Missing or unreadable approval data yields MANUAL, never PASS."
+}
