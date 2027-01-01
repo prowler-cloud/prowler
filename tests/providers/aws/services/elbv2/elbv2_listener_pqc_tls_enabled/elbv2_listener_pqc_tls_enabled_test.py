@@ -190,6 +190,8 @@ class Test_elbv2_listener_pqc_tls_enabled:
             "ELBSecurityPolicy-TLS13-1-2-Ext2-FIPS-PQ-2025-09",
             "ELBSecurityPolicy-TLS13-1-2-Res-FIPS-PQ-2025-09",
             "ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09",
+            "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07",
+            "ELBSecurityPolicy-TLS13-1-2-CNSA2-INTEROP2-FIPS-PQ-2026-07",
         ],
     )
     @mock_aws

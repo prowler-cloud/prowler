@@ -15,6 +15,8 @@ PQ_TLS_POLICIES_DEFAULT = [
     "ELBSecurityPolicy-TLS13-1-2-Ext2-FIPS-PQ-2025-09",
     "ELBSecurityPolicy-TLS13-1-2-Res-FIPS-PQ-2025-09",
     "ELBSecurityPolicy-TLS13-1-3-FIPS-PQ-2025-09",
+    "ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07",
+    "ELBSecurityPolicy-TLS13-1-2-CNSA2-INTEROP2-FIPS-PQ-2026-07",
 ]
 
 
@@ -23,7 +25,8 @@ class elbv2_listener_pqc_tls_enabled(Check):
 
     This check evaluates whether each HTTPS (ALB) or TLS (NLB) listener on an
     ELBv2 load balancer terminates TLS with a security policy that offers
-    post-quantum (PQ) hybrid key exchange (ML-KEM 768 combined with ECDHE).
+    post-quantum (PQ) key exchange, either hybrid (ML-KEM 768 combined with
+    ECDHE) or ML-KEM 1024 on its own (CNSA 2.0 policies).
     - PASS: All HTTPS/TLS listeners on the load balancer use a PQ TLS policy.
     - FAIL: At least one HTTPS/TLS listener uses a non-PQ TLS policy.
     """
