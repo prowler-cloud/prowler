@@ -1,0 +1,1 @@
+`controllermanager_garbage_collection` now reports `FAIL` when `--terminated-pod-gc-threshold` is not set, since the default of 12500 applies, and no longer reports `FAIL` for values that only start with 12500
