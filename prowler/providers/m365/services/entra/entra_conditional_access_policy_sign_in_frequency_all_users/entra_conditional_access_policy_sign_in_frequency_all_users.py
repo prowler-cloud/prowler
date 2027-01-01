@@ -23,6 +23,9 @@ class entra_conditional_access_policy_sign_in_frequency_all_users(Check):
       or less for all users.
     - FAIL: No Conditional Access policy enforces sign-in frequency of 7 days or less
       for all users.
+    - MANUAL: A policy otherwise enforces sign-in frequency for all users, but its
+      authentication-flow scope could not be verified because the raw conditions
+      could not be fetched.
     """
 
     def _is_within_limit(self, sign_in_frequency) -> bool:
@@ -138,6 +141,12 @@ class entra_conditional_access_policy_sign_in_frequency_all_users(Check):
             if enforces_sign_in_frequency:
                 if policy.state == ConditionalAccessPolicyState.ENABLED_FOR_REPORTING:
                     report.status_extended = f"Conditional Access Policy '{policy.display_name}' enforces sign-in frequency but is in report-only mode."
+                elif policy.conditions.authentication_flows_unknown:
+                    # The raw conditions were not fetched, so an
+                    # authentication-flow restriction cannot be ruled out
+                    # and coverage of all flows cannot be established.
+                    report.status = "MANUAL"
+                    report.status_extended = f"Conditional Access Policy '{policy.display_name}' enforces a sign-in frequency of 7 days or less for all users, but its authentication-flow scope could not be verified."
                 else:
                     report.status = "PASS"
                     report.status_extended = f"Conditional Access Policy '{policy.display_name}' enforces a sign-in frequency of 7 days or less for all users."

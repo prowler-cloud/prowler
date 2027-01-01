@@ -285,7 +285,10 @@ class Entra(M365Service):
             # transferMethods, but the Graph API returns it as a single string
             # (e.g., "deviceCodeFlow"), causing the SDK to return an empty list.
             # We fetch the raw JSON to correctly parse transferMethods.
-            raw_auth_flows_map = await self._get_raw_authentication_flows()
+            (
+                raw_auth_flows_map,
+                raw_covered_policy_ids,
+            ) = await self._get_raw_authentication_flows()
 
             for policy in sdk_policies:
                 conditional_access_policies[policy.id] = ConditionalAccessPolicy(
@@ -447,6 +450,13 @@ class Entra(M365Service):
                         ),
                         authentication_flows=self._parse_authentication_flows(
                             raw_auth_flows_map.get(policy.id)
+                        ),
+                        # A policy the raw fetch never reached (for example a
+                        # later raw page failed) has unknown authentication
+                        # flows, not unrestricted ones. A covered policy with
+                        # no authenticationFlows is legitimately unrestricted.
+                        authentication_flows_unknown=(
+                            policy.id not in raw_covered_policy_ids
                         ),
                         locations=LocationsCondition(
                             include_locations=list(
@@ -703,7 +713,7 @@ class Entra(M365Service):
             )
         return default_app_management_policy
 
-    async def _get_raw_authentication_flows(self) -> dict:
+    async def _get_raw_authentication_flows(self) -> Tuple[dict, Set[str]]:
         """Fetch authentication flows from the Graph API using a raw JSON request.
 
         TODO: Remove this method once microsoft/kiota-python#515 is fixed and
@@ -716,9 +726,16 @@ class Entra(M365Service):
         so we fetch the raw JSON to correctly parse it.
 
         Returns:
-            A dict mapping policy ID to the raw authenticationFlows dict.
+            A tuple of a dict mapping policy ID to the raw
+            authenticationFlows dict, and the set of policy IDs whose raw
+            conditions were actually fetched. Coverage is tracked separately
+            from the presence of authenticationFlows: a covered policy with
+            no authenticationFlows is unrestricted, while a policy missing
+            from the covered set (for example because a later page failed)
+            has unknown flows and must not be treated as unrestricted.
         """
         auth_flows_map = {}
+        covered_policy_ids = set()
         try:
             policies_builder = self.client.identity.conditional_access.policies
             request_info = policies_builder.to_get_request_information()
@@ -733,9 +750,10 @@ class Entra(M365Service):
                 data = json.loads(response)
                 for policy in data.get("value", []) or []:
                     policy_id = policy.get("id")
-                    auth_flows = (policy.get("conditions") or {}).get(
-                        "authenticationFlows"
-                    )
+                    conditions = policy.get("conditions")
+                    if policy_id and isinstance(conditions, dict):
+                        covered_policy_ids.add(policy_id)
+                    auth_flows = (conditions or {}).get("authenticationFlows")
                     if policy_id and auth_flows:
                         auth_flows_map[policy_id] = auth_flows
                 next_link = data.get("@odata.nextLink") or data.get("nextLink")
@@ -749,7 +767,7 @@ class Entra(M365Service):
             logger.error(
                 f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-        return auth_flows_map
+        return auth_flows_map, covered_policy_ids
 
     @staticmethod
     def _parse_authentication_flows(auth_flows) -> "AuthenticationFlows | None":
@@ -2626,6 +2644,9 @@ class Conditions(BaseModel):
     authentication_flows: Optional[AuthenticationFlows] = None
     device_conditions: Optional[DeviceConditions] = None
     locations: Optional[LocationsCondition] = None
+    # True when the raw conditions for this policy could not be fetched, so
+    # a missing authentication_flows must not be read as unrestricted.
+    authentication_flows_unknown: bool = False
 
 
 class PersistentBrowser(BaseModel):
