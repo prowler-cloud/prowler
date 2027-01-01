@@ -1,5 +1,3 @@
-import re
-
 from prowler.lib.check.models import Check, CheckReportCloudflare
 from prowler.providers.cloudflare.services.dns.dns_client import dns_client
 from prowler.providers.cloudflare.services.zone.zone_client import zone_client
@@ -73,10 +71,7 @@ class zone_record_caa_exists(Check):
 
         CAA content format: "flags tag value" e.g., "0 issue letsencrypt.org"
         """
-        # Strip quotes that may be present from Cloudflare API
-        content_lower = content.strip('"').lower()
-        # Match issue or issuewild tag followed by a value (CA name or ";" to block all)
-        # Format: "0 issue letsencrypt.org" or "0 issuewild ;" or "0 issue \"digicert.com\""
-        issue_match = re.search(r"\bissue\b", content_lower)
-        issuewild_match = re.search(r"\bissuewild\b", content_lower)
-        return bool(issue_match or issuewild_match)
+        # The tag is the second field. Searching the whole content would also match
+        # the value of other tags, such as "0 iodef mailto:issue@example.com"
+        fields = content.strip('"').lower().split()
+        return len(fields) > 1 and fields[1] in ("issue", "issuewild")
