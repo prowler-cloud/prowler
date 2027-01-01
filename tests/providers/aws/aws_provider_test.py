@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import tempfile
@@ -286,6 +287,33 @@ def mock_recover_checks_from_aws_provider_eks_service(*_):
             "/root_dir/fake_path/eks/eks_control_plane_logging_all_types_enabled",
         ),
     ]
+
+
+def region_disabled_error():
+    return botocore.exceptions.ClientError(
+        {"Error": {"Code": "RegionDisabledException", "Message": "test"}}, "AssumeRole"
+    )
+
+
+def sts_deactivated_in(region, attempted_regions):
+    """Replacement for create_sts_session in an account with STS deactivated in region."""
+
+    def create_sts_session(session, aws_region):
+        attempted_regions.append(aws_region)
+        sts_client = mock.MagicMock()
+        sts_client.assume_role.return_value = {
+            "Credentials": {
+                "AccessKeyId": "test-access-key-id",
+                "SecretAccessKey": "test-secret-access-key",
+                "SessionToken": "test-session-token",
+                "Expiration": datetime(2030, 1, 1),
+            }
+        }
+        if aws_region == region:
+            sts_client.assume_role.side_effect = region_disabled_error()
+        return sts_client
+
+    return create_sts_session
 
 
 class TestAWSProvider:
@@ -1642,6 +1670,280 @@ aws:
             {AWS_REGION_GOV_CLOUD_US_EAST_1, AWS_REGION_GOV_CLOUD_US_WEST_1},
         ) == [AWS_REGION_GOV_CLOUD_US_EAST_1, AWS_REGION_GOV_CLOUD_US_WEST_1]
 
+    @pytest.mark.parametrize(
+        "declared_partition, region, answering_region",
+        [
+            ("", AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1),
+            ("", AWS_REGION_CN_NORTHWEST_1, AWS_REGION_CN_NORTH_1),
+            ("", AWS_REGION_GOV_CLOUD_US_WEST_1, AWS_REGION_GOV_CLOUD_US_EAST_1),
+            # The retry stays in the partition of the region that refused
+            ("aws", AWS_REGION_CN_NORTHWEST_1, AWS_REGION_CN_NORTH_1),
+        ],
+    )
+    def test_assume_role_moves_on_when_sts_is_deactivated_in_the_region(
+        self, monkeypatch, declared_partition, region, answering_region
+    ):
+        monkeypatch.setenv("PROWLER_AWS_PARTITION", declared_partition)
+        attempted_regions = []
+        assumed_role_info = AWSAssumeRoleInfo(
+            role_arn=ARN(f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/test-role"),
+            session_duration=3600,
+            external_id=None,
+            mfa_enabled=False,
+            role_session_name=ROLE_SESSION_NAME,
+            sts_region=region,
+        )
+
+        with patch(
+            "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+            new=sts_deactivated_in(region, attempted_regions),
+        ):
+            AwsProvider.assume_role(session.Session(), assumed_role_info)
+
+        assert attempted_regions == [region, answering_region]
+        # Credential refreshes start from the region that answered
+        assert assumed_role_info.sts_region == answering_region
+
+    def test_assume_role_asks_for_a_new_mfa_code_when_sts_is_deactivated_in_the_region(
+        self, monkeypatch, capsys
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        mfa_arn = f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:mfa/test-role-mfa"
+        sts_clients = {}
+        new_sts_client = sts_deactivated_in(AWS_REGION_EU_WEST_1, [])
+
+        def create_sts_session(session, aws_region):
+            sts_clients[aws_region] = new_sts_client(session, aws_region)
+            return sts_clients[aws_region]
+
+        assumed_role_info = AWSAssumeRoleInfo(
+            role_arn=ARN(f"arn:aws:iam::{AWS_ACCOUNT_NUMBER}:role/test-role"),
+            session_duration=3600,
+            external_id=None,
+            mfa_enabled=True,
+            role_session_name=ROLE_SESSION_NAME,
+            sts_region=AWS_REGION_EU_WEST_1,
+        )
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                new=create_sts_session,
+            ),
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.input_role_mfa_token_and_code",
+                side_effect=[
+                    AWSMFAInfo(arn=f"{mfa_arn}-typo", totp="111111"),
+                    AWSMFAInfo(arn=mfa_arn, totp="222222"),
+                ],
+            ),
+        ):
+            AwsProvider.assume_role(session.Session(), assumed_role_info)
+
+        # The code sent to the region that refused is not accepted again
+        assert {
+            region: (
+                sts_client.assume_role.call_args.kwargs["SerialNumber"],
+                sts_client.assume_role.call_args.kwargs["TokenCode"],
+            )
+            for region, sts_client in sts_clients.items()
+        } == {
+            AWS_REGION_EU_WEST_1: (f"{mfa_arn}-typo", "111111"),
+            AWS_REGION_US_EAST_1: (mfa_arn, "222222"),
+        }
+        # Said once, before the second prompt only
+        assert capsys.readouterr().out.count("has not been used yet") == 1
+
+    def test_sts_call_is_not_retried_after_an_error_other_than_a_deactivated_region(
+        self, monkeypatch
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        access_denied = botocore.exceptions.ClientError(
+            {"Error": {"Code": "AccessDenied", "Message": "test"}}, "AssumeRole"
+        )
+        sts_client = mock.MagicMock()
+        sts_client.assume_role.side_effect = access_denied
+        current_session = session.Session()
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                return_value=sts_client,
+            ) as create_sts_session,
+            raises(botocore.exceptions.ClientError) as error,
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                current_session,
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        assert error.value is access_denied
+        assert create_sts_session.call_args_list == [
+            mock.call(current_session, AWS_REGION_EU_WEST_1)
+        ]
+
+    def test_sts_call_warns_about_the_region_where_sts_is_deactivated(
+        self, monkeypatch, caplog
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        caplog.set_level(logging.WARNING)
+
+        with patch(
+            "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+            new=sts_deactivated_in(AWS_REGION_EU_WEST_1, []),
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                session.Session(),
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        # The documentation points to this line for the region to activate
+        assert f"STS is deactivated in {AWS_REGION_EU_WEST_1}" in caplog.text
+
+    def test_sts_call_reports_the_answer_of_the_retry_region_when_it_is_an_error(
+        self, monkeypatch
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        access_denied = botocore.exceptions.ClientError(
+            {"Error": {"Code": "AccessDenied", "Message": "test"}}, "AssumeRole"
+        )
+        sts_client = mock.MagicMock()
+        sts_client.assume_role.side_effect = [region_disabled_error(), access_denied]
+        current_session = session.Session()
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                return_value=sts_client,
+            ) as create_sts_session,
+            raises(botocore.exceptions.ClientError) as error,
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                current_session,
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        assert error.value is access_denied
+        assert create_sts_session.call_args_list == [
+            mock.call(current_session, AWS_REGION_EU_WEST_1),
+            mock.call(current_session, AWS_REGION_US_EAST_1),
+        ]
+
+    @pytest.mark.parametrize(
+        "region",
+        [
+            AWS_REGION_GOV_CLOUD_US_EAST_1,
+            # A region the installed botocore does not know has no first region
+            "xx-new-1",
+        ],
+    )
+    def test_sts_call_is_not_retried_when_the_deactivated_region_has_no_other_first_region(
+        self, monkeypatch, region
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        attempted_regions = []
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                new=sts_deactivated_in(region, attempted_regions),
+            ),
+            raises(botocore.exceptions.ClientError),
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                session.Session(),
+                region,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        assert attempted_regions == [region]
+
+    @pytest.mark.parametrize(
+        "no_answer",
+        [botocore.exceptions.SSLError, botocore.exceptions.EndpointConnectionError],
+    )
+    def test_sts_call_reports_the_deactivated_region_when_the_retry_gets_no_answer(
+        self, monkeypatch, no_answer
+    ):
+        # A declared partition leaves more regions to walk, and none of them is tried
+        monkeypatch.setenv("PROWLER_AWS_PARTITION", "aws")
+        sts_client = mock.MagicMock()
+        deactivated_error = region_disabled_error()
+        sts_client.assume_role.side_effect = [
+            deactivated_error,
+            no_answer(
+                endpoint_url=f"https://sts.{AWS_REGION_US_EAST_1}.amazonaws.com",
+                error="test",
+            ),
+        ]
+        current_session = session.Session()
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                return_value=sts_client,
+            ) as create_sts_session,
+            raises(botocore.exceptions.ClientError) as error,
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                current_session,
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        assert error.value is deactivated_error
+        assert create_sts_session.call_args_list == [
+            mock.call(current_session, AWS_REGION_EU_WEST_1),
+            mock.call(current_session, AWS_REGION_US_EAST_1),
+        ]
+
+    def test_sts_call_reports_the_input_error_when_the_retry_sends_no_request(
+        self, monkeypatch
+    ):
+        monkeypatch.delenv("PROWLER_AWS_PARTITION", raising=False)
+        # What botocore raises for an MFA code shorter than six characters
+        malformed_input = botocore.exceptions.ParamValidationError(report="test")
+        sts_client = mock.MagicMock()
+        sts_client.assume_role.side_effect = [region_disabled_error(), malformed_input]
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                return_value=sts_client,
+            ),
+            raises(botocore.exceptions.ParamValidationError) as error,
+        ):
+            AwsProvider.sts_call_with_partition_failover(
+                session.Session(),
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+            )
+
+        assert error.value is malformed_input
+
+    def test_sts_call_retries_in_an_excluded_first_region_of_a_declared_partition(
+        self, monkeypatch
+    ):
+        monkeypatch.setenv("PROWLER_AWS_PARTITION", "aws")
+        attempted_regions = []
+
+        with patch(
+            "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+            new=sts_deactivated_in(AWS_REGION_EU_WEST_1, attempted_regions),
+        ):
+            answering_region, _ = AwsProvider.sts_call_with_partition_failover(
+                session.Session(),
+                AWS_REGION_EU_WEST_1,
+                lambda sts_client: sts_client.assume_role(),
+                {AWS_REGION_US_EAST_1},
+            )
+
+        assert answering_region == AWS_REGION_US_EAST_1
+        assert attempted_regions == [AWS_REGION_EU_WEST_1, AWS_REGION_US_EAST_1]
+
     def test_validate_credentials_falls_back_to_the_next_partition_region(
         self, monkeypatch
     ):
@@ -1886,6 +2188,67 @@ aws:
 
         assert attempted_regions == [AWS_REGION_GOV_CLOUD_US_EAST_1]
         assert assumed_role_info.sts_region == AWS_REGION_GOV_CLOUD_US_EAST_1
+
+    def test_assume_role_asks_for_a_new_mfa_code_in_the_next_partition_region(
+        self, monkeypatch
+    ):
+        monkeypatch.setenv("PROWLER_AWS_PARTITION", AWS_GOV_CLOUD_PARTITION)
+        mfa_arn = f"arn:{AWS_GOV_CLOUD_PARTITION}:iam::{AWS_ACCOUNT_NUMBER}:mfa/test"
+        sts_clients = {}
+
+        def create_sts_session(session, aws_region):
+            sts_client = mock.MagicMock()
+            sts_client.assume_role.return_value = {
+                "Credentials": {
+                    "AccessKeyId": "AKIAIOSFODNN7EXAMPLE",
+                    "SecretAccessKey": "secret",
+                    "SessionToken": "token",
+                    "Expiration": datetime.now() + timedelta(seconds=3600),
+                }
+            }
+            if aws_region == AWS_REGION_GOV_CLOUD_US_EAST_1:
+                sts_client.assume_role.side_effect = (
+                    botocore.exceptions.EndpointConnectionError(
+                        endpoint_url=f"https://sts.{aws_region}.amazonaws.com"
+                    )
+                )
+            sts_clients[aws_region] = sts_client
+            return sts_client
+
+        assumed_role_info = AWSAssumeRoleInfo(
+            role_arn=ARN(
+                arn=f"arn:{AWS_GOV_CLOUD_PARTITION}:iam::{AWS_ACCOUNT_NUMBER}:role/test-role"
+            ),
+            session_duration=3600,
+            external_id=None,
+            mfa_enabled=True,
+            role_session_name=ROLE_SESSION_NAME,
+            sts_region=AWS_REGION_GOV_CLOUD_US_EAST_1,
+        )
+
+        with (
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.create_sts_session",
+                new=create_sts_session,
+            ),
+            patch(
+                "prowler.providers.aws.aws_provider.AwsProvider.input_role_mfa_token_and_code",
+                side_effect=[
+                    AWSMFAInfo(arn=mfa_arn, totp="111111"),
+                    AWSMFAInfo(arn=mfa_arn, totp="222222"),
+                ],
+            ),
+        ):
+            AwsProvider.assume_role(session.Session(), assumed_role_info)
+
+        # Every attempt asks again, also after a connection failure
+        assert {
+            region: sts_client.assume_role.call_args.kwargs["TokenCode"]
+            for region, sts_client in sts_clients.items()
+        } == {
+            AWS_REGION_GOV_CLOUD_US_EAST_1: "111111",
+            AWS_REGION_GOV_CLOUD_US_WEST_1: "222222",
+        }
 
     def test_test_connection_role_validates_where_the_role_was_assumed(
         self, monkeypatch
