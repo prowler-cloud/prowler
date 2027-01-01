@@ -1,3 +1,4 @@
+from collections.abc import Callable, Iterator
 from typing import Any, List, Optional
 
 from pydantic.v1 import BaseModel
@@ -18,10 +19,28 @@ class Rbac(KubernetesService):
         self.cluster_roles = self._list_cluster_roles()
         self.roles = self._list_roles()
 
+    @staticmethod
+    def _list_cluster_rbac_items(list_resources: Callable[..., Any]) -> Iterator[Any]:
+        """Yield resources using the continuation tokens returned by the API."""
+        page = list_resources()
+        yield from page.items
+        while page.metadata and page.metadata._continue:
+            page = list_resources(_continue=page.metadata._continue)
+            yield from page.items
+
     def _list_cluster_role_bindings(self):
         try:
             bindings = {}
-            for binding in self.client.list_cluster_role_binding().items:
+            for binding in self._list_cluster_rbac_items(
+                self.client.list_cluster_role_binding
+            ):
+                if not (
+                    binding.metadata and binding.metadata.name and binding.metadata.uid
+                ):
+                    logger.warning(
+                        "Skipping a Kubernetes ClusterRoleBinding with missing name or UID."
+                    )
+                    continue
                 # For each binding, create a ClusterRoleBinding object and append it to the list
                 formatted_binding = {
                     "metadata": binding.metadata,
@@ -47,9 +66,7 @@ class Rbac(KubernetesService):
                 bindings[binding.metadata.uid] = ClusterRoleBinding(**formatted_binding)
             return bindings
         except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            logger.error(f"Could not list Kubernetes ClusterRoleBindings: {error}")
             return {}
 
     def _list_role_bindings(self):
@@ -94,6 +111,7 @@ class Rbac(KubernetesService):
                             "apiGroups": rule.api_groups,
                             "resources": rule.resources,
                             "verbs": rule.verbs,
+                            "resourceNames": rule.resource_names or [],
                         }
                         for rule in (role.rules or [])
                     ],
@@ -109,7 +127,12 @@ class Rbac(KubernetesService):
     def _list_cluster_roles(self):
         try:
             cluster_roles = {}
-            for role in self.client.list_cluster_role().items:
+            for role in self._list_cluster_rbac_items(self.client.list_cluster_role):
+                if not (role.metadata and role.metadata.name and role.metadata.uid):
+                    logger.warning(
+                        "Skipping a Kubernetes ClusterRole with missing name or UID."
+                    )
+                    continue
                 formatted_role = {
                     "uid": role.metadata.uid,
                     "name": role.metadata.name,
@@ -120,6 +143,7 @@ class Rbac(KubernetesService):
                                 "apiGroups": rule.api_groups,
                                 "resources": rule.resources,
                                 "verbs": rule.verbs,
+                                "resourceNames": rule.resource_names or [],
                             }
                             for rule in role.rules
                         ]
@@ -130,9 +154,7 @@ class Rbac(KubernetesService):
                 cluster_roles[role.metadata.uid] = ClusterRole(**formatted_role)
             return cluster_roles
         except Exception as error:
-            logger.error(
-                f"{error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
-            )
+            logger.error(f"Could not list Kubernetes ClusterRoles: {error}")
             return {}
 
 
@@ -165,6 +187,8 @@ class Rule(BaseModel):
     apiGroups: Optional[List[str]] = None
     resources: Optional[List[str]] = None
     verbs: Optional[List[str]] = None
+    # None means it was not collected. An empty list is a known unrestricted rule.
+    resourceNames: Optional[List[str]] = None
 
 
 class Role(BaseModel):

@@ -1,0 +1,38 @@
+{
+  "Provider": "kubernetes",
+  "CheckID": "rbac_minimize_pod_exec_access",
+  "CheckTitle": "ClusterRoleBinding does not grant unrestricted Pod exec access to all authenticated identities",
+  "CheckType": [],
+  "ServiceName": "rbac",
+  "SubServiceName": "",
+  "ResourceIdTemplate": "",
+  "Severity": "high",
+  "ResourceType": "ClusterRoleBinding",
+  "ResourceGroup": "IAM",
+  "Description": "A ClusterRoleBinding that includes the `system:authenticated` group is evaluated for cluster-wide `create` permission on `pods/exec` without restrictions on Pod names.",
+  "Risk": "Broad Pod exec access allows any authenticated identity, including service accounts, to execute commands in containers across namespaces. Depending on container permissions, this can expose mounted credentials or application data, alter running workloads, or disrupt service.",
+  "RelatedUrl": "",
+  "AdditionalURLs": [
+    "https://kubernetes.io/docs/reference/access-authn-authz/rbac/",
+    "https://kubernetes.io/docs/concepts/security/rbac-good-practices/"
+  ],
+  "Remediation": {
+    "Code": {
+      "CLI": "",
+      "NativeIaC": "",
+      "Other": "1. Locate the reported ClusterRoleBinding in the RBAC configuration.\n2. Remove its `system:authenticated` group subject while preserving any other subjects that need the role.\n3. Grant Pod exec access to authorized operators through a narrowly scoped role binding when needed.",
+      "Terraform": ""
+    },
+    "Recommendation": {
+      "Text": "Limit Pod exec access to authorized operators and the namespaces they manage. Review RBAC bindings regularly for grants to broad groups.",
+      "Url": "https://hub.prowler.com/check/rbac_minimize_pod_exec_access"
+    }
+  },
+  "Categories": [
+    "identity-access",
+    "cluster-security"
+  ],
+  "DependsOn": [],
+  "RelatedTo": [],
+  "Notes": "This check evaluates cluster-wide RBAC grants of the create verb. Namespace RoleBindings, Pod-name-restricted rules, and grants of the get verb alone are outside its scope."
+}
