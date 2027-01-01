@@ -75,7 +75,36 @@ def iam_pattern_matches(pattern: str, value: str) -> bool:
     return all(char == "*" for char in pattern[p:])
 
 
-def get_effective_actions(policy: dict) -> set[str]:
+def _is_unconditional_all_resources_statement(statement: dict) -> bool:
+    """Return True when a statement applies to Resource '*' with no Condition."""
+    if statement.get("Condition") or "NotResource" in statement:
+        return False
+    resources = statement.get("Resource", [])
+    if isinstance(resources, str):
+        resources = [resources]
+    if not isinstance(resources, list):
+        return False
+    return "*" in resources
+
+
+def _deny_can_apply_to_service(statement: dict, service: str) -> bool:
+    """Return False when every Resource of a Deny is an ARN of another service."""
+    resources = statement.get("Resource", "*")
+    if isinstance(resources, str):
+        resources = [resources]
+    if service == "*" or not isinstance(resources, list) or not resources:
+        return True
+    for resource in resources:
+        arn = resource.split(":", 5) if isinstance(resource, str) else []
+        # Anything that is not a complete ARN (e.g. "*") may cover the service
+        if len(arn) < 6 or iam_pattern_matches(arn[2], service):
+            return True
+    return False
+
+
+def get_effective_actions(
+    policy: dict, include_scoped_denies: bool = False
+) -> set[str]:
     """
     Calculates the set of effectively allowed IAM actions from a policy document.
 
@@ -84,8 +113,13 @@ def get_effective_actions(policy: dict) -> set[str]:
     and applies the Deny > Allow precedence. Assumes standard AWS policy
     format where Action/NotAction is a string or a list of strings.
 
+    A Deny that has a Condition or does not cover every resource still leaves
+    its actions allowed elsewhere, so by default it does not remove them.
+
     Args:
         policy (dict): The IAM policy document.
+        include_scoped_denies (bool): Also remove the actions of those Deny
+            statements. Use it to find actions that no Deny restricts.
 
     Returns:
         set[str]: A set of effectively allowed IAM action strings.
@@ -95,10 +129,11 @@ def get_effective_actions(policy: dict) -> set[str]:
 
     directly_allowed_actions = set()
     directly_denied_actions = set()
-    allow_not_action_exclusions = set()
-    deny_not_action_exclusions = set()
-    has_allow_not_action_statement = False
-    has_deny_not_action_statement = False
+    # A statement with NotAction covers every action outside its list. Combining
+    # several NotAction statements with the same effect gives the union of their
+    # complements, which equals all actions minus the intersection of their lists.
+    allow_not_action_exclusions = None
+    deny_not_action_exclusions = None
 
     statements = policy.get("Statement", [])
     if not isinstance(statements, list):
@@ -111,6 +146,16 @@ def get_effective_actions(policy: dict) -> set[str]:
         effect = effect.strip().lower()
 
         if effect not in ["allow", "deny"]:
+            continue
+
+        # A Deny without Resource (e.g. in a trust policy) is not scoped
+        if (
+            effect == "deny"
+            and not include_scoped_denies
+            and not _is_unconditional_all_resources_statement(
+                {"Resource": "*", **statement}
+            )
+        ):
             continue
 
         actions = statement.get("Action")
@@ -142,11 +187,15 @@ def get_effective_actions(policy: dict) -> set[str]:
                     )
                 )
             if effect == "allow":
-                allow_not_action_exclusions.update(expanded_exclusions)
-                has_allow_not_action_statement = True
+                if allow_not_action_exclusions is None:
+                    allow_not_action_exclusions = expanded_exclusions
+                else:
+                    allow_not_action_exclusions.intersection_update(expanded_exclusions)
             else:  # deny
-                deny_not_action_exclusions.update(expanded_exclusions)
-                has_deny_not_action_statement = True
+                if deny_not_action_exclusions is None:
+                    deny_not_action_exclusions = expanded_exclusions
+                else:
+                    deny_not_action_exclusions.intersection_update(expanded_exclusions)
 
     all_actions = None
 
@@ -154,7 +203,7 @@ def get_effective_actions(policy: dict) -> set[str]:
     potentially_allowed = directly_allowed_actions
 
     # Actions allowed by "Allow NotAction" statements
-    if has_allow_not_action_statement:
+    if allow_not_action_exclusions is not None:
         if all_actions is None:
             all_actions = set(
                 expand_actions(
@@ -169,7 +218,7 @@ def get_effective_actions(policy: dict) -> set[str]:
     potentially_denied = directly_denied_actions
 
     # Actions denied by "Deny NotAction" statements
-    if has_deny_not_action_statement:
+    if deny_not_action_exclusions is not None:
         if all_actions is None:
             all_actions = set(
                 expand_actions(
@@ -208,16 +257,25 @@ def check_full_service_access(service: str, policy: dict) -> bool:
         )
     )
 
-    effective_allowed_actions = get_effective_actions(policy)
+    statements = policy.get("Statement", [])
+    if not isinstance(statements, list):
+        statements = [statements]
+
+    # A Deny on another service's resources cannot restrict this service
+    applicable_statements = [
+        statement
+        for statement in statements
+        if str(statement.get("Effect", "")).strip().lower() != "deny"
+        or _deny_can_apply_to_service(statement, service)
+    ]
+    effective_allowed_actions = get_effective_actions(
+        {**policy, "Statement": applicable_statements}, include_scoped_denies=True
+    )
 
     if not all_target_service_actions.issubset(effective_allowed_actions):
         return False
 
     actions_allowed_on_all_resources = set()
-    statements = policy.get("Statement", [])
-    if not isinstance(statements, list):
-        statements = [statements]
-
     all_aws_actions_for_inversion = None
 
     for statement in statements:

@@ -140,6 +140,279 @@ class Test_Policy:
         assert result == {"s3:GetObject", "s3:ListBucket"}
         assert "s3:PutObject" not in result
 
+    def test_get_effective_actions_multiple_allow_not_action_disjoint(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "NotAction": "iam:*", "Resource": "*"},
+                {"Effect": "Allow", "NotAction": "kms:*", "Resource": "*"},
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "iam:PassRole" in result
+        assert "kms:Decrypt" in result
+        assert "s3:GetObject" in result
+
+    def test_get_effective_actions_multiple_allow_not_action_overlapping(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "NotAction": ["iam:*", "kms:*"], "Resource": "*"},
+                {"Effect": "Allow", "NotAction": ["s3:*", "kms:*"], "Resource": "*"},
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "iam:PassRole" in result
+        assert "s3:GetObject" in result
+        assert "kms:Decrypt" not in result
+
+    def test_get_effective_actions_allow_not_action_with_invalid_pattern(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "NotAction": "iam:*", "Resource": "*"},
+                {"Effect": "Allow", "NotAction": "prowler:action", "Resource": "*"},
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "iam:PassRole" in result
+        assert "s3:GetObject" in result
+
+    def test_get_effective_actions_multiple_allow_not_action_with_explicit_deny(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "NotAction": "iam:*", "Resource": "*"},
+                {"Effect": "Allow", "NotAction": "kms:*", "Resource": "*"},
+                {"Effect": "Deny", "Action": "iam:DeleteUser", "Resource": "*"},
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "iam:PassRole" in result
+        assert "kms:Decrypt" in result
+        assert "iam:DeleteUser" not in result
+
+    def test_get_effective_actions_multiple_deny_not_action_disjoint(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "s3:*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "kms:*", "Resource": "*"},
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert result == set()
+
+    def test_get_effective_actions_multiple_deny_not_action_overlapping(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {
+                    "Effect": "Deny",
+                    "NotAction": ["s3:GetObject", "s3:PutObject"],
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": ["s3:PutObject", "s3:DeleteObject"],
+                    "Resource": "*",
+                },
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert result == {"s3:PutObject"}
+
+    def test_get_effective_actions_multiple_deny_not_action_scoped_resource(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "iam:CreatePolicyVersion",
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": "iam:CreatePolicyVersion",
+                    "Resource": "arn:aws:iam::123456789012:policy/restricted",
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": "iam:DeletePolicy",
+                    "Resource": "arn:aws:iam::123456789012:policy/restricted",
+                },
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "iam:CreatePolicyVersion" in result
+
+    def test_get_effective_actions_multiple_deny_not_action_conditional(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {
+                    "Effect": "Deny",
+                    "NotAction": ["iam:*", "sts:*"],
+                    "Resource": "*",
+                    "Condition": {
+                        "StringNotEquals": {"aws:RequestedRegion": "eu-west-1"}
+                    },
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": [
+                        "iam:CreateVirtualMFADevice",
+                        "iam:EnableMFADevice",
+                        "sts:GetSessionToken",
+                    ],
+                    "Resource": "*",
+                    "Condition": {
+                        "BoolIfExists": {"aws:MultiFactorAuthPresent": "false"}
+                    },
+                },
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "iam:CreatePolicyVersion" in result
+        assert "iam:AttachUserPolicy" in result
+
+    def test_get_effective_actions_unconditional_and_conditional_deny_not_action(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "s3:*", "Resource": "*"},
+                {
+                    "Effect": "Deny",
+                    "NotAction": "kms:*",
+                    "Resource": "*",
+                    "Condition": {"Bool": {"aws:MultiFactorAuthPresent": "false"}},
+                },
+            ],
+        }
+        result = get_effective_actions(policy)
+        assert "s3:GetObject" in result
+        assert "kms:Decrypt" not in result
+
+    def test_check_full_service_access_scoped_denies(self):
+        allow = {"Effect": "Allow", "Action": "kms:*", "Resource": "*"}
+        scoped_denies = [
+            {
+                "Effect": "Deny",
+                "NotAction": "s3:*",
+                "NotResource": "arn:aws:s3:::example-bucket",
+            },
+            {
+                "Effect": "Deny",
+                "Action": "kms:Decrypt",
+                "Resource": "arn:aws:kms:eu-west-1:123456789012:key/restricted",
+            },
+            {
+                "Effect": "Deny",
+                "Action": "kms:*",
+                "Resource": "*",
+                "Condition": {"StringNotEquals": {"aws:RequestedRegion": "eu-west-1"}},
+            },
+        ]
+        for deny in scoped_denies:
+            policy = {"Version": "2012-10-17", "Statement": [allow, deny]}
+            assert check_full_service_access("kms", policy) is False
+            assert "kms:Decrypt" in get_effective_actions(policy)
+
+    def test_check_full_service_access_denies_on_other_services(self):
+        allow = {"Effect": "Allow", "Action": "kms:*", "Resource": "*"}
+        not_action_denies = [
+            {
+                "Effect": "Deny",
+                "NotAction": "kms:*",
+                "Resource": "arn:aws:s3:::bucket-a/*",
+            },
+            {
+                "Effect": "Deny",
+                "NotAction": "iam:*",
+                "Resource": "arn:aws:s3:::bucket-b/*",
+            },
+        ]
+        policy = {"Version": "2012-10-17", "Statement": [allow, *not_action_denies]}
+        assert check_full_service_access("kms", policy) is True
+
+    @pytest.mark.parametrize(
+        "resource, expected",
+        [
+            (["arn:aws:s3:::bucket/*", "arn:aws:sns:*:*:topic"], True),
+            (["arn:aws:s3:::bucket/*", "arn:aws:kms:*:*:key/*"], False),
+            ("arn:aws:k?s:*:*:key/*", False),
+            ("arn:aws:*:*:*:*", False),
+            ("arn:aws:*", False),
+            ("*", False),
+            ([], False),
+        ],
+    )
+    def test_check_full_service_access_deny_resource_service(self, resource, expected):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "kms:*", "Resource": "*"},
+                {"Effect": "Deny", "Action": "kms:Decrypt", "Resource": resource},
+            ],
+        }
+        assert check_full_service_access("kms", policy) is expected
+
+    def test_check_full_service_access_admin_keeps_scoped_denies(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {"Effect": "Deny", "Action": "s3:*", "Resource": "arn:aws:s3:::bucket"},
+            ],
+        }
+        assert check_full_service_access("*", policy) is False
+        assert check_full_service_access("kms", policy) is True
+
+    def test_check_full_service_access_multiple_allow_not_action(self):
+        disjoint = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "NotAction": "kms:*", "Resource": "*"},
+                {"Effect": "Allow", "NotAction": "iam:*", "Resource": "*"},
+            ],
+        }
+        overlapping = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "NotAction": ["kms:*", "ec2:*"], "Resource": "*"},
+                {"Effect": "Allow", "NotAction": ["kms:*", "s3:*"], "Resource": "*"},
+            ],
+        }
+        assert check_full_service_access("kms", disjoint) is True
+        assert check_full_service_access("iam", disjoint) is True
+        assert check_full_service_access("kms", overlapping) is False
+
+    def test_check_full_service_access_multiple_deny_not_action(self):
+        disjoint_deny = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "kms:*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "s3:*", "Resource": "*"},
+            ],
+        }
+        overlapping_deny = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": ["kms:*", "ec2:*"], "Resource": "*"},
+                {"Effect": "Deny", "NotAction": ["kms:*", "s3:*"], "Resource": "*"},
+            ],
+        }
+        assert check_full_service_access("kms", disjoint_deny) is False
+        assert check_full_service_access("s3", disjoint_deny) is False
+        assert check_full_service_access("kms", overlapping_deny) is True
+        assert check_full_service_access("s3", overlapping_deny) is False
+
     def test_policy_allows_marketplace_subscribe_conditional_deny_does_not_cancel(self):
         """Conditional deny should not globally cancel a wildcard marketplace allow."""
         policy = {

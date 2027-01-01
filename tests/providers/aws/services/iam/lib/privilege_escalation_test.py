@@ -377,3 +377,153 @@ class Test_PrivilegeEscalation:
         assert "iam:PutUserPolicy" in result
         assert "iam:CreateAccessKey" in result
         assert "retiredservice:DoThing" not in result
+
+    def test_check_privilege_escalation_multiple_allow_not_action_disjoint(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "NotAction": "iam:*", "Resource": "*"},
+                {"Effect": "Allow", "NotAction": "s3:*", "Resource": "*"},
+            ],
+        }
+        result = check_privilege_escalation(policy)
+        assert "iam:AttachUserPolicy" in result
+        assert "iam:PassRole" in result
+
+    def test_check_privilege_escalation_multiple_allow_not_action_common_exclusion(
+        self,
+    ):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "NotAction": ["iam:AttachUserPolicy", "s3:*"],
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Allow",
+                    "NotAction": ["iam:AttachUserPolicy", "ec2:*"],
+                    "Resource": "*",
+                },
+            ],
+        }
+        result = check_privilege_escalation(policy)
+        assert "'iam:AttachUserPolicy'" not in result
+        assert "'ec2:RunInstances'" in result
+
+    def test_check_privilege_escalation_multiple_deny_not_action_disjoint(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "s3:*", "Resource": "*"},
+                {"Effect": "Deny", "NotAction": "kms:*", "Resource": "*"},
+            ],
+        }
+        assert check_privilege_escalation(policy) == ""
+
+    def test_check_privilege_escalation_multiple_deny_not_action_scoped(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "iam:CreatePolicyVersion",
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": "iam:CreatePolicyVersion",
+                    "Resource": "arn:aws:iam::123456789012:policy/restricted",
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": "iam:DeletePolicy",
+                    "Resource": "arn:aws:iam::123456789012:policy/restricted",
+                },
+            ],
+        }
+        assert "'iam:CreatePolicyVersion'" in check_privilege_escalation(policy)
+
+    def test_check_privilege_escalation_multiple_deny_not_action_conditional(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {
+                    "Effect": "Deny",
+                    "NotAction": ["iam:*", "sts:*"],
+                    "Resource": "*",
+                    "Condition": {
+                        "StringNotEquals": {"aws:RequestedRegion": "eu-west-1"}
+                    },
+                },
+                {
+                    "Effect": "Deny",
+                    "NotAction": [
+                        "iam:CreateVirtualMFADevice",
+                        "iam:EnableMFADevice",
+                        "sts:GetSessionToken",
+                    ],
+                    "Resource": "*",
+                    "Condition": {
+                        "BoolIfExists": {"aws:MultiFactorAuthPresent": "false"}
+                    },
+                },
+            ],
+        }
+        assert "'iam:*'" in check_privilege_escalation(policy)
+
+    def test_check_privilege_escalation_conditional_deny_action(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {"Effect": "Allow", "Action": "*", "Resource": "*"},
+                {
+                    "Effect": "Deny",
+                    "Action": "*",
+                    "Resource": "*",
+                    "Condition": {
+                        "StringNotEquals": {"aws:RequestedRegion": "eu-west-1"}
+                    },
+                },
+            ],
+        }
+        assert "'iam:CreatePolicyVersion'" in check_privilege_escalation(policy)
+
+    def test_check_privilege_escalation_scoped_deny_action(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "iam:CreatePolicyVersion",
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Deny",
+                    "Action": "iam:CreatePolicyVersion",
+                    "Resource": "arn:aws:iam::123456789012:policy/restricted",
+                },
+            ],
+        }
+        assert "'iam:CreatePolicyVersion'" in check_privilege_escalation(policy)
+
+    def test_check_privilege_escalation_unconditional_deny_action(self):
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "iam:CreatePolicyVersion",
+                    "Resource": "*",
+                },
+                {
+                    "Effect": "Deny",
+                    "Action": "iam:CreatePolicyVersion",
+                    "Resource": "*",
+                },
+            ],
+        }
+        assert check_privilege_escalation(policy) == ""
