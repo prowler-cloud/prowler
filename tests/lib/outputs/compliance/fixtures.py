@@ -638,6 +638,53 @@ ENS_RD2022_M365 = Compliance(
         ),
     ],
 )
+ENS_RD2022_ORACLECLOUD = Compliance(
+    Framework="ENS",
+    Name="ENS RD 311/2022 - Categoría Alta",
+    Provider="OracleCloud",
+    Version="RD2022",
+    Description="The accreditation scheme of the ENS (National Security Scheme) has been developed by the Ministry of Finance and Public Administrations and the CCN (National Cryptological Center). This includes the basic principles and minimum requirements necessary for the adequate protection of information.",
+    Requirements=[
+        Compliance_Requirement(
+            Id="op.exp.8.r3.oci.audit.1",
+            Description="Retención de registros",
+            Name=None,
+            Attributes=[
+                ENS_Requirement_Attribute(
+                    IdGrupoControl="op.exp.8.r3",
+                    Marco="operacional",
+                    Categoria="explotación",
+                    DescripcionControl="Los registros de auditoría del tenant se conservan durante 365 días.",
+                    Tipo=ENS_Requirement_Attribute_Tipos.refuerzo,
+                    Nivel=ENS_Requirement_Attribute_Nivel.alto,
+                    Dimensiones=["trazabilidad"],
+                    ModoEjecucion="automático",
+                    Dependencias=[],
+                )
+            ],
+            Checks=["audit_log_retention_period_365_days", "service_test_check_id"],
+        ),
+        Compliance_Requirement(
+            Id="op.exp.8.r3.oci.audit.2",
+            Description="Retención de registros",
+            Name=None,
+            Attributes=[
+                ENS_Requirement_Attribute(
+                    IdGrupoControl="op.exp.8.r3",
+                    Marco="operacional",
+                    Categoria="explotación",
+                    DescripcionControl="Los registros de auditoría del tenant se conservan durante 365 días.",
+                    Tipo=ENS_Requirement_Attribute_Tipos.refuerzo,
+                    Nivel=ENS_Requirement_Attribute_Nivel.alto,
+                    Dimensiones=["trazabilidad"],
+                    ModoEjecucion="automático",
+                    Dependencias=[],
+                )
+            ],
+            Checks=[],
+        ),
+    ],
+)
 ENS_RD2022_GCP = Compliance(
     Framework="ENS",
     Name="ENS RD 311/2022 - Categoría Alta",
