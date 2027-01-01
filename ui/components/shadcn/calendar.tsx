@@ -45,7 +45,7 @@ function Calendar({
         ),
         day_button: cn(
           buttonVariants({ variant: "ghost" }),
-          "size-8 p-0 font-normal rounded-full aria-selected:opacity-100",
+          "size-8 p-0 font-normal rounded-full aria-selected:opacity-100 in-[.day-outside]:text-text-neutral-tertiary in-aria-selected:text-black",
         ),
         range_start: "day-range-start rounded-l-full",
         range_end: "day-range-end rounded-r-full",
