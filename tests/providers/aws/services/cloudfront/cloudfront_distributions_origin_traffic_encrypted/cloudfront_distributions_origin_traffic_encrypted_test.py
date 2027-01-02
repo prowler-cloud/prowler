@@ -324,7 +324,7 @@ class Test_cloudfront_distributions_origin_traffic_encrypted:
 
         with mock.patch(
             "prowler.providers.aws.services.cloudfront.cloudfront_service.CloudFront",
-            new=mock.MagicMock(return_value=cloudfront_client),
+            new=mock.MagicMock,
         ), mock.patch(
             "prowler.providers.aws.services.cloudfront.cloudfront_distributions_origin_traffic_encrypted.cloudfront_distributions_origin_traffic_encrypted.cloudfront_client",
             new=cloudfront_client,
@@ -386,7 +386,7 @@ class Test_cloudfront_distributions_origin_traffic_encrypted:
 
         with mock.patch(
             "prowler.providers.aws.services.cloudfront.cloudfront_service.CloudFront",
-            new=mock.MagicMock(return_value=cloudfront_client),
+            new=mock.MagicMock,
         ), mock.patch(
             "prowler.providers.aws.services.cloudfront.cloudfront_distributions_origin_traffic_encrypted.cloudfront_distributions_origin_traffic_encrypted.cloudfront_client",
             new=cloudfront_client,
@@ -443,7 +443,7 @@ class Test_cloudfront_distributions_origin_traffic_encrypted:
 
         with mock.patch(
             "prowler.providers.aws.services.cloudfront.cloudfront_service.CloudFront",
-            new=mock.MagicMock(return_value=cloudfront_client),
+            new=mock.MagicMock,
         ), mock.patch(
             "prowler.providers.aws.services.cloudfront.cloudfront_distributions_origin_traffic_encrypted.cloudfront_distributions_origin_traffic_encrypted.cloudfront_client",
             new=cloudfront_client,
