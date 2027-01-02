@@ -593,7 +593,8 @@ class Test_CloudFront_Service:
                             "ARN": DISTRIBUTION_ARN,
                             "ViewerCertificate": {"CloudFrontDefaultCertificate": True},
                             "DefaultCacheBehavior": {
-                                "ResponseHeadersPolicyId": "secure-policy"
+                                "ResponseHeadersPolicyId": "secure-policy",
+                                "TargetOriginId": "origin-default",
                             },
                             "CacheBehaviors": {
                                 "Quantity": 2,
@@ -602,8 +603,12 @@ class Test_CloudFront_Service:
                                         "PathPattern": "/api/*",
                                         "ResponseHeadersPolicyId": "secure-policy",
                                         "ViewerProtocolPolicy": "allow-all",
+                                        "TargetOriginId": "origin-api",
                                     },
-                                    {"PathPattern": "/static/*"},
+                                    {
+                                        "PathPattern": "/static/*",
+                                        "TargetOriginId": "origin-static",
+                                    },
                                 ],
                             },
                         }
@@ -621,13 +626,19 @@ class Test_CloudFront_Service:
             CacheBehavior(
                 path_pattern="Default (*)",
                 response_headers_policy_id="secure-policy",
+                target_origin_id="origin-default",
             ),
             CacheBehavior(
                 path_pattern="/api/*",
                 response_headers_policy_id="secure-policy",
                 viewer_protocol_policy=ViewerProtocolPolicy.allow_all,
+                target_origin_id="origin-api",
             ),
-            CacheBehavior(path_pattern="/static/*", response_headers_policy_id=""),
+            CacheBehavior(
+                path_pattern="/static/*",
+                response_headers_policy_id="",
+                target_origin_id="origin-static",
+            ),
         ]
 
     @pytest.mark.parametrize(

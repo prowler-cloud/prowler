@@ -279,7 +279,7 @@ class Test_cloudfront_distributions_origin_traffic_encrypted:
             assert result[0].resource_tags == []
 
     def test_distribution_non_default_behavior_allow_all(self):
-        cloudfront_client = mock.MagicMock
+        cloudfront_client = mock.MagicMock()
         cloudfront_client.distributions = {
             DISTRIBUTION_ID: Distribution(
                 arn=DISTRIBUTION_ARN,
@@ -324,6 +324,9 @@ class Test_cloudfront_distributions_origin_traffic_encrypted:
 
         with mock.patch(
             "prowler.providers.aws.services.cloudfront.cloudfront_service.CloudFront",
+            new=mock.MagicMock(return_value=cloudfront_client),
+        ), mock.patch(
+            "prowler.providers.aws.services.cloudfront.cloudfront_distributions_origin_traffic_encrypted.cloudfront_distributions_origin_traffic_encrypted.cloudfront_client",
             new=cloudfront_client,
         ):
             # Test Check
@@ -343,7 +346,7 @@ class Test_cloudfront_distributions_origin_traffic_encrypted:
             )
 
     def test_distribution_default_behavior_allow_all_https_origin(self):
-        cloudfront_client = mock.MagicMock
+        cloudfront_client = mock.MagicMock()
         cloudfront_client.distributions = {
             DISTRIBUTION_ID: Distribution(
                 arn=DISTRIBUTION_ARN,
@@ -383,6 +386,9 @@ class Test_cloudfront_distributions_origin_traffic_encrypted:
 
         with mock.patch(
             "prowler.providers.aws.services.cloudfront.cloudfront_service.CloudFront",
+            new=mock.MagicMock(return_value=cloudfront_client),
+        ), mock.patch(
+            "prowler.providers.aws.services.cloudfront.cloudfront_distributions_origin_traffic_encrypted.cloudfront_distributions_origin_traffic_encrypted.cloudfront_client",
             new=cloudfront_client,
         ):
             # Test Check
@@ -402,7 +408,7 @@ class Test_cloudfront_distributions_origin_traffic_encrypted:
             )
 
     def test_distribution_origin_group_allow_all_expands_members(self):
-        cloudfront_client = mock.MagicMock
+        cloudfront_client = mock.MagicMock()
         cloudfront_client.distributions = {
             DISTRIBUTION_ID: Distribution(
                 arn=DISTRIBUTION_ARN,
@@ -437,6 +443,9 @@ class Test_cloudfront_distributions_origin_traffic_encrypted:
 
         with mock.patch(
             "prowler.providers.aws.services.cloudfront.cloudfront_service.CloudFront",
+            new=mock.MagicMock(return_value=cloudfront_client),
+        ), mock.patch(
+            "prowler.providers.aws.services.cloudfront.cloudfront_distributions_origin_traffic_encrypted.cloudfront_distributions_origin_traffic_encrypted.cloudfront_client",
             new=cloudfront_client,
         ):
             # Test Check
