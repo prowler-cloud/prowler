@@ -1,0 +1,1 @@
+`apiserver_deny_service_external_ips` check now reads `--enable-admission-plugins` instead of `--disable-admission-plugins`, so API servers that enable `DenyServiceExternalIPs` pass and those that disable it fail
