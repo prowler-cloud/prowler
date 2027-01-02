@@ -1,5 +1,6 @@
 import re
 from abc import ABC, abstractmethod
+from functools import lru_cache
 
 import yaml
 from jsonschema import validate
@@ -81,6 +82,26 @@ mutelist_schema = {
     "required": ["Accounts"],  # Accounts is mandatory at the root level
     "additionalProperties": False,
 }
+
+
+@lru_cache(maxsize=32_768)
+def compile_mutelist_pattern(item: str) -> re.Pattern:
+    """
+    Compile an item of the mutelist once for all the findings.
+
+    The re module only keeps 512 compiled patterns, so a mutelist with more of them
+    would compile every pattern again for every finding.
+
+    Args:
+        item (str): Item of the mutelist, a regular expression where * matches any text.
+
+    Returns:
+        re.Pattern: The compiled pattern.
+
+    Raises:
+        re.error: If the item is not a valid regular expression.
+    """
+    return re.compile(item.replace("*", ".*"))
 
 
 class Mutelist(ABC):
@@ -255,15 +276,12 @@ class Mutelist(ABC):
 
                 # Check if the finding is excepted
                 exceptions = muted_check_info.get("Exceptions")
-                if (
-                    self.is_excepted(
-                        exceptions,
-                        audited_account,
-                        finding_region,
-                        finding_resource,
-                        finding_tags,
-                    )
-                    and check_match
+                if check_match and self.is_excepted(
+                    exceptions,
+                    audited_account,
+                    finding_region,
+                    finding_resource,
+                    finding_tags,
                 ):
                     # The exception only applies to this check entry, so skip
                     # it and keep evaluating the remaining entries
@@ -432,7 +450,7 @@ class Mutelist(ABC):
                 for item in matched_items:
                     try:
                         item_found = bool(
-                            re.search(item.replace("*", ".*"), finding_items)
+                            compile_mutelist_pattern(item).search(finding_items)
                         )
                     except re.error as error:
                         # An invalid pattern matches nothing, the rest still apply

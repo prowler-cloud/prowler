@@ -10,6 +10,7 @@ from mock import MagicMock, patch
 from moto import mock_aws
 
 from prowler.config.config import encoding_format_utf_8
+from prowler.lib.mutelist.mutelist import compile_mutelist_pattern
 from prowler.providers.aws.lib.mutelist.mutelist import AWSMutelist
 from tests.lib.outputs.fixtures.fixtures import generate_finding_output
 from tests.providers.aws.services.awslambda.awslambda_service_test import (
@@ -2196,3 +2197,62 @@ class TestAWSMutelist:
         assert mutelist.is_muted(
             AWS_ACCOUNT_NUMBER, "check_test", AWS_REGION_US_EAST_1, "dev-bucket", ""
         )
+
+    def test_is_muted_compiles_every_pattern_only_once(self):
+        # More patterns than the 512 that the re module keeps
+        resources = [f"bucket-{number}-*" for number in range(600)]
+        mutelist = AWSMutelist(
+            mutelist_content={
+                "Accounts": {
+                    "*": {
+                        "Checks": {
+                            "check_test": {"Regions": ["*"], "Resources": resources}
+                        }
+                    }
+                }
+            }
+        )
+        compile_mutelist_pattern.cache_clear()
+
+        for finding_resource in ("dev-1", "dev-2", "dev-3"):
+            assert not mutelist.is_muted(
+                AWS_ACCOUNT_NUMBER,
+                "check_test",
+                AWS_REGION_US_EAST_1,
+                finding_resource,
+                "",
+            )
+
+        # All the resources and the * of the regions
+        assert compile_mutelist_pattern.cache_info().misses == len(resources) + 1
+
+    def test_is_muted_ignores_the_exceptions_of_other_checks(self):
+        mutelist = AWSMutelist(
+            mutelist_content={
+                "Accounts": {
+                    "*": {
+                        "Checks": {
+                            "check_other": {
+                                "Regions": ["*"],
+                                "Resources": ["*"],
+                                "Exceptions": {"Resources": ["prod-*"]},
+                            },
+                            "check_test": {"Regions": ["*"], "Resources": ["*"]},
+                        }
+                    }
+                }
+            }
+        )
+
+        with patch.object(
+            mutelist, "is_excepted", wraps=mutelist.is_excepted
+        ) as is_excepted:
+            assert mutelist.is_muted(
+                AWS_ACCOUNT_NUMBER,
+                "check_test",
+                AWS_REGION_US_EAST_1,
+                "prod-bucket",
+                "",
+            )
+
+        is_excepted.assert_called_once()
