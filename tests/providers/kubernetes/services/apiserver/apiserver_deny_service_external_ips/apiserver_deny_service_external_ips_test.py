@@ -131,3 +131,19 @@ class Test_apiserver_deny_service_external_ips:
 
         assert len(result) == 1
         assert result[0].status == "FAIL"
+
+    def test_container_without_command(self):
+        pod = make_apiserver_pod(["--enable-admission-plugins=DenyServiceExternalIPs"])
+        sidecar = pod.containers["kube-apiserver"].copy(
+            update={"name": "sidecar", "command": None}
+        )
+        pod.containers["sidecar"] = sidecar
+
+        result = run_check([pod])
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert (
+            result[0].status_extended
+            == "API Server does not have DenyServiceExternalIPs enabled in pod kube-apiserver-control-plane."
+        )

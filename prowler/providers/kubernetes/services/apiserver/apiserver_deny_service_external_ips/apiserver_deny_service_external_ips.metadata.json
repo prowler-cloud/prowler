@@ -14,7 +14,7 @@
   "RelatedUrl": "",
   "AdditionalURLs": [
     "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#denyserviceexternalips",
-    "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#how-do-i-turn-off-an-admission-controller"
+    "https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#how-do-i-turn-on-an-admission-controller"
   ],
   "Remediation": {
     "Code": {
