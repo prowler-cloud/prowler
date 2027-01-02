@@ -9,10 +9,10 @@ MODULE = "prowler.providers.kubernetes.services.apiserver.apiserver_event_rate_l
 POD_NAME = "kube-apiserver-control-plane"
 
 
-def make_apiserver_pod(command):
+def make_apiserver_pod(command, name=POD_NAME):
     return Pod(
-        name=POD_NAME,
-        uid=f"{POD_NAME}-uid",
+        name=name,
+        uid=f"{name}-uid",
         namespace="kube-system",
         labels=None,
         annotations=None,
@@ -61,6 +61,18 @@ def run_check(pods):
         return apiserver_event_rate_limit().execute()
 
 
+def assert_finding(finding, status, pod_name=POD_NAME):
+    verb = "is set" if status == "PASS" else "is not set"
+    assert finding.status == status
+    assert (
+        finding.status_extended
+        == f"EventRateLimit admission control plugin {verb} in pod {pod_name}."
+    )
+    assert finding.resource_id == f"{pod_name}-uid"
+    assert finding.resource_name == pod_name
+    assert finding.namespace == "kube-system"
+
+
 class Test_apiserver_event_rate_limit:
     def test_no_apiserver_pods(self):
         assert run_check([]) == []
@@ -75,13 +87,7 @@ class Test_apiserver_event_rate_limit:
         )
 
         assert len(result) == 1
-        assert result[0].status == "PASS"
-        assert (
-            result[0].status_extended
-            == "EventRateLimit admission control plugin is set in pod kube-apiserver-control-plane."
-        )
-        assert result[0].resource_name == POD_NAME
-        assert result[0].namespace == "kube-system"
+        assert_finding(result[0], "PASS")
 
     def test_other_plugins_enabled(self):
         result = run_check(
@@ -89,14 +95,28 @@ class Test_apiserver_event_rate_limit:
         )
 
         assert len(result) == 1
-        assert result[0].status == "FAIL"
-        assert (
-            result[0].status_extended
-            == "EventRateLimit admission control plugin is not set in pod kube-apiserver-control-plane."
-        )
+        assert_finding(result[0], "FAIL")
 
     def test_admission_plugins_flag_missing(self):
         result = run_check([make_apiserver_pod([])])
 
         assert len(result) == 1
-        assert result[0].status == "FAIL"
+        assert_finding(result[0], "FAIL")
+
+    def test_multiple_apiserver_pods(self):
+        result = run_check(
+            [
+                make_apiserver_pod(
+                    ["--enable-admission-plugins=NodeRestriction,EventRateLimit"],
+                    name="kube-apiserver-control-plane-1",
+                ),
+                make_apiserver_pod(
+                    ["--enable-admission-plugins=NodeRestriction"],
+                    name="kube-apiserver-control-plane-2",
+                ),
+            ]
+        )
+
+        assert len(result) == 2
+        assert_finding(result[0], "PASS", "kube-apiserver-control-plane-1")
+        assert_finding(result[1], "FAIL", "kube-apiserver-control-plane-2")
