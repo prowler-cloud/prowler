@@ -4,19 +4,26 @@ from prowler.providers.kubernetes.services.controllermanager.controllermanager_c
 )
 
 
-def _rotate_kubelet_server_cert_disabled(command: list) -> bool:
+def _rotate_kubelet_server_cert_disabled(command: list[str] | None) -> bool:
     """Return True if `--feature-gates` sets RotateKubeletServerCertificate to false.
 
     The feature gate defaults to true, so it only counts as disabled when it is
     explicitly turned off. A later value for the gate overrides an earlier one.
     """
     disabled = False
-    for argument in command or []:
-        if not argument.startswith("--feature-gates="):
+    arguments = command or []
+    for index, argument in enumerate(arguments):
+        flag, separator, gates = argument.partition("=")
+        if flag != "--feature-gates":
             continue
-        for gate in argument.split("=", 1)[1].split(","):
+        if not separator:
+            # `--feature-gates <value>`: the value is the next argument
+            gates = "".join(arguments[index + 1 : index + 2])
+        for gate in gates.split(","):
             name, _, value = gate.partition("=")
-            if name.strip() == "RotateKubeletServerCertificate":
+            # Kubernetes 1.31+ accepts an optional `kube:` component prefix
+            name = name.strip().removeprefix("kube:").strip()
+            if name == "RotateKubeletServerCertificate":
                 disabled = value.strip().lower() in ("false", "f", "0")
     return disabled
 

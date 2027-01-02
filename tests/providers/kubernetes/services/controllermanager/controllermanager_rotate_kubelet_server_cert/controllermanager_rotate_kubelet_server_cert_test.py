@@ -143,6 +143,44 @@ class Test_controllermanager_rotate_kubelet_server_cert:
         assert result[0].status == "FAIL"
         assert result[0].status_extended == FAIL_MESSAGE
 
+    def test_feature_gate_with_kube_prefix_set_to_false(self):
+        result = run_check(
+            [
+                make_controllermanager_pod(
+                    ["--feature-gates=kube:RotateKubeletServerCertificate=false"]
+                )
+            ]
+        )
+
+        assert len(result) == 1
+        assert result[0].status == "FAIL"
+        assert result[0].status_extended == FAIL_MESSAGE
+
+    def test_feature_gate_value_in_next_argument(self):
+        result = run_check(
+            [
+                make_controllermanager_pod(
+                    ["--feature-gates", "RotateKubeletServerCertificate=true"]
+                ),
+                make_controllermanager_pod(
+                    ["--feature-gates", "RotateKubeletServerCertificate=false"]
+                ),
+            ]
+        )
+
+        assert len(result) == 2
+        assert result[0].status == "PASS"
+        assert result[0].status_extended == PASS_MESSAGE
+        assert result[1].status == "FAIL"
+        assert result[1].status_extended == FAIL_MESSAGE
+
+    def test_feature_gates_without_value(self):
+        result = run_check([make_controllermanager_pod(["--feature-gates"])])
+
+        assert len(result) == 1
+        assert result[0].status == "PASS"
+        assert result[0].status_extended == PASS_MESSAGE
+
     def test_feature_gate_last_value_wins(self):
         result = run_check(
             [
