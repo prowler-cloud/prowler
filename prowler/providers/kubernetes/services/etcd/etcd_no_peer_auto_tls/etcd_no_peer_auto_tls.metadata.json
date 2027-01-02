@@ -9,7 +9,7 @@
   "Severity": "high",
   "ResourceType": "Pod",
   "ResourceGroup": "container",
-  "Description": "**Etcd peer TLS** configuration is evaluated by checking etcd containers for the `--peer-auto-tls` flag. Presence of `--peer-auto-tls` indicates peers use automatically generated self-signed certificates for inter-peer connections.",
+  "Description": "**Etcd peer TLS** configuration is evaluated by checking etcd containers for the `--peer-auto-tls` flag. Peers use automatically generated self-signed certificates for inter-peer connections when the flag is set without a value or to `true`, but not when it is missing or set to `false`.",
   "Risk": "With `--peer-auto-tls`, traffic is encrypted but peer identity isn't verified, enabling:\n- MITM on peer links\n- Rogue member joins to read/modify data\n- Quorum disruption\n\nThis degrades **confidentiality**, **integrity**, and **availability** of control-plane state replicated in etcd.",
   "RelatedUrl": "",
   "AdditionalURLs": [
@@ -21,7 +21,7 @@
     "Code": {
       "CLI": "",
       "NativeIaC": "",
-      "Other": "1. SSH to the control-plane node running etcd\n2. Open /etc/kubernetes/manifests/etcd.yaml\n3. In the etcd container args/command, remove any entry that starts with --peer-auto-tls\n4. Save the file; the kubelet will restart etcd automatically",
+      "Other": "1. SSH to the control-plane node running etcd\n2. Open /etc/kubernetes/manifests/etcd.yaml\n3. In the etcd container args/command, remove any occurrence of --peer-auto-tls or --peer-auto-tls=true, or set it to --peer-auto-tls=false\n4. Save the file; the kubelet will restart etcd automatically",
       "Terraform": ""
     },
     "Recommendation": {

@@ -22,3 +22,21 @@ class TestIsFlagEnabled:
 
     def test_other_flag_with_same_suffix(self):
         assert not is_flag_enabled(["etcd", "--peer-auto-tls=true"], "--auto-tls")
+
+    def test_shell_string(self):
+        for value, expected in (("true", True), ("false", False), ('"true"', True)):
+            command = [
+                "/bin/sh",
+                "-c",
+                f"exec etcd --name=main --auto-tls={value} --data-dir=/var/etcd 2>&1",
+            ]
+            assert is_flag_enabled(command, "--auto-tls") is expected
+            assert not is_flag_enabled(command, "--peer-auto-tls")
+
+    def test_shell_string_with_bare_flag(self):
+        command = ["/bin/sh", "-c", "exec etcd --auto-tls; echo stopped"]
+        assert is_flag_enabled(command, "--auto-tls")
+
+    def test_shell_string_with_unbalanced_quote(self):
+        command = ["/bin/sh", "-c", "echo it's etcd; exec etcd --auto-tls=true"]
+        assert is_flag_enabled(command, "--auto-tls")
