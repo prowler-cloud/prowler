@@ -53,7 +53,12 @@ class organizations_opt_out_ai_services_policy(Check):
                         # fully read might be root-attached on an unread
                         # page, so the outcome is undecidable.
                         compliant_policy_targets_unreadable = False
+                        policy_content_unreadable = False
                         for policy in opt_out_policies:
+                            if policy.content is None:
+                                policy_content_unreadable = True
+                                continue
+
                             opt_out_policy = (
                                 policy.content.get("services", {})
                                 .get("default", {})
@@ -83,11 +88,11 @@ class organizations_opt_out_ai_services_policy(Check):
                             elif not condition_2:
                                 report.status_extended = f"AWS Organization {organizations_client.organization.id} has opted out of all AI services but it does not disallow child-accounts to overwrite the policy."
 
-                        if (
-                            not all_conditions_passed
-                            and compliant_policy_targets_unreadable
+                        if not all_conditions_passed and (
+                            compliant_policy_targets_unreadable
+                            or policy_content_unreadable
                         ):
-                            # Root attachment could not be verified.
+                            # Content or root attachment could not be verified.
                             # Per the check status rules, unreadable
                             # data emits no finding.
                             return findings

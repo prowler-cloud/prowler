@@ -24,6 +24,7 @@ class organizations_tags_policies_enabled_and_attached(Check):
 
                 if organizations_client.organization.status == "ACTIVE":
                     report.status_extended = f"AWS Organizations {organizations_client.organization.id} does not have tag policies."
+                    policy_targets_unreadable = False
                     for policy in organizations_client.organization.policies.get(
                         "TAG_POLICY", []
                     ):
@@ -31,6 +32,13 @@ class organizations_tags_policies_enabled_and_attached(Check):
                         if policy.targets:
                             report.status = "PASS"
                             report.status_extended = f"AWS Organization {organizations_client.organization.id} has tag policies enabled and attached to an AWS account."
+                        elif not policy.targets_complete:
+                            policy_targets_unreadable = True
+
+                    if report.status == "FAIL" and policy_targets_unreadable:
+                        # The policy might be attached: unreadable data
+                        # emits no finding.
+                        return findings
 
                 findings.append(report)
 
