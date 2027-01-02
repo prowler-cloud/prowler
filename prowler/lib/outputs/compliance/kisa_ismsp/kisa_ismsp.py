@@ -10,6 +10,48 @@ from prowler.lib.check.compliance_config_eval import (
 )
 
 
+def _normalize_compliance_identifier(value: str) -> str:
+    """Normalize a compliance identifier for separator- and case-insensitive matching.
+
+    Args:
+        value: Raw identifier such as a framework name, version, provider, or
+            compliance framework key.
+
+    Returns:
+        Lowercase identifier with hyphens and whitespace replaced by underscores.
+    """
+    return "_".join(value.strip().lower().replace("-", "_").split())
+
+
+def _is_requested_kisa_framework(compliance, compliance_framework: str) -> bool:
+    """Check whether a check's compliance entry matches the requested KISA framework.
+
+    Args:
+        compliance: Compliance metadata entry attached to a check.
+        compliance_framework: Requested compliance framework key (file stem),
+            such as ``kisa_isms_p_2023_aws`` or ``kisa_isms_p_2023_korean_aws``.
+
+    Returns:
+        True if the compliance entry corresponds to the requested KISA
+        framework, False otherwise.
+    """
+    framework = compliance.Framework or ""
+    if not framework.upper().startswith("KISA"):
+        return False
+
+    normalized_requested = _normalize_compliance_identifier(compliance_framework)
+    expected_parts = [
+        part
+        for part in (
+            _normalize_compliance_identifier(framework),
+            _normalize_compliance_identifier(compliance.Version or ""),
+            _normalize_compliance_identifier(compliance.Provider or ""),
+        )
+        if part
+    ]
+    return normalized_requested == "_".join(expected_parts)
+
+
 def get_kisa_ismsp_table(
     findings: list,
     bulk_checks_metadata: dict,
@@ -18,6 +60,16 @@ def get_kisa_ismsp_table(
     output_directory: str,
     compliance_overview: bool,
 ):
+    """Print the KISA ISMS-P compliance overview and section summary tables.
+
+    Args:
+        findings: Findings produced by the scan.
+        bulk_checks_metadata: Check metadata mapping keyed by check ID.
+        compliance_framework: Requested compliance framework key (file stem).
+        output_filename: Base filename for generated compliance reports.
+        output_directory: Output directory where compliance reports are saved.
+        compliance_overview: When True, print only the aggregate status table.
+    """
     sections = {}
     section_seen = {}
     sections_status = {}
@@ -37,10 +89,7 @@ def get_kisa_ismsp_table(
         check = bulk_checks_metadata[finding.check_metadata.CheckID]
         check_compliances = check.Compliance
         for compliance in check_compliances:
-            if (
-                compliance.Framework.startswith("KISA")
-                and compliance.Version in compliance_framework
-            ):
+            if _is_requested_kisa_framework(compliance, compliance_framework):
                 provider = compliance.Provider
                 for requirement in compliance.Requirements:
                     config_status = resolve_requirement_config_status(
