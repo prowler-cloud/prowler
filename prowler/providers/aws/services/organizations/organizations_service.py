@@ -124,8 +124,10 @@ class Organizations(AWSService):
                         )
 
         except ClientError as error:
+            # Any failure leaves the inventory incomplete: discard it so that
+            # checks cannot evaluate partial data.
+            policies = None
             if error.response["Error"]["Code"] == "AccessDeniedException":
-                policies = None
                 logger.warning(
                     f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
                 )
@@ -135,13 +137,14 @@ class Organizations(AWSService):
                 )
 
         except Exception as error:
+            policies = None
             logger.error(
                 f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
 
         return policies
 
-    def _describe_policy(self, policy_id) -> dict:
+    def _describe_policy(self, policy_id) -> Optional[dict]:
         logger.info("Organizations - Describe policy: %s ...", policy_id)
         try:
             policy_content = {}
@@ -159,7 +162,8 @@ class Organizations(AWSService):
             logger.error(
                 f"{self.region} -- {error.__class__.__name__}[{error.__traceback__.tb_lineno}]: {error}"
             )
-            return {}
+            # None means unreadable, unlike {} for a policy without content.
+            return None
 
     def _list_targets_for_policy(self, policy_id) -> tuple:
         """Return (targets, complete) for a policy.
@@ -310,7 +314,7 @@ class Policy(BaseModel):
     id: str
     type: str
     aws_managed: bool
-    content: dict = {}
+    content: Optional[dict] = {}
     targets: Optional[list] = []
     # False when target collection failed partway: targets may be
     # partial, so absence of a target is not proof it is unattached.

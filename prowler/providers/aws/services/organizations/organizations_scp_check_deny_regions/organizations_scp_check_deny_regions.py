@@ -29,10 +29,15 @@ class organizations_scp_check_deny_regions(Check):
                     report.status_extended = f"AWS Organizations {organizations_client.organization.id} does not have SCP policies."
                     # We use this flag if we find a statement that is restricting regions but not all the configured ones:
                     is_region_restricted_statement = False
+                    policy_content_unreadable = False
 
                     for policy in organizations_client.organization.policies.get(
                         "SERVICE_CONTROL_POLICY", []
                     ):
+                        if policy.content is None:
+                            policy_content_unreadable = True
+                            continue
+
                         # Statements are not always list
                         statements = policy.content.get("Statement", [])
                         if type(statements) is not list:
@@ -90,6 +95,11 @@ class organizations_scp_check_deny_regions(Check):
                                     is_region_restricted_statement = True
                                     report.status = "FAIL"
                                     report.status_extended = f"AWS Organization {organizations_client.organization.id} has SCP policies {policy.id} restricting some AWS Regions, but not all the configured ones, please check config."
+
+                    if policy_content_unreadable:
+                        # An unreadable policy might restrict the regions:
+                        # unreadable data emits no finding.
+                        return findings
 
                     if not is_region_restricted_statement:
                         report.status = "FAIL"
