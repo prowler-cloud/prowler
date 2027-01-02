@@ -389,6 +389,38 @@ class Test_CloudFront_Service:
             == MINIMUM_PROTOCOL_VERSION
         )
 
+    @mock_aws
+    def test_default_cache_config_without_field_level_encryption_id(self):
+        cloudfront_client = client("cloudfront", region_name=AWS_REGION_US_EAST_1)
+        distribution_id = cloudfront_client.create_distribution(
+            DistributionConfig=example_distribution_config("no-fle-id")
+        )["Distribution"]["Id"]
+
+        def config_without_fle(api_client, operation_name, parameters):
+            response = mock_make_api_call(api_client, operation_name, parameters)
+            if operation_name == "GetDistributionConfig":
+                default_behavior = response["DistributionConfig"][
+                    "DefaultCacheBehavior"
+                ]
+                default_behavior.pop("FieldLevelEncryptionId", None)
+                default_behavior["TargetOriginId"] = "origin1"
+                default_behavior["ViewerProtocolPolicy"] = "allow-all"
+            return response
+
+        with patch("botocore.client.BaseClient._make_api_call", new=config_without_fle):
+            cloudfront = CloudFront(set_mocked_aws_provider([AWS_REGION_US_EAST_1]))
+
+        default_cache_config = cloudfront.distributions[
+            distribution_id
+        ].default_cache_config
+        assert default_cache_config is not None
+        assert default_cache_config.field_level_encryption_id == ""
+        assert default_cache_config.target_origin_id == "origin1"
+        assert (
+            default_cache_config.viewer_protocol_policy
+            == ViewerProtocolPolicy.allow_all
+        )
+
     def test_get_log_delivery_sources_with_active_delivery(self):
         from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER
 
@@ -561,7 +593,8 @@ class Test_CloudFront_Service:
                             "ARN": DISTRIBUTION_ARN,
                             "ViewerCertificate": {"CloudFrontDefaultCertificate": True},
                             "DefaultCacheBehavior": {
-                                "ResponseHeadersPolicyId": "secure-policy"
+                                "ResponseHeadersPolicyId": "secure-policy",
+                                "TargetOriginId": "origin-default",
                             },
                             "CacheBehaviors": {
                                 "Quantity": 2,
@@ -570,8 +603,12 @@ class Test_CloudFront_Service:
                                         "PathPattern": "/api/*",
                                         "ResponseHeadersPolicyId": "secure-policy",
                                         "ViewerProtocolPolicy": "allow-all",
+                                        "TargetOriginId": "origin-api",
                                     },
-                                    {"PathPattern": "/static/*"},
+                                    {
+                                        "PathPattern": "/static/*",
+                                        "TargetOriginId": "origin-static",
+                                    },
                                 ],
                             },
                         }
@@ -589,13 +626,19 @@ class Test_CloudFront_Service:
             CacheBehavior(
                 path_pattern="Default (*)",
                 response_headers_policy_id="secure-policy",
+                target_origin_id="origin-default",
             ),
             CacheBehavior(
                 path_pattern="/api/*",
                 response_headers_policy_id="secure-policy",
                 viewer_protocol_policy=ViewerProtocolPolicy.allow_all,
+                target_origin_id="origin-api",
             ),
-            CacheBehavior(path_pattern="/static/*", response_headers_policy_id=""),
+            CacheBehavior(
+                path_pattern="/static/*",
+                response_headers_policy_id="",
+                target_origin_id="origin-static",
+            ),
         ]
 
     @pytest.mark.parametrize(
@@ -637,6 +680,46 @@ class Test_CloudFront_Service:
         CloudFront._list_distributions(service, mock_client, AWS_REGION_US_EAST_1)
 
         assert service.distributions["E27LVI50CSW06W"].origin_failover is expected
+
+    def test_list_distributions_origin_group_members(self):
+        mock_client = mock.MagicMock()
+        mock_client.get_paginator.return_value.paginate.return_value = [
+            {
+                "DistributionList": {
+                    "Items": [
+                        {
+                            "Id": "E27LVI50CSW06W",
+                            "ARN": "arn:aws:cloudfront::123456789012:distribution/E27LVI50CSW06W",
+                            "ViewerCertificate": {"CloudFrontDefaultCertificate": True},
+                            "OriginGroups": {
+                                "Quantity": 1,
+                                "Items": [
+                                    {
+                                        "Id": "group",
+                                        "Members": {
+                                            "Quantity": 2,
+                                            "Items": [
+                                                {"OriginId": "web"},
+                                                {"OriginId": "api"},
+                                            ],
+                                        },
+                                    }
+                                ],
+                            },
+                        }
+                    ]
+                }
+            }
+        ]
+        service = mock.MagicMock()
+        service.audit_resources = []
+        service.distributions = {}
+
+        CloudFront._list_distributions(service, mock_client, AWS_REGION_US_EAST_1)
+
+        assert service.distributions["E27LVI50CSW06W"].origin_group_members == {
+            "group": ["web", "api"]
+        }
 
     def test_get_response_headers_policies(self):
         from tests.providers.aws.utils import AWS_ACCOUNT_NUMBER
